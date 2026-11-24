@@ -21,6 +21,7 @@ public sealed class ContentSecurityPolicyTests(WebShell shell)
         $"/themen/{Material.TopicId}/ueben",
         $"/themen/{Material.TopicId}/quiz/{Material.BlockId}",
         $"/themen/{Material.TopicId}/zusammenfassung",
+        $"/lernen/{Material.BlockId}",
         "/lernziele",
         "/lernziele/neu",
         "/plan",
@@ -77,6 +78,13 @@ public sealed class ContentSecurityPolicyTests(WebShell shell)
         _ when path.EndsWith("/ueben", StringComparison.Ordinal) => Material.AnswerQuizAsync(browser),
         _ when path.Contains("/quiz/", StringComparison.Ordinal) => Material.AnswerBlockQuizAsync(browser, []),
         _ when path.EndsWith("/zusammenfassung", StringComparison.Ordinal) => SummaryPageTests.AnswerSummariesAsync(browser),
+        _ when path.StartsWith("/lernen/", StringComparison.Ordinal) => AnswerSessionAsync(browser),
         _ => Task.CompletedTask,
     };
+
+    private static async Task AnswerSessionAsync(IPage browser)
+    {
+        await Material.AnswerPlanAsync(browser, Material.Plan());
+        await Material.AnswerSessionAsync(browser, [], []);
+    }
 }

@@ -82,7 +82,8 @@ internal static class Material
 
     // Today's plan as Planning answers it: a review of the topic and learn time for both subtopics, one of them the
     // long word. Without blocks it says why with emptyReason.
-    // The first `done` blocks are finished (#383), all three reach the goal.
+    // The first `done` blocks are finished (#383), all three reach the goal. Each block has its id (#396), the learn
+    // block of "Lichtreaktion" is BlockId.
     public static object Plan(string? emptyReason = null, bool masteryAvailable = true, int? daysToExam = null, int done = 0) => new
     {
         studyDay = new DateOnly(2026, 11, 11),
@@ -91,14 +92,14 @@ internal static class Material
             ? []
             : new[]
             {
-                new { topicId = TopicId, minutes = 10, kind = "review", done = done > 0 },
-                new { topicId = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), minutes = 20, kind = "learn", done = done > 1 },
-                new { topicId = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e"), minutes = 15, kind = "learn", done = done > 2 },
+                new { id = ReviewBlockId, topicId = TopicId, minutes = 10, kind = "review", done = done > 0 },
+                new { id = BlockId, topicId = LightReactionId, minutes = 20, kind = "learn", done = done > 1 },
+                new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2 },
             },
         dailyGoal = emptyReason is not null ? "none" : done >= 3 ? "reached" : "open",
         emptyReason,
         masteryAvailable,
-        shortenedTopicIds = emptyReason is not null ? Array.Empty<Guid>() : [Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e")],
+        shortenedTopicIds = emptyReason is not null ? Array.Empty<Guid>() : [LongWordTopicId],
         questionPoolsAvailable = true,
         notReadyTopicIds = Array.Empty<Guid>(),
         examDate = daysToExam is null ? (DateOnly?)null : new DateOnly(2027, 3, 1),
@@ -355,6 +356,170 @@ internal static class Material
     }
 
     public static readonly Guid BlockId = Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a62");
+
+    public static readonly Guid ReviewBlockId = Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a61");
+
+    public static readonly Guid LongWordBlockId = Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a63");
+
+    public static readonly Guid LightReactionId = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+
+    public static readonly Guid LongWordTopicId = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
+
+    public static readonly Guid SessionId = Guid.Parse("3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c63");
+
+    // A block's session (#396) as Planning keeps it, with what its steps need. The learn block of "Lichtreaktion"
+    // (BlockId) is a new topic: the empty review, the unit, then a quiz of two questions. Any other block goes from the
+    // review straight to the quiz. The unit has one check question (right is "In den Thylakoiden"), the quiz two (right
+    // are "Wahr" and "In den Chloroplasten"). Each call to the session lands in calls ("start", "advance 1", "complete",
+    // "abort"), the size each quiz was asked for in sizes. The result counts the answers that came.
+    public static async Task AnswerSessionAsync(IPage page, List<string> calls, List<int> sizes)
+    {
+        Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
+            second = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e03");
+        var right = new Dictionary<Guid, int> { [check] = 1, [first] = 0, [second] = 0 };
+        var graded = new List<bool>();
+        var block = Guid.Empty;
+        var current = 0;
+        var outcome = "running";
+        var review = new { kind = "review", empty = true, questions = (int?)null };
+        var unit = new { kind = "introductionUnit", empty = false, questions = (int?)null };
+        var quiz = new { kind = "quiz", empty = false, questions = (int?)2 };
+
+        object Session()
+        {
+            lock (calls)
+            {
+                var learn = block == BlockId;
+                return new
+                {
+                    id = SessionId,
+                    blockId = block,
+                    topicId = learn ? LightReactionId : TopicId,
+                    kind = learn ? "learn" : "review",
+                    steps = learn ? new[] { review, unit, quiz } : [review, quiz],
+                    currentStep = current,
+                    outcome,
+                    existing = false,
+                    bonus = false,
+                };
+            }
+        }
+
+        Task Call(IRoute route, string call, Action change, int status = 200)
+        {
+            lock (calls)
+            {
+                calls.Add(call);
+                change();
+            }
+
+            return FulfillAsync(route, Session(), status);
+        }
+
+        static object Question(Guid id, string type, string text, string[] options) => new
+        {
+            id,
+            topicId = LightReactionId,
+            questionId = Guid.NewGuid(),
+            type,
+            text,
+            options,
+            difficulty = 1,
+            answered = false,
+            correct = (bool?)null,
+        };
+
+        await page.RouteAsync("**/api/planning/sessions", route =>
+            Call(route, "start", () => block = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("blockId").GetGuid(), 201));
+        await page.RouteAsync("**/api/planning/sessions/*/advance", route =>
+        {
+            var step = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("step").GetInt32();
+            return Call(route, $"advance {step}", () => current = Math.Max(current, step));
+        });
+        await page.RouteAsync("**/api/planning/sessions/*/complete", route => Call(route, "complete", () => outcome = "completed"));
+        await page.RouteAsync("**/api/planning/sessions/*/abort", route => Call(route, "abort", () => outcome = "aborted"));
+        await page.RouteAsync("**/api/planning/sessions/*/result", route =>
+        {
+            lock (calls)
+            {
+                return FulfillAsync(route, new
+                {
+                    sessionId = SessionId,
+                    outcome,
+                    answered = graded.Count,
+                    correct = graded.Count(correct => correct),
+                    wrong = graded.Count(correct => !correct),
+                    complete = true,
+                    masteryAvailable = true,
+                    topics = new[] { new { topicId = LightReactionId, before = (object?)null, after = new { mastery = 40, state = "building" } } },
+                    dailyGoal = "open",
+                    nextStep = new { kind = "block", blockId = LongWordBlockId, topicId = LongWordTopicId, blockKind = "learn", minutes = 15 },
+                    topicRemoved = false,
+                });
+            }
+        });
+        await page.RouteAsync("**/api/content/topics/*/summaries/standard", route => FulfillAsync(route, new
+        {
+            topicId = LightReactionId,
+            length = "standard",
+            status = "ready",
+            text = "Die Lichtreaktion wandelt Licht in chemische Energie um.\nSie läuft an den Thylakoiden ab.",
+            failureCode = (string?)null,
+            aiGenerated = true,
+            createdAt = new DateTime(2026, 11, 15, 9, 0, 0, DateTimeKind.Utc),
+            sources = Array.Empty<object>(),
+        }));
+        await page.RouteAsync("**/api/assessment/check-questions", route => FulfillAsync(route, new
+        {
+            topicId = LightReactionId,
+            status = "ready",
+            questions = new[] { Question(check, "singleChoice", "Wo findet die Lichtreaktion statt?", ["Im Zellkern", "In den Thylakoiden"]) },
+        }));
+        await page.RouteAsync("**/api/assessment/quizzes", route =>
+        {
+            lock (calls)
+            {
+                sizes.Add(JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("size").GetInt32());
+            }
+
+            return FulfillAsync(route, new
+            {
+                id = Guid.NewGuid(),
+                blockId = block,
+                topicId = LightReactionId,
+                questions = new[]
+                {
+                    Question(first, "trueFalse", "Die Lichtreaktion braucht Licht.", ["Wahr", "Falsch"]),
+                    Question(second, "singleChoice", "Wo läuft die Photosynthese ab?", ["In den Chloroplasten", "In den Mitochondrien"]),
+                },
+                poolTooSmall = false,
+            });
+        });
+        await page.RouteAsync("**/api/assessment/attempts/*/answer", route =>
+        {
+            var id = Guid.Parse(route.Request.Url.Split('/')[^2]);
+            var chosen = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("option").GetInt32();
+            lock (calls)
+            {
+                graded.Add(chosen == right[id]);
+            }
+
+            return FulfillAsync(route, new
+            {
+                id,
+                topicId = LightReactionId,
+                questionId = Guid.NewGuid(),
+                option = chosen,
+                revealed = false,
+                correct = chosen == right[id],
+                answer = right[id],
+                answers = new[] { right[id] },
+                explanation = "So steht es im Skript.",
+                responseTimeMs = 1000,
+                answeredAt = DateTime.UtcNow,
+            });
+        });
+    }
 
     // Planning's learning goals: none yet, and a new one comes back as it was sent. What was sent lands in the list.
     public static Task AnswerGoalsAsync(IPage page, List<string> created)
