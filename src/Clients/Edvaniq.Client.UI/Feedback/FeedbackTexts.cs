@@ -290,6 +290,89 @@ public static class FeedbackTexts
         public const string DoneHint = "Damit hast du einen guten Einstieg in das Thema. Die nächsten Einheiten bauen darauf auf.";
     }
 
+    // The learning session of a block, step after step (#396). Not "Session" above, that one is the login. {0}, {1} are
+    // numbers, {2} the name of the step.
+    public static class Runner
+    {
+        public const string Title = "Lernsession";
+
+        // The link at each open block of the plan, {0} the topic's name for a screen reader.
+        public const string Learn = "Lernen";
+
+        public const string LearnTopic = "zu „{0}“";
+
+        public const string StepsLabel = "Ablauf der Session";
+
+        public const string Step = "Schritt {0} von {1}: {2}";
+
+        public const string ReviewStep = "Wiederholung";
+
+        public const string IntroductionStep = "Neues Thema";
+
+        public const string QuizStep = "Quiz";
+
+        public const string OtherStep = "Weiterer Schritt";
+
+        public const string DoneStep = "Abschluss";
+
+        public const string Starting = "Die Session wird gestartet …";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string ToQuiz = "Weiter zum Quiz";
+
+        public const string ToNext = "Weiter";
+
+        public const string Complete = "Session abschließen";
+
+        // A step this version of the app can't show yet, a review with content for instance (M4).
+        public const string UnknownStep = "Diesen Schritt kann die App noch nicht anzeigen.";
+
+        public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";
+
+        public const string Abort = "Session abbrechen";
+
+        public const string AbortQuestion = "Session jetzt abbrechen?";
+
+        public const string AbortHint = "Deine Antworten bis hierhin zählen. Der Block bleibt offen, du kannst ihn später weiterlernen.";
+
+        public const string AbortConfirm = "Ja, abbrechen";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string Completed = "Session abgeschlossen.";
+
+        public const string CompletedHint = "Deine Antworten sind gespeichert. Hier siehst du, was die Session gebracht hat.";
+
+        public const string BlockGone = "Diesen Block gibt es im Plan nicht mehr.";
+
+        public const string BlockGoneHint = "Dein Plan hat sich inzwischen geändert. Auf der Startseite siehst du ihn, wie er jetzt ist.";
+
+        public const string BlockDone = "Dieser Block ist schon erledigt.";
+
+        public const string BlockDoneHint = "Auf der Startseite wartet der nächste offene Block.";
+
+        public const string Ended = "Diese Session ist schon beendet.";
+
+        public const string EndedHint = "Deine Antworten bis dahin zählen. Auf der Startseite geht es weiter.";
+
+        public const string StartFailed = "Die Session ließ sich gerade nicht starten.";
+
+        public const string StepFailed = "Der nächste Schritt ließ sich gerade nicht laden.";
+
+        public const string CompleteFailed = "Die Session ließ sich gerade nicht abschließen.";
+
+        public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
+
+        public const string ToHome = "Zur Startseite";
+
+        public static string StepOf(int number, int count, string name) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, Step, number, count, name);
+
+        public static string LearnTopicOf(string name) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, LearnTopic, name);
+    }
+
     // The newest text and the topics on the topics page.
     public static class Material
     {

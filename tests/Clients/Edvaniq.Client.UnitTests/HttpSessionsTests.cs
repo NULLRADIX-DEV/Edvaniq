@@ -5,7 +5,7 @@ using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #396: starting, moving on and ending a session through the web host.
+// #396: starting, reading, moving on and ending a session through the web host.
 public sealed class HttpSessionsTests
 {
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -49,16 +49,27 @@ public sealed class HttpSessionsTests
     }
 
     [Fact]
-    public async Task StartBonus_PostsWithoutBody()
+    public async Task Get_ReadsTheSession()
     {
         var requests = new List<(HttpRequestMessage Request, string? Body)>();
-        var outcome = await Sessions(requests, Answer(HttpStatusCode.Created, Body(bonus: true)))
-            .StartBonusAsync(TestContext.Current.CancellationToken);
+        var outcome = await Sessions(requests, Answer(HttpStatusCode.OK, Body(existing: true, current: 2, bonus: true)))
+            .GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
 
         var (request, body) = Assert.Single(requests);
-        Assert.Equal(new Uri("https://edvaniq.test/api/planning/sessions/bonus"), request.RequestUri);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal(new Uri($"https://edvaniq.test/api/planning/sessions/{Session}"), request.RequestUri);
         Assert.Null(body);
-        Assert.True(outcome.Value!.Bonus);
+        Assert.Equal((CallResult.Ok, 2, true), (outcome.Result, outcome.Value!.CurrentStep, outcome.Value.Bonus));
+    }
+
+    // Planning answers 404 for a session that isn't there and for another user's.
+    [Fact]
+    public async Task Get_Unknown_IsNotFound()
+    {
+        var outcome = await Sessions([], Problem(HttpStatusCode.NotFound, null))
+            .GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.NotFound, outcome.Result);
     }
 
     [Fact]
@@ -94,7 +105,7 @@ public sealed class HttpSessionsTests
         Assert.False(outcome.Value.Running);
     }
 
-    // Planning's sentence for a block that is done, a bonus without topic or a session that has ended is for the user.
+    // Planning's sentence for a block that is done or a session that has ended is for the user.
     [Fact]
     public async Task Conflict_IsRejected_WithPlanningsSentence()
     {
@@ -103,6 +114,16 @@ public sealed class HttpSessionsTests
 
         Assert.Equal(CallResult.Rejected, outcome.Result);
         Assert.Equal(["Dieser Block ist schon erledigt."], outcome.Messages);
+    }
+
+    [Fact]
+    public async Task Advance_OnAnEndedSession_IsRejected()
+    {
+        var outcome = await Sessions([], Problem(HttpStatusCode.Conflict, "Diese Session ist schon beendet."))
+            .AdvanceAsync(Guid.Parse(Session), 2, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Rejected, outcome.Result);
+        Assert.Equal(["Diese Session ist schon beendet."], outcome.Messages);
     }
 
     [Fact]
@@ -122,7 +143,7 @@ public sealed class HttpSessionsTests
     [InlineData(HttpStatusCode.InternalServerError, CallResult.Failed)]
     public async Task OtherErrors_ComeBackAsResults(HttpStatusCode status, CallResult expected)
     {
-        var outcome = await Sessions([], Problem(status, null)).StartBonusAsync(TestContext.Current.CancellationToken);
+        var outcome = await Sessions([], Problem(status, null)).StartAsync(Guid.Parse(Block), TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, outcome.Result);
     }
@@ -130,8 +151,8 @@ public sealed class HttpSessionsTests
     [Fact]
     public async Task ServerError_NamesTheTrace()
     {
-        var outcome = await Sessions([], Problem(HttpStatusCode.ServiceUnavailable, "Die Bonus-Wiederholung lässt sich gerade nicht zusammenstellen."))
-            .StartBonusAsync(TestContext.Current.CancellationToken);
+        var outcome = await Sessions([], Problem(HttpStatusCode.ServiceUnavailable, null))
+            .GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
 
         Assert.Equal((CallResult.Failed, TraceId), (outcome.Result, outcome.TraceId));
     }

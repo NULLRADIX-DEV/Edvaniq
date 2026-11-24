@@ -1,0 +1,11 @@
+@* Leads into the session of a block (#396). The topic's name is in the link for a screen reader, the list has many of
+   them. The space is in the expression, Razor drops one that stands alone. *@
+<a class="learn-link" href="lernen/@BlockId.ToString("D")">@FeedbackTexts.Runner.Learn<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(Name)}")</span></a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid BlockId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

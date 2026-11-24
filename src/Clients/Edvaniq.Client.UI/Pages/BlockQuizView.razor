@@ -5,7 +5,8 @@
 @inject ILearningMaterial Material
 
 @* The quiz of a block: its questions one after another through QuestionSteps, then how many were right. The session
-   runner (#396) puts this in its quiz step and takes the tally from OnFinished. *@
+   runner (SessionRunnerView, #396) shows it as its quiz step, with the size from the session, and puts its way on into
+   AfterDone. *@
 
 <div class="quiz-status" role="status">
     @switch (State)
@@ -67,7 +68,8 @@
 }
 
 @code {
-    // How many questions a block's quiz gets until the runner takes the number from the block (#396).
+    // How many questions a block's quiz gets when nobody names a number: on its own page, or in a session whose quiz
+    // step has none (#396).
     public const int DefaultSize = 10;
 
     [Parameter, EditorRequired]

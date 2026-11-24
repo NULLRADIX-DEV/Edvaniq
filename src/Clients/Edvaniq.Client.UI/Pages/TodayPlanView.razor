@@ -105,6 +105,11 @@
                         }
                         <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
                     </span>
+                    @* Into the block's session (#396), only while it is open. "Jetzt lernen" for the next one is #407. *@
+                    @if (!block.Done && block.Id is { } blockId)
+                    {
+                        <LearnLink BlockId="blockId" Name="@name" />
+                    }
                     <PracticeLink TopicId="block.TopicId" Name="@name" />
                 </li>
             }

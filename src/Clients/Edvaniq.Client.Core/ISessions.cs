@@ -7,9 +7,8 @@ public interface ISessions
     // Rejected with Planning's sentence when the block is done, NotFound with it when the block left the plan.
     Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default);
 
-    // A bonus review after the plan (#408), or the one the user already has. Rejected with Planning's sentence when no
-    // topic fits, Failed when Planning can't put one together right now.
-    Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default);
+    // The session as it is now. NotFound for one that isn't there or is another user's.
+    Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     // Only forward, a step at or before the current one changes nothing. Rejected with Planning's sentence once the
     // session has ended, a topic that left the goal ends it too.

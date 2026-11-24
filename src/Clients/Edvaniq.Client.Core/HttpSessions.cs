@@ -11,30 +11,34 @@ public sealed class HttpSessions(HttpClient http) : ISessions
 {
     public const string Path = "api/planning/sessions";
 
-    public const string BonusPath = "api/planning/sessions/bonus";
+    public static string PathOf(Guid sessionId) => $"api/planning/sessions/{sessionId:D}";
 
     public static string PathOf(Guid sessionId, string action) => $"api/planning/sessions/{sessionId:D}/{action}";
 
     public Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default) =>
-        SendAsync(Path, JsonContent.Create(new StartBody(blockId), SessionRunJson.Default.StartBody), cancellationToken);
+        PostAsync(Path, JsonContent.Create(new StartBody(blockId), SessionRunJson.Default.StartBody), cancellationToken);
 
-    public Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default) =>
-        SendAsync(BonusPath, null, cancellationToken);
+    public Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        SendAsync(token => http.GetAsync(PathOf(sessionId), token), cancellationToken);
 
     public Task<CallOutcome<SessionInfo>> AdvanceAsync(Guid sessionId, int step, CancellationToken cancellationToken = default) =>
-        SendAsync(PathOf(sessionId, "advance"), JsonContent.Create(new AdvanceBody(step), SessionRunJson.Default.AdvanceBody), cancellationToken);
+        PostAsync(PathOf(sessionId, "advance"), JsonContent.Create(new AdvanceBody(step), SessionRunJson.Default.AdvanceBody), cancellationToken);
 
     public Task<CallOutcome<SessionInfo>> CompleteAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
-        SendAsync(PathOf(sessionId, "complete"), null, cancellationToken);
+        PostAsync(PathOf(sessionId, "complete"), null, cancellationToken);
 
     public Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
-        SendAsync(PathOf(sessionId, "abort"), null, cancellationToken);
+        PostAsync(PathOf(sessionId, "abort"), null, cancellationToken);
 
-    private Task<CallOutcome<SessionInfo>> SendAsync(string path, HttpContent? content, CancellationToken cancellationToken) =>
+    private Task<CallOutcome<SessionInfo>> PostAsync(string path, HttpContent? content, CancellationToken cancellationToken) =>
+        SendAsync(token => http.PostAsync(path, content, token), cancellationToken);
+
+    private static Task<CallOutcome<SessionInfo>> SendAsync(
+        Func<CancellationToken, Task<HttpResponseMessage>> send, CancellationToken cancellationToken) =>
         HostCall.GuardAsync(
             async () =>
             {
-                using var response = await http.PostAsync(path, content, cancellationToken);
+                using var response = await send(cancellationToken);
                 switch (response.StatusCode)
                 {
                     case HttpStatusCode.Unauthorized:

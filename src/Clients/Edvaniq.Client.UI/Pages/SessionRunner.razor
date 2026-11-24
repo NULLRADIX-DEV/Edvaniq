@@ -1,0 +1,22 @@
+@page "/lernen/{BlockId:guid}"
+@attribute [Authorize]
+
+<PageTitle>@($"{FeedbackTexts.Runner.Title} – Edvaniq")</PageTitle>
+
+@* The session of a block of today's plan, from the link "Lernen" at each open block (#396). Loading the page again
+   brings the running session back at the step Planning kept. *@
+<h1>@FeedbackTexts.Runner.Title</h1>
+
+@if (RendererInfo.IsInteractive)
+{
+    <SessionRunnerView BlockId="BlockId" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid BlockId { get; set; }
+}

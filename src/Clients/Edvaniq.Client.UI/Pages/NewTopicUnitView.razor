@@ -5,8 +5,8 @@
 @inject ILearningMaterial Material
 
 @* The learning unit for a new topic (#358): the summary, then two or three check questions, then how it went. Without
-   check questions it ends with the summary. The session runner (#396) puts this in its step and takes the result from
-   OnFinished. *@
+   check questions it ends with the summary. The session runner (SessionRunnerView, #396) shows it as the step of a new
+   topic and puts its way on into AfterDone. *@
 
 @* A new element for each step, read out as new. *@
 @if (State is not ViewState.Gone and not ViewState.SignedOut)
