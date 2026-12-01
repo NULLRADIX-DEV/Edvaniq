@@ -14,7 +14,6 @@
     @if (saved is not null)
     {
         <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Goal.Saved" class="goal-saved">
-            <p>@FeedbackTexts.Goal.SavedHint</p>
             @if (notFirst)
             {
                 <p>@FeedbackTexts.Goal.NotFirst</p>
@@ -69,14 +68,25 @@
     }
 </div>
 
-@if (saved is not null)
+@if (saved is not null && notFirst)
 {
-    @* Only what failed on the way goes again, the goal is there. *@
-    <StateActions Href="themen" LinkText="@FeedbackTexts.Goal.SavedLink"
-                  ActionText="@(pendingTopics.Count > 0 && !topicsSignedOut ? (saving ? FeedbackTexts.Goal.Saving : FeedbackTexts.Goal.TopicsRetry) : null)"
-                  OnAction="AddTopicsAsync">
-        <a href="lernziele">@FeedbackTexts.Goal.ToGoals</a>
-    </StateActions>
+    @* Content still files material under the first goal, later goals skip this step *@
+    <StateActions Href="lernziele" LinkText="@FeedbackTexts.Goal.ToGoals" ActionText="@TopicsRetryText" OnAction="AddTopicsAsync" />
+}
+else if (saved is not null)
+{
+    <section class="goal-step" aria-labelledby="goal-step-heading">
+        <h2 id="goal-step-heading" tabindex="-1" @ref="stepHeading">@FeedbackTexts.Goal.MaterialStep</h2>
+        <p>@FeedbackTexts.Goal.MaterialHint</p>
+
+        @* Skip goes first, the keyboard shouldn't have to cross the whole material *@
+        <StateActions Href="@GoalList.MaterialLaterHref" LinkText="@FeedbackTexts.Goal.MaterialSkip" ActionText="@TopicsRetryText"
+                      OnAction="AddTopicsAsync">
+            <a href="themen">@FeedbackTexts.Goal.ToTopics</a>
+        </StateActions>
+
+        <MaterialView />
+    </section>
 }
 else
 {
@@ -262,6 +272,10 @@ else
     private string? focusNext;
 
     private bool IsExam => kind == LearningGoalValues.ExamPreparation;
+
+    // Only what failed on the way goes again, the goal is there.
+    private string? TopicsRetryText =>
+        pendingTopics.Count > 0 && !topicsSignedOut ? (saving ? FeedbackTexts.Goal.Saving : FeedbackTexts.Goal.TopicsRetry) : null;
 
     private bool Unsaved => saved is null
         && (kind is not null || !string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(goal) || TopicsToAdd.Count > 0);
@@ -564,6 +578,11 @@ else
                 saved = outcome.Value;
                 signedOut = false;
                 notFirst = !outcome.Value!.InPlan;
+                if (!notFirst)
+                {
+                    focusNext = "heading";
+                }
+
                 break;
             case CallResult.SignedOut:
                 signedOut = true;

@@ -357,18 +357,20 @@ internal static class Material
     public static readonly Guid BlockId = Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a62");
 
     // Planning's learning goals: none yet, and a new one comes back as it was sent. What was sent lands in the list.
-    public static Task AnswerGoalsAsync(IPage page, List<string> created) =>
-        page.RouteAsync("**/api/planning/learning-goals", route =>
+    public static Task AnswerGoalsAsync(IPage page, List<string> created)
+    {
+        var listed = new List<object>();
+        return page.RouteAsync("**/api/planning/learning-goals", route =>
         {
             if (route.Request.Method != "POST")
             {
-                return FulfillAsync(route, Array.Empty<object>());
+                return FulfillAsync(route, listed.ToArray());
             }
 
             created.Add(route.Request.PostData ?? "");
             using var sent = JsonDocument.Parse(route.Request.PostData ?? "{}");
             var goal = sent.RootElement;
-            return FulfillAsync(route, new
+            var saved = new
             {
                 id = Guid.NewGuid(),
                 kind = goal.GetProperty("kind").GetString(),
@@ -379,8 +381,12 @@ internal static class Material
                 outputLanguage = goal.GetProperty("outputLanguage").GetString(),
                 goal = goal.GetProperty("goal").GetString(),
                 createdAt = DateTime.UnixEpoch,
-            }, 201);
+                inPlan = listed.Count == 0,
+            };
+            listed.Add(saved);
+            return FulfillAsync(route, saved, 201);
         });
+    }
 
     // The overview's list: an exam goal the plan follows, with a name that is one long word, and a free one next to it.
     public static readonly object[] Goals =
