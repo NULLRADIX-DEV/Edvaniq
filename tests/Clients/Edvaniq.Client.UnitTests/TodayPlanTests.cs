@@ -67,6 +67,26 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Equal("10 Minuten", block.QuerySelector(".plan-minutes")!.TextContent);
     }
 
+    // #396: an open block leads into its session, a done one or one without an id has no link
+    [Fact]
+    public void OpenBlocks_LeadIntoTheirSession()
+    {
+        Guid open = Guid.Parse("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e01"), done = Guid.Parse("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e02");
+        var page = Render(new FakeTodayPlan().Answer(Plan(
+            new PlanBlock(Respiration, 15, BlockKind.Review, Done: true, Id: done),
+            new PlanBlock(LightReaction, 20, BlockKind.Learn, Id: open),
+            new PlanBlock(Photosynthesis, 10, BlockKind.Learn))));
+
+        var blocks = page.FindAll(".plan-block");
+        Assert.Empty(blocks[0].QuerySelectorAll(".learn-link"));
+        var learn = Assert.Single(blocks[1].QuerySelectorAll(".learn-link"));
+        Assert.Equal($"lernen/{open:D}", learn.GetAttribute("href"));
+        Assert.Equal("Lernen zu „Lichtreaktion“", learn.TextContent);
+        Assert.Equal(FeedbackTexts.Runner.LearnTopicOf("Lichtreaktion"), learn.QuerySelector(".visually-hidden")!.TextContent.Trim());
+        Assert.Empty(blocks[2].QuerySelectorAll(".learn-link"));
+        Assert.All(blocks, block => Assert.Single(block.QuerySelectorAll(".practice-link")));
+    }
+
     // AC1: back from practice the plan is asked anew and shows the new order, without a loading hint in between.
     [Fact]
     public void AfterAnAnswer_TheReturnShowsTheNewPlan()

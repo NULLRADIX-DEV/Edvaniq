@@ -1,0 +1,10 @@
+@* #396: into a block's session, topic name for screen readers, the space sits in the expression *@
+<a class="learn-link" href="lernen/@BlockId.ToString("D")">@FeedbackTexts.Runner.Learn<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(Name)}")</span></a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid BlockId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

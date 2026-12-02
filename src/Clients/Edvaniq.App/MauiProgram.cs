@@ -62,6 +62,7 @@ public static class MauiProgram
 		builder.Services.AddScoped<IPasswordChange>(services => new HttpPasswordChange(Watched(services)));
 		builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgress(Watched(services)));
 		builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
+		builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
 
 		builder.Services.AddSingleton<WindowReturnSignal>();
 		builder.Services.AddSingleton<IReturnSignal>(services => services.GetRequiredService<WindowReturnSignal>());

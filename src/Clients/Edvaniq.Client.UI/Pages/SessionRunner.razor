@@ -1,0 +1,21 @@
+@page "/lernen/{BlockId:guid}"
+@attribute [Authorize]
+
+<PageTitle>@($"{FeedbackTexts.Runner.Title} – Edvaniq")</PageTitle>
+
+@* #396: a block's session, a reload brings it back at the step Planning kept *@
+<h1>@FeedbackTexts.Runner.Title</h1>
+
+@if (RendererInfo.IsInteractive)
+{
+    <SessionRunnerView BlockId="BlockId" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid BlockId { get; set; }
+}
