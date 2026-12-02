@@ -42,6 +42,22 @@ public sealed class HttpLearningMaterialTests
         Assert.Equal("Grund.", Assert.Single(outcome.Value!).FailureReason);
     }
 
+    // #285: a file names its kind, a pasted text none.
+    [Fact]
+    public async Task Documents_NameTheKindOfFile()
+    {
+        var material = Material(Json($$"""
+            [{"id":"{{DocumentId}}","title":"Skript","status":"Ready","createdAt":"2026-11-11T09:00:00Z","source":"File","format":"Pdf"},
+             {{DocumentJson}}]
+            """));
+
+        var outcome = await material.ListDocumentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [(DocumentSource.File, DocumentFormats.Pdf), (DocumentSource.Text, null)],
+            outcome.Value!.Select(document => (document.Source, document.Format)));
+    }
+
     // The tree of Knowledge, both levels with the document they came from.
     [Fact]
     public async Task Topics_AreAskedFromKnowledge_AsATree()

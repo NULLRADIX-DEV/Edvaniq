@@ -1,3 +1,5 @@
+using Edvaniq.Client.Core;
+
 namespace Edvaniq.Client.UI.Feedback;
 
 // Every feedback text of the app, in one place so the rules in docs/ux-texts.md can be checked against all of them.
@@ -337,6 +339,30 @@ public static class FeedbackTexts
     }
 
     // When the login ran out or ended elsewhere. What was not sent yet stays (Shell/Drafts).
+    // #285: the list of every document on the topics page
+    public static class MaterialList
+    {
+        public const string Heading = "Dein Material";
+
+        public static string KindOf(DocumentSource source, string? format) => (source, format) switch
+        {
+            (DocumentSource.Text, null) => "Eingefügter Text",
+            (_, DocumentFormats.Pdf) => "PDF",
+            (_, DocumentFormats.Docx) => "Word-Dokument",
+            (_, DocumentFormats.Text) => "Textdatei",
+            (_, DocumentFormats.Markdown) => "Markdown-Datei",
+            _ => "Datei",
+        };
+
+        public static string StatusOf(DocumentStatus status) => status switch
+        {
+            DocumentStatus.Uploaded => "Wartet auf die Analyse",
+            DocumentStatus.Analyzing => "Wird analysiert",
+            DocumentStatus.Ready => "Bereit",
+            _ => "Fehlgeschlagen",
+        };
+    }
+
     public static class Session
     {
         public const string Ended = "Deine Anmeldung ist abgelaufen.";

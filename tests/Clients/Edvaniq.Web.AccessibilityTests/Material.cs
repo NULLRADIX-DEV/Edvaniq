@@ -437,6 +437,14 @@ internal static class Material
             }).ToArray());
         });
 
+    // #285: Content restarts a failed document and answers with it, asked ids land in the list
+    public static Task AnswerRetryAsync(IPage page, object started, List<string> retried) =>
+        page.RouteAsync("**/api/content/documents/*/retry", route =>
+        {
+            retried.Add(route.Request.Url.Split('/')[^2]);
+            return FulfillAsync(route, started, 202);
+        });
+
     private static Task FulfillAsync(IRoute route, object body, int status = 200) =>
         route.FulfillAsync(new RouteFulfillOptions
         {
