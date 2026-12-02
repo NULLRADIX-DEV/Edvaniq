@@ -48,8 +48,7 @@ public sealed class SessionResultRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    // Nothing else of the results goes through: no other method and no id that isn't one. Starting, reading and moving
-    // on a session have their own routes (SessionRouteTests).
+    // Nothing else of the results goes through, sessions have their own routes in SessionRouteTests
     [Theory]
     [InlineData("POST", Path)]
     [InlineData("DELETE", Path)]

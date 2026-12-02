@@ -62,7 +62,7 @@ public sealed class HttpSessionsTests
         Assert.Equal((CallResult.Ok, 2, true), (outcome.Result, outcome.Value!.CurrentStep, outcome.Value.Bonus));
     }
 
-    // Planning answers 404 for a session that isn't there and for another user's.
+    // Planning answers 404 for a missing session and for another user's
     [Fact]
     public async Task Get_Unknown_IsNotFound()
     {
@@ -105,7 +105,7 @@ public sealed class HttpSessionsTests
         Assert.False(outcome.Value.Running);
     }
 
-    // Planning's sentence for a block that is done or a session that has ended is for the user.
+    // Planning's sentence for a done block or an ended session is for the user
     [Fact]
     public async Task Conflict_IsRejected_WithPlanningsSentence()
     {

@@ -86,7 +86,7 @@ public sealed class HttpTodayPlanTests
         Assert.Equal(expected, outcome.Value.DailyGoal);
     }
 
-    // #396: the block's id is what a session starts with. A host before that sends none.
+    // #396: a session starts with the block's id, older hosts send none
     [Fact]
     public async Task Get_ReadsTheBlockIds()
     {

@@ -2,10 +2,7 @@
 @implements IDisposable
 @inject ISessions Sessions
 
-@* The session of a block (#396): the review, empty until M4 and so left out, the unit of a new topic, the quiz, then
-   what it brought. Planning keeps where the user is; this view only shows the step it names and moves it on. Each step
-   is the building block that has it already (NewTopicUnitView, BlockQuizView, SessionResultView). The closing screen is
-   #405, hints about a session on another device or a lost connection are #397. *@
+@* #396: review, new topic unit, quiz, result. Planning keeps the step, this view shows it *@
 
 @if (State is ViewState.Step or ViewState.Done)
 {
@@ -111,8 +108,7 @@
                     </BlockQuizView>
                     break;
                 default:
-                    @* A review with content (M4) or a step Planning added later: said so, and the way on stays. An
-                       empty step only shows when nothing comes after it, then there is nothing to say about it. *@
+                    @* A review with content or a later step says so and keeps the way on, an empty one says nothing *@
                     @if (!step.Empty)
                     {
                         <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.UnknownStep" class="runner-unknown">
@@ -126,7 +122,7 @@
             }
         </div>
 
-        @* Breaking off asks first, in the page and not in a dialog. Going on learning leaves everything as it was. *@
+        @* Breaking off asks first in the page, no dialog. Going on learning leaves everything as it was *@
         @if (confirming)
         {
             <section class="runner-confirm" aria-labelledby="runner-confirm-heading" @onkeydown="ConfirmKey">
@@ -170,8 +166,7 @@
     private SessionInfo? session;
     private string? trace;
 
-    // Ended: the session is over and it wasn't this view, Planning said so on a step. EndedHere: finished or broken off
-    // with a click here.
+    // Ended: Planning said on a step the session is over. EndedHere: finished or broken off here
     private bool ended;
     private bool endedHere;
 
@@ -201,8 +196,7 @@
         Done,
     }
 
-    // Skipping: the session stands on an empty step (the review until M4) and moves on to the next one, still part of
-    // the start for the user.
+    // Skipping: moving on from an empty step like the review until M4, still the start for the user
     private ViewState State => this switch
     {
         { startFailure: CallResult.SignedOut } => ViewState.SignedOut,
@@ -217,7 +211,7 @@
         _ => ViewState.Ended,
     };
 
-    // The steps the user sees: none that is empty, unless the user stands on it and it can't be left out.
+    // Steps the user sees: none empty, unless the user stands on it and it can't be left out
     private List<int> Shown => session is null
         ? []
         : [.. Enumerable.Range(0, session.Steps.Count).Where(index => !session.Steps[index].Empty || index == session.CurrentStep)];
@@ -293,8 +287,7 @@
         }
     }
 
-    // Starts the block's session or brings back the one already running, at the step Planning kept. Only a retry moves
-    // the focus, on the first load it stays where the page put it.
+    // Starts the block's session or brings back the running one at its step, only a retry moves focus
     private async Task StartAsync(bool focus)
     {
         if (busy)
@@ -366,7 +359,7 @@
         focusAbort = true;
     }
 
-    // Escape closes the question like anything else that opens, the focus goes back to where it came from.
+    // Escape closes the question like any popup, the focus goes back where it came from
     private void ConfirmKey(KeyboardEventArgs key)
     {
         if (key.Key == "Escape")
@@ -375,8 +368,7 @@
         }
     }
 
-    // A step that didn't get through keeps the step and offers the same call again. Planning saying the session is over
-    // ends it here too. A login that ran out is the shell's (SessionEndedNotice), the step stays for after it.
+    // A failed step stays with a retry, Planning ending it ends it here, a lost login is the shell's
     private async Task CallAsync(Func<Task<CallOutcome<SessionInfo>>> call, string failed, bool focus, bool ending)
     {
         if (busy)

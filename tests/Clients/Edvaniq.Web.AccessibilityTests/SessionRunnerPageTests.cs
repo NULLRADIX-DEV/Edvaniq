@@ -4,9 +4,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #396: a block's session from the plan to its end with the keyboard only, on a phone and on a desktop. The step list
-// marks where the user is, the focus follows each step to its heading, nothing scrolls sideways, and each state passes
-// axe-core. Breaking off asks first and goes with the keyboard too.
+// #396: a block's session from plan to end by keyboard on phone and desktop, each state passes axe
 public sealed class SessionRunnerPageTests(WebShell shell)
 {
     private static string Path => $"/lernen/{Material.BlockId}";

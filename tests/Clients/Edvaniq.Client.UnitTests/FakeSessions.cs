@@ -2,8 +2,7 @@ using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UnitTests;
 
-// Planning's sessions for one session: a start brings it, advance only moves it forward, complete and abort end it.
-// An answer queued for a call comes once instead, in order. Remembers every call.
+// One session as Planning keeps it, queued answers come once in order, every call is remembered
 internal sealed class FakeSessions(SessionInfo session) : ISessions
 {
     private readonly Dictionary<string, Queue<CallOutcome<SessionInfo>>> answers = [];

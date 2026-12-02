@@ -5,8 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Edvaniq.Client.Core;
 
-// Talks to Planning through the web host, which wants a login. The HttpClient carries the base address of the host and
-// keeps the session cookie.
+// Talks to Planning through the web host, the HttpClient brings the host address and the cookie
 public sealed class HttpSessions(HttpClient http) : ISessions
 {
     public const string Path = "api/planning/sessions";
@@ -66,7 +65,7 @@ internal sealed record StartBody(Guid BlockId);
 
 internal sealed record AdvanceBody(int Step);
 
-// Names come as strings, so a new step or outcome from Planning shows as unknown instead of breaking the page.
+// Names come as strings, a new step or outcome from Planning shows as unknown and breaks nothing
 internal sealed record SessionBody(
     Guid Id,
     Guid BlockId,

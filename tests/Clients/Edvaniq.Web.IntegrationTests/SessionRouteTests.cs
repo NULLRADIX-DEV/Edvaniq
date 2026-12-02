@@ -5,8 +5,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// #396: the runner starts a session, reads it, moves it on and ends it through the web host. Only signed in, with the
-// user's token instead of the browser's cookie.
+// #396: the runner starts, reads, moves on and ends a session through the web host, signed in only
 public sealed class SessionRouteTests
 {
     private const string Id = "0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
@@ -57,7 +56,7 @@ public sealed class SessionRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    // No active session, bonus review or activity yet (#397, #408, M3-063), no other step and no id that isn't one.
+    // No active session, bonus review or activity yet, no other step and no malformed id
     [Theory]
     [InlineData("GET", "/api/planning/sessions")]
     [InlineData("GET", "/api/planning/sessions/bonus")]

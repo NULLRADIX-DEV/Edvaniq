@@ -10,8 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #396: the runner takes a block's session step by step. The empty review is left out, the unit of a new topic and the
-// quiz are the building blocks that have them, at the end what the session brought. Breaking off asks first.
+// #396: a block's session step by step, empty review left out, breaking off asks first
 public sealed class SessionRunnerTests : BunitContext
 {
     private static readonly Guid Topic = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
@@ -40,8 +39,7 @@ public sealed class SessionRunnerTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-    // AC: a learning block for a new topic. The empty review doesn't show, the unit comes first, then the quiz with the
-    // size the session names, then the end with the result. Each step names where the user is, the focus follows it.
+    // AC: a new topic block skips the empty review, then unit, sized quiz and result, focus follows
     [Fact]
     public void NewTopic_LeavesOutTheReview_ThenUnitQuizAndResult()
     {
@@ -83,8 +81,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
     }
 
-    // AC: a review block, or a topic that was introduced already, goes straight into the quiz. A quiz step without a
-    // size gets the quiz's own.
+    // AC: a review block or an introduced topic goes straight to the quiz, default size if none
     [Fact]
     public void WithoutUnit_GoesStraightIntoTheQuiz()
     {
@@ -150,8 +147,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
     }
 
-    // AC: breaking off asks in the page first, from the unit and from the quiz. Yes ends the session as broken off,
-    // once, and shows what was answered.
+    // AC: breaking off asks in the page first, yes ends the session once and shows what was answered
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -178,7 +174,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
     }
 
-    // AC: "Weiterlernen", or Escape, leaves everything as it was and takes the focus back to the button.
+    // AC: Weiterlernen or Escape leaves everything as it was and takes the focus back to the button
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -231,7 +227,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal([StartCall, call], sessions.Calls);
     }
 
-    // AC: a block that left the plan or is done already is a hint with the way home, no error page.
+    // AC: a block gone from the plan or done already is a hint with the way home, no error page
     [Theory]
     [InlineData(CallResult.NotFound, FeedbackTexts.Runner.BlockGone, FeedbackTexts.Runner.BlockGoneHint)]
     [InlineData(CallResult.Rejected, FeedbackTexts.Runner.BlockDone, FeedbackTexts.Runner.BlockDoneHint)]
@@ -249,7 +245,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal([StartCall], sessions.Calls);
     }
 
-    // A start that didn't get through offers the same start again and the way home.
+    // A failed start offers the same start again and the way home
     [Fact]
     public void StartFailed_OffersARetry()
     {
@@ -287,7 +283,7 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
     }
 
-    // A step that didn't get through keeps the step and offers the same call again.
+    // A failed step stays and offers the same call again
     [Fact]
     public void StepFailed_KeepsTheStep_AndOffersARetry()
     {

@@ -67,8 +67,7 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Equal("10 Minuten", block.QuerySelector(".plan-minutes")!.TextContent);
     }
 
-    // #396: an open block leads into its session, with the topic's name for a screen reader. A done block has nothing
-    // left to learn today, and a block without an id (a host before #396) can't start one. Practice stays at every block.
+    // #396: an open block leads into its session, a done one or one without an id has no link
     [Fact]
     public void OpenBlocks_LeadIntoTheirSession()
     {

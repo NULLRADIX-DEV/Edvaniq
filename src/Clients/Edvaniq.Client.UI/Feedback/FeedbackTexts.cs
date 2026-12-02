@@ -290,8 +290,7 @@ public static class FeedbackTexts
         public const string DoneHint = "Damit hast du einen guten Einstieg in das Thema. Die nächsten Einheiten bauen darauf auf.";
     }
 
-    // The learning session of a block, step after step (#396). Not "Session" above, that one is the login. {0}, {1} are
-    // numbers, {2} the name of the step.
+    // #396: a block's learning session, not the login one above. {0} and {1} are numbers, {2} the step
     public static class Runner
     {
         public const string Title = "Lernsession";
@@ -325,7 +324,7 @@ public static class FeedbackTexts
 
         public const string Complete = "Session abschließen";
 
-        // A step this version of the app can't show yet, a review with content for instance (M4).
+        // A step this app version can't show yet, like a review with content in M4
         public const string UnknownStep = "Diesen Schritt kann die App noch nicht anzeigen.";
 
         public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";

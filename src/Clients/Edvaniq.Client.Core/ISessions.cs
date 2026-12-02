@@ -1,17 +1,15 @@
 namespace Edvaniq.Client.Core;
 
-// The learning sessions of the user, from Planning through the web host (#376, #393, #395, #396).
+// The user's learning sessions, from Planning through the web host
 public interface ISessions
 {
-    // Starts the session of a block of today's plan, or brings back the one the user already has (Existing).
-    // Rejected with Planning's sentence when the block is done, NotFound with it when the block left the plan.
+    // Starts the session of a block of today's plan or brings back the user's running one
     Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default);
 
-    // The session as it is now. NotFound for one that isn't there or is another user's.
+    // The session as it is now, NotFound for a missing one or another user's
     Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
-    // Only forward, a step at or before the current one changes nothing. Rejected with Planning's sentence once the
-    // session has ended, a topic that left the goal ends it too.
+    // Only forward. Rejected once ended, a topic gone from the goal ends it
     Task<CallOutcome<SessionInfo>> AdvanceAsync(Guid sessionId, int step, CancellationToken cancellationToken = default);
 
     // Both give the session as it is when it has ended already.
@@ -20,9 +18,7 @@ public interface ISessions
     Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default);
 }
 
-// Existing: the user had this session already, a start brought it back. Steps in their fixed order (#377), CurrentStep
-// the index the user is at. Outcome null for one this client doesn't know yet. Bonus: a bonus review, its block is no
-// block of the plan.
+// Existing: brought back a running one. CurrentStep indexes Steps, Bonus marks a bonus review
 public sealed record SessionInfo(
     Guid Id,
     Guid BlockId,
@@ -36,8 +32,7 @@ public sealed record SessionInfo(
     public bool Running => Outcome == SessionOutcome.Running;
 }
 
-// Kind null for a step this client doesn't know yet. Empty: nothing to do in it, the review until M4. Questions: the
-// size of the quiz, if Planning gives one.
+// Kind null when unknown, Empty means nothing to do until M4, Questions is the quiz size if given
 public sealed record SessionStep(SessionStepKind? Kind, bool Empty, int? Questions);
 
 public enum SessionStepKind

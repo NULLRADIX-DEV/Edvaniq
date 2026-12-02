@@ -82,8 +82,7 @@ internal static class Material
 
     // Today's plan as Planning answers it: a review of the topic and learn time for both subtopics, one of them the
     // long word. Without blocks it says why with emptyReason.
-    // The first `done` blocks are finished (#383), all three reach the goal. Each block has its id (#396), the learn
-    // block of "Lichtreaktion" is BlockId.
+    // First done blocks are finished, all three reach the goal, Lichtreaktion's learn block is BlockId
     public static object Plan(string? emptyReason = null, bool masteryAvailable = true, int? daysToExam = null, int done = 0) => new
     {
         studyDay = new DateOnly(2026, 11, 11),
@@ -367,11 +366,7 @@ internal static class Material
 
     public static readonly Guid SessionId = Guid.Parse("3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c63");
 
-    // A block's session (#396) as Planning keeps it, with what its steps need. The learn block of "Lichtreaktion"
-    // (BlockId) is a new topic: the empty review, the unit, then a quiz of two questions. Any other block goes from the
-    // review straight to the quiz. The unit has one check question (right is "In den Thylakoiden"), the quiz two (right
-    // are "Wahr" and "In den Chloroplasten"). Each call to the session lands in calls ("start", "advance 1", "complete",
-    // "abort"), the size each quiz was asked for in sizes. The result counts the answers that came.
+    // #396: Lichtreaktion is a new topic with unit and two-question quiz, others go straight to quiz
     public static async Task AnswerSessionAsync(IPage page, List<string> calls, List<int> sizes)
     {
         Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
