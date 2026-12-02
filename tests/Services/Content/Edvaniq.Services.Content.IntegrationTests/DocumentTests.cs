@@ -28,6 +28,9 @@ public sealed class DocumentTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = (await response.Content.ReadFromJsonAsync<DocumentDto>(TestContext.Current.CancellationToken))!;
         Assert.Equal(("Photosynthese", "Uploaded", DateTimeKind.Utc), (created.Title, created.Status, created.CreatedAt.Kind));
+
+        // #285: a pasted text has no file format, the field is there and empty.
+        Assert.Null(created.Format);
         Assert.Equal($"/documents/{created.Id}", response.Headers.Location?.OriginalString);
 
         // Read back from the database, which keeps microseconds only.
@@ -110,5 +113,5 @@ public sealed class DocumentTests(ServiceFactory service) : IClassFixture<Servic
         return problem.GetProperty("errors").Deserialize<Dictionary<string, string[]>>()!;
     }
 
-    private sealed record DocumentDto(Guid Id, string Title, string Status, DateTime CreatedAt);
+    private sealed record DocumentDto(Guid Id, string Title, string Status, DateTime CreatedAt, string? Format = "missing");
 }

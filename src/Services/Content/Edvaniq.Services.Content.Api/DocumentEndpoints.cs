@@ -155,16 +155,17 @@ internal sealed record SectionResponse(Guid SectionId, int Position, int? PageFr
 // names the reason on the fixed list of #283 (Unreadable, NoText, TooLarge, LimitReached, AiUnavailable, Inappropriate,
 // Unknown), so a client can tell reasons apart without reading the text. Origin is material or synthetic (Origins), what
 // comes from a synthetic document has no material behind it (#349).
+// #285: Format is the kind of an uploaded file, Pdf, Docx, Text or Markdown, null for pasted text
 internal sealed record DocumentResponse(
-    Guid Id, string Title, string Status, string? FailureReason, DateTime CreatedAt, string Source, string? FailureCode, string Origin)
+    Guid Id, string Title, string Status, string? FailureReason, DateTime CreatedAt, string Source, string? FailureCode, string Origin, string? Format)
 {
     public static DocumentResponse From(Document document) =>
         new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin));
+            Origins.Name(document.Origin), document.FileFormat?.ToString());
 
     public static DocumentResponse From(DocumentSummary document) =>
         new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin));
+            Origins.Name(document.Origin), document.Format?.ToString());
 
     private static string SourceOf(bool isFromFile) => isFromFile ? "File" : "Text";
 }

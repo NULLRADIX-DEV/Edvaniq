@@ -41,6 +41,7 @@ public sealed class FileUploadTests(ServiceFactory service) : IClassFixture<Serv
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
         Assert.Equal("Uploaded", body.GetProperty("status").GetString());
         Assert.Equal("File", body.GetProperty("source").GetString());
+        Assert.Equal(format.ToString(), body.GetProperty("format").GetString());
         Assert.Equal(Path.GetFileNameWithoutExtension(name), body.GetProperty("title").GetString());
 
         var stored = Assert.Single(await DocumentsOfAsync(alice));
@@ -50,6 +51,9 @@ public sealed class FileUploadTests(ServiceFactory service) : IClassFixture<Serv
         using var list = await client.GetAsync("/documents", Cancel);
         var listed = Assert.Single((await list.Content.ReadFromJsonAsync<JsonElement>(Cancel)).EnumerateArray());
         Assert.Equal(("Uploaded", "File"), (listed.GetProperty("status").GetString(), listed.GetProperty("source").GetString()));
+
+        // #285: the list names the kind of file.
+        Assert.Equal(format.ToString(), listed.GetProperty("format").GetString());
     }
 
     // #202: deleting a document from a file takes the file along, bytes and row. Someone else's file stays.

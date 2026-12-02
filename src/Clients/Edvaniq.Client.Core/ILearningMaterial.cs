@@ -40,7 +40,17 @@ public sealed record DocumentInfo(
     DateTimeOffset CreatedAt,
     string? FailureReason = null,
     DocumentSource Source = DocumentSource.Text,
-    string? Origin = null);
+    string? Origin = null,
+    string? Format = null);
+
+// #285: file kinds as Content names them, null for pasted text, an unknown one is just a file
+public static class DocumentFormats
+{
+    public const string Pdf = "Pdf";
+    public const string Docx = "Docx";
+    public const string Text = "Text";
+    public const string Markdown = "Markdown";
+}
 
 // As Content names them (#349, #411). Only synthetic is text the AI wrote without material. Demo and anything this app
 // doesn't know yet count as material: they have a real source.

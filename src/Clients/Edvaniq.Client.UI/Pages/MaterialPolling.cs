@@ -1,7 +1,6 @@
 namespace Edvaniq.Client.UI.Pages;
 
-// How often the topics page asks for the state of the newest text, and for how long. An analysis takes from seconds to
-// minutes. Tests register shorter times.
+// How often and how long the topics page asks while a text is analyzed, tests set shorter times
 public sealed record MaterialPolling(TimeSpan Interval, TimeSpan SlowInterval, TimeSpan SlowAfter, TimeSpan AnalysisLimit)
 {
     public static readonly MaterialPolling Default = new(

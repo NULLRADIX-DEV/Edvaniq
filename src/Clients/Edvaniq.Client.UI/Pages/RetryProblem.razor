@@ -1,0 +1,25 @@
+@* Why a new analysis didn't start: a limit holds it up or it didn't get through *@
+@if (Limit.Count > 0)
+{
+    <Notice Kind="NoticeKind.Warning" class="material-retry-limit">
+        @foreach (var message in Limit)
+        {
+            <p>@message</p>
+        }
+    </Notice>
+}
+else if (Failed)
+{
+    <ConnectionProblem Title="@FeedbackTexts.Retry.NotThrough" TraceId="@TraceId" />
+}
+
+@code {
+    [Parameter]
+    public IReadOnlyList<string> Limit { get; set; } = [];
+
+    [Parameter]
+    public bool Failed { get; set; }
+
+    [Parameter]
+    public string? TraceId { get; set; }
+}

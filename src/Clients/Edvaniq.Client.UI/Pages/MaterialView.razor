@@ -46,18 +46,9 @@
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.AnalysisFailed, latest!.Title)" class="material-failed">
                 <p>@(latest.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>
             </Notice>
-            @if (retryLimit.Count > 0)
+            @if (retried == latest.Id)
             {
-                <Notice Kind="NoticeKind.Warning" class="material-retry-limit">
-                    @foreach (var message in retryLimit)
-                    {
-                        <p>@message</p>
-                    }
-                </Notice>
-            }
-            else if (retryFailed)
-            {
-                <ConnectionProblem Title="@FeedbackTexts.Retry.NotThrough" TraceId="@retryTrace" />
+                <RetryProblem Limit="retryLimit" Failed="retryFailed" TraceId="@retryTrace" />
             }
             break;
         case ViewState.Ready:
@@ -79,7 +70,8 @@
         <StateActions ActionText="@FeedbackTexts.Material.KeepWaiting" OnAction="StartFollowing" />
         break;
     case ViewState.Failed:
-        <StateActions ActionText="@(retrying ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button)" OnAction="RetryAnalysisAsync" />
+        <StateActions ActionText="@(retrying == latest!.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button)"
+                      OnAction="() => RetryAnalysisAsync(latest)" />
         break;
     case ViewState.Ready when !reviewSkipped && topics.Count > 0:
         <div class="state-actions material-review">
@@ -87,6 +79,45 @@
             <button type="button" class="button-secondary material-skip" @onclick="SkipReview">@FeedbackTexts.Material.ReviewSkip</button>
         </div>
         break;
+}
+
+@* #285: every document with kind and status, only the newest one is announced above *@
+@if (State is not ViewState.SignedOut and not ViewState.Loading && documents.Count > 0)
+{
+    <section class="material-section" aria-labelledby="material-list-heading">
+        <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
+        <ul class="material-list">
+            @foreach (var document in documents)
+            {
+                <li @key="document.Id" class="material-item">
+                    <p class="material-item-title">@document.Title</p>
+                    <p class="material-item-meta">
+                        <span class="material-item-kind">@FeedbackTexts.MaterialList.KindOf(document.Source, document.Format)</span>
+                        <span class="material-item-status material-item-@document.Status.ToString().ToLowerInvariant()">
+                            <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document.Status)
+                        </span>
+                    </p>
+                    @if (document.Status == DocumentStatus.Failed)
+                    {
+                        <p class="material-item-reason">@(document.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>
+                        @* The newest one says it in the region above already. *@
+                        <LiveRegion class="material-item-problem">
+                            @if (retried == document.Id && document.Id != latest?.Id)
+                            {
+                                <RetryProblem Limit="retryLimit" Failed="retryFailed" TraceId="@retryTrace" />
+                            }
+                        </LiveRegion>
+                        @* Stays enabled while it starts: a disabled button would lose the keyboard focus. *@
+                        var retryText = retrying == document.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button;
+                        <button type="button" class="button-secondary material-retry" aria-label="@($"{retryText}: {document.Title}")"
+                                @onclick="() => RetryAnalysisAsync(document)">
+                            @retryText
+                        </button>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
 }
 
 @if (State is not ViewState.SignedOut and not ViewState.Loading)
@@ -221,6 +252,9 @@
 
     // The newest of the user's documents, the page follows it until its topics are there.
     private DocumentInfo? latest;
+
+    // #285: all of them, newest first, for the list of material
+    private IReadOnlyList<DocumentInfo> documents = [];
     private IReadOnlyList<TopicInfo> topics = [];
 
     private string title = "";
@@ -239,9 +273,12 @@
     private bool focusTopics;
     private ElementReference topicsHeading;
 
-    private bool retrying;
+    private Guid? retrying;
     private bool retryFailed;
     private string? retryTrace;
+
+    // The document the last retry was for, its messages show at it.
+    private Guid? retried;
 
     // A limit holds the new try up: why, and when it goes on. The button stays for later.
     private IReadOnlyList<string> retryLimit = [];
@@ -295,8 +332,18 @@
     // the documents. So a Ready document always comes with its topics, also when they are all known from earlier texts and
     // none carries its id.
     // A file is read by the worker first, it counts as in analysis like a pasted text.
-    private bool IsAnalyzing =>
-        latest?.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded;
+    private bool IsAnalyzing => latest is { } newest && Running(newest);
+
+    private bool AnyRunning => documents.Any(Running);
+
+    private static bool Running(DocumentInfo document) => document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded;
+
+    private static NoticeKind SymbolOf(DocumentStatus status) => status switch
+    {
+        DocumentStatus.Ready => NoticeKind.Success,
+        DocumentStatus.Failed => NoticeKind.Error,
+        _ => NoticeKind.Info,
+    };
 
     // The text binds on change, a binding on input would send a long text across with every key. Until the change comes,
     // TypingWatch tells that something is typed.
@@ -341,7 +388,7 @@
         loadFailed = false;
         try
         {
-            if (await RefreshAsync(documents: true, life.Token))
+            if (await RefreshAsync(topicsAnyway: true, life.Token))
             {
                 StartFollowing();
             }
@@ -355,22 +402,21 @@
         }
     }
 
-    // Asks for the newest document and for the topics, these only on opening and once the analysis is over. False when
-    // that did not get through.
-    private async Task<bool> RefreshAsync(bool documents, CancellationToken cancellationToken)
+    // Documents always, topics when asked or once an analysis is over. False when it didn't get through
+    private async Task<bool> RefreshAsync(bool topicsAnyway, CancellationToken cancellationToken)
     {
-        if (documents)
+        var running = documents.Where(Running).Select(document => document.Id).ToHashSet();
+        var list = await Material.ListDocumentsAsync(cancellationToken);
+        if (!Accept(list))
         {
-            var list = await Material.ListDocumentsAsync(cancellationToken);
-            if (!Accept(list))
-            {
-                return false;
-            }
-
-            latest = list.Value!.FirstOrDefault();
+            return false;
         }
 
-        if (loading || !IsAnalyzing)
+        documents = list.Value!;
+        latest = documents.FirstOrDefault();
+        var finished = running.Any(id => documents.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
+
+        if (topicsAnyway || finished)
         {
             var found = await Material.ListTopicsAsync(cancellationToken);
             if (!Accept(found))
@@ -401,14 +447,13 @@
         }
     }
 
-    // Asks again and again while the newest text is analyzed, and stops when it is done (the topics come with that round),
-    // when it has waited long enough, or when the user leaves the page.
+    // Asks again while any text is analyzed, stops when all are done, after a while or on leaving
     private void StartFollowing()
     {
         follow?.Cancel();
         follow?.Dispose();
         gaveUp = false;
-        if (!IsAnalyzing)
+        if (!AnyRunning)
         {
             follow = null;
             return;
@@ -431,7 +476,7 @@
         refreshing = true;
         try
         {
-            if (await RefreshAsync(documents: true, life.Token))
+            if (await RefreshAsync(topicsAnyway: true, life.Token))
             {
                 // A new login in another tab counts here too.
                 signedOut = false;
@@ -452,7 +497,7 @@
         var waited = TimeSpan.Zero;
         try
         {
-            while (IsAnalyzing)
+            while (AnyRunning)
             {
                 if (waited >= polling.AnalysisLimit)
                 {
@@ -465,7 +510,7 @@
                 await Task.Delay(wait, cancellationToken);
                 waited += wait;
 
-                var through = await RefreshAsync(documents: true, cancellationToken);
+                var through = await RefreshAsync(topicsAnyway: false, cancellationToken);
                 StateHasChanged();
                 if (!through)
                 {
@@ -508,14 +553,15 @@
     // Content starts the same document again where it failed, the page follows it like a new one. A retry that doesn't
     // start, because the analysis runs again already for instance, asks for the newest state; only if the document is
     // still failed after that, the page says the retry didn't get through.
-    private async Task RetryAnalysisAsync()
+    private async Task RetryAnalysisAsync(DocumentInfo? failed)
     {
-        if (retrying || latest is not { Status: DocumentStatus.Failed } failed)
+        if (retrying is not null || failed is not { Status: DocumentStatus.Failed })
         {
             return;
         }
 
-        retrying = true;
+        retrying = failed.Id;
+        retried = failed.Id;
         retryFailed = false;
         retryLimit = [];
         try
@@ -524,7 +570,7 @@
             switch (outcome.Result)
             {
                 case CallResult.Ok:
-                    latest = outcome.Value!;
+                    Keep(outcome.Value!);
                     StartFollowing();
                     break;
                 case CallResult.SignedOut:
@@ -536,9 +582,9 @@
                     await LoadQuotaAsync();
                     break;
                 default:
-                    if (await RefreshAsync(documents: true, life.Token))
+                    if (await RefreshAsync(topicsAnyway: false, life.Token))
                     {
-                        retryFailed = latest?.Id == failed.Id && latest.Status == DocumentStatus.Failed;
+                        retryFailed = documents.Any(document => document.Id == failed.Id && document.Status == DocumentStatus.Failed);
                         retryTrace = outcome.TraceId;
                         StartFollowing();
                     }
@@ -551,8 +597,17 @@
         }
         finally
         {
-            retrying = false;
+            retrying = null;
         }
+    }
+
+    // A new or changed document from Content, without asking for the whole list again.
+    private void Keep(DocumentInfo document)
+    {
+        documents = documents.Any(known => known.Id == document.Id)
+            ? [.. documents.Select(known => known.Id == document.Id ? document : known)]
+            : [document, .. documents];
+        latest = documents.FirstOrDefault();
     }
 
     private async Task PasteAsync(string? pastedTitle, string pastedText)
@@ -581,7 +636,7 @@
         switch (outcome.Result)
         {
             case CallResult.Ok:
-                latest = outcome.Value!;
+                Keep(outcome.Value!);
                 retryFailed = false;
                 retryLimit = [];
                 title = "";
@@ -658,7 +713,7 @@
         switch (outcome.Result)
         {
             case CallResult.Ok:
-                latest = outcome.Value!;
+                Keep(outcome.Value!);
                 chosen = null;
                 uploadField++;
                 loadFailed = false;
