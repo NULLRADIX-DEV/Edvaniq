@@ -618,9 +618,15 @@ public static class FeedbackTexts
 
         public const string Saved = "Dein Lernziel ist gespeichert.";
 
-        public const string SavedHint = "Füge jetzt einen Text ein, aus dem du lernen willst.";
+        // #280: the material step after saving, skippable
+        public const string MaterialStep = "Material hinzufügen";
 
-        public const string SavedLink = "Text einfügen";
+        public const string MaterialHint =
+            "Füge einen Text ein oder lade eine Datei hoch, aus der du lernen willst. Du kannst das auch überspringen und später nachholen.";
+
+        public const string MaterialSkip = "Überspringen";
+
+        public const string ToTopics = "Weiter zu deinen Themen";
 
         public const string ToGoals = "Zu deinen Lernzielen";
 
@@ -751,6 +757,10 @@ public static class FeedbackTexts
         public const string New = "Neues Lernziel";
 
         public const string Material = "Material und Themen";
+
+        // #280: back from the assistant without material
+        public const string MaterialLater =
+            "Material kannst du jederzeit nachholen: über „Material und Themen“ an deinem Lernziel.";
 
         // {0} is the exam type, {1} the date.
         public const string ExamOn = "{0} am {1}";

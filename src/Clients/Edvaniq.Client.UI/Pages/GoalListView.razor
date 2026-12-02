@@ -30,6 +30,10 @@
         <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.Create" />
         break;
     case ViewState.Shown:
+        @if (MaterialLater)
+        {
+            <Notice Kind="NoticeKind.Info" class="goal-material-later"><p>@FeedbackTexts.GoalList.MaterialLater</p></Notice>
+        }
         <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.New" />
         <ul class="goal-list">
             @foreach (var goal in goals)
@@ -62,6 +66,10 @@
 }
 
 @code {
+    // #280: came here by skipping the material in the assistant
+    [Parameter]
+    public bool MaterialLater { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private ViewState state = ViewState.Loading;
     private IReadOnlyList<LearningGoalInfo> goals = [];

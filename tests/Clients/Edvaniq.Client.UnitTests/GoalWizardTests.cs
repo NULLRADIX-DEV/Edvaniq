@@ -27,6 +27,7 @@ public sealed class GoalWizardTests : BunitContext
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicEntries>(topics);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
         Services.AddSingleton(drafts);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -202,28 +203,63 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal("button", page.Find(".goal-actions .goal-back").GetAttribute("type"));
     }
 
-    [Fact]
-    public void FirstGoal_IsSaved_AndLeadsToTheTopics()
+    // #280 AC1: in either kind the saved goal leads on to the skippable material step
+    [Theory]
+    [InlineData(LearningGoalValues.ExamPreparation)]
+    [InlineData(LearningGoalValues.FreeLearning)]
+    public void SavedGoal_LeadsToTheMaterial_WhichCanBeSkipped(string kind)
     {
         var page = Render<GoalWizard>();
-        SaveFreeGoal(page);
+        Choose(page, kind);
+        Next(page);
+        page.Find("#goal-name").Change("C#");
+        if (kind == LearningGoalValues.ExamPreparation)
+        {
+            page.Find("#goal-exam-type").Change("Klausur");
+        }
+
+        Next(page);
+        Next(page);
+        Next(page);
+        Next(page);
 
         var saved = page.Find("[role=status] .goal-saved");
         Assert.Contains(FeedbackTexts.Goal.Saved, saved.TextContent);
         Assert.DoesNotContain(FeedbackTexts.Goal.NotFirst, saved.TextContent);
-        Assert.Equal(["themen", "lernziele"], page.FindAll(".state-actions a").Select(link => link.GetAttribute("href")));
-        Assert.Empty(page.FindAll("form"));
+        Assert.Equal(FeedbackTexts.Goal.MaterialStep, page.Find("#goal-step-heading").TextContent);
+        AssertFocused(page, "#goal-step-heading");
+        Assert.Equal(
+            [(GoalList.MaterialLaterHref, FeedbackTexts.Goal.MaterialSkip), ("themen", FeedbackTexts.Goal.ToTopics)],
+            page.FindAll(".goal-step > .state-actions a").Select(link => (link.GetAttribute("href"), link.TextContent)));
+        Assert.Empty(page.FindAll(".goal-form"));
+        Assert.NotNull(page.Find("#paste-text"));
+        Assert.NotNull(page.Find("#upload-file"));
     }
 
-    // A second goal stays next to the first one, which plan, sessions and texts follow for now.
+    // #280 AC2: no placement before M5, the material step is the last one
     [Fact]
-    public void LaterGoal_SaysThePlanFollowsTheFirst()
+    public void MaterialStep_IsTheLast()
+    {
+        var page = Render<GoalWizard>();
+        SaveFreeGoal(page);
+
+        Assert.Empty(page.FindAll(".goal-step-count"));
+        Assert.Empty(page.FindAll(".goal-actions"));
+        Assert.Single(page.FindAll("h2#goal-step-heading"));
+    }
+
+    // A later goal gets no material step, Content would file it under the first goal
+    [Fact]
+    public void LaterGoal_SaysThePlanFollowsTheFirst_AndAsksForNoMaterial()
     {
         goals.Create(CallOutcome<LearningGoalInfo>.Ok(new LearningGoalInfo(Guid.NewGuid(), "FreeLearning", "C#", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: false)));
         var page = Render<GoalWizard>();
         SaveFreeGoal(page);
 
         Assert.Contains(FeedbackTexts.Goal.NotFirst, page.Find("[role=status] .goal-saved").TextContent);
+        Assert.Equal(["lernziele"], page.FindAll(".state-actions a").Select(link => link.GetAttribute("href")));
+        Assert.Empty(page.FindAll("#goal-step-heading"));
+        Assert.Empty(page.FindAll("#paste-text"));
     }
 
     [Fact]

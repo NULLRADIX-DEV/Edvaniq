@@ -73,8 +73,12 @@ public sealed class GoalWizardPageTests(WebShell shell)
         await keys.PressAsync("Tab");
         await keys.PressAsync("Enter");
 
+        // #280: saved, the assistant goes on to the material.
         await Assertions.Expect(page.Page.Locator("[role=status] .goal-saved")).ToBeVisibleAsync();
-        await CheckAsync(page.Page, "saved");
+        await Assertions.Expect(heading).ToHaveTextAsync("Material hinzufügen");
+        await Assertions.Expect(heading).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator("#paste-text")).ToBeVisibleAsync();
+        await CheckAsync(page.Page, "material step");
         using var sent = JsonDocument.Parse(Assert.Single(created));
         var goal = sent.RootElement;
         Assert.Equal("ExamPreparation", goal.GetProperty("kind").GetString());
@@ -88,12 +92,18 @@ public sealed class GoalWizardPageTests(WebShell shell)
         using var topic = JsonDocument.Parse(Assert.Single(added));
         Assert.Equal("Zellatmung", topic.RootElement.GetProperty("name").GetString());
         Assert.NotEqual(Guid.Empty, topic.RootElement.GetProperty("learningGoalId").GetGuid());
-        await page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Text einfügen" }).FocusAsync();
-        await keys.PressAsync("Enter");
-        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/themen");
         var listed = page.Page.Locator(".topic-list > li");
         await Assertions.Expect(listed).ToHaveCountAsync(1);
         await Assertions.Expect(listed).ToContainTextAsync("Zellatmung");
+
+        // #280 AC1, AC3: skip is the next stop after the heading and ends on the overview with a hint
+        await keys.PressAsync("Tab");
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Überspringen" })).ToBeFocusedAsync();
+        await keys.PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/lernziele?material=spaeter");
+        await Assertions.Expect(page.Page.Locator(".goal-material-later")).ToContainTextAsync("Material kannst du jederzeit nachholen");
+        await Assertions.Expect(page.Page.Locator(".goal-card .goal-material").First).ToHaveAttributeAsync("href", "themen");
+        await CheckAsync(page.Page, "overview after skipping");
     }
 
     // An error at its field is as readable as the rest, and the focus goes to the field.
