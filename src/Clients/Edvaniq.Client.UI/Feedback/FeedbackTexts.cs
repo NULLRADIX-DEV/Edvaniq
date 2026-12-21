@@ -464,6 +464,42 @@ public static class FeedbackTexts
         public const string AnswerBack = "Deine Frage von vorhin ist noch offen. Prüf deine Antwort, sie zählt einmal.";
     }
 
+    // Login page hints, only the fallback where the host sends a sentence.
+    // One hint for a wrong address, name or password: nobody learns whether an account exists.
+    public static class Login
+    {
+        public const string Missing = "Gib deine E-Mail-Adresse oder deinen Namen und dein Passwort ein.";
+
+        public const string WrongCredentials = "E-Mail, Name oder Passwort stimmen nicht. Prüf alles und versuch es noch einmal.";
+
+        public const string TooManyAttempts = "Zu viele Anmeldeversuche. Versuch es später noch einmal.";
+
+        // Same words for an unknown name, and no wait: both would tell too much.
+        public const string Locked = "Die Anmeldung ist nach zu vielen Fehlversuchen vorübergehend gesperrt. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Die Anmeldung ist gerade nicht möglich. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string Unconfirmed = "Bestätige zuerst deine E-Mail-Adresse mit dem Link aus unserer Mail.";
+
+        public const string Resend = "Link neu senden";
+
+        public const string Resending = "Link wird gesendet …";
+
+        // Fallback for the host's sentence, never says whether the address has an account.
+        public const string Resent = "Wenn zu dieser Adresse ein Konto auf seine Bestätigung wartet, ist ein neuer Link unterwegs. Schau in dein Postfach, auch in den Spam-Ordner.";
+
+        public const string MailDelayed = "Die Mail kann sich verspäten.";
+
+        public const string ResendLimited = "Gerade geht das nicht noch einmal. Versuch es später noch einmal.";
+
+        public const string ResendUnavailable = "Der Link lässt sich gerade nicht senden. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string AwaitingApprovalTitle = "Fast geschafft";
+
+        // Minor waiting for approval, only after the right password. Has to make sense to a child.
+        public const string AwaitingApproval = "Dein Konto ist angelegt, aber noch nicht freigeschaltet. Weil du noch nicht 18 bist, brauchen wir vorher die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir dein Konto frei, und du kannst dich hier anmelden.";
+    }
+
     // The mastery after an answer, which comes a moment later (#222).
     public static class Progress
     {
