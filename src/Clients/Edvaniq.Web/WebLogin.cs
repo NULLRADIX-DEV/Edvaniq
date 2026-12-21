@@ -61,15 +61,13 @@ internal static class WebLogin
                 return Refused(
                     StatusCodes.Status429TooManyRequests,
                     "locked",
-                    $"Zu viele Fehlversuche. Versuch es in {Minutes(result.Lifetime)} noch einmal.");
+                    LockedTitle);
             default:
                 return Results.StatusCode(StatusCodes.Status502BadGateway);
         }
     }
 
-    private static string Minutes(TimeSpan wait) => Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes)) is var minutes and > 1
-        ? $"{minutes} Minuten"
-        : "einer Minute";
+    private const string LockedTitle = "Zu viele Fehlversuche. Versuch es später noch einmal.";
 
     private static IResult Refused(int status, string code, string title) =>
         TypedResults.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
