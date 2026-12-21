@@ -105,8 +105,9 @@ Die Kennzahlen vergleichen Wörter, keine Bedeutungen. Gezählt werden Inhaltsw�
 | Längste | Einfachauswahl ab drei Optionen | die richtige Option mindestens 1,3-mal so lang ist wie jede falsche, man sie also raten kann |
 | Form | alle Fragen | die Frage mindestens 15 Zeichen hat, die Erklärung mindestens 20, und eine Auswahlfrage ein Fragezeichen oder einen Doppelpunkt hat |
 | Karten mit Quellenbezug | alle Karten | mindestens die Hälfte der Inhaltswörter von Vorder- und Rückseite im Quellabschnitt der Karte steht |
+| Ähnliche Paare | je Pool jedes Paar von Fragen | Frage und Lösung der beiden sich zu mindestens 60 % ihrer Inhaltswörter decken, sie also dieselbe Aussage abfragen könnten |
 
-Der Bericht zeigt je Dokument die Quote jeder Kennzahl über alle Läufe, dazu die Zahl der Fragen und Karten und die Mischung aus Typen und Schwierigkeiten. Bei „Längste“ ist weniger besser. Die Quoten sind Hinweise, keine Grenzen: Sie fließen nicht in die Mindestqualität und nicht in den Exit-Code ein, bis echte Läufe zeigen, wo gute Werte liegen. Als Gegenprobe hält `DemoReplayTests.DemoPools_HoldUp_ByTheQualityNumbers` die Quoten der von Hand geschriebenen Demo-Pools über einer Untergrenze. Ob eine Frage wirklich Sinn ergibt, zeigen die Zahlen nicht, dafür gibt es die Stichprobe.
+Der Bericht zeigt je Dokument die Quote jeder Kennzahl über alle Läufe, die Zahl der ähnlichen Paare, dazu die Zahl der Fragen und Karten und die Mischung aus Typen und Schwierigkeiten. Wie ein Pool im Betrieb nimmt jeder Pool hier höchstens so viele Fragen, wie sein Material verlangt. Bei „Längste“ ist weniger besser. Die Quoten sind Hinweise, keine Grenzen: Sie fließen nicht in die Mindestqualität und nicht in den Exit-Code ein, bis echte Läufe zeigen, wo gute Werte liegen. Als Gegenprobe hält `DemoReplayTests.DemoPools_HoldUp_ByTheQualityNumbers` die Quoten der von Hand geschriebenen Demo-Pools über einer Untergrenze. Ob eine Frage wirklich Sinn ergibt, zeigen die Zahlen nicht, dafür gibt es die Stichprobe.
 
 ### Stichprobe von Hand
 
@@ -115,6 +116,8 @@ Mit `--sample <datei>` schreibt das Werkzeug je Dokument vier zufällige Fragen 
 - **sinnvoll:** Die Frage prüft etwas, das man aus dem Material lernen soll.
 - **eindeutig:** Genau die markierte Lösung stimmt.
 - **belegt:** Der Quellabschnitt trägt Frage und Lösung.
+
+Darunter stehen die ähnlichen Paare des letzten Laufs, je Paar beide Fragen mit ihrer Lösung und eine Zeile für das Urteil, ob sie dasselbe abfragen. Die Kennzahl findet auch Paare, die nur dasselbe Thema teilen, erst das Urteil sagt, ob eine Frage doppelt ist.
 
 Die Stichprobe enthält Antworten der KI und gehört deshalb nicht in dieses Repo. Liegt die Datei im Repo, hört das Werkzeug auf, bevor es etwas fragt. `--sample` geht nur zusammen mit `--questions`. Ein Lauf sieht so aus:
 

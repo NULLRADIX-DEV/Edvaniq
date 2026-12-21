@@ -59,12 +59,18 @@ public sealed class ReferenceRunTests : IDisposable
         Assert.Matches(@"\| biologie-fotosynthese \| [1-9]\d* \| [1-9]\d* \| 0 \| \d\.\d\d \|", report);
         Assert.DoesNotContain("### Frage", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Erklärung:", report, StringComparison.Ordinal);
+        Assert.Matches(@"\| Schwierigkeit 1/2/3 \| ähnliche Paare \|", report);
+        Assert.DoesNotContain("### Ähnliches Paar", report, StringComparison.Ordinal);
 
         var judged = await File.ReadAllTextAsync(sample, TestContext.Current.CancellationToken);
         Assert.Contains("## biologie-fotosynthese", judged, StringComparison.Ordinal);
         Assert.Contains("### Frage 1 (", judged, StringComparison.Ordinal);
         Assert.Contains("### Karte 1 (", judged, StringComparison.Ordinal);
         Assert.Contains("Urteil: sinnvoll", judged, StringComparison.Ordinal);
+
+        // #1106: simulated questions all look alike and show up as pairs.
+        Assert.Contains("### Ähnliches Paar 1 (", judged, StringComparison.Ordinal);
+        Assert.Contains("Urteil: fragt dasselbe ab", judged, StringComparison.Ordinal);
     }
 
     // The questions of the AI never go into the repo, and a sample without the pools has nothing to show.

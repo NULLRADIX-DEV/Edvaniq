@@ -7,4 +7,8 @@ internal static class TestTexts
 
     // A note to tell documents apart, as the first line and so the title, with a lesson below.
     public static string Note(string note) => $"{note}\n{Lesson}";
+
+    // The lesson repeated up to this many words, pool size follows the words.
+    public static string Lessons(int words) =>
+        string.Join("\n\n", Enumerable.Repeat(Lesson, (words + 11) / 12));
 }

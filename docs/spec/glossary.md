@@ -146,7 +146,7 @@ Nicht: Karteikarte, Flashcard
 
 ### Fragenpool
 
-Die Fragen eines Themas, die vorab im Hintergrund erzeugt und geprüft werden, rund 15 bis 20 je Thema. Quiz, Checkfragen und der Kurztest der Einstufung ziehen ihre Fragen daraus.
+Die Fragen eines Themas, die vorab im Hintergrund erzeugt und geprüft werden, je nach Menge des Materials 5 bis 20 je Thema. Quiz, Checkfragen und der Kurztest der Einstufung ziehen ihre Fragen daraus.
 
 Im Code: `QuestionPool`
 

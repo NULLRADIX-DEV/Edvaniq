@@ -50,6 +50,35 @@ internal static class QuestionQuality
     public static bool Sourced(CardDraft card, string source) =>
         Coverage(ContentWords(card.Front + ' ' + card.Back), Stems(source)) >= MinSourced;
 
+    // #1106: pairs above this overlap may ask the same, the sample shows them.
+    public const double MinPairOverlap = 0.6;
+
+    // Pairs whose question and solution share at least MinPairOverlap of their stems.
+    public static List<(QuestionDraft One, QuestionDraft Other)> SimilarPairs(IReadOnlyList<QuestionDraft> questions)
+    {
+        var stems = questions.Select(Asked).ToList();
+        var pairs = new List<(QuestionDraft, QuestionDraft)>();
+        for (var one = 0; one < questions.Count; one++)
+        {
+            for (var other = one + 1; other < questions.Count; other++)
+            {
+                var union = stems[one].Union(stems[other]).Count();
+                if (union > 0 && (double)stems[one].Intersect(stems[other]).Count() / union >= MinPairOverlap)
+                {
+                    pairs.Add((questions[one], questions[other]));
+                }
+            }
+        }
+
+        return pairs;
+    }
+
+    // True/false has its solution in the text, the other types in the right options.
+    private static IReadOnlySet<string> Asked(QuestionDraft question) =>
+        Stems(question.Type == QuestionType.TrueFalse
+            ? question.Text
+            : string.Join(' ', question.Answers.Select(index => question.Options[index]).Prepend(question.Text)));
+
     // The share of the words found in the text. Without any word there is nothing to miss.
     public static double Coverage(IReadOnlyCollection<string> words, IReadOnlySet<string> text) =>
         words.Count == 0 ? 1 : (double)words.Count(text.Contains) / words.Count;
@@ -103,6 +132,8 @@ internal sealed class QualityTally
 
     public int[] Difficulties { get; } = new int[3];
 
+    public int SimilarPairs { get; private set; }
+
     public void Add(IReadOnlyList<QuestionDraft>? questions, IReadOnlyList<CardDraft> cards, IReadOnlyDictionary<Guid, string> sources)
     {
         if (questions is null)
@@ -110,6 +141,8 @@ internal sealed class QualityTally
             Unusable++;
             return;
         }
+
+        SimilarPairs += QuestionQuality.SimilarPairs(questions).Count;
 
         foreach (var question in questions)
         {

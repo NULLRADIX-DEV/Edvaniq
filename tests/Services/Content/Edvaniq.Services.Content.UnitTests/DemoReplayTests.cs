@@ -46,16 +46,20 @@ public class DemoReplayTests
         foreach (var (name, texts) in TopicMaterial())
         {
             var ids = texts.Select(_ => Guid.NewGuid()).ToList();
+            var target = QuestionGeneration.TargetFor(texts);
             foreach (var order in new[] { texts, [.. texts.AsEnumerable().Reverse()] })
             {
-                var answer = DemoReplay.Answer(QuestionGeneration.System(Profile), QuestionGeneration.User(order));
+                var answer = DemoReplay.Answer(QuestionGeneration.System(Profile, 0, target), QuestionGeneration.User(order));
 
-                var questions = QuestionGeneration.Read(Assert.IsType<string>(answer), ids);
+                // The worker keeps no more than the target.
+                var questions = QuestionGeneration.Read(Assert.IsType<string>(answer), ids)?.Take(target).ToList();
 
                 Assert.NotNull(questions);
-                Assert.True(questions.Count >= QuestionPool.MinQuestions, $"{name}: {questions.Count} questions");
-                Assert.All(Enum.GetValues<QuestionType>(), type => Assert.True(questions.Count(question => question.Type == type) >= 5, $"{name}: {type}"));
+                Assert.Equal(target, questions.Count);
+                Assert.All(Enum.GetValues<QuestionType>(), type => Assert.Contains(questions, question => question.Type == type));
                 Assert.Equal([1, 2, 3], questions.Select(question => question.Difficulty).Distinct().Order());
+                var pairs = QuestionQuality.SimilarPairs(questions);
+                Assert.True(pairs.Count == 0, $"{name}: " + string.Join(" | ", pairs.Select(pair => $"{pair.One.Text} ~ {pair.Other.Text}")));
             }
         }
     }
@@ -67,12 +71,12 @@ public class DemoReplayTests
         foreach (var (name, texts) in TopicMaterial())
         {
             var ids = texts.Select(_ => Guid.NewGuid()).ToList();
-            var answer = Assert.IsType<string>(DemoReplay.Answer(QuestionGeneration.System(Profile), QuestionGeneration.User(texts)));
+            var answer = Assert.IsType<string>(DemoReplay.Answer(NewPool(texts), QuestionGeneration.User(texts)));
 
             var cards = QuestionGeneration.ReadCards(answer, ids);
 
             Assert.NotNull(cards);
-            Assert.True(cards.Count >= 4, $"{name}: {cards.Count} cards");
+            Assert.True(cards.Count >= QuestionGeneration.MinCards, $"{name}: {cards.Count} cards");
             Assert.Equal(Regex.Matches(answer, "\"front\"").Count, cards.Count);
         }
     }
@@ -85,7 +89,7 @@ public class DemoReplayTests
         foreach (var (_, texts) in TopicMaterial())
         {
             var ids = texts.Select(_ => Guid.NewGuid()).ToList();
-            var answer = Assert.IsType<string>(DemoReplay.Answer(QuestionGeneration.System(Profile), QuestionGeneration.User(texts)));
+            var answer = Assert.IsType<string>(DemoReplay.Answer(NewPool(texts), QuestionGeneration.User(texts)));
             tally.Add(
                 QuestionGeneration.Read(answer, ids),
                 QuestionGeneration.ReadCards(answer, ids) ?? [],
@@ -100,6 +104,7 @@ public class DemoReplayTests
         Assert.True(tally.Explained.Rate >= 0.8, $"explained {tally.Explained.Rate}");
         Assert.Equal(1, tally.WellFormed.Rate);
         Assert.True(tally.CardsSourced.Rate >= 0.9, $"cards {tally.CardsSourced.Rate}");
+        Assert.Equal(0, tally.SimilarPairs);
     }
 
     [Fact]
@@ -129,10 +134,13 @@ public class DemoReplayTests
     {
         var (_, texts) = TopicMaterial().First();
 
-        Assert.Null(DemoReplay.Answer(QuestionGeneration.System(Profile, 15), QuestionGeneration.User(texts)));
+        Assert.Null(DemoReplay.Answer(QuestionGeneration.System(Profile, 15, QuestionGeneration.MaxQuestions), QuestionGeneration.User(texts)));
         Assert.Null(DemoReplay.Answer(QuestionGeneration.System(Profile), QuestionGeneration.User(["Ein ganz anderer Text."])));
         Assert.Null(DemoReplay.Answer("edvaniq:unknown", QuestionGeneration.User(texts)));
     }
+
+    // A new pool's prompt, sized by the material like the worker does.
+    private static string NewPool(List<string> texts) => QuestionGeneration.System(Profile, 0, QuestionGeneration.TargetFor(texts));
 
     private static (List<Guid> Ids, List<string> Texts) Sections(DemoDocument document)
     {
