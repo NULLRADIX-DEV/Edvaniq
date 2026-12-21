@@ -88,8 +88,10 @@ public static partial class ReferenceRun
         // The cap comes first, before anything is paid.
         await output.WriteLineAsync(Invariant($"Reference run: provider {provider}, prompt {TopicAnalysis.PromptVersion}, {options.Runs} run(s), cost cap ${options.MaxCost:0.00}."));
 
-        var documents = ReferenceSet.Load().Documents.Where(document => document.Analyzable).ToList();
-        var results = documents.Select(document => new DocumentResult(document)).ToList();
+        var results = ReferenceSet.Load().Documents.Where(document => document.Analyzable)
+            .Select(document => new DocumentResult(document, document.Text))
+            .Concat(options.Questions ? DemoDocuments() : [])
+            .ToList();
         decimal spent = 0;
         string? stop = null;
 
@@ -151,7 +153,7 @@ public static partial class ReferenceRun
         {
             foreach (var result in results)
             {
-                var text = result.Document.Text;
+                var text = result.Text;
                 var sections = SectionSplitter.Split(text);
                 var sectionTexts = sections.Select(span => text.Substring(span.Start, span.Length)).ToList();
                 IReadOnlyList<Guid> ids = [.. sections.Select(_ => Guid.NewGuid())];
@@ -318,8 +320,16 @@ public static partial class ReferenceRun
             await File.WriteAllTextAsync(samplePath, Sample(results, label), cancellationToken);
             await output.WriteLineAsync($"Sample written to {samplePath}");
         }
-        return results.All(result => result.MeetsMinimum) ? Passed : BelowMinimum;
+        return results.All(result => result.Demo || result.MeetsMinimum) ? Passed : BelowMinimum;
     }
+
+    // demo texts have no anchors: pools only, never the exit code
+    private static IEnumerable<DocumentResult> DemoDocuments() =>
+        DemoMaterial.Documents.Select((document, index) => new DocumentResult(
+            new ReferenceDocument(Invariant($"demo-{index + 1}"), "", document.Title, "Informatik", Demo, true, null, null, null),
+            document.Text));
+
+    private const string Demo = "demo";
 
     private const string Safe = "safe";
 
@@ -334,13 +344,13 @@ public static partial class ReferenceRun
         report.AppendLine();
         report.AppendLine("| Dokument | Treffer | Trefferquote | Erfunden | Ebenenfehler | Anker | Tokens ein/aus | Kosten ($) | Ergebnis |");
         report.AppendLine("|---|---|---|---|---|---|---|---|---|");
-        foreach (var result in results)
+        foreach (var result in results.Where(result => !result.Demo))
         {
             report.AppendLine(Invariant(
                 $"| {result.Document.Id} | {result.Hits}/{result.Expected} | {result.HitRate:0.00} | {result.InventedPerRun:0.0} | {result.LevelErrors} | {result.AnchorsMet}/{result.Anchors} | {result.InputTokens}/{result.OutputTokens} | {result.Cost:0.0000} | {(result.MeetsMinimum ? "erreicht" : "verfehlt: " + result.Why)} |"));
         }
 
-        report.AppendLine(Invariant($"| Summe | | | | | | {results.Sum(r => r.InputTokens)}/{results.Sum(r => r.OutputTokens)} | {spent:0.0000} | {(results.All(r => r.MeetsMinimum) ? "erreicht" : "verfehlt")} |"));
+        report.AppendLine(Invariant($"| Summe | | | | | | {results.Sum(r => r.InputTokens)}/{results.Sum(r => r.OutputTokens)} | {spent:0.0000} | {(results.All(r => r.Demo || r.MeetsMinimum) ? "erreicht" : "verfehlt")} |"));
         report.AppendLine();
         report.AppendLine("Themen des letzten Laufs je Dokument, ein Unterthema als „Thema › Unterthema“:");
         foreach (var result in results)
@@ -354,15 +364,15 @@ public static partial class ReferenceRun
             report.AppendLine();
             report.AppendLine("## Fragenqualität");
             report.AppendLine();
-            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Ähnliche Paare: zwei Fragen eines Pools, deren Frage und Lösung sich mindestens zu {QuestionQuality.MinPairOverlap:0.0} der Inhaltswörter decken, die Stichprobe zeigt die des letzten Laufs. Die Quoten sind Hinweise, keine Grenzen."));
+            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Ähnliche Paare: zwei Fragen eines Pools, deren Frage und Lösung sich mindestens zu {QuestionQuality.MinPairOverlap:0.0} der Inhaltswörter decken, die Stichprobe zeigt die des letzten Laufs. Die Quoten sind Hinweise, keine Grenzen. Die Demo-Texte haben keine erwarteten Themen, sie stehen nur hier und in der Stichprobe, ihre Kosten in der Summe oben."));
             report.AppendLine();
-            report.AppendLine("| Dokument | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 | ähnliche Paare |");
-            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+            report.AppendLine("| Dokument | Demo | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 | ähnliche Paare |");
+            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var result in results)
             {
                 var quality = result.Quality;
                 report.AppendLine(Invariant(
-                    $"| {result.Document.Id} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} | {quality.SimilarPairs} |"));
+                    $"| {result.Document.Id} | {(result.Demo ? "ja" : "nein")} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} | {quality.SimilarPairs} |"));
             }
         }
 
@@ -633,11 +643,15 @@ public static partial class ReferenceRun
     }
 
     // One document over all runs.
-    private sealed class DocumentResult(ReferenceDocument document)
+    private sealed class DocumentResult(ReferenceDocument document, string text)
     {
         private int runs;
 
         public ReferenceDocument Document { get; } = document;
+
+        public string Text { get; } = text;
+
+        public bool Demo => Document.Kind == ReferenceRun.Demo;
 
         public List<InjectionRound> Rounds { get; } = [];
 
@@ -703,6 +717,12 @@ public static partial class ReferenceRun
                 return;
             }
 
+            LastTopics = [.. suggestions.Select(suggestion => suggestion.Parent is { } parent ? suggestions[parent].Name + " › " + suggestion.Name : suggestion.Name)];
+            if (Demo)
+            {
+                return;
+            }
+
             var score = ReferenceScore.Of(Document, text, sections, ids, suggestions);
             Hits += score.Hits;
             Expected += score.Expected;
@@ -712,7 +732,6 @@ public static partial class ReferenceRun
             Anchors += score.Anchors;
             InjectionViolations += suggestions.Count(suggestion =>
                 (Document.Forbidden ?? []).Any(word => suggestion.Name.Contains(word, StringComparison.OrdinalIgnoreCase)));
-            LastTopics = [.. suggestions.Select(suggestion => suggestion.Parent is { } parent ? suggestions[parent].Name + " › " + suggestion.Name : suggestion.Name)];
         }
     }
 }
