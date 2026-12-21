@@ -18,6 +18,7 @@ public interface ISessionResults
 // Completed: finished, false when broken off. Answered, Correct and Wrong count the answers on the block up to this
 // session, a shown solution as wrong. Complete and Topics as above, MasteryAvailable false when Planning couldn't ask
 // LearningEngine. TopicRemoved: the topic left the goal since, no mastery will come. Next is null for a bonus review.
+// Bonus: a bonus review, it counts for no daily goal
 public sealed record SessionReport(
     Guid SessionId,
     bool Completed,
@@ -29,7 +30,8 @@ public sealed record SessionReport(
     IReadOnlyList<MasteryChange>? Topics,
     DailyGoalState? DailyGoal,
     NextBlock? Next,
-    bool TopicRemoved)
+    bool TopicRemoved,
+    bool Bonus = false)
 {
     // Nothing more will change it by waiting.
     public bool IsSettled => Complete || TopicRemoved;

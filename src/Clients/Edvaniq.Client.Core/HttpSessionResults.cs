@@ -75,7 +75,8 @@ internal sealed record ResultBody(
     IReadOnlyList<TopicBody>? Topics,
     string? DailyGoal,
     NextStepBody? NextStep,
-    bool TopicRemoved = false)
+    bool TopicRemoved = false,
+    bool Bonus = false)
 {
     public SessionReport ToReport() => new(
         SessionId,
@@ -101,7 +102,8 @@ internal sealed record ResultBody(
                 _ => null,
             }, minutes)
             : null,
-        TopicRemoved);
+        TopicRemoved,
+        Bonus);
 }
 
 internal sealed record TopicBody(Guid TopicId, StandingBody? Before, StandingBody? After)

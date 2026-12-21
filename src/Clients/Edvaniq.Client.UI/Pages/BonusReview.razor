@@ -8,9 +8,15 @@
 
 @if (RendererInfo.IsInteractive)
 {
-    <SessionRunnerView Bonus="true" />
+    <SessionRunnerView Bonus="true" @key="After" />
 }
 else
 {
     <PageLoading />
+}
+
+@code {
+    // #405: set by the result of a bonus review, a new value starts the next one
+    [SupplyParameterFromQuery(Name = "nach")]
+    public Guid? After { get; set; }
 }

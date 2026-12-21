@@ -86,7 +86,7 @@ public sealed class TopicsTests : BunitContext
         page.Find(".material-review button").Click();
 
         Assert.Contains(FeedbackTexts.Material.ReviewSkipped, Status(page));
-        Assert.Contains($"„Themen“ → „{FeedbackTexts.TopicDirectory.Link}“", FeedbackTexts.Material.ReviewSkipped);
+        Assert.Contains($"„Themen“ im „{FeedbackTexts.TopicDirectory.Link}“", FeedbackTexts.Material.ReviewSkipped);
         Assert.Empty(page.FindAll(".material-review"));
         Assert.Equal(["Photosynthese", "Lichtreaktion"], page.FindAll(".topic-list li").Select(Name));
         Assert.NotEmpty(page.FindAll(".topic-list a"));

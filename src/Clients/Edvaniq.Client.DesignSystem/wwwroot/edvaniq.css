@@ -135,6 +135,17 @@ a.button:hover {
     color: var(--color-on-accent);
 }
 
+/* #409, #405: the one main step of a page, bigger than any other link on it. */
+.learn-now {
+    margin: 0 0 var(--space-4);
+}
+
+.learn-now-button {
+    min-height: 3rem;
+    padding: var(--space-3) var(--space-6);
+    font-size: 1.125rem;
+}
+
 /* Read out by screen readers, not shown. */
 .visually-hidden {
     position: absolute;

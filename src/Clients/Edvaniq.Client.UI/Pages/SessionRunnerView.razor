@@ -147,15 +147,12 @@
         }
         break;
     case ViewState.Done:
-        var aborted = session!.Outcome == SessionOutcome.Aborted;
-        var closing = aborted ? FeedbackTexts.For(SessionResult.Cancelled) : new FeedbackText(FeedbackTexts.Runner.Completed, FeedbackTexts.Runner.CompletedHint);
+        @* #405: the next step is the result's main button, home only beside it *@
         <section class="runner-done" aria-labelledby="runner-heading">
-            <p class="runner-done-title"><strong>@closing.Title</strong></p>
-            <p>@closing.Body</p>
-            <SessionResultView SessionId="session.Id" />
+            <SessionResultView SessionId="session!.Id" Aborted="session.Outcome == SessionOutcome.Aborted" />
         </section>
         <div class="runner-way">
-            <a class="button runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+            <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
         </div>
         break;
 }

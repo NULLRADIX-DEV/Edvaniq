@@ -48,6 +48,18 @@ public sealed class HttpSessionResultsTests
         Assert.Null(outcome.Value.Next);
     }
 
+    // #405: a bonus review says so, the closing screen leaves the daily goal out for it
+    [Theory]
+    [InlineData(",\"bonus\":true}", true)]
+    [InlineData(",\"bonus\":false}", false)]
+    [InlineData("}", false)]
+    public async Task Get_ReadsWhetherItWasABonusReview(string end, bool bonus)
+    {
+        var outcome = await Results([], Fast, Answer(Body(complete: true) + end)).GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        Assert.Equal(bonus, outcome.Value!.Bonus);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.NotFound, CallResult.NotFound)]
     [InlineData(HttpStatusCode.Conflict, CallResult.NotReady)]

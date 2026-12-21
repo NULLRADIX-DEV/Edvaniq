@@ -24,4 +24,9 @@ public sealed record LearnNowStep(LearnNowKind Kind, Guid? BlockId = null)
         : plan.NextBlockId is { } blockId
             ? new(LearnNowKind.Block, blockId)
             : plan.DailyGoal == DailyGoal.Reached ? Bonus : None;
+
+    // #405: after a session Planning names the next block, without one a bonus review
+    public static LearnNowStep Of(SessionReport report) => report.Next is { } next
+        ? new(LearnNowKind.Block, next.BlockId)
+        : Bonus;
 }
