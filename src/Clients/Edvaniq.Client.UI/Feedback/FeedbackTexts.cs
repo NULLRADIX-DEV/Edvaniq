@@ -614,7 +614,7 @@ public static class FeedbackTexts
         public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
     }
 
-    // A forgotten password. The request never says whether there is an account, the new password never signs in.
+    // Forgotten password: no hint whether an account exists, no automatic login afterwards.
     public static class Reset
     {
         public const string ForgotLink = "Passwort vergessen?";

@@ -6,7 +6,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #264: forgotten password on a phone, by keyboard, clean for axe and the CSP, the token never left in the address.
+// #264: forgotten password on a phone, by keyboard, clean for axe and the CSP, no token in the URL.
 public sealed class PasswordResetPageTests(WebShell shell)
 {
     private const string Token = "geheimer-token-aus-der-mail";
