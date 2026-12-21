@@ -113,6 +113,36 @@ public class QuestionPoolTests
         Assert.Equal((pool.TopicId, section, pool.OwnerId), (PoolMaterial.Of(pool, section).TopicId, section, PoolMaterial.Of(pool, section).OwnerId));
     }
 
+    // #531: another document of the owner takes the pool, with its keys once each, at most 20.
+    [Fact]
+    public void HandedOverPool_KeepsOnlyTheKeysOfItsNewDocument()
+    {
+        var pool = Pool(10);
+        pool.ToppedUp([Key(10)]);
+        pool.Stop();
+        var round = pool.NextRound();
+        var holder = Document.Paste("alice", Guid.NewGuid(), null, "Licht spaltet Wasser.", Now);
+
+        pool.HandOver(holder, [Key(30), Key(31), Key(30)]);
+
+        Assert.Equal((holder.Id, 2, false, 0), (pool.DocumentId, pool.Questions, pool.TopUpStopped, pool.TopUps));
+        Assert.False(pool.Knows(Key(0)));
+        Assert.True(pool.Knows(Key(31)));
+        Assert.Equal(round + 1, pool.NextRound());
+        pool.HandOver(holder, Keys(40, 25));
+        Assert.Equal(QuestionPool.MaxQuestions, pool.Questions);
+    }
+
+    [Fact]
+    public void Pool_GoesToNoDocumentOfAnotherOwner()
+    {
+        var pool = Pool(10);
+        var before = pool.DocumentId;
+
+        Assert.Throws<InvalidOperationException>(() => pool.HandOver(Document.Paste("bob", Guid.NewGuid(), null, "Licht spaltet Wasser.", Now), [Key(30)]));
+        Assert.Equal((before, 10), (pool.DocumentId, pool.Questions));
+    }
+
     private static QuestionPool Pool(int questions) =>
         QuestionPool.For(Document.Paste("alice", Guid.NewGuid(), null, "Licht spaltet Wasser.", Now), Guid.NewGuid(), Now, Keys(0, questions));
 

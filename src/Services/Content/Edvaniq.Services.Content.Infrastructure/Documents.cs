@@ -202,6 +202,7 @@ internal sealed class Documents(
                 await files.DeleteAsync(fileId, cancellationToken);
             }
 
+            await HandOverPoolsAsync(document, cancellationToken);
             db.Documents.Remove(document);
 
             // A summary that rests on the document goes with it (#344), the next request makes a new one from what's left.
@@ -214,11 +215,46 @@ internal sealed class Documents(
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
-            catch (DbUpdateConcurrencyException) when (attempt < MaxDeleteAttempts)
+            // #531: also a deadlock with a deletion handing a pool over.
+            catch (DbUpdateException) when (attempt < MaxDeleteAttempts)
             {
                 db.ChangeTracker.Clear();
             }
         }
+    }
+
+    // #531: the pool stays with another document of the owner with material of its topic.
+    private async Task HandOverPoolsAsync(Document document, CancellationToken cancellationToken)
+    {
+        var pools = await db.QuestionPools.Where(pool => pool.DocumentId == document.Id).ToListAsync(cancellationToken);
+        foreach (var pool in pools)
+        {
+            var rest = await db.PoolMaterials
+                .Where(material => material.TopicId == pool.TopicId && material.OwnerId == pool.OwnerId)
+                .Join(
+                    db.Sections.Where(section => section.DocumentId != document.Id),
+                    material => material.SectionId,
+                    section => section.Id,
+                    (material, section) => new { section.DocumentId, material.QuestionKeys })
+                .ToListAsync(cancellationToken);
+            var candidates = rest.Select(item => item.DocumentId).Distinct().ToList();
+            var holder = await db.Documents
+                .Where(item => candidates.Contains(item.Id) && item.OwnerId == pool.OwnerId)
+                .OrderBy(item => item.CreatedAt)
+                .ThenBy(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (holder is null)
+            {
+                continue;
+            }
+
+            pool.HandOver(holder, [.. rest
+                .Where(item => item.DocumentId == holder.Id && item.QuestionKeys is not null)
+                .SelectMany(item => item.QuestionKeys!.Split(' ', StringSplitOptions.RemoveEmptyEntries))]);
+        }
+
+        // EF sends the update before the delete, else the database cascade takes the pool.
+        db.ChangeTracker.DetectChanges();
     }
 
     private const int MaxDeleteAttempts = 3;

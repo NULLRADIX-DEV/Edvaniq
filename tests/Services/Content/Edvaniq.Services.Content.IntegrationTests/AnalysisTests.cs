@@ -374,6 +374,67 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(["Neu eins", "Neu zwei"], Assert.Single(await GeneratedAsync(again)).Items.Select(item => item.Question!.Text));
     }
 
+    // #531: the first document goes, the pool stays with the second one's material and questions.
+    [Fact]
+    public async Task DeletedFirstDocument_HandsItsPoolToTheDocumentWithMaterial()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
+        var (first, second, topic) = await SharedTopicAsync(client);
+
+        await DeleteAsync(client, first);
+
+        var pool = PoolOf(topic.Id);
+        Assert.Equal((second, alice, 2, false), (pool.DocumentId, pool.OwnerId, pool.Questions, pool.TopUpStopped));
+        Assert.Equal(2, pool.QuestionKeys!.Split(' ').Length);
+        Assert.Equal(["Neu eins", "Neu zwei"], TextsOf(topic.Id));
+        Assert.Equal(SectionIdsOf(second).Order(), MaterialOf(topic.Id).Order());
+        Assert.Single(await OutboxAsync<DocumentDeleted>(first));
+
+        var third = await AddMaterialAsync(client, $"# Dunkelreaktion\nOhne Licht baut die Pflanze den Zucker auf.\n\n# Weiter\n{TestTexts.Lesson}", topic);
+        var scripted = new BrokenAnswers(failures: int.MaxValue, answer: NewMaterialAnswer("Neu drei"));
+        Assert.True(await Pools(scripted).FinishAsync(third, TestContext.Current.CancellationToken));
+        var (_, user) = Assert.Single(scripted.Prompts);
+        Assert.Equal(["Neu eins", "Neu zwei"], user.Split("<known>\n")[1].Split("\n</known>")[0].Split('\n').Order());
+        Assert.Equal(["Neu drei", "Neu eins", "Neu zwei"], TextsOf(topic.Id));
+    }
+
+    // Both documents of a shared topic deleted at once leave no pool behind.
+    [Fact]
+    public async Task BothDocumentsOfASharedTopic_DeletedAtOnce_LeaveNoPool()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var (first, second, topic) = await SharedTopicAsync(client);
+
+        await Task.WhenAll(DeleteAsync(client, first), DeleteAsync(client, second));
+
+        Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic.Id)));
+        Assert.Empty(MaterialOf(topic.Id));
+        Assert.Empty(TextsOf(topic.Id));
+        Assert.Single(await OutboxAsync<DocumentDeleted>(first));
+        Assert.Single(await OutboxAsync<DocumentDeleted>(second));
+    }
+
+    // A topic with its pool from the first document and two new questions on material of the second.
+    private async Task<(Guid First, Guid Second, KnowledgeTopic Topic)> SharedTopicAsync(HttpClient client)
+    {
+        var first = await PasteAsync(client, $"# Licht\n{TestTexts.Lesson}");
+        await AnalyzeAsync(first, withQuestions: true);
+        var topic = Assert.Single(await service.Knowledge.OfDocumentAsync(first, TestContext.Current.CancellationToken));
+        var second = await AddMaterialAsync(client, $"# Lichtreaktion\nIm Licht entsteht in den Blättern Energie für den Zucker.\n\n# Mehr\n{TestTexts.Lesson}", topic);
+        var answer = NewMaterialAnswer("Neu eins", "Neu zwei");
+        Assert.True(await Pools(new BrokenAnswers(failures: int.MaxValue, answer: answer)).FinishAsync(second, TestContext.Current.CancellationToken));
+        Assert.Equal(first, PoolOf(topic.Id).DocumentId);
+        return (first, second, topic);
+    }
+
+    private static string NewMaterialAnswer(params string[] texts) =>
+        "{\"questions\":[" + string.Join(',', texts.Select(text =>
+            $$"""{"type":"single","text":"{{text}}","options":["A","B"],"answers":[0],"explanation":"Weil.","difficulty":1,"section":1}""")) + "]}";
+
+    private QuestionPool PoolOf(Guid topicId) =>
+        Query(db => db.QuestionPools.IgnoreQueryFilters().AsNoTracking().Single(pool => pool.TopicId == topicId));
+
     // A pasted document whose one topic Knowledge merged into the given one, analyzed and waiting for its questions.
     private async Task<Guid> AddMaterialAsync(HttpClient client, string text, KnowledgeTopic topic)
     {
