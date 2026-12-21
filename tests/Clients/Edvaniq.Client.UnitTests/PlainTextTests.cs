@@ -40,6 +40,38 @@ public sealed class PlainTextTests
     [MemberData(nameof(Payloads))]
     public void QuizPage_ShowsMarkupAsText(string text) => AssertQuizPageShowsText(text);
 
+    // #316: goal names in the cards and in the labels of their links
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void GoalList_ShowsMarkupAsText(string text)
+    {
+        using var plain = new BunitContext();
+        using var hostile = new BunitContext();
+        var expected = RenderGoals(plain, Harmless);
+        var page = RenderGoals(hostile, text);
+
+        Assert.Equal(text, page.Find(".goal-card h2").TextContent);
+        Assert.All(page.FindAll("a.goal-material"), link => Assert.EndsWith($": {text}", link.GetAttribute("aria-label")));
+        AssertSameElements(expected.Nodes, page.Nodes);
+    }
+
+    // #316: topic names, AI terms and definitions and source titles in the directory
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void TopicDirectory_ShowsMarkupAsText(string text)
+    {
+        using var plain = new BunitContext();
+        using var hostile = new BunitContext();
+        var expected = RenderDirectory(plain, Harmless);
+        var page = RenderDirectory(hostile, text);
+
+        Assert.Equal(text, page.Find("dl.topic-terms dt").TextContent);
+        Assert.Equal(text, page.Find("dl.topic-terms dd").TextContent);
+        Assert.Equal(text, page.Find(".topic-source-title").TextContent);
+        Assert.Contains(page.FindAll("button.disclosure"), button => button.TextContent.Trim() == text);
+        AssertSameElements(expected.Nodes, page.Nodes);
+    }
+
     // AC3: instructions aimed at the AI look like any other text, no tag of theirs becomes an element and nothing new
     // to click turns up.
     [Theory]
@@ -109,6 +141,38 @@ public sealed class PlainTextTests
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return context.Render<Topics>();
+    }
+
+    private static IRenderedComponent<GoalList> RenderGoals(BunitContext context, string text)
+    {
+        context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals().List(new LearningGoalInfo(
+            Guid.NewGuid(), "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
+        context.Services.AddSingleton<IReturnSignal>(new FakeReturnSignal());
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
+        return context.Render<GoalList>();
+    }
+
+    // topic opened to show its terms and sources
+    private static IRenderedComponent<TopicDirectory> RenderDirectory(BunitContext context, string text)
+    {
+        var section = Guid.Parse("00000000-0000-4000-8000-000000000001");
+        var directory = new FakeTopicDirectory
+        {
+            Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([new(Topic, text, [new(Subtopic, text)], DocumentId)]),
+            Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok(
+                [new(DocumentId, text, DocumentStatus.Ready, DateTimeOffset.UnixEpoch)]),
+        }.WithTerms(Topic, CallOutcome<IReadOnlyList<KeyTermInfo>>.Ok([new KeyTermInfo(text, text, DocumentId, section)]));
+        directory.TopicSections[Topic] = [new(DocumentId, section)];
+        directory.DocumentSections[DocumentId] = CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([new(section, 0)]);
+        context.Services.AddSingleton<ITopicDirectory>(directory);
+        context.Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
+        var page = context.Render<TopicDirectory>();
+        page.FindAll("button.disclosure").First(button => button.TextContent.Trim() == text).Click();
+        return page;
     }
 
     // Answered, so the feedback with solution and explanation is there too.

@@ -119,6 +119,10 @@ public sealed class WebShell : IAsyncLifetime
         return page;
     }
 
+    // gateway answers GET on this path with the raw body
+    public void ServeAsIs(string gatewayPath, string contentType, string body) =>
+        gateway!.Fail("GET", gatewayPath, 200, contentType, body);
+
     public async ValueTask DisposeAsync()
     {
         if (browser is not null)

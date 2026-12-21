@@ -12,6 +12,8 @@ internal static class HostileText
         "</textarea><script>window.__xss = 4</script>",
         "\"><svg onload=\"window.__xss = 5\">",
         "<img src=x onerror=alert(1)>",
+        "\" autofocus onfocus=\"window.__xss = 7\" x=\"",
+        "' autofocus onfocus='window.__xss = 8' x='",
     ];
 
     // The same in Markdown: links and images that run script, raw HTML as block and inline, attributes in braces and
@@ -40,5 +42,5 @@ internal static class HostileText
     ];
 
     // Elements and attributes none of the payloads may turn into.
-    public const string Injected = "script, img, svg, iframe, [onerror], [onload], a[href^='javascript:']";
+    public const string Injected = "script, img, svg, iframe, [onerror], [onload], [onfocus], a[href^='javascript:']";
 }
