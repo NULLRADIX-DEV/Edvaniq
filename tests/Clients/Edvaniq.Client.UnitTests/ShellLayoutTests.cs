@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Bunit;
 using Bunit.TestDoubles;
 
@@ -17,6 +19,7 @@ public sealed class ShellLayoutTests : BunitContext
     private readonly FakeWebSession session = new();
     private readonly BunitAuthorizationContext authorization;
     private FakeBackendStatus backend = new(true);
+    private FakeAccountProfile profile = new("Lernfuchs");
 
     public ShellLayoutTests()
     {
@@ -24,6 +27,7 @@ public sealed class ShellLayoutTests : BunitContext
         Services.AddSingleton<IBackendStatus>(_ => backend);
         Services.AddSingleton<IWebSession>(session);
         Services.AddSingleton<IAccountConfirmations>(new FakeAccountConfirmations());
+        Services.AddSingleton<IAccountProfile>(_ => profile);
         authorization = AddAuthorization();
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
     }
@@ -52,6 +56,59 @@ public sealed class ShellLayoutTests : BunitContext
         var last = navigation.History.First();
         Assert.Equal("", last.Uri);
         Assert.True(last.Options.ForceLoad);
+    }
+
+    // #255: the pseudonym stands right before the logout, as plain text.
+    [Fact]
+    public void SignedIn_ShowsTheName_BeforeSigningOut()
+    {
+        authorization.SetAuthorized("signed-in").SetClaims(new Claim(SessionAuthenticationState.AccountClaim, "key-1"));
+
+        var shell = RenderShell();
+
+        var name = shell.Find("nav#shell-nav li.shell-nav-name");
+        Assert.Equal("Lernfuchs", name.TextContent);
+        Assert.NotNull(name.NextElementSibling?.QuerySelector("button.shell-nav-action"));
+        Assert.Equal(["key-1"], profile.Asked);
+    }
+
+    [Fact]
+    public void WithoutAName_TheShellShowsNoNameAndNoHint()
+    {
+        profile = new FakeAccountProfile();
+        authorization.SetAuthorized("signed-in").SetClaims(new Claim(SessionAuthenticationState.AccountClaim, "key-1"));
+
+        var shell = RenderShell();
+
+        Assert.Empty(shell.FindAll(".shell-nav-name"));
+        Assert.Equal("Seite", shell.Find("main").TextContent.Trim());
+        Assert.NotNull(shell.Find("button.shell-nav-action"));
+    }
+
+    // A page change keeps the layout and asks for the name no second time.
+    [Fact]
+    public void Navigating_AsksForTheNameOnce()
+    {
+        authorization.SetAuthorized("signed-in").SetClaims(new Claim(SessionAuthenticationState.AccountClaim, "key-1"));
+        var shell = RenderShell();
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/plan");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/themen");
+        shell.Render();
+
+        Assert.Equal(["key-1"], profile.Asked);
+    }
+
+    [Fact]
+    public void SignedIn_WhilePrerendering_AsksForNoName()
+    {
+        authorization.SetAuthorized("signed-in").SetClaims(new Claim(SessionAuthenticationState.AccountClaim, "key-1"));
+        SetRendererInfo(new RendererInfo("Static", isInteractive: false));
+
+        var shell = RenderShell();
+
+        Assert.Empty(shell.FindAll(".shell-nav-name"));
+        Assert.Empty(profile.Asked);
     }
 
     // Until the runtime has loaded, a button would do nothing.

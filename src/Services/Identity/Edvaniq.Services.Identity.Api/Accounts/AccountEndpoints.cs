@@ -5,10 +5,7 @@ using Edvaniq.Services.Identity.Application;
 
 namespace Edvaniq.Services.Identity.Api.Accounts;
 
-// What a user does with their account without being logged in (docs/tokens.md, "Registrierung"). Open to anyone by
-// design: the gateway passes them without a token, the web host limits them per client address. Only the change of the
-// password needs a user's token. A refusal is a problem with the sentence for the user as title and a code the client
-// tells apart.
+// Open to anyone and limited by the web host, only password change and profile need a user's token
 internal static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
@@ -19,8 +16,11 @@ internal static class AccountEndpoints
         app.MapPost("/accounts/password-resets", RequestResetAsync).AllowAnonymous();
         app.MapPost("/accounts/password-resets/complete", CompleteResetAsync).AllowAnonymous();
 
-        // The only one with a user's token (#254): the account comes from its subject, never from the request.
+        // With a user's token the account comes from its subject, never from the request.
         app.MapPost("/accounts/password", ChangePasswordAsync).RequireAuthorization(UserTokenCheck.Policy);
+
+        // Only the name the app shows its own user, nothing else about the account.
+        app.MapGet("/accounts/me", ProfileAsync).RequireAuthorization(UserTokenCheck.Policy);
 
         // The versions a registration has to agree to (#261). The same for everyone and rarely new, so caches may keep
         // it a few minutes.
@@ -71,6 +71,18 @@ internal static class AccountEndpoints
         }
     }
 
+    private static async Task<IResult> ProfileAsync(HttpContext context, IAccounts accounts, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var account = await accounts.FindByIdAsync(UserTokenCheck.AccountOf(context.User)!.Value, cancellationToken);
+        return account is null
+            ? TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Dieses Konto gibt es nicht mehr.",
+                extensions: new Dictionary<string, object?> { ["code"] = "account_not_found" })
+            : TypedResults.Ok(new Profile(account.Pseudonym ?? account.Name ?? ""));
+    }
+
     public static IResult Refused(string code, string title) =>
         TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 
@@ -108,6 +120,9 @@ internal static class AccountEndpoints
             _ => Refused("token_invalid", "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an."),
         };
     }
+
+    // A team account has no pseudonym and shows its name.
+    private sealed record Profile(string Name);
 
     private sealed record ResetBody(string? Token, string? Password);
 

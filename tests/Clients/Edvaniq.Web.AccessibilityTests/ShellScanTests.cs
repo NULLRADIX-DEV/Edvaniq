@@ -45,6 +45,23 @@ public sealed class ShellScanTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ at {WebShell.PhoneWidth} px with the menu open");
     }
 
+    // #255: longest pseudonym in the open menu on the narrowest phone, page stays as wide
+    [Fact]
+    public async Task LongNameInTheOpenMenu_HasNoViolations_At320Pixels()
+    {
+        const string name = "Lernfuchs aus Lauingen 7";
+        await using var page = await shell.OpenSignedInAsync("/", 320, prepare: browser => browser.RouteAsync(
+            "**/api/identity/accounts/me",
+            route => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = $$"""{"name":"{{name}}"}""" })));
+
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Menü" }).ClickAsync();
+        await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync(name);
+
+        var overflow = await page.Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
+        Assert.True(overflow <= 0, $"The page is {overflow} px wider than the screen.");
+        await AxeScan.AssertNoViolationsAsync(page.Page, "/ signed in at 320 px with the menu open and a long name");
+    }
+
     // The warning when the server does not answer and a failed login are in the red pen colors. The login fails only
     // after the web host has given up on Identity, which takes a few seconds.
     [Theory]

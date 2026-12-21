@@ -75,7 +75,7 @@ Nach 5 Fehlversuchen innerhalb von 15 Minuten sperrt Identity die Anmeldung für
 
 Identity kennt zwei Arten von Konten, für die Token ist das gleich: Beide bekommen dasselbe Token mit ihrer Konto-ID als `sub`, mit denselben Claims, und kein Service merkt einen Unterschied.
 
-- **Nutzerkonto:** meldet sich mit seiner E-Mail-Adresse an. Dazu kommen Pseudonym und Geburtsjahr. Adresse, Pseudonym und Geburtsjahr bleiben in Identity, sie stehen nie im Token und nie im Log, auch nicht in der Sperre für zu viele Versuche: Die zählt eine Adresse nur über ihren SHA-256-Hash. Ein neues Konto ist erst nutzbar, wenn die Adresse bestätigt und bei Minderjährigen die Freigabe erteilt ist. Registrierung, Bestätigung und Freigabe kommen mit eigenen Issues, bis dahin gibt es keine Nutzerkonten auf dem Server.
+- **Nutzerkonto:** meldet sich mit seiner E-Mail-Adresse an. Dazu kommen Pseudonym und Geburtsjahr. Adresse, Pseudonym und Geburtsjahr bleiben in Identity, nur das Pseudonym bekommt der Nutzer selbst als Anzeigenamen ([Eigenes Profil](#eigenes-profil)). Keins davon steht im Token oder im Log, auch nicht in der Sperre für zu viele Versuche: Die zählt eine Adresse nur über ihren SHA-256-Hash. Ein neues Konto ist erst nutzbar, wenn die Adresse bestätigt und bei Minderjährigen die Freigabe erteilt ist. Registrierung, Bestätigung und Freigabe kommen mit eigenen Issues, bis dahin gibt es keine Nutzerkonten auf dem Server.
 - **Teamkonto:** meldet sich mit einem Namen an, wird nur per Befehl angelegt und gelöscht (siehe unten) und ist immer aktiv. Es dient dem Team, dem Smoke-Test nach jedem Deploy und den Konten für automatische Tests.
 
 Teamkonten bleiben neben den Nutzerkonten bestehen und behalten ihre ID, damit gehen auch ihre Daten in den Services nicht verloren. Das ist vorläufig, die Bestätigung durch den Betreiber steht noch aus (#244).
@@ -92,7 +92,7 @@ Identity speichert ein Passwort nur als Hash, PBKDF2 mit HMAC-SHA256 und eigenem
 
 ## Passwort ändern
 
-Wer angemeldet ist, ändert sein Passwort mit `POST /accounts/password` und dem JSON `{ "currentPassword": "…", "newPassword": "…" }`, bei Teamkonten wie bei Nutzerkonten. Der Endpunkt nimmt nur das Token eines Nutzers. Das Token eines Clients bekommt 403, ein fehlendes oder ungültiges 401. Das Konto steht allein im `sub` des Tokens, die Anfrage nennt nie ein Konto. Identity prüft das Token dafür selbst mit dem öffentlichen Teil seines Signierschlüssels, ohne Anfrage an sich selbst. Alle anderen Endpunkte von Identity bleiben, wie sie sind: offen oder nur für interne Tokens.
+Wer angemeldet ist, ändert sein Passwort mit `POST /accounts/password` und dem JSON `{ "currentPassword": "…", "newPassword": "…" }`, bei Teamkonten wie bei Nutzerkonten. Der Endpunkt nimmt nur das Token eines Nutzers. Das Token eines Clients bekommt 403, ein fehlendes oder ungültiges 401. Das Konto steht allein im `sub` des Tokens, die Anfrage nennt nie ein Konto. Identity prüft das Token dafür selbst mit dem öffentlichen Teil seines Signierschlüssels, ohne Anfrage an sich selbst. Dasselbe gilt für das [eigene Profil](#eigenes-profil), alle anderen Endpunkte von Identity sind offen oder nur für interne Tokens.
 
 Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nicht. Das neue Passwort folgt denselben Regeln wie bei der Registrierung ([Passwörter](#passwörter)), mit denselben Sätzen. Bei Erfolg antwortet Identity mit 204 und ersetzt den Hash. Sonst antwortet es mit einem Problem, dessen Titel der Satz für den Nutzer ist:
 
@@ -106,6 +106,12 @@ Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nich
 Ein falsches aktuelles Passwort zählt wie ein falsches Passwort bei der Anmeldung ([Sperre nach Fehlversuchen](#token-holen)), und zwar im selben Zähler: Wer über eine gekaperte Sitzung Passwörter durchprobiert, sperrt damit auch die Anmeldung. Ist sie gesperrt, antwortet der Endpunkt mit 429, ohne das Passwort zu prüfen, auch bei einem richtigen. Eine erfolgreiche Änderung setzt den Zähler nicht zurück. Zusätzlich begrenzt das Gateway den Endpunkt je Konto, der Web-Host leitet ihn nur mit angemeldeter Sitzung und dem Token des Nutzers weiter.
 
 Laufende Sitzungen bleiben gültig, bis ihr Token abläuft ([Gültigkeit](#gültigkeit)). Eine Änderung meldet andere Sitzungen nicht ab, macht aber offene Links zum Zurücksetzen des Passworts ungültig. Weder das alte noch das neue Passwort, noch ein Hash oder ein Token stehen im Log, das prüfen die `LoggingTests` von Identity.
+
+## Eigenes Profil
+
+Die App zeigt dem angemeldeten Nutzer seinen Anzeigenamen. Den holt sie mit `GET /accounts/me`, Identity antwortet mit `{ "name": "…" }` und sonst nichts: bei einem Nutzerkonto das Pseudonym, bei einem Teamkonto der Name. Für das Token gilt dasselbe wie beim [Passwort ändern](#passwort-ändern): nur das Token eines Nutzers, das Konto steht allein im `sub`, ein gelöschtes Konto bekommt 404 mit `account_not_found`.
+
+Die Antwort trägt `Cache-Control: no-store`. Der Client hält den Namen nur im Speicher, solange die App offen ist, nie im Speicher des Browsers. Andere Nutzer sehen den Namen nirgends.
 
 ## Passwort zurücksetzen
 
