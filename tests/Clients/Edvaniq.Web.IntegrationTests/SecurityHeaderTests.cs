@@ -92,6 +92,9 @@ public sealed class SecurityHeaderTests
         using var scope = web.Services.CreateScope();
         var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
 
+        // Secure cookie, the check refuses plain HTTP
+        context.Request.Scheme = "https";
+
         scope.ServiceProvider.GetRequiredService<IAntiforgery>().GetAndStoreTokens(context);
 
         Assert.False(context.Response.Headers.ContainsKey("X-Frame-Options"));
