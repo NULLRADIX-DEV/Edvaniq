@@ -53,6 +53,7 @@ builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(W
 builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
 builder.Services.AddScoped<IAccountConfirmations>(services => new HttpAccountConfirmations(Watched(services)));
 builder.Services.AddScoped<IRegistration>(services => new HttpRegistration(Watched(services)));
+builder.Services.AddScoped<IPasswordReset>(services => new HttpPasswordReset(Watched(services)));
 builder.Services.AddSingleton<IWebSession>(new HttpWebSession(new HttpClient
 {
     BaseAddress = host,

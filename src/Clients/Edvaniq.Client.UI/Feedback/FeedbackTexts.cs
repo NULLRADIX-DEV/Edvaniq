@@ -614,6 +614,61 @@ public static class FeedbackTexts
         public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
     }
 
+    // Forgotten password: no hint whether an account exists, no automatic login afterwards.
+    public static class Reset
+    {
+        public const string ForgotLink = "Passwort vergessen?";
+
+        public const string RequestHeading = "Passwort vergessen";
+
+        public const string RequestIntro = "Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
+
+        public const string Request = "Link anfordern";
+
+        public const string Requesting = "Link wird angefordert …";
+
+        // Fallback for the host's sentence, the same for every address.
+        public const string Requested = "Wenn es zu dieser Adresse ein Konto gibt, ist ein Link unterwegs. Schau in dein Postfach, auch in den Spam-Ordner.";
+
+        public const string RequestLimited = "Gerade geht das nicht noch einmal. Versuch es später noch einmal.";
+
+        public const string RequestUnavailable = "Das hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string NewHeading = "Neues Passwort festlegen";
+
+        public const string NewLabel = "Neues Passwort";
+
+        public const string RepeatLabel = "Neues Passwort wiederholen";
+
+        public const string NewMissing = "Gib ein neues Passwort ein.";
+
+        public const string Mismatch = "Die beiden Passwörter sind nicht gleich.";
+
+        public const string Save = "Passwort speichern";
+
+        public const string Saving = "Passwort wird gespeichert …";
+
+        public const string Done = "Dein neues Passwort gilt. Melde dich damit an.";
+
+        public const string PasswordRules = "Dieses Passwort passt nicht zu den Regeln.";
+
+        public const string Expired = "Dieser Link ist abgelaufen.";
+
+        public const string Used = "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt.";
+
+        public const string Invalid = "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an.";
+
+        public const string NewLink = "Neuen Link anfordern";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Das Passwort ließ sich gerade nicht speichern. Versuch es in ein paar Minuten noch einmal.";
+    }
+
     // The mastery after an answer, which comes a moment later (#222).
     public static class Progress
     {

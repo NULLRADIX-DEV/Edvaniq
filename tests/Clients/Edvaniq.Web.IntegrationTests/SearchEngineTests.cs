@@ -9,6 +9,7 @@ public sealed class SearchEngineTests
     [Theory]
     [InlineData("/", HttpStatusCode.OK)]
     [InlineData("/registrieren", HttpStatusCode.OK)]
+    [InlineData("/konto/passwort-vergessen", HttpStatusCode.OK)]
     [InlineData("/nutzungsbedingungen", HttpStatusCode.OK)]
     [InlineData("/datenschutz", HttpStatusCode.OK)]
     [InlineData("/gibt-es-nicht", HttpStatusCode.NotFound)]
