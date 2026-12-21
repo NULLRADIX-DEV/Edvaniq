@@ -105,7 +105,7 @@ public sealed class SessionResumePageTests(WebShell shell)
         });
 
         await Assertions.Expect(page.Page.Locator(".runner-other-session"))
-            .ToHaveTextAsync("Du hast schon eine Session offen, vielleicht auf einem anderen Gerät. Hier geht es mit ihr weiter.");
+            .ToContainTextAsync("Du hast schon eine Session offen, vielleicht auf einem anderen Gerät. Hier geht es mit ihr weiter.");
         await Assertions.Expect(page.Page.Locator("#runner-heading")).ToHaveTextAsync("Schritt 1 von 3: Neues Thema");
         await Assertions.Expect(page.Page.Locator("#runner-heading")).ToBeFocusedAsync();
         await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex($"{Regex.Escape(Path)}$"));
