@@ -35,7 +35,7 @@ public sealed class MaterialListTests : BunitContext
 
     public MaterialListTests()
     {
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),
             SlowAfter: TimeSpan.FromMilliseconds(20),

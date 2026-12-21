@@ -29,7 +29,7 @@ public sealed class TopicsTests : BunitContext
 
     public TopicsTests()
     {
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),
             SlowAfter: TimeSpan.FromMilliseconds(20),
@@ -459,7 +459,7 @@ public sealed class TopicsTests : BunitContext
             .Topics(NewTopic);
         var page = RenderPage(material);
 
-        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Material.BackOnline, Status(page)), Wait);
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Connection.BackOnline, Status(page)), Wait);
         Assert.Contains("sind da", Status(page));
         Assert.Empty(page.FindAll(".connection-problem"));
     }
@@ -478,7 +478,7 @@ public sealed class TopicsTests : BunitContext
 
         var status = Status(page);
         Assert.Contains(FeedbackTexts.Material.LoadFailed, status);
-        Assert.Contains(FeedbackTexts.Material.StillAsking, status);
+        Assert.Contains(FeedbackTexts.Connection.StillAsking, status);
         Assert.Contains(FeedbackTexts.Connection.Advice, status);
         Assert.Equal(TraceId, page.Find("[role=status] .request-id code").TextContent);
         Assert.Equal(FeedbackTexts.Connection.Retry, page.Find(".state-actions button").TextContent.Trim());
@@ -498,7 +498,7 @@ public sealed class TopicsTests : BunitContext
         var page = RenderPage(material);
 
         page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Material.LoadFailed, Status(page)), Wait);
-        page.WaitForAssertion(() => Assert.DoesNotContain(FeedbackTexts.Material.StillAsking, Status(page)), Wait);
+        page.WaitForAssertion(() => Assert.DoesNotContain(FeedbackTexts.Connection.StillAsking, Status(page)), Wait);
         Assert.True(material.DocumentCalls > 2);
         var calls = material.DocumentCalls;
         await Task.Delay(300, Xunit.TestContext.Current.CancellationToken);
@@ -534,7 +534,7 @@ public sealed class TopicsTests : BunitContext
     }
 
     private void UsePolling(TimeSpan limit) =>
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),
             SlowAfter: TimeSpan.FromMinutes(1),
@@ -559,7 +559,7 @@ public sealed class TopicsTests : BunitContext
     [Fact]
     public async Task LeavingThePage_StopsAsking()
     {
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
         var material = new FakeLearningMaterial().Documents(Document(DocumentStatus.Analyzing));
         var page = RenderPage(material);

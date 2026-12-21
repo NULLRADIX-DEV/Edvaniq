@@ -1,9 +1,9 @@
 namespace Edvaniq.Client.UI.Pages;
 
-// How often and how long the topics page asks while a text is analyzed, tests set shorter times
-public sealed record MaterialPolling(TimeSpan Interval, TimeSpan SlowInterval, TimeSpan SlowAfter, TimeSpan AnalysisLimit)
+// How often and how long a page asks again, tests set shorter times
+public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeSpan SlowAfter, TimeSpan AnalysisLimit)
 {
-    public static readonly MaterialPolling Default = new(
+    public static readonly RetryTiming Default = new(
         Interval: TimeSpan.FromSeconds(2),
         SlowInterval: TimeSpan.FromSeconds(5),
         SlowAfter: TimeSpan.FromMinutes(1),
