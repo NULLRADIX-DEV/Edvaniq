@@ -60,7 +60,7 @@ public sealed class DuplicateMaterialTests(ServiceFactory service) : IClassFixtu
         var pasted = await CreatedAsync(await PasteAsync(bobsClient, Text));
         var uploaded = await CreatedAsync(await UploadAsync(bobsClient, "Gleiche Datei."));
 
-        Assert.Equal([pasted, uploaded], Documents(bob).Order());
+        Assert.Equal(new[] { pasted, uploaded }.Order(), Documents(bob).Order());
     }
 
     [Fact]
