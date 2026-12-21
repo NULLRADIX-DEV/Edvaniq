@@ -9,6 +9,7 @@ using Edvaniq.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Identity.IntegrationTests;
@@ -76,12 +77,22 @@ public sealed partial class SecretWatch
 
         if (request.HasFormContentType)
         {
-            foreach (var (key, field) in await request.ReadFormAsync(context.RequestAborted))
+            request.EnableBuffering();
+            try
             {
-                if (SecretFields.Contains(key))
+                foreach (var (key, field) in await request.ReadFormAsync(context.RequestAborted))
                 {
-                    Watch(field.ToString());
+                    if (SecretFields.Contains(key))
+                    {
+                        Watch(field.ToString());
+                    }
                 }
+            }
+            catch (InvalidDataException)
+            {
+                // A broken form is the endpoint's to refuse, it reads it again from the start.
+                request.Body.Position = 0;
+                context.Features.Set<IFormFeature>(new FormFeature(request));
             }
         }
         else if (request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true)
