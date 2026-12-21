@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Edvaniq.ArchitectureTests;
 
-// #313: every page wants a login, so no page shows a user's data to someone who isn't signed in.
+// #313: every page wants a login unless it shows nothing of a user
 public class ClientPagesTests
 {
     // every page a visitor reaches without an account, with the reason it may
@@ -15,6 +15,8 @@ public class ClientPagesTests
         ["/login"] = "signing in comes before any login",
         ["/registrieren"] = "creating an account comes before any login",
         ["/konto/bestaetigen"] = "the link from the mail confirms an account before its first login",
+        ["/konto/passwort-vergessen"] = "someone who forgot the password can't sign in",
+        ["/konto/passwort-neu"] = "the link from the reset mail sets a new password",
         ["/nutzungsbedingungen"] = "terms, the same for everyone",
         ["/datenschutz"] = "privacy notice, the same for everyone",
         ["/open-source"] = "license list, the same for everyone",

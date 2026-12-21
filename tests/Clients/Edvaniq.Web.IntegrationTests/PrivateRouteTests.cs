@@ -9,7 +9,7 @@ using Yarp.ReverseProxy;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// #313: no route of the web host shows a user's data without a login, so nobody has a public profile or page.
+// #313: no route of the web host shows a user's data without a login
 public sealed partial class PrivateRouteTests
 {
     // every route that a visitor reaches without an account, with the reason it may
