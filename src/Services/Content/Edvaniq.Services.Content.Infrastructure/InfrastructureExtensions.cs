@@ -83,6 +83,8 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<SummaryWriter>();
         AnalysisOptions.AddTo(builder.Services);
         builder.Services.AddHostedService<StuckAnalysisSweep>();
+        builder.Services.AddSingleton<AiUsageRollup>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<AiUsageRollup>());
 
         return builder;
     }

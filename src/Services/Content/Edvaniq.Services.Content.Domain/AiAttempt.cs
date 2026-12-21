@@ -4,7 +4,7 @@ namespace Edvaniq.Services.Content.Domain;
 
 // One request to the AI provider for a user's document, with what it used and cost (docs/service-internals.md#ki-kosten).
 // A call that asks again has one row per attempt under the same CallId. Never the prompt, the material or the answer.
-// DocumentId is only a reference, the cost stays when the document goes. When the user goes, AiUsageDay keeps the sums.
+// DocumentId is just a reference, cost outlives the document, AiUsageDay keeps the sums later
 public sealed class AiAttempt : IOwnedByUser
 {
     public const int PurposeMaxLength = 32;
