@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Identity.Infrastructure;
 
-// Drops unconfirmed accounts and old links (#266), sync DB calls since MySql.Data's OpenAsync can hang
+// Drops unconfirmed accounts and old links (#266), sync DB calls as OpenAsync can hang
 public sealed partial class AccountSweep(
     IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider time, ILogger<AccountSweep> logger) : BackgroundService
 {

@@ -10,7 +10,7 @@ public enum ConfirmResult
     Used,
 }
 
-// Confirms a new account's address (#250), resends within SystemMails.TryAsync, flow in docs/tokens.md
+// Confirms a new account's address (#250), flow and resend limits in docs/tokens.md
 public sealed class Confirmation(
     IAccounts accounts, IAccountTokens tokens, IMailOutbox outbox, SystemMails mails, IIdentityTransactions transactions, TimeProvider time)
 {
