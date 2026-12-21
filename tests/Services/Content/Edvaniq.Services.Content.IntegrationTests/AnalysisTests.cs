@@ -186,7 +186,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var waiting = await PasteAsync(client, Text);
-        var down = await PasteAsync(client, Text);
+        var down = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(waiting);
         await AnalyzeAsync(down);
         service.Knowledge.Down(down);
@@ -240,7 +240,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal("Ready", (await client.GetFromJsonAsync<DocumentDto>($"/documents/{id}", TestContext.Current.CancellationToken))!.Status);
         Assert.Equal(topics.Count, (await GeneratedAsync(id)).Count);
 
-        var never = await PasteAsync(client, Text);
+        var never = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(never);
         service.Knowledge.Give(never, [.. service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(never))).Select(topic => topic with { SectionIds = [] })]);
         var late = Pools();
@@ -953,8 +953,8 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var alice = ClientFor($"alice-{Guid.NewGuid():N}");
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var first = await PasteAsync(alice, Text);
-        var second = await PasteAsync(alice, Text);
-        var third = await PasteAsync(alice, Text);
+        var second = await PasteAsync(alice, TestTexts.Unique(Text));
+        var third = await PasteAsync(alice, TestTexts.Unique(Text));
         var bobs = await PasteAsync(bob, Text);
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         foreach (var id in new[] { first, second, third, bobs })
@@ -986,7 +986,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var alice = ClientFor($"alice-{Guid.NewGuid():N}");
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var due = await PasteAsync(alice, Text);
-        var later = await PasteAsync(alice, Text);
+        var later = await PasteAsync(alice, TestTexts.Unique(Text));
         var waiting = await PasteAsync(bob, Text);
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         foreach (var id in new[] { due, later, waiting })
@@ -1401,7 +1401,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var client = ClientFor(alice);
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var kept = await PasteAsync(client, Text);
+        var kept = await PasteAsync(client, TestTexts.Unique(Text));
         var ofBob = await PasteAsync(bob, Text);
         await AnalyzeAsync(id, withQuestions: true);
         await AnalyzeAsync(kept);
@@ -1429,7 +1429,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var next = await PasteAsync(client, Text);
+        var next = await PasteAsync(client, TestTexts.Unique(Text));
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         await splitter.SplitAsync(id, TestContext.Current.CancellationToken);
         await splitter.SplitAsync(next, TestContext.Current.CancellationToken);
@@ -1452,7 +1452,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var next = await PasteAsync(client, Text);
+        var next = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(id);
         await AnalyzeAsync(next);
         service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
@@ -1547,18 +1547,18 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(("Failed", Document.AiUnavailable), (document!.Status, document.FailureReason));
     }
 
-    // #306: the same material a second time for the same user is answered from the stored answers. No call, no row in
-    // the cost log, only its line saying so, and the same topics.
+    // #306: the same material in another goal comes from the stored answers, no call, same topics.
     [Fact]
     public async Task SameText_AsAnotherDocumentOfTheSameUser_CostsNothing()
     {
-        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
         var first = await PasteAsync(client, Text);
         await AnalyzeAsync(first, withQuestions: true);
         var asked = (Asked(ContentAi.TopicsTask), Asked(ContentAi.QuestionsTask));
         Assert.NotEmpty(AttemptsOf(first));
 
-        var second = await PasteAsync(client, Text);
+        var second = await PasteAsync(client, Text, learningGoalId: service.Planning.AnotherGoalOf(alice));
         await AnalyzeAsync(second, withQuestions: true);
 
         Assert.Equal(asked, (Asked(ContentAi.TopicsTask), Asked(ContentAi.QuestionsTask)));
@@ -1853,9 +1853,10 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             .Select(pool => pool.TopicId)];
     }
 
-    private static async Task<Guid> PasteAsync(HttpClient client, string text, string? title = null)
+    private static async Task<Guid> PasteAsync(HttpClient client, string text, string? title = null, Guid? learningGoalId = null)
     {
-        using var response = await client.PostAsJsonAsync("/documents", new { text, title, confirmation = "material-1" }, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsJsonAsync(
+            "/documents", new { text, title, learningGoalId, confirmation = "material-1" }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DocumentDto>(TestContext.Current.CancellationToken))!.Id;
     }

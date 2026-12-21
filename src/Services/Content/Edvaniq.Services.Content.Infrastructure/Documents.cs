@@ -5,6 +5,8 @@ using Edvaniq.Services.Content.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.Services.Content.Infrastructure;
 
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them.
@@ -21,15 +23,15 @@ internal sealed class Documents(
             text,
             time.GetUtcNow().UtcDateTime,
             caller.UsesTestDouble);
+        document.IdentifyBy(MaterialHash.OfText(text));
         document.ConfirmMaterial(confirmation, time.GetUtcNow().UtcDateTime);
-        db.Documents.Add(document);
-        await db.SaveChangesAsync(cancellationToken);
-
+        await AddAsync(document, cancellationToken);
         return document;
     }
 
     public async Task<Document> UploadAsync(
-        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string confirmation, CancellationToken cancellationToken)
+        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string contentHash, string confirmation,
+        CancellationToken cancellationToken)
     {
         var document = Document.Upload(
             currentUser.Id,
@@ -39,21 +41,46 @@ internal sealed class Documents(
             format,
             time.GetUtcNow().UtcDateTime,
             caller.UsesTestDouble);
+        document.IdentifyBy(contentHash);
         document.ConfirmMaterial(confirmation, time.GetUtcNow().UtcDateTime);
+        await AddAsync(document, cancellationToken);
+
+        return document;
+    }
+
+    // #530: refused before the save, or by the index when two come at once.
+    private async Task AddAsync(Document document, CancellationToken cancellationToken)
+    {
+        if (await ExistingAsync(document, cancellationToken) is { } existing)
+        {
+            throw new DuplicateMaterialException(existing);
+        }
+
         db.Documents.Add(document);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch
+        catch (DbUpdateException exception)
         {
             // The caller deletes the file next, through the same context. A document still in it would go along.
             db.Entry(document).State = EntityState.Detached;
+            if (exception.InnerException is MySqlException { Number: DuplicateKey } duplicate
+                && duplicate.Message.Contains(ContentDbContext.DuplicateIndex, StringComparison.Ordinal)
+                && await ExistingAsync(document, cancellationToken) is { } first)
+            {
+                throw new DuplicateMaterialException(first);
+            }
+
             throw;
         }
-
-        return document;
     }
+
+    private Task<Guid?> ExistingAsync(Document document, CancellationToken cancellationToken) =>
+        db.Documents
+            .Where(item => item.LearningGoalId == document.LearningGoalId && item.ContentHash == document.ContentHash)
+            .Select(item => (Guid?)item.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public Task<int> CountInGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
         db.Documents.CountAsync(document => document.LearningGoalId == learningGoalId, cancellationToken);
@@ -258,4 +285,6 @@ internal sealed class Documents(
     }
 
     private const int MaxDeleteAttempts = 3;
+
+    private const int DuplicateKey = 1062;
 }

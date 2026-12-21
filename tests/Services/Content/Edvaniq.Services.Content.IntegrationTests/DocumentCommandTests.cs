@@ -156,7 +156,7 @@ public sealed class DocumentCommandTests(ServiceFactory service) : IClassFixture
     private static async Task<Guid> PasteAsync(HttpClient client)
     {
         using var response = await client.PostAsJsonAsync(
-            "/documents", new { Title = "Photosynthese", Text = TestTexts.Lesson, Confirmation = "material-1" }, Cancel);
+            "/documents", new { Title = "Photosynthese", Text = TestTexts.Unique(TestTexts.Lesson), Confirmation = "material-1" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
     }

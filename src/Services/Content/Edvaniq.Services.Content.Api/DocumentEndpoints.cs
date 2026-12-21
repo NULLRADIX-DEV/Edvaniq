@@ -86,7 +86,16 @@ internal static class DocumentEndpoints
                 return full;
             }
 
-            var document = await documents.PasteAsync(learningGoal, request.Title, request.Text!, request.Confirmation!, cancellationToken);
+            Document document;
+            try
+            {
+                document = await documents.PasteAsync(learningGoal, request.Title, request.Text!, request.Confirmation!, cancellationToken);
+            }
+            catch (DuplicateMaterialException duplicate)
+            {
+                return Duplicate(duplicate);
+            }
+
             return Results.Created($"/documents/{document.Id}", DocumentResponse.From(document));
         });
 
@@ -135,6 +144,13 @@ internal static class DocumentEndpoints
 
         return app;
     }
+
+    // #530: 409 with a code for the client and the id of the document holding the material.
+    internal static IResult Duplicate(DuplicateMaterialException duplicate) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: DuplicateMaterialException.Title,
+            extensions: new Dictionary<string, object?> { ["code"] = DuplicateMaterialException.Code, ["documentId"] = duplicate.Existing });
 
     // 409 with the message in title when the goal holds MaxDocumentsPerGoal already (#277), null if there is room.
     internal static async Task<IResult?> GoalFullAsync(IDocuments documents, LearningGoalInfo goal, CancellationToken cancellationToken) =>

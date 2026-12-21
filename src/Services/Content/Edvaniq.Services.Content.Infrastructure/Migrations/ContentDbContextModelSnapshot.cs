@@ -392,6 +392,11 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -473,6 +478,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "LearningGoalId", "ContentHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Documents_Material");
 
                     b.ToTable("Documents");
                 });

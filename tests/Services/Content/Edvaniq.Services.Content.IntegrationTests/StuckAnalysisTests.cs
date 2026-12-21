@@ -233,7 +233,7 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
 
     private static async Task<Guid> PasteAsync(HttpClient client, string text = Text)
     {
-        using var response = await client.PostAsJsonAsync("/documents", new { text, confirmation = "material-1" }, Cancel);
+        using var response = await client.PostAsJsonAsync("/documents", new { text = TestTexts.Unique(text), confirmation = "material-1" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
     }
