@@ -20,6 +20,7 @@ internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
         var rows = await db.Attempts.AsNoTracking()
             .Where(attempt => attempt.QuizId == quizId)
             .Join(db.Questions.AsNoTracking(), attempt => attempt.QuestionId, question => question.Id, (attempt, question) => new { attempt, question })
+            .Where(row => row.question.FlaggedAt == null || row.attempt.Answered)
             .OrderBy(row => row.attempt.Id)
             .ToListAsync(cancellationToken);
         return [.. rows.Select(row => (row.attempt, row.question))];

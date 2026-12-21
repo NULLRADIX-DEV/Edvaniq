@@ -60,6 +60,9 @@ public sealed class Question : IOwnedByUser
     // #456: when the user first made a card from this question, null until then.
     public DateTime? SavedAsCardAt { get; private set; }
 
+    // Set when its user flags it, a flagged question is never asked again
+    public DateTime? FlaggedAt { get; private set; }
+
     public IReadOnlyList<int> RightOptions => Answers ?? [Answer];
 
     // What a question needs to be asked at all. Anything else would break the quiz or the columns. Answers only counts
@@ -140,6 +143,18 @@ public sealed class Question : IOwnedByUser
 
     // A second card from the same question keeps the first time.
     public void MarkSavedAsCard(DateTime savedAt) => SavedAsCardAt ??= DateTime.SpecifyKind(savedAt, DateTimeKind.Utc);
+
+    // True only for the first flag, a later one keeps the first time
+    public bool Flag(DateTime now)
+    {
+        if (FlaggedAt is not null)
+        {
+            return false;
+        }
+
+        FlaggedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc);
+        return true;
+    }
 
     private static bool Fits(string? value, int maxLength) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength;

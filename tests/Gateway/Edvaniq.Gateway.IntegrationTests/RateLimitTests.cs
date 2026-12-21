@@ -35,6 +35,9 @@ public sealed partial class RateLimitTests
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
+
+        // A flag counts once per question, a repeat changes nothing.
+        { "assessment", "POST", $"/assessment/questions/{Guid.Empty}/flag", null },
         { "planning", "POST", "/planning/sessions", "sessions" },
         { "planning", "POST", "/planning/sessions/bonus", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/abort", "sessions" },

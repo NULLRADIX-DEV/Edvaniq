@@ -12,6 +12,10 @@ Assessment.AnswerRecorded.Source: Mode
 Assessment.AnswerRecorded.TopicId: Guid
 Assessment.AnswerRecorded.UserId: string
 Assessment.AnswerRecorded.Version: int
+Assessment.ItemFlagged.FlaggedAt: DateTime
+Assessment.ItemFlagged.ItemId: Guid
+Assessment.ItemFlagged.TopicId: Guid
+Assessment.ItemFlagged.UserId: string
 Assessment.Mode.MockExam: = 2
 Assessment.Mode.Placement: = 1
 Assessment.Mode.Practice: = 0
