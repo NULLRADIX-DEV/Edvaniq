@@ -204,7 +204,7 @@ public sealed class SessionResumeTests : BunitContext
         Assert.Equal("http://localhost/", Services.GetRequiredService<BunitNavigationManager>().Uri);
     }
 
-    // A88: sent here from another page the runner says why, also past an empty review, focus on the heading
+    // A88: sent here, the runner says why, also past an empty review, focus on the heading
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
