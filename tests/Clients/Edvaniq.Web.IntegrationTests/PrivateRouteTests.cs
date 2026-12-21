@@ -69,7 +69,7 @@ public sealed partial class PrivateRouteTests
     private static IEnumerable<RouteModel> Routes(WebFactory web) =>
         web.Services.GetRequiredService<IProxyStateLookup>().GetRoutes();
 
-    // a real path for each template, so the route matches and only the login can stop it
+    // a real path per template, only the login may stop it
     private static string Path(string template) =>
         Parameter().Replace(template, match => match.Value.Contains(":guid", StringComparison.Ordinal)
             ? "5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50"
