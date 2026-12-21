@@ -70,8 +70,7 @@ public sealed class RoutingTests
         Assert.Equal(new Echo("identity-stub", "POST", "/connect/token", Authorization: "", Cookie: ""), echo);
     }
 
-    // #254: changing the password is the one route of Identity that needs a token. It arrives as the caller sent it, the
-    // body unchanged, and Identity knows the account from the subject.
+    // The token arrives as the caller sent it, Identity knows the account from the subject.
     [Fact]
     public async Task IdentityPasswordRoute_ReachesIdentity_WithoutPrefix_WithTheToken()
     {
@@ -101,6 +100,33 @@ public sealed class RoutingTests
         }
 
         using var response = await client.PostAsync("/identity/accounts/password", content: null, TestContext.Current.CancellationToken);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "This path needs a valid token.");
+        Assert.Equal(0, identity.Requests);
+    }
+
+    [Fact]
+    public async Task IdentityProfileRoute_ReachesIdentity_WithoutPrefix_WithTheToken()
+    {
+        await using var identity = await StubService.StartAsync("identity-stub");
+        await using var gateway = new GatewayFactory("http://127.0.0.1:9", identityAddress: identity.Address);
+        using var client = AuthorizedClient(gateway);
+
+        using var response = await client.GetAsync("/identity/accounts/me", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var echo = await response.Content.ReadFromJsonAsync<Echo>(TestContext.Current.CancellationToken);
+        Assert.Equal(new Echo("identity-stub", "GET", "/accounts/me", $"Bearer {Token}", Cookie: ""), echo);
+    }
+
+    [Fact]
+    public async Task IdentityProfileRoute_WithoutAToken_IsUnauthorizedProblem_AndNothingIsForwarded()
+    {
+        await using var identity = await StubService.StartAsync("identity-stub");
+        await using var gateway = new GatewayFactory("http://127.0.0.1:9", identityAddress: identity.Address);
+        using var client = gateway.CreateClient();
+
+        using var response = await client.GetAsync("/identity/accounts/me", TestContext.Current.CancellationToken);
 
         await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "This path needs a valid token.");
         Assert.Equal(0, identity.Requests);

@@ -8,17 +8,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Identity.IntegrationTests;
 
-// #271: Discovery, key set, token endpoint and registration are open to anyone by design and hold no user's data, so the
-// isolation check leaves them out. The one endpoint with a user's token (#254) changes only the account of its subject.
-// Every endpoint added later fails the check until it is listed, and with a seed of its own it gets the same test as
-// every service.
+// Open endpoints hold no user's data, each one with a user's token is listed with its proof
 public sealed class IsolationTests
 {
     internal static IsolationCheck Check() => new IsolationCheck().Exempt(
         "POST",
         "/accounts/password",
         "Changes the password of the account the token names, the request names no account.",
-        nameof(PasswordChangeTests.Subject_DecidesTheAccount_NotTheBody));
+        nameof(PasswordChangeTests.Subject_DecidesTheAccount_NotTheBody)).Exempt(
+        "GET",
+        "/accounts/me",
+        "Names only the pseudonym of the account the token names, the request names no account.",
+        nameof(ProfileTests.Subject_DecidesTheAccount));
 
     [Fact]
     public async Task EveryEndpoint_IsInTheCheck()
@@ -34,15 +35,15 @@ public sealed class IsolationTests
     {
         await using var identity = new IdentityFactory();
         await using var withMore = identity.WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ProfileEndpoint>()));
+            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, UnlistedEndpoint>()));
 
         var error = Assert.Throws<IsolationCheckException>(() => Check().AssertCovers(withMore.Services));
 
         Assert.Contains("GET /profile", error.Message, StringComparison.Ordinal);
     }
 
-    // What #244 might add: the profile of the user from the token.
-    private sealed class ProfileEndpoint : IStartupFilter
+    // Any endpoint for a user's token that the list doesn't name.
+    private sealed class UnlistedEndpoint : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {

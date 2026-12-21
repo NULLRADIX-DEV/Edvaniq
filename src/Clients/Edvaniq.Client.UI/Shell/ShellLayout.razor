@@ -32,6 +32,7 @@
                 <Authorized>
                     @if (RendererInfo.IsInteractive)
                     {
+                        <AccountName Account="@context.User.FindFirst(SessionAuthenticationState.AccountClaim)?.Value" />
                         <li><SignOutButton /></li>
                     }
                 </Authorized>

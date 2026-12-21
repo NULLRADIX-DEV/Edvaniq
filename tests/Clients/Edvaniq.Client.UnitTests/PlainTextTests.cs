@@ -7,6 +7,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.TestData;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,6 +71,20 @@ public sealed class PlainTextTests
         Assert.Equal(text, page.Find(".topic-source-title").TextContent);
         Assert.Contains(page.FindAll("button.disclosure"), button => button.TextContent.Trim() == text);
         AssertSameElements(expected.Nodes, page.Nodes);
+    }
+
+    // #255: the pseudonym in the navigation is the user's own text too.
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void AccountName_ShowsMarkupAsText(string text)
+    {
+        using var plain = new BunitContext();
+        using var hostile = new BunitContext();
+        var expected = RenderAccountName(plain, Harmless);
+        var name = RenderAccountName(hostile, text);
+
+        Assert.Equal(text, name.Find(".shell-nav-name").TextContent);
+        AssertSameElements(expected.Nodes, name.Nodes);
     }
 
     // AC3: instructions aimed at the AI look like any other text, no tag of theirs becomes an element and nothing new
@@ -190,6 +205,12 @@ public sealed class PlainTextTests
         page.Find("#option-1").Change("1");
         page.Find("form").Submit();
         return page;
+    }
+
+    private static IRenderedComponent<AccountName> RenderAccountName(BunitContext context, string text)
+    {
+        context.Services.AddSingleton<IAccountProfile>(new FakeAccountProfile(text));
+        return context.Render<AccountName>(parameters => parameters.Add(component => component.Account, "key-1"));
     }
 
     // The item's own name, without its link and its subtopics.
