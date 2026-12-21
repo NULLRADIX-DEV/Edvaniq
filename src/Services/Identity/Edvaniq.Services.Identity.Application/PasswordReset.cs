@@ -22,8 +22,8 @@ public sealed class PasswordReset(
         {
             await using var transaction = await transactions.BeginAsync(cancellationToken);
             await accounts.LockByEmailAsync(normalized, cancellationToken);
-            if (await accounts.FindByEmailAsync(normalized, cancellationToken) is { Status: not AccountStatus.Unconfirmed } account
-                && await mails.TryAsync(account, MailKind.PasswordReset, cancellationToken))
+            var account = await accounts.FindByEmailAsync(normalized, cancellationToken);
+            if (await mails.TryAsync(account is { Status: not AccountStatus.Unconfirmed } ? account : null, MailKind.PasswordReset, cancellationToken))
             {
                 await accounts.SaveAsync(cancellationToken);
             }

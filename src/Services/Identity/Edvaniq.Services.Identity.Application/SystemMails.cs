@@ -69,12 +69,12 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 
     public void PasswordReset(Account account) => Add(account, MailKind.PasswordReset);
 
-    // Queues the mail unless the account hit its limits (#267), call with the account row locked
-    public async Task<bool> TryAsync(Account account, MailKind kind, CancellationToken cancellationToken)
+    // Queues within the limits (#267), same queries without an account (#265), call with the row locked
+    public async Task<bool> TryAsync(Account? account, MailKind kind, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var asked = await outbox.AskedSinceAsync(account.Id, now - TimeSpan.FromDays(1), cancellationToken);
-        if (asked.Count >= PerAccountPerDay || asked.Count > 0 && now - asked[0] < PerAccountPause)
+        var asked = await outbox.AskedSinceAsync(account?.Id ?? Guid.Empty, now - TimeSpan.FromDays(1), cancellationToken);
+        if (account is null || asked.Count >= PerAccountPerDay || asked.Count > 0 && now - asked[0] < PerAccountPause)
         {
             return false;
         }

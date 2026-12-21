@@ -9,9 +9,10 @@ namespace Edvaniq.Testing;
 // What a process logs in a test, each entry with the TraceId its console line would show. Text holds everything an
 // entry carries, the message with its values, the exception and the scopes, so a test can prove a value never gets
 // into the log, whatever the log on the server shows of an entry.
-public sealed class TestLogs : ILoggerProvider, ISupportExternalScope
+public sealed class TestLogs(LogLevel minimum = LogLevel.Information) : ILoggerProvider, ISupportExternalScope
 {
     private readonly ConcurrentQueue<TestLogEntry> entries = new();
+    private readonly LogLevel lowest = minimum;
     private IExternalScopeProvider scopes = new LoggerExternalScopeProvider();
 
     public IReadOnlyList<TestLogEntry> Entries => [.. entries];
@@ -51,7 +52,7 @@ public sealed class TestLogs : ILoggerProvider, ISupportExternalScope
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= owner.lowest && logLevel != LogLevel.None;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {

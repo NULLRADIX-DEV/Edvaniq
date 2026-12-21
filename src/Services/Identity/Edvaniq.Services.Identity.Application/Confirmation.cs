@@ -53,9 +53,11 @@ public sealed class Confirmation(
         {
             await using var transaction = await transactions.BeginAsync(cancellationToken);
             await accounts.LockByEmailAsync(normalized, cancellationToken);
-            if (await accounts.FindByEmailAsync(normalized, cancellationToken) is { Status: AccountStatus.Unconfirmed } account
-                && !await outbox.AnyWaitingForAsync(account.Id, MailKind.Confirmation, cancellationToken)
-                && await mails.TryAsync(account, MailKind.Confirmation, cancellationToken))
+            var account = await accounts.FindByEmailAsync(normalized, cancellationToken) is { Status: AccountStatus.Unconfirmed } found
+                ? found
+                : null;
+            var waiting = await outbox.AnyWaitingForAsync(account?.Id ?? Guid.Empty, MailKind.Confirmation, cancellationToken);
+            if (await mails.TryAsync(waiting ? null : account, MailKind.Confirmation, cancellationToken))
             {
                 await accounts.SaveAsync(cancellationToken);
             }
