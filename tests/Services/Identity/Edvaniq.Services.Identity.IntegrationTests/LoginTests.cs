@@ -265,7 +265,9 @@ public sealed class LoginTests(IdentityDatabase database) : IClassFixture<Identi
         Assert.Equal((teamToken.Issuer, teamToken.Audiences.Single(), teamToken.Kid), (token.Issuer, token.Audiences.Single(), token.Kid));
         var payload = System.Text.Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(token.EncodedPayload));
         Assert.DoesNotContain("anna", payload, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("2001", payload, StringComparison.Ordinal);
+        using var claims = JsonDocument.Parse(payload);
+        var values = claims.RootElement.EnumerateObject().Where(claim => claim.Name is not ("iat" or "nbf" or "exp")).Select(claim => claim.Value.ToString());
+        Assert.DoesNotContain(values, value => value.Contains("2001", StringComparison.Ordinal));
     }
 
     // The reason comes only with the right password, the wrong one gets what an unknown address gets.
