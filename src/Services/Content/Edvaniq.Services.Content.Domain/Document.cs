@@ -110,6 +110,9 @@ public sealed class Document : IOwnedByUser
     // The uploaded file the document comes from, null for a pasted text.
     public Guid? FileId { get; private set; }
 
+    // #530: a goal refuses the same material twice. Null for the demo and older documents.
+    public string? ContentHash { get; private set; }
+
     public FileFormat? FileFormat { get; private set; }
 
     public bool IsFromFile => FileId is not null;
@@ -160,6 +163,16 @@ public sealed class Document : IOwnedByUser
     public DateTime? MaterialConfirmedAt { get; private set; }
 
     public string? MaterialConfirmationVersion { get; private set; }
+
+    public void IdentifyBy(string contentHash)
+    {
+        if (contentHash.Length != MaterialHash.Length)
+        {
+            throw new ArgumentException($"A content hash has {MaterialHash.Length} characters.", nameof(contentHash));
+        }
+
+        ContentHash = contentHash;
+    }
 
     public void ConfirmMaterial(string version, DateTime confirmedAt)
     {

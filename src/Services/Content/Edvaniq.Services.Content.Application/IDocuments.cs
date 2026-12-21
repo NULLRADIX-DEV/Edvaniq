@@ -11,7 +11,8 @@ public interface IDocuments
 
     // The file must be stored and its content must have passed FileCheck.
     Task<Document> UploadAsync(
-        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string confirmation, CancellationToken cancellationToken);
+        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string contentHash, string confirmation,
+        CancellationToken cancellationToken);
 
     // How many documents of the user the learning goal holds, whatever their status.
     Task<int> CountInGoalAsync(Guid learningGoalId, CancellationToken cancellationToken);

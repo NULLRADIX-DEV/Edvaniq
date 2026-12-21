@@ -46,6 +46,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<Card> Cards => Set<Card>();
 
+    public const string DuplicateIndex = "IX_Documents_Material";
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var document = modelBuilder.Entity<Document>();
@@ -69,6 +71,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         document.Property(item => item.OutputLanguage).HasMaxLength(Document.OutputLanguageMaxLength);
         document.Property(item => item.FileFormat).HasConversion<string>().HasMaxLength(16);
         document.Property(item => item.MaterialConfirmationVersion).HasMaxLength(MaterialConfirmation.VersionMaxLength);
+
+        // #530: one document per material in a goal, also for two uploads at once. Null twice is allowed.
+        document.Property(item => item.ContentHash).HasMaxLength(MaterialHash.Length).IsFixedLength();
+        document.HasIndex(item => new { item.OwnerId, item.LearningGoalId, item.ContentHash }).IsUnique().HasDatabaseName(DuplicateIndex);
 
         // A document takes its sections along when it goes. Each place in a document exists once, so splitting the
         // same document again cannot add a section twice.
