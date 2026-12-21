@@ -1,0 +1,10 @@
+@* note under one or more fields, they point at it with AlsoDescribedBy *@
+<p id="@Id" class="field-note">@Text</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

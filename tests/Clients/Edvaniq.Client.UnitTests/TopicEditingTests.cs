@@ -51,6 +51,29 @@ public sealed class TopicEditingTests : BunitContext
         Assert.Empty(page.FindAll(".topic-form"));
     }
 
+    // #315: every field for a topic name carries the note on personal data
+    [Fact]
+    public void TopicNameFields_SayToLeaveOutPersonalData()
+    {
+        var page = RenderPage();
+        AssertNote(page, "#topic-add-name");
+
+        Open(page, "Photosynthese");
+        Tool(page, "Photosynthese", FeedbackTexts.TopicEditing.Rename).Click();
+        AssertNote(page, $"#rename-{Photosynthese:N}");
+        page.Find(".topic-form").Submit();
+
+        Open(page, "Zellatmung");
+        Tool(page, "Zellatmung", FeedbackTexts.TopicEditing.AddSubtopic).Click();
+        AssertNote(page, $"#subtopic-{Zellatmung:N}");
+    }
+
+    private static void AssertNote(IRenderedComponent<TopicDirectory> page, string field)
+    {
+        var note = page.Find(field).GetAttribute("aria-describedby")!.Split(' ').Single(id => id.EndsWith("-note", StringComparison.Ordinal));
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find($"#{note}").TextContent);
+    }
+
     // Same name as before: nothing to send, the form just closes. Another spelling is a change.
     [Fact]
     public void Rename_ToTheSameName_SendsNothing_ButAnotherSpellingIsSent()

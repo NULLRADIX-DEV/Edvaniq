@@ -121,7 +121,8 @@ else
                     }
                     <TextField @ref="goalField" Id="goal-goal" Label="@FeedbackTexts.Goal.GoalLabel" Hint="@FeedbackTexts.Goal.GoalHint"
                                Value="@goal" ValueChanged="value => Set(Fields.Goal, () => goal = value)" Error="@ErrorOf(Fields.Goal)"
-                               autocomplete="off" />
+                               AlsoDescribedBy="goal-goal-note" autocomplete="off" />
+                    <FieldNote Id="goal-goal-note" Text="@FeedbackTexts.PersonalData.Note" />
                     break;
                 case 3:
                     <SelectField @ref="levelField" Id="goal-level" Label="@FeedbackTexts.Goal.LevelLabel" Hint="@FeedbackTexts.Goal.LevelHint"
@@ -140,8 +141,9 @@ else
                                    Label="@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Goal.TopicLabel, index + 1)"
                                    Hint="@(index == 0 ? FeedbackTexts.Goal.TopicsHint : null)"
                                    Value="@topics[index]" ValueChanged="value => SetTopic(index, value)"
-                                   Error="@topicErrors.GetValueOrDefault(index)" autocomplete="off" />
+                                   Error="@topicErrors.GetValueOrDefault(index)" AlsoDescribedBy="goal-topics-note" autocomplete="off" />
                     }
+                    <FieldNote Id="goal-topics-note" Text="@FeedbackTexts.PersonalData.Note" />
                     <button type="button" class="goal-more" @onclick="AddTopicField">@FeedbackTexts.Goal.MoreTopic</button>
                     break;
                 default:
