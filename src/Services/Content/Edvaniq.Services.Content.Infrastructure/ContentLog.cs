@@ -72,6 +72,15 @@ internal static partial class ContentLog
     public static partial void AiUsageReused(
         ILogger logger, string task, Guid documentId, Guid? topicId, Guid? summaryId, string promptVersion, string model);
 
+    // Like AiUsage for a call of an outline, it has no document.
+    [LoggerMessage(EventId = 33948, Level = LogLevel.Information, Message = "AI usage for outline {OutlineId}: call {CallId}, {Attempts} attempts, {InputTokens} input tokens, {OutputTokens} output tokens, cost {Cost} ({UnpricedAttempts} without price), {DurationMs} ms, prompt {PromptVersion}, model {Model}")]
+    public static partial void AiUsageOfOutline(
+        ILogger logger, Guid outlineId, Guid callId, int attempts, long inputTokens, long outputTokens, decimal cost,
+        int unpricedAttempts, long durationMs, string promptVersion, string model);
+
+    [LoggerMessage(EventId = 33949, Level = LogLevel.Warning, Message = "The AI usage for outline {OutlineId} could not be stored")]
+    public static partial void AiUsageOfOutlineNotStored(ILogger logger, Exception exception, Guid outlineId);
+
     [LoggerMessage(EventId = 33917, Level = LogLevel.Warning, Message = "A stored AI answer for document {DocumentId} could not be read, the AI is asked")]
     public static partial void AiAnswerNotRead(ILogger logger, Exception exception, Guid documentId);
 

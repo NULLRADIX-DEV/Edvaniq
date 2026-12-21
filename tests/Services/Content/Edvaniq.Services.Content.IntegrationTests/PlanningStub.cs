@@ -20,6 +20,7 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
     private readonly ConcurrentDictionary<Guid, bool> forgotten = new();
     private readonly ConcurrentDictionary<string, (string? Level, string? OutputLanguage)> profiles = new();
     private readonly ConcurrentDictionary<string, string> names = new();
+    private readonly ConcurrentDictionary<string, DateOnly> exams = new();
 
     // Every request that came in, as it arrived.
     public ConcurrentQueue<Received> Requests { get; } = new();
@@ -36,6 +37,8 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
 
     // The user's goal has this level and output language. Without it both are null, as on a default goal nobody took over.
     public void Profile(string userId, string? level, string? outputLanguage) => profiles[userId] = (level, outputLanguage);
+
+    public void ExamDate(string userId, DateOnly date) => exams[userId] = date;
 
     // Planning names the goal in its answers too, which Content has no use for (#312).
     public void Name(string userId, string name) => names[userId] = name;
@@ -82,7 +85,17 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
             && request.RequestUri.AbsolutePath.Split('/') is ["", "learning-goals", var id, "profile"]
             && Guid.TryParse(id, out var goal)
             && ((goals.TryGetValue(user, out var own) && own == goal) || (moreGoals.TryGetValue(goal, out var owner) && owner == user))
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = goal, name = names.GetValueOrDefault(user), level, outputLanguage }) }
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    id = goal,
+                    name = names.GetValueOrDefault(user),
+                    level,
+                    outputLanguage,
+                    examDate = exams.TryGetValue(user, out var exam) ? exam : (DateOnly?)null,
+                }),
+            }
             : new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 

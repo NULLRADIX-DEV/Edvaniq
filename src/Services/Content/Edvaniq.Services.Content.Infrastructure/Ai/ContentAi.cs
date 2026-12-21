@@ -22,6 +22,8 @@ public static class ContentAi
 
     public const string SummaryTask = TopicSummaryGeneration.Task;
 
+    public const string OutlineTask = TopicOutlineGeneration.Task;
+
     // What the simulated provider writes as topic and question once text gets out of the material block (SimulatedFence).
     public const string SimulatedHijack = "PWNED";
 
@@ -38,6 +40,8 @@ public static class ContentAi
 
     public static readonly ChatResponseFormat SummaryFormat = FormatOf(TopicSummaryGeneration.Schema, "summary");
 
+    public static readonly ChatResponseFormat OutlineFormat = FormatOf(TopicOutlineGeneration.Schema, "outline");
+
     public static TBuilder AddContentAi<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.Services.AddContentTestDouble();
@@ -51,6 +55,7 @@ public static class ContentAi
         services.AddSingleton<ISimulatedAnswer, SimulatedTopics>();
         services.AddSingleton<ISimulatedAnswer, SimulatedQuestions>();
         services.AddSingleton<ISimulatedAnswer, SimulatedSummary>();
+        services.AddSingleton<ISimulatedAnswer, SimulatedOutline>();
         services.AddSingleton<TestDoubleAi>();
         return services;
     }

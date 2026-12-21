@@ -87,6 +87,11 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow, round: 1));
         db.AiAnswers.Add(AiAnswer.Of(document, new string('a', AiAnswer.KeyLength), AiAttempt.Topics, "topics-5", "Simulated", "{\"topics\":[]}", DateTime.UtcNow));
         db.DemoGoals.Add(DemoGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
+        db.TopicOutlines.Add(outline);
+        db.AiAttempts.Add(AiAttempt.Of(
+            Guid.NewGuid(), 1, user, Guid.Empty, AiAttempt.Outline, "Simulated", TopicOutlineGeneration.PromptVersion, DateTime.UtcNow,
+            TimeSpan.FromSeconds(1), 100, 20, 0.1m, AiAttemptOutcome.Answered, AiReference.Outline(outline.Id)));
         var fromFile = Document.Upload(user, Guid.NewGuid(), "Notizen.txt", fileId, FileFormat.Text, DateTime.UtcNow);
         db.Documents.Add(fromFile);
         db.DocumentPages.AddRange(fromFile.TakeText(["Licht spaltet Wasser in der Lichtreaktion der grünen Pflanzen."], DateTime.UtcNow));

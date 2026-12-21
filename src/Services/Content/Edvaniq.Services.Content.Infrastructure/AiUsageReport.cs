@@ -29,6 +29,8 @@ public sealed class AiUsageReport(ContentDbContext db)
 
     public async Task<IReadOnlyDictionary<Guid, AiUsageTotal>> PerDocumentAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
         (await AttemptsAsync(from, to, cancellationToken))
+            // An outline has no document, Guid.Empty over null keeps rows readable after a rollback
+            .Where(attempt => attempt.DocumentId != Guid.Empty)
             .GroupBy(attempt => attempt.DocumentId)
             .ToDictionary(document => document.Key, AiUsageTotal.Of);
 
