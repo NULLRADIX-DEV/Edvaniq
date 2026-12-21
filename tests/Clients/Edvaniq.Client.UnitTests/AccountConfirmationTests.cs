@@ -22,7 +22,20 @@ public sealed class AccountConfirmationTests : BunitContext
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         JSInterop.Mode = JSRuntimeMode.Strict;
         taken = JSInterop.SetupModule(AccountConfirmationView.LinkTokenModule).Setup<string?>("take");
+    }
+
+    // Until the token has left the address bar the page shows no link and asks nothing.
+    [Fact]
+    public void BeforeTheTokenIsTaken_NoLinkAndNoCall()
+    {
+        var page = Render<AccountConfirmationView>();
+
+        Assert.Empty(page.FindAll("a"));
+        Assert.Empty(page.FindAll("form"));
+        Assert.Empty(confirmations.Tokens);
+
         taken.SetResult("abc-123");
+        page.WaitForAssertion(() => Assert.Equal(["abc-123"], confirmations.Tokens));
     }
 
     [Fact]
@@ -66,8 +79,7 @@ public sealed class AccountConfirmationTests : BunitContext
     [Fact]
     public void NoToken_IsAnInvalidLink_WithoutAsking()
     {
-        taken.SetResult(null);
-        var confirmations = Use(new FakeAccountConfirmations());
+        var confirmations = Use(new FakeAccountConfirmations(), token: null);
 
         var page = Render<AccountConfirmationView>();
 
@@ -128,8 +140,9 @@ public sealed class AccountConfirmationTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Confirmation.Limited, page.Find(".confirmation-limited p").TextContent));
     }
 
-    private FakeAccountConfirmations Use(FakeAccountConfirmations confirmations)
+    private FakeAccountConfirmations Use(FakeAccountConfirmations confirmations, string? token = "abc-123")
     {
+        taken.SetResult(token);
         this.confirmations = confirmations;
         return confirmations;
     }
