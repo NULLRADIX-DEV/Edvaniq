@@ -69,6 +69,8 @@ public sealed class TokenTests
         TestTokens.Create("alice", signingKey: TestTokens.NewKey()),
         TestTokens.Create("alice", issuer: "someone-else"),
         TestTokens.Create("alice", audience: "another-app"),
+        TokenForgery.Unsigned(TestTokens.Create("alice")),
+        TokenForgery.WithClaim(TestTokens.Create("alice"), "sub", "mallory"),
     ];
 
     [Theory]
