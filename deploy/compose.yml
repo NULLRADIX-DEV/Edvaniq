@@ -318,7 +318,12 @@ services:
       services__planning-api__http__0: http://planning-api:8080
       FileStorage__Directory: /files
     healthcheck:
-      disable: true
+      test: ["CMD", "bash", "-c", "read -r beat < /tmp/content-worker-alive && printf -v now '%(%s)T' -1 && (( now - beat < 300 )) || { echo; echo 'worker: no sweep round for 5 min'; exit 1; }"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
   notifications-worker:
     <<: *skeleton
     image: ghcr.io/nullradix-dev/edvaniq/notifications-worker:sha-${APP_COMMIT:?}
