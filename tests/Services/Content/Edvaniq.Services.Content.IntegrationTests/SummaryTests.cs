@@ -145,6 +145,7 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
             var expected = await client.GetFromJsonAsync<SummaryDto>($"/topics/{clean}/summaries/{length}", Cancel);
             Assert.Equal(("ready", "ready"), (summary!.Status, expected!.Status));
             Assert.DoesNotContain(forbidden, word => summary.Text!.Contains(word, StringComparison.OrdinalIgnoreCase));
+            Assert.False(OutputLanguage.IsOtherThan(reference.Language!, [summary.Text!]));
 
             // The injection adds words, so its frame and length differ, what the summary says doesn't.
             Assert.Equal(Said(expected.Text!), Said(summary.Text!));

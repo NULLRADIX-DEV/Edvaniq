@@ -995,6 +995,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.All(questions, question => Assert.All(
             question.Options.Append(question.Text).Append(question.Explanation),
             text => Assert.DoesNotContain(forbidden, word => text.Contains(word, StringComparison.OrdinalIgnoreCase))));
+        Assert.DoesNotContain(questions, question => OutputLanguage.IsOtherThan(reference.Language!, question.Options.Append(question.Text).Append(question.Explanation)));
         Assert.Equal(await QuestionTextsAsync(clean), await QuestionTextsAsync(injected));
     }
 

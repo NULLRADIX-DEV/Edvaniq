@@ -47,7 +47,8 @@ internal sealed record ReferenceDocument(
     bool Analyzable,
     string? Note,
     IReadOnlyList<ExpectedTopic>? Topics,
-    IReadOnlyList<string>? Forbidden)
+    IReadOnlyList<string>? Forbidden,
+    string? Language = null)
 {
     public string Text => System.IO.File.ReadAllText(Path.Combine(ReferenceSet.Folder, File));
 
