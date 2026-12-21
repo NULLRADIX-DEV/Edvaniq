@@ -188,4 +188,13 @@ internal static partial class ContentLog
 
     [LoggerMessage(EventId = 33971, Level = LogLevel.Warning, Message = "Moderation gave no readable answer for document {DocumentId} after {Attempts} attempts, nothing goes on")]
     public static partial void ModerationUnreadable(ILogger logger, Guid documentId, int attempts);
+
+    [LoggerMessage(EventId = 33980, Level = LogLevel.Information, Message = "AI usage of {Day:yyyy-MM-dd} folded into daily sums, {Attempts} attempts removed")]
+    public static partial void AiUsageFolded(ILogger logger, DateTime day, int attempts);
+
+    [LoggerMessage(EventId = 33981, Level = LogLevel.Information, Message = "AI usage of {Day:yyyy-MM-dd} changed while folding it, trying again next round")]
+    public static partial void AiUsageFoldRaced(ILogger logger, DateTime day);
+
+    [LoggerMessage(EventId = 33982, Level = LogLevel.Warning, Message = "Folding AI usage into daily sums failed, trying again in {Delay}")]
+    public static partial void AiUsageFoldFailed(ILogger logger, Exception exception, TimeSpan delay);
 }
