@@ -34,12 +34,32 @@ public class ClientPersonalFieldsTests
     }
 
     [Fact]
+    public void BirthYear_IsAllowed_TheFullDateIsNot()
+    {
+        string[] lines =
+        [
+            """<TextField Id="birth-year" Label="Geburtsjahr" autocomplete="bday-year" />""",
+            """<TextField Id="born" Label="Geburtsdatum" autocomplete="bday" />""",
+            """<input id="born-month" autocomplete="bday-month" />""",
+        ];
+
+        Assert.Equal(
+            [
+                "Pages/View.razor:2 asks for \"Geburtsdatum\"",
+                "Pages/View.razor:2 asks for \"bday\"",
+                "Pages/View.razor:3 asks for \"bday-month\"",
+            ],
+            ClientPersonalFieldsRule.Check("Pages/View.razor", lines));
+    }
+
+    [Fact]
     public void LabelConstants_AreChecked_ProseIsNot()
     {
         string[] lines =
         [
             """public const string NameLabel = "Name";""",
             """public const string SchoolLabel = "Deine Schule";""",
+            """public const string BirthYearLabel = "Geburtsjahr";""",
             """public const string Note = "Schreib nichts über deine Gesundheit hinein.";""",
         ];
 

@@ -21,7 +21,7 @@ internal static partial class ClientPersonalFieldsRule
             foreach (Match match in naming.Matches(lines[index]))
             {
                 var value = match.Groups["value"].Value;
-                if (Personal().IsMatch(value) || (match.Groups["attribute"].Value == "autocomplete" && value.Trim() == "name"))
+                if (Personal().IsMatch(value) || (match.Groups["attribute"].Value == "autocomplete" && PersonalAutocomplete.Contains(value.Trim())))
                 {
                     yield return $"{path}:{index + 1} asks for \"{value.Trim()}\"";
                 }
@@ -35,8 +35,11 @@ internal static partial class ClientPersonalFieldsRule
     [GeneratedRegex(@"const string \w*Label\w*\s*=\s*""(?<value>[^""]*)""")]
     private static partial Regex LabelConstant();
 
+    // birth year is allowed, the age check needs it
+    private static readonly string[] PersonalAutocomplete = ["name", "bday", "bday-day", "bday-month"];
+
     [GeneratedRegex(
-        @"vorname|nachname|klarname|familienname|schule|schulname|gesundheit|krankheit|diagnose|geburt|first.?name|last.?name|given-name|family-name|school|health|bday|birth",
+        @"vorname|nachname|klarname|familienname|schule|schulname|gesundheit|krankheit|diagnose|geburtsdatum|geburtstag|first.?name|last.?name|given-name|family-name|school|health|birthday|birthdate|date.?of.?birth",
         RegexOptions.IgnoreCase)]
     private static partial Regex Personal();
 }
