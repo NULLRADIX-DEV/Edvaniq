@@ -6,6 +6,7 @@ using Edvaniq.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 using Yarp.ReverseProxy;
+using Yarp.ReverseProxy.Model;
 
 namespace Edvaniq.Web.IntegrationTests;
 
@@ -65,7 +66,7 @@ public sealed partial class PrivateRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    private static IEnumerable<IReadOnlyRoute> Routes(WebFactory web) =>
+    private static IEnumerable<RouteModel> Routes(WebFactory web) =>
         web.Services.GetRequiredService<IProxyStateLookup>().GetRoutes();
 
     // a real path for each template, so the route matches and only the login can stop it
