@@ -95,6 +95,8 @@ Mit dem simulierten Anbieter läuft dasselbe Werkzeug in der CI (`ReferenceRunTe
 
 Ob die Fragen eines Pools taugen, also ob sie Sinn ergeben, eine klare Lösung haben und sich auf das Material stützen, prüft dasselbe Werkzeug mit `--questions`. Dann holt es zu jedem Thema jedes analysierbaren Dokuments einen neuen Pool, genau so wie der Worker, mit Fragen und Karten, und rechnet je Frage ein paar einfache Kennzahlen. Ohne den Schalter fragt es Fragen nur für den Injection-Fall ab und bleibt so günstig wie bisher.
 
+Mit `--questions` laufen auch die drei Texte des Demo-Lernziels mit, als `demo-1` bis `demo-3`. Sie sind von uns geschrieben und stehen unter CC0, genau wie die Referenztexte. Das Werkzeug fragt dafür den echten Anbieter, nicht die mitgelieferten Demo-Antworten. Erwartete Themen gibt es zu ihnen nicht. Deshalb fehlen sie in der Tabelle der Themen und zählen nicht zum Exit-Code, ihre Pools und Kennzahlen stehen aber in der Fragenqualität (Spalte „Demo“) und in der Stichprobe. Ihre Kosten gehen in die Summe ein.
+
 Die Kennzahlen vergleichen Wörter, keine Bedeutungen. Gezählt werden Inhaltswörter: Wörter ab vier Buchstaben ohne Füllwörter wie „welche“ oder „nicht“, normalisiert wie beim Vergleich zweier Fragen und verglichen über die ersten sechs Buchstaben. So findet „Chloroplast“ auch „Chloroplasten“.
 
 | Kennzahl | Gilt für | Eine Frage hat sie, wenn |
@@ -125,7 +127,7 @@ Die Stichprobe enthält Antworten der KI und gehört deshalb nicht in dieses Rep
 dotnet run --project tests/Services/Content/Edvaniq.Services.Content.ReferenceRun -- --questions --label betrieb-1 --max-cost 1.00 --sample ..\stichprobe-betrieb-1.md
 ```
 
-Ein Fragen-Aufruf mit Karten braucht beim echten Anbieter etwa eine halbe bis eine Minute. Ein Lauf über alle Dokumente dauert damit gut eine halbe Stunde und kostet bei den günstigen Modellen etwa 10 Cent. Wer die Stichprobe bewertet hat, legt jede Auffälligkeit als Issue an.
+Ein Fragen-Aufruf mit Karten braucht beim echten Anbieter etwa eine halbe bis eine Minute. Ein Lauf über alle Dokumente samt Demo dauert damit gut eine halbe Stunde und kostet bei den günstigen Modellen etwa 10 bis 15 Cent. Wer die Stichprobe bewertet hat, legt jede Auffälligkeit als Issue an.
 
 ## Ein Dokument aufnehmen
 

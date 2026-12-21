@@ -56,7 +56,11 @@ public sealed class ReferenceRunTests : IDisposable
 
         var report = await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken);
         Assert.Contains("## Fragenqualität", report, StringComparison.Ordinal);
-        Assert.Matches(@"\| biologie-fotosynthese \| [1-9]\d* \| [1-9]\d* \| 0 \| \d\.\d\d \|", report);
+        Assert.Matches(@"\| biologie-fotosynthese \| nein \| [1-9]\d* \| [1-9]\d* \| 0 \| \d\.\d\d \|", report);
+
+        // the demo texts get pools and a sample, but no row in the topic table
+        Assert.Matches(@"\| demo-1 \| ja \| [1-9]\d* \| [1-9]\d* \| 0 \| \d\.\d\d \|", report);
+        Assert.DoesNotContain("| demo-1 | 0/", report, StringComparison.Ordinal);
         Assert.DoesNotContain("### Frage", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Erklärung:", report, StringComparison.Ordinal);
         Assert.Matches(@"\| Schwierigkeit 1/2/3 \| ähnliche Paare \|", report);
@@ -64,6 +68,7 @@ public sealed class ReferenceRunTests : IDisposable
 
         var judged = await File.ReadAllTextAsync(sample, TestContext.Current.CancellationToken);
         Assert.Contains("## biologie-fotosynthese", judged, StringComparison.Ordinal);
+        Assert.Contains("## demo-3", judged, StringComparison.Ordinal);
         Assert.Contains("### Frage 1 (", judged, StringComparison.Ordinal);
         Assert.Contains("### Karte 1 (", judged, StringComparison.Ordinal);
         Assert.Contains("Urteil: sinnvoll", judged, StringComparison.Ordinal);
