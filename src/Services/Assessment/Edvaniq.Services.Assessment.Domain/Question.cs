@@ -57,6 +57,9 @@ public sealed class Question : IOwnedByUser
 
     public DateTime CreatedAt { get; private set; }
 
+    // #456: when the user first made a card from this question, null until then.
+    public DateTime? SavedAsCardAt { get; private set; }
+
     public IReadOnlyList<int> RightOptions => Answers ?? [Answer];
 
     // What a question needs to be asked at all. Anything else would break the quiz or the columns. Answers only counts
@@ -134,6 +137,9 @@ public sealed class Question : IOwnedByUser
             CreatedAt = DateTime.SpecifyKind(createdAt, DateTimeKind.Utc),
         };
     }
+
+    // A second card from the same question keeps the first time.
+    public void MarkSavedAsCard(DateTime savedAt) => SavedAsCardAt ??= DateTime.SpecifyKind(savedAt, DateTimeKind.Utc);
 
     private static bool Fits(string? value, int maxLength) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength;

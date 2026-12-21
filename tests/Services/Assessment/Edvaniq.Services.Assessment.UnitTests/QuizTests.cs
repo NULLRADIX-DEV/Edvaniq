@@ -378,6 +378,9 @@ public sealed class QuizTests
         public Task<IReadOnlyList<Attempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public void Add(Attempt attempt) => Stored.Add(attempt);
 
         public int Saves { get; private set; }

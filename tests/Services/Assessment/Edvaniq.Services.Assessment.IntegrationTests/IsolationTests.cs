@@ -27,7 +27,8 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/check-questions", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Exempt("POST", "/quizzes", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Exempt("POST", "/quizzes/weaknesses", "Topics come from LearningEngine for the caller.", nameof(WeaknessQuizTests.ForeignWeaknessTopics_GiveNoQuestions))
-        .Exempt("GET", "/answers", "Block and session ids in the query.", nameof(AnswerTests.ForeignBlockAndSession_GiveNoAnswers));
+        .Exempt("GET", "/answers", "Block and session ids in the query.", nameof(AnswerTests.ForeignBlockAndSession_GiveNoAnswers))
+        .Exempt("GET", "/answers/mistakes", "A's goal in the query.", nameof(MistakeTests.OtherUsersGoals_AndHiddenTopics_StayOut));
 
     private static IsolationCheck Attempts(IsolationCheck check) => check
         .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 });

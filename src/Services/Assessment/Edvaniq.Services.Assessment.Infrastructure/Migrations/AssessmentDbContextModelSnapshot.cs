@@ -288,6 +288,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<DateTime?>("SavedAsCardAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<Guid>("SectionId")
                         .HasColumnType("char(36)");
 

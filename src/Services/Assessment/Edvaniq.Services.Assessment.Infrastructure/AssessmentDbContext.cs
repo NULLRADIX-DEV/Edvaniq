@@ -37,6 +37,13 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
+    // Own questions allowed to be asked at all, also counted in the pools. Pausing in #472 goes here.
+    public IQueryable<Question> PlayableQuestions => Questions;
+
+    // Playable questions of a known, shown topic: what quizzes and the mistakes list ask.
+    public IQueryable<Question> DeliverableQuestions =>
+        PlayableQuestions.Where(question => KnownTopics.Any(topic => topic.TopicId == question.TopicId && !topic.Hidden));
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var question = modelBuilder.Entity<Question>();

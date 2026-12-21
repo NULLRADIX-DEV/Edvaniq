@@ -12,6 +12,10 @@ internal static class AnswerEndpoints
     // questions.
     public const int MaxSessions = 20;
 
+    public const int DefaultMistakes = 10;
+
+    public const int MaxMistakes = 20;
+
     public static IEndpointRouteBuilder MapAnswerEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/answers", async (
@@ -33,6 +37,25 @@ internal static class AnswerEndpoints
                 [.. answered.Select(attempt => new AnswerEntry(attempt.Id, attempt.TopicId, attempt.Correct == true, attempt.AnsweredAt!.Value))]));
         });
 
+        // #456: the review block of the plan asks for the latest mistakes of a goal.
+        app.MapGet("/answers/mistakes", async (string? learningGoalId, int? limit, IAttempts attempts, CancellationToken cancellationToken) =>
+        {
+            if (!Guid.TryParse(learningGoalId, out var goal))
+            {
+                return Invalid("learningGoalId", learningGoalId is null ? "Es fehlt das Lernziel." : "Das Lernziel ist keine GUID.");
+            }
+
+            if (limit is < 1 or > MaxMistakes)
+            {
+                return Invalid("limit", $"Zwischen 1 und {MaxMistakes}.");
+            }
+
+            var mistakes = await attempts.MistakesAsync(goal, limit ?? DefaultMistakes, cancellationToken);
+            return Results.Ok(new MistakeListResponse(
+                [.. mistakes.Select(mistake => new MistakeEntry(
+                    mistake.QuestionId, mistake.TopicId, mistake.AnswerId, mistake.AnsweredAt, mistake.SavedAsCard))]));
+        });
+
         return app;
     }
 
@@ -45,3 +68,7 @@ internal static class AnswerEndpoints
 internal sealed record AnswerListResponse(IReadOnlyList<AnswerEntry> Answers);
 
 internal sealed record AnswerEntry(Guid AnswerId, Guid TopicId, bool Correct, DateTime AnsweredAt);
+
+internal sealed record MistakeListResponse(IReadOnlyList<MistakeEntry> Questions);
+
+internal sealed record MistakeEntry(Guid QuestionId, Guid TopicId, Guid AnswerId, DateTime AnsweredAt, bool SavedAsCard);
