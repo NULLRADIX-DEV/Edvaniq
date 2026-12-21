@@ -318,7 +318,7 @@ services:
       services__planning-api__http__0: http://planning-api:8080
       FileStorage__Directory: /files
     healthcheck:
-      test: ["CMD", "bash", "-c", "read -r beat < /tmp/content-worker-alive && printf -v now '%(%s)T' -1 && (( now - beat < 300 )) || { echo; echo 'worker: no sweep round for 5 min'; exit 1; }"]
+      test: ["CMD", "bash", "-c", "{ read -r beat || (( beat )); } < /tmp/content-worker-alive && printf -v now '%(%s)T' -1 && (( now - beat < 300 )) || { echo; echo 'worker: no sweep round for 5 min'; exit 1; }"]
       interval: 30s
       timeout: 5s
       retries: 3
