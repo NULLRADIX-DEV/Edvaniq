@@ -54,6 +54,24 @@ public sealed class OutlineTests(ServiceFactory service) : IClassFixture<Service
     }
 
     [Fact]
+    public async Task SecondRequest_WhileOneWaits_GetsTheWaitingOne()
+    {
+        var alice = NewUser();
+        using var client = ClientFor(alice);
+        var goal = service.Planning.GoalOf(alice);
+
+        var first = await RequestAsync(client, new { learningGoalId = goal, subject = "Chemie", weeks = 2 });
+        var second = await RequestAsync(client, new { learningGoalId = goal, subject = "Physik", weeks = 4 });
+        await WriteAsync();
+        var third = await RequestAsync(client, new { learningGoalId = goal, subject = "Physik", weeks = 4 });
+
+        Assert.Equal(first.Id, second.Id);
+        Assert.NotEqual(first.Id, third.Id);
+        Assert.Equal(2, Query(db => db.TopicOutlines.IgnoreQueryFilters().Count(outline => outline.OwnerId == alice)));
+        await WriteAsync();
+    }
+
+    [Fact]
     public async Task NoWeeksAndNoExamDate_IsBadRequest()
     {
         var alice = NewUser();

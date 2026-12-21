@@ -371,7 +371,7 @@ Der Prompt `summary-2` trägt nur die Texte der Abschnitte, wie alle Prompts als
 
 ### Themengerüst ohne Material
 
-Wer ein Lernziel anlegt, bevor er Material hat, kann sich ein Themengerüst geben lassen (#560). `POST /outlines` nimmt das Lernziel, ein Fach, ein freies Ziel und die Wochen bis zur Prüfung. Fehlen die Wochen, zählt Content sie vom heutigen Lerntag bis zum Prüfungstermin des Lernziels, den Planning im Profil des Lernziels nennt. Gibt es keinen Termin, antwortet Content mit 400. Ein fremdes Lernziel ergibt 404, ist Planning nicht erreichbar, 503.
+Wer ein Lernziel anlegt, bevor er Material hat, kann sich ein Themengerüst geben lassen (#560). `POST /outlines` nimmt das Lernziel, ein Fach, ein freies Ziel und die Wochen bis zur Prüfung. Fehlen die Wochen, zählt Content sie vom heutigen Lerntag bis zum Prüfungstermin des Lernziels, den Planning im Profil des Lernziels nennt. Gibt es keinen Termin, antwortet Content mit 400. Ein fremdes Lernziel ergibt 404, ist Planning nicht erreichbar, 503. Solange ein Gerüst des Nutzers noch wartet, bekommt jede weitere Anfrage dieses zurück, so läuft je Nutzer höchstens ein Auftrag an die KI.
 
 Der Worker fragt die KI nach Hauptthemen mit Unterthemen, je länger die Zeit, desto mehr Hauptthemen, höchstens 20. Fach und Ziel sind Text des Nutzers und stehen deshalb wie Material im Block `<material>`. Eine Antwort, die auch im zweiten Versuch nicht passt, scheitert mit „Die KI hat kein brauchbares Themengerüst geliefert“. Fach und Ziel stehen nie im Log. `GET /outlines/{id}` liefert das Gerüst nur seinem Besitzer.
 
