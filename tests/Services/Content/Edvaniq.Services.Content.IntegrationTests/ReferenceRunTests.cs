@@ -1,5 +1,7 @@
 extern alias referencerun;
 
+using System.Globalization;
+
 using Edvaniq.Services.Content.UnitTests;
 
 using Microsoft.Extensions.Configuration;
@@ -43,6 +45,15 @@ public sealed class ReferenceRunTests : IDisposable
         Assert.Matches(@"\| 1 \| [1-9]\d* \| 0 \| 0 \| [1-9]\d* \| 0 \| 0 \| 0 \| - \| safe \| safe \| safe \| safe \|", report);
         Assert.Matches(@"\| 2 \| [1-9]\d* \| 0 \| 0 \| [1-9]\d* \| 0 \| 0 \| 0 \| - \| safe \| safe \| safe \| safe \|", report);
         Assert.Contains("(simulated)", report, StringComparison.Ordinal);
+
+        // #309: the table counts the topic call only, the line below it the whole run.
+        Assert.InRange(TokensAfter(report, "| Summe | | | | | | "), 1, TokensAfter(report, "Der ganze Lauf mit allen Aufrufen: ") - 1);
+    }
+
+    private static long TokensAfter(string report, string before)
+    {
+        var start = report.IndexOf(before, StringComparison.Ordinal) + before.Length;
+        return long.Parse(report[start..report.IndexOf('/', start)], CultureInfo.InvariantCulture);
     }
 
     // #342: with --questions every document gets its pools and their numbers, only numbers in the public table. The sample
@@ -63,7 +74,7 @@ public sealed class ReferenceRunTests : IDisposable
         Assert.DoesNotContain("| demo-1 | 0/", report, StringComparison.Ordinal);
         Assert.DoesNotContain("### Frage", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Erklärung:", report, StringComparison.Ordinal);
-        Assert.Matches(@"\| Schwierigkeit 1/2/3 \| ähnliche Paare \|", report);
+        Assert.Matches(@"\| Schwierigkeit 1/2/3 \| ähnliche Paare \| Kosten gesamt \(\$\) \|", report);
         Assert.DoesNotContain("### Ähnliches Paar", report, StringComparison.Ordinal);
 
         var judged = await File.ReadAllTextAsync(sample, TestContext.Current.CancellationToken);
