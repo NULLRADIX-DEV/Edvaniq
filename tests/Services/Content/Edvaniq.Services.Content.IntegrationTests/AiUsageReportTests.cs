@@ -56,8 +56,10 @@ public sealed class AiUsageReportTests(ServiceFactory service) : IClassFixture<S
 // Attempts written straight to the database, 10 input and 3 output tokens and 1.5 s each, one call per AddAsync.
 internal static class AiUsageSeed
 {
-    // A day of its own for a test, far before any real use.
-    public static DateOnly SomeDay() => new DateOnly(2000, 1, 1).AddDays(Random.Shared.Next(0, 9000));
+    private static int days;
+
+    // three days apart, tests use day and day + 1 and share the database of their class
+    public static DateOnly SomeDay() => new DateOnly(2000, 1, 1).AddDays(Interlocked.Add(ref days, 3));
 
     public static Task<Guid> AddAsync(IServiceProvider services, string user, DateOnly day, params (int Attempt, decimal? Cost)[] attempts) =>
         AddAsync(services, user, day, new TimeOnly(10, 0), attempts);

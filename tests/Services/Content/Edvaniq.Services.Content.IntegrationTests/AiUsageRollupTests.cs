@@ -141,7 +141,9 @@ public sealed class AiUsageRollupTests(ServiceFactory service) : IClassFixture<S
         return (first, first.AddDays(9), users);
     }
 
-    private static DateOnly OldDay() => new DateOnly(1950, 1, 21).AddMonths(Random.Shared.Next(0, 480));
+    private static int months;
+
+    private static DateOnly OldDay() => new DateOnly(1950, 1, 21).AddMonths(Interlocked.Increment(ref months));
 
     private static string NewUser() => $"user-{Guid.NewGuid():N}";
 
