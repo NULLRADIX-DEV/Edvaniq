@@ -25,7 +25,15 @@ builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();
 
 // SecurityHeaders sends X-Frame-Options itself. Antiforgery would add SAMEORIGIN on a page with a form.
-builder.Services.AddAntiforgery(options => options.SuppressXFrameOptionsHeader = true);
+builder.Services.AddAntiforgery(options =>
+{
+    options.SuppressXFrameOptionsHeader = true;
+
+    // same rules as the session cookie, __Host- wants Secure, Path=/ and no Domain
+    options.Cookie.Name = "__Host-edvaniq-antiforgery";
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.Path = "/";
+});
 
 builder.Services.AddWebSession(builder.Configuration);
 
