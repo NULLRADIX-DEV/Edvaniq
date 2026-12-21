@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -132,6 +133,46 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
 
         var invalid = OptionsFrom(new() { ["Content:Analysis:Timeout"] = "00:05:00" });
         Assert.Throws<OptionsValidationException>(() => invalid.Value);
+
+        // The worker's health check takes a beat over 5 minutes old as a hang, #332
+        var slow = OptionsFrom(new() { ["Content:Analysis:SweepInterval"] = "00:03:00" });
+        Assert.Contains("SweepInterval", Assert.Throws<OptionsValidationException>(() => slow.Value).Message);
+    }
+
+    // #332: every round writes the beat for the health check, also a failed one
+    [Fact]
+    public async Task EveryRound_WritesTheHeartbeat_EvenWhenItFails()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"alive-{Guid.NewGuid():N}");
+        var options = Options.Create(new AnalysisOptions { SweepInterval = TimeSpan.FromMilliseconds(50) });
+        var broken = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        using var sweep = new StuckAnalysisSweep(broken, options, TimeProvider.System, NullLogger<StuckAnalysisSweep>.Instance)
+        {
+            HeartbeatFile = file,
+        };
+        try
+        {
+            await sweep.StartAsync(Cancel);
+            var beats = new HashSet<string>();
+            for (var i = 0; i < 200 && beats.Count < 2; i++)
+            {
+                if (File.Exists(file) && long.TryParse(await File.ReadAllTextAsync(file, Cancel), out _))
+                {
+                    beats.Add(await File.ReadAllTextAsync(file, Cancel));
+                }
+
+                await Task.Delay(50, Cancel);
+            }
+
+            Assert.True(beats.Count >= 2, "the sweep stopped beating after a failed round");
+            await sweep.StopAsync(Cancel);
+            var beat = DateTimeOffset.FromUnixTimeSeconds(long.Parse(await File.ReadAllTextAsync(file, Cancel), CultureInfo.InvariantCulture));
+            Assert.InRange(DateTimeOffset.UtcNow - beat, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     public void Dispose() => ai.Dispose();
