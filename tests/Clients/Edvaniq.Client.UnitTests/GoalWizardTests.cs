@@ -304,6 +304,27 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal("Biologie-Klausur", goals.Created[1].Name);
     }
 
+    // #315: goal and topic fields carry the personal data note, topics share one
+    [Fact]
+    public void GoalAndTopics_SayToLeaveOutPersonalData()
+    {
+        var page = Render<GoalWizard>();
+        FillExam(page);
+
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find("#goal-goal-note").TextContent);
+        Assert.Contains("goal-goal-note", page.Find("#goal-goal").GetAttribute("aria-describedby"));
+
+        Next(page);
+        Next(page);
+        page.Find(".goal-more").Click();
+
+        Assert.Single(page.FindAll(".field-note"));
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find("#goal-topics-note").TextContent);
+        var topicFields = page.FindAll("input[id^=goal-topic-]");
+        Assert.True(topicFields.Count > 1);
+        Assert.All(topicFields, field => Assert.Contains("goal-topics-note", field.GetAttribute("aria-describedby")));
+    }
+
     // The login ran out on saving: what was entered waits for the same account and comes back after the login.
     [Fact]
     public async Task SignedOut_KeepsTheInput_ForAfterTheLogin()

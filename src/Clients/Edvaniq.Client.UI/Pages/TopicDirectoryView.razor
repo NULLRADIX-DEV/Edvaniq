@@ -54,7 +54,9 @@
         {
             <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
                 <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
-                           Value="@newName" ValueChanged="value => newName = value" Error="@addError" autocomplete="off" />
+                           Value="@newName" ValueChanged="value => newName = value" Error="@addError"
+                           AlsoDescribedBy="topic-add-note" autocomplete="off" />
+                <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
                 @if (goals.Count > 1)
                 {
                     <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"

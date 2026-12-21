@@ -1100,6 +1100,13 @@ public static class FeedbackTexts
         // The button under a view that couldn't load.
         public const string Retry = "Erneut versuchen";
     }
+
+    // #315: under free text an AI can read, goals and topics entered by hand
+    public static class PersonalData
+    {
+        public const string Note =
+            "Schreib hier nichts Persönliches hinein, etwa Namen, Adressen oder etwas über deine Gesundheit. Eine KI liest den Text.";
+    }
 }
 
 public sealed record FeedbackText(string Title, string Body);
