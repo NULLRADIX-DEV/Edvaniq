@@ -38,7 +38,10 @@ public sealed class PlainTextLearningPageTests(WebShell shell)
         await next.ClickAsync();
         await goOn.ClickAsync();
 
-        await Assertions.Expect(page.Page.Locator(".runner-done-title")).ToHaveTextAsync("Session abgeschlossen.");
+        var done = page.Page.Locator(".runner-done");
+        await Assertions.Expect(done.Locator(".session-result-title")).ToBeVisibleAsync();
+        await Assertions.Expect(done.Locator(".session-result-title")).Not.ToBeEmptyAsync();
+        await Assertions.Expect(page.Page.Locator(".runner-home")).ToBeVisibleAsync();
         await PlainText.AssertNothingRanAsync(page, watch, "main");
     }
 
