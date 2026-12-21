@@ -111,6 +111,20 @@ public class QuestionQualityTests
         Assert.Equal(1, tally.Distinct.Of);
         Assert.Equal((0, 1), (tally.CardsSourced.Yes, tally.CardsSourced.Of));
         Assert.Equal(new[] { 1, 0, 1 }, tally.Difficulties);
+        Assert.Equal(1, tally.SimilarPairs);
+    }
+
+    // #1106: one fact as choice and as true/false is a pair, another fact isn't.
+    [Fact]
+    public void SimilarPairs_FindTheSameFact_InAnotherType()
+    {
+        var choice = Choice("Welcher Farbstoff nimmt in den Chloroplasten das Licht auf?", ["Chlorophyll", "Hämoglobin", "Melanin"], 0);
+        var statement = new QuestionDraft(Guid.NewGuid(), QuestionType.TrueFalse, "In den Chloroplasten nimmt Chlorophyll das Licht auf.", ["Wahr", "Falsch"], [0], "Ja, das Chlorophyll nimmt es auf.", 1);
+        var other = Choice("Welches Gas geben Pflanzen bei der Fotosynthese ab?", ["Sauerstoff", "Stickstoff", "Methan"], 0);
+
+        var pair = Assert.Single(QuestionQuality.SimilarPairs([choice, other, statement]));
+
+        Assert.Equal((choice, statement), pair);
     }
 
     private static QuestionDraft Choice(string text, string[] options, int answer, string explanation = "Das Chlorophyll in den Chloroplasten nimmt das Licht auf.") =>

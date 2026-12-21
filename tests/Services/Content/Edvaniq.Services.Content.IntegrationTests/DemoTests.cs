@@ -45,7 +45,7 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         {
             var stored = Query(db => db.Documents.IgnoreQueryFilters().AsNoTracking().Single(item => item.Id == document.Id));
             Assert.Equal((DocumentStatus.Ready, DocumentOrigin.Demo), (stored.Status, stored.Origin));
-            Assert.All(await OutboxAsync<ItemsGenerated>(document.Id), items => Assert.True(items.Items.Count >= QuestionPool.MinQuestions));
+            Assert.All(await OutboxAsync<ItemsGenerated>(document.Id), items => Assert.True(items.Items.Count >= QuestionGeneration.MinTarget));
         }
 
         var topic = topics[0];

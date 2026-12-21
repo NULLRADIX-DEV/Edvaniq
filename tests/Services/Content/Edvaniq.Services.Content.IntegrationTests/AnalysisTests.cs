@@ -142,8 +142,10 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             var sections = topic.SectionIds.Count > 0
                 ? topic.SectionIds
                 : [.. topics.Where(other => other.ParentId == topic.Id).SelectMany(other => other.SectionIds)];
-            // A34: 15 to 20 questions of all three types and more than one difficulty, each with its explanation.
-            Assert.InRange(pool.Items.Count, 15, 20);
+            // A34: the simulated AI brings 15 to 20, the pool keeps its target, mixed and explained.
+            var target = QuestionGeneration.TargetFor(SectionTextsOf(id, sections));
+            Assert.Equal((target, target), (pool.Items.Count, Query(db => db.QuestionPools.IgnoreQueryFilters().Single(item => item.TopicId == topic.Id).Target)));
+            Assert.Contains(prompts, message => message.Role == ChatRole.System && message.Text == QuestionGeneration.System(LearnerProfile.Default, 0, target));
             Assert.All(pool.Items, item =>
             {
                 Assert.Equal((ItemKind.Question, id, "Simulated", QuestionGeneration.PromptVersion), (item.Kind, item.DocumentId, item.ModelId, item.PromptVersion));
@@ -334,7 +336,8 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         var second = await AddMaterialAsync(client, material, topic);
         Assert.Equal(DocumentStatus.Analyzing, Stored(second).Status);
         var calls = QuestionCalls(first);
-        Assert.True(await Pools(new BrokenAnswers(failures: int.MaxValue, answer: answer)).FinishAsync(second, TestContext.Current.CancellationToken));
+        var scripted = new BrokenAnswers(failures: int.MaxValue, answer: answer);
+        Assert.True(await Pools(scripted).FinishAsync(second, TestContext.Current.CancellationToken));
 
         Assert.Equal(DocumentStatus.Ready, Stored(second).Status);
         var added = Assert.Single(await GeneratedAsync(second));
@@ -350,6 +353,11 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(secondSections.Order(), MaterialOf(topic.Id).Where(secondSections.Contains).Order());
         Assert.Equal([0, 1], ChargesOf(topic.Id));
         Assert.Equal(firstTexts.Append("Neu eins").Append("Neu zwei").Order(), TextsOf(topic.Id));
+
+        // #1106: the prompt asks for few on little material and names the known questions.
+        var (system, user) = Assert.Single(scripted.Prompts);
+        Assert.Equal(QuestionGeneration.ForNewMaterial(LearnerProfile.Default, QuestionGeneration.MinNewMaterial), system);
+        Assert.Equal(firstTexts, user.Split("<known>\n")[1].Split("\n</known>")[0].Split('\n').Order());
 
         // The same sections once more: no call.
         await ReopenAsync(second);
@@ -394,6 +402,16 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var scope = service.Services.CreateScope();
         return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().PoolMaterials.IgnoreQueryFilters()
             .Where(material => material.TopicId == topicId).Select(material => material.SectionId)];
+    }
+
+    // The texts of these sections of the document, as the worker cuts them.
+    private List<string> SectionTextsOf(Guid documentId, IEnumerable<Guid> sectionIds)
+    {
+        var document = Stored(documentId);
+        var wanted = sectionIds.ToHashSet();
+        return [.. Query(db => db.Sections.IgnoreQueryFilters().AsNoTracking().Where(section => section.DocumentId == documentId).ToList())
+            .Where(section => wanted.Contains(section.Id))
+            .Select(section => document.Text.Substring(section.Start, section.Length))];
     }
 
     // The texts Content keeps of the questions a topic got (#1106), in order.
@@ -538,7 +556,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         {
             var texts = items.Items.Where(item => item.Question is not null).Select(item => QuestionGeneration.SameQuestion(item.Question!.Text)).ToList();
             Assert.Equal(texts.Count, texts.Distinct().Count());
-            Assert.InRange(texts.Count, QuestionPool.MinQuestions, QuestionGeneration.MaxQuestions);
+            Assert.InRange(texts.Count, QuestionGeneration.MinTarget, QuestionGeneration.MaxQuestions);
         });
         Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
     }
@@ -1054,7 +1072,12 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         var profile = LearnerProfile.Of(level, language);
         var systems = prompts.Where(message => message.Role == ChatRole.System).Select(message => message.Text).Distinct().ToList();
-        Assert.Equal([TopicAnalysis.System(profile), QuestionGeneration.System(profile)], systems);
+        Assert.Equal(TopicAnalysis.System(profile), systems[0]);
+        Assert.NotEmpty(systems.Skip(1));
+        Assert.All(systems.Skip(1), system => Assert.Contains(
+            system,
+            Enumerable.Range(QuestionGeneration.MinTarget, QuestionGeneration.MaxQuestions - QuestionGeneration.MinTarget + 1)
+                .Select(target => QuestionGeneration.System(profile, 0, target))));
     }
 
     // An invalid answer is asked again up to the limit, a provider that fails is not, within one attempt. Without delays
@@ -1871,6 +1894,9 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         public int Calls { get; private set; }
 
+        // The system and user messages of the task, answered here or not.
+        public List<(string System, string User)> Prompts { get; } = [];
+
         public async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
@@ -1880,6 +1906,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
                 return await InnerClient.GetResponseAsync(list, options, cancellationToken);
             }
 
+            Prompts.Add((list[0].Text, list[^1].Text));
             if (++Calls > failures)
             {
                 return await InnerClient.GetResponseAsync(list, options, cancellationToken);

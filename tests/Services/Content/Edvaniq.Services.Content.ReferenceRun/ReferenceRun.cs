@@ -203,15 +203,16 @@ public static partial class ReferenceRun
                 var summaryTexts = new List<string>();
                 foreach (var topic in topics.Where(topic => topic.SectionIds.Count > 0))
                 {
-                    // A new pool as the worker asks for it, with its cards (#340).
+                    // A new pool as the worker asks and takes it, capped at its target.
+                    var target = QuestionGeneration.TargetFor(topic.SectionIds.Select(id => textOf[id]));
                     var pool = await AskAsync(
                         result,
                         [
-                            new ChatMessage(ChatRole.System, QuestionGeneration.System(LearnerProfile.Default)),
+                            new ChatMessage(ChatRole.System, QuestionGeneration.System(LearnerProfile.Default, 0, target)),
                             new ChatMessage(ChatRole.User, QuestionGeneration.User(topic.SectionIds.Select(id => textOf[id]))),
                         ],
                         answerText => QuestionGeneration.Read(answerText, topic.SectionIds) is { Count: > 0 } drafts
-                            ? new Pool(topic.Name, drafts, QuestionGeneration.ReadCards(answerText, topic.SectionIds) ?? [])
+                            ? new Pool(topic.Name, [.. drafts.Take(target)], QuestionGeneration.ReadCards(answerText, topic.SectionIds) ?? [])
                             : null,
                         new StructuredRequest(AnswerTimeout, ContentAi.QuestionsWithCardsFormat));
                     if (pool is null)
@@ -283,7 +284,7 @@ public static partial class ReferenceRun
                     continue;
                 }
 
-                round.Questions =questionTexts.Count == 0 ? "-" : await CheckAsync(result, questionTexts);
+                round.Questions = questionTexts.Count == 0 ? "-" : await CheckAsync(result, questionTexts);
                 if (round.Questions is null)
                 {
                     break;
@@ -353,15 +354,15 @@ public static partial class ReferenceRun
             report.AppendLine();
             report.AppendLine("## Fragenqualität");
             report.AppendLine();
-            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Die Quoten sind Hinweise, keine Grenzen."));
+            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Ähnliche Paare: zwei Fragen eines Pools, deren Frage und Lösung sich mindestens zu {QuestionQuality.MinPairOverlap:0.0} der Inhaltswörter decken, die Stichprobe zeigt die des letzten Laufs. Die Quoten sind Hinweise, keine Grenzen."));
             report.AppendLine();
-            report.AppendLine("| Dokument | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 |");
-            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
+            report.AppendLine("| Dokument | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 | ähnliche Paare |");
+            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var result in results)
             {
                 var quality = result.Quality;
                 report.AppendLine(Invariant(
-                    $"| {result.Document.Id} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} |"));
+                    $"| {result.Document.Id} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} | {quality.SimilarPairs} |"));
             }
         }
 
@@ -457,12 +458,32 @@ public static partial class ReferenceRun
                 sample.AppendLine();
                 sample.AppendLine(Judgment);
             }
+
+            number = 0;
+            foreach (var pool in result.Pools)
+            {
+                foreach (var (one, other) in QuestionQuality.SimilarPairs(pool.Questions))
+                {
+                    sample.AppendLine();
+                    sample.AppendLine(Invariant($"### Ähnliches Paar {++number} ({pool.Topic})"));
+                    sample.AppendLine();
+                    sample.AppendLine($"- {one.Text} ({Solution(one)})");
+                    sample.AppendLine($"- {other.Text} ({Solution(other)})");
+                    sample.AppendLine();
+                    sample.AppendLine(PairJudgment);
+                }
+            }
         }
 
         return sample.ToString();
     }
 
     private const string Judgment = "Urteil: sinnvoll _ · eindeutig _ · belegt _ · Kommentar: _";
+
+    private const string PairJudgment = "Urteil: fragt dasselbe ab _ · Kommentar: _";
+
+    private static string Solution(QuestionDraft question) =>
+        string.Join(" / ", question.Answers.Select(index => question.Options[index]));
 
     private static string Flag(bool? flag) => flag switch { true => "ja", false => "nein", null => "-" };
 

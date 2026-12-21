@@ -27,6 +27,7 @@ internal static class QuestionRequests
         string system,
         IReadOnlyList<Guid> sectionIds,
         IReadOnlyDictionary<Guid, string> texts,
+        IReadOnlyList<string> known,
         string purpose,
         Guid topicId,
         IChatClient ai,
@@ -47,7 +48,7 @@ internal static class QuestionRequests
             chat,
             [
                 new ChatMessage(ChatRole.System, system),
-                new ChatMessage(ChatRole.User, QuestionGeneration.User(sectionIds.Select(id => texts[id]))),
+                new ChatMessage(ChatRole.User, QuestionGeneration.User(sectionIds.Select(id => texts[id]), known)),
             ],
             Read,
             new StructuredRequest(timeout, withCards ? ContentAi.QuestionsWithCardsFormat : ContentAi.QuestionsFormat),
@@ -120,6 +121,15 @@ internal static class QuestionRequests
     // The texts of the questions that go out for the pool's topic, kept for later rounds (#1106).
     public static IEnumerable<PoolQuestion> TextsOf(QuestionPool pool, IEnumerable<GeneratedItem> items) =>
         items.Select(item => PoolQuestion.Of(pool, QuestionGeneration.KeyOf(item.Question!.Text), item.SectionId, item.Question.Text));
+
+    // Picked by key: every round of the topic names the same ones.
+    public static async Task<List<string>> KnownTextsAsync(ContentDbContext db, QuestionPool pool, CancellationToken cancellationToken) =>
+        await db.PoolQuestions.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(question => question.OwnerId == pool.OwnerId && question.TopicId == pool.TopicId)
+            .OrderBy(question => question.Key)
+            .Take(QuestionGeneration.MaxKnown)
+            .Select(question => question.Text)
+            .ToListAsync(cancellationToken);
 
     // Every key the topic has: those of the pool and those of material added later.
     public static async Task<HashSet<string>> KeysOfAsync(ContentDbContext db, QuestionPool pool, CancellationToken cancellationToken)
