@@ -64,6 +64,8 @@ internal sealed record MailAnswer(bool MailDelayed = false, string? Note = null)
 
 internal sealed record ConfirmRequest(string Token);
 
+internal sealed record ResetRequest(string Token, string Password);
+
 internal sealed record MailRequest(string Email);
 
 internal sealed record MailAnswerBody(bool MailDelayed, [property: JsonPropertyName(MailAnswer.NoteField)] string? Note);
@@ -73,6 +75,7 @@ internal sealed record ProblemDetail(string? Detail = null, string? Code = null,
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(MailRequest))]
 [JsonSerializable(typeof(ConfirmRequest))]
+[JsonSerializable(typeof(ResetRequest))]
 [JsonSerializable(typeof(MailAnswerBody))]
 [JsonSerializable(typeof(ProblemDetail))]
 internal sealed partial class MailAnswerJson : JsonSerializerContext;
