@@ -159,7 +159,7 @@ public sealed partial class SummaryWriter(
             }
             else
             {
-                await db.SaveChangesAsync(cancellationToken);
+                await SavedAsync(db, summary, cancellationToken);
             }
 
             return;
@@ -190,7 +190,7 @@ public sealed partial class SummaryWriter(
             }
             else
             {
-                await db.SaveChangesAsync(cancellationToken);
+                await SavedAsync(db, summary, cancellationToken);
             }
 
             return;
@@ -204,7 +204,11 @@ public sealed partial class SummaryWriter(
 
         var used = draft.Used.Select(index => material[index].Position).ToList();
         summary.Finish(draft.Text, used, ContentAi.ModelOf(chat, answer.ModelId), TopicSummaryGeneration.PromptVersion, time.GetUtcNow().UtcDateTime);
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await SavedAsync(db, summary, cancellationToken))
+        {
+            return;
+        }
+
         LogReady(
             summary.Id, summary.Length, used.Count, (long)time.GetElapsedTime(started).TotalMilliseconds,
             (long)(summary.ReadyAt!.Value - summary.CreatedAt).TotalSeconds);
@@ -249,10 +253,31 @@ public sealed partial class SummaryWriter(
         return DocumentFailures.AiUnavailable;
     }
 
-    private static async Task FailAsync(ContentDbContext db, TopicSummary summary, DocumentFailure failure, CancellationToken cancellationToken)
+    private async Task FailAsync(ContentDbContext db, TopicSummary summary, DocumentFailure failure, CancellationToken cancellationToken)
     {
         summary.Fail(failure);
-        await db.SaveChangesAsync(cancellationToken);
+        await SavedAsync(db, summary, cancellationToken);
+    }
+
+    // #531: the summary went with its deleted document meanwhile, no error, the round goes on.
+    private async Task<bool> SavedAsync(ContentDbContext db, TopicSummary summary, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (await db.TopicSummaries.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == summary.Id, cancellationToken))
+            {
+                throw;
+            }
+
+            LogRemovedMeanwhile(summary.Id);
+            return false;
+        }
     }
 
     // Fixed event ids (#417), so the way of a summary can be found in the log. Never its text or material.
@@ -284,4 +309,7 @@ public sealed partial class SummaryWriter(
 
     [LoggerMessage(EventId = 33957, Level = LogLevel.Warning, Message = "The material of summary {SummaryId} is gone, it is marked as failed")]
     private partial void LogNoMaterial(Guid summaryId);
+
+    [LoggerMessage(EventId = 33959, Level = LogLevel.Information, Message = "Summary {SummaryId} went with a deleted document while it was written, nothing of it was saved")]
+    private partial void LogRemovedMeanwhile(Guid summaryId);
 }

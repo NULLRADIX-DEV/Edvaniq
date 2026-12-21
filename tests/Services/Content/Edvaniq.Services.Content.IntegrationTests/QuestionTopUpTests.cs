@@ -20,6 +20,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.IntegrationTests;
 
@@ -253,6 +254,30 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
     }
 
+    // #531: deleted during a top-up, nothing goes out, nothing is charged and the pool is gone.
+    [Fact]
+    public async Task DocumentDeletedDuringATopUp_SendsNothing_AndChargesNothing()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client);
+        script.DuringTopUp = async () =>
+        {
+            using var deleted = await client.DeleteAsync($"/documents/{document}", Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        };
+
+        Assert.True(await TopUpAsync(topic));
+
+        Assert.Null(script.DuringTopUp);
+        Assert.Single(await GeneratedAsync(document));
+        Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
+        Assert.Equal(0, Query(db => db.PoolQuestions.IgnoreQueryFilters().Count(question => question.TopicId == topic)));
+        Assert.Equal([0], Query(db => db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.TopicId == topic).Select(charge => charge.Round).ToList()));
+        Assert.Contains(service.Logs.Entries, entry => entry.Level == LogLevel.Information
+            && entry.Message == $"Document {document} was deleted during its top-up, nothing of it was saved");
+    }
+
     // A pool from before #339 doesn't know how many it has and is left as it is.
     [Fact]
     public async Task PoolFromBefore_IsNotToppedUp()
@@ -416,6 +441,9 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
 
         public int Outages { get; set; }
 
+        // Runs once in the next top-up, before the AI answers.
+        public Func<Task>? DuringTopUp { get; set; }
+
         private int calls;
 
         public async Task<ChatResponse> GetResponseAsync(
@@ -431,6 +459,12 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
             {
                 Prompts.Add(list[0].Text);
                 Users.Add(list[1].Text);
+            }
+
+            if (calls > 0 && DuringTopUp is { } during)
+            {
+                DuringTopUp = null;
+                await during();
             }
 
             // The first question prompt is the new pool, the outages come with the top-ups.
