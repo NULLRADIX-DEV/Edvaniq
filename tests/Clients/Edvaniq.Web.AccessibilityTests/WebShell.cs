@@ -155,6 +155,9 @@ public sealed class WebShell : IAsyncLifetime
         {
             ViewportSize = new ViewportSize { Width = width, Height = 800 },
             Locale = locale,
+
+            // the proxy's header, the web host trusts it from loopback and sees HTTPS like on the server
+            ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },
         });
         var page = new ShellPage(context, await context.NewPageAsync());
         await page.WatchPolicyAsync();

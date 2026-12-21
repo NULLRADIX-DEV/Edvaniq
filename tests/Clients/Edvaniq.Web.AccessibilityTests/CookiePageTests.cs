@@ -30,7 +30,9 @@ public sealed class CookiePageTests(WebShell shell)
             await page.LoadAsync(shell.Address + path);
         }
 
-        Assert.Empty(Unneeded(await page.Page.Context.CookiesAsync()));
+        var cookies = await page.Page.Context.CookiesAsync();
+        Assert.Contains(cookies, cookie => cookie.Name == "__Host-edvaniq-antiforgery");
+        Assert.Empty(Unneeded(cookies));
         var asked = page.Requests
             .Select(url => new Uri(url).AbsolutePath)
             .Where(path => path.StartsWith("/api/", StringComparison.Ordinal))
