@@ -24,6 +24,7 @@ public sealed class RoutesTests : BunitContext
         Services.AddSingleton<IWebSession>(new FakeWebSession());
         Services.AddSingleton<IAccountConfirmations>(new FakeAccountConfirmations());
         Services.AddSingleton<IPasswordReset>(new FakePasswordReset());
+        Services.AddSingleton<IAccountProfile>(new FakeAccountProfile("Lernfuchs"));
         authorization = AddAuthorization();
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
     }
