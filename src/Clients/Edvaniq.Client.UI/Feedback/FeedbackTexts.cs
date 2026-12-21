@@ -397,6 +397,16 @@ public static class FeedbackTexts
 
         public const string StepFailed = "Der nächste Schritt ließ sich gerade nicht laden.";
 
+        // #397: after a while without connection only the button is left
+        public const string StoppedAsking = "Die Seite fragt jetzt nicht mehr von selbst nach. Mit „" + Connection.Retry + "“ geht es noch einmal.";
+
+        // #397: Planning keeps one session per user, on whichever device it was started
+        public const string OtherSession = "Du hast schon eine Session offen, vielleicht auf einem anderen Gerät. Hier geht es mit ihr weiter.";
+
+        public const string MovedOn = "Auf einem anderen Gerät ging es inzwischen weiter.";
+
+        public const string EndedElsewhere = "Vielleicht wurde sie auf einem anderen Gerät beendet.";
+
         public const string CompleteFailed = "Die Session ließ sich gerade nicht abschließen.";
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";

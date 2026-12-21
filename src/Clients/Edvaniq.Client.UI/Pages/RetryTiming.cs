@@ -12,6 +12,9 @@ public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeS
     // longest wait between polls while offline
     public TimeSpan RetryCap { get; init; } = TimeSpan.FromSeconds(30);
 
+    // #397: after this long without an answer a page stops asking by itself, the button stays
+    public TimeSpan GiveUpAfter { get; init; } = TimeSpan.FromMinutes(2);
+
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 
     // doubles after each failed poll, up to the cap

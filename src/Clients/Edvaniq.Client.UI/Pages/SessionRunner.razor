@@ -8,7 +8,7 @@
 
 @if (RendererInfo.IsInteractive)
 {
-    <SessionRunnerView BlockId="BlockId" />
+    <SessionRunnerView BlockId="BlockId" OtherSession="OtherSession" />
 }
 else
 {
@@ -18,4 +18,8 @@ else
 @code {
     [Parameter]
     public Guid BlockId { get; set; }
+
+    // #397: sent here by the runner of another page, a running session goes first
+    [SupplyParameterFromQuery(Name = "andere")]
+    public bool OtherSession { get; set; }
 }
