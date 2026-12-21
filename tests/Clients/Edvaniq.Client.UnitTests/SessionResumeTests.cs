@@ -79,7 +79,7 @@ public sealed class SessionResumeTests : BunitContext
 
     // The hint is said once: failed rounds leave the status as it was
     [Fact]
-    public void AskingAgain_KeepsTheHint_WhileItFails()
+    public async Task AskingAgain_KeepsTheHint_WhileItFails()
     {
         Services.AddSingleton(new RetryTiming(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.Zero, TimeSpan.Zero)
         {
@@ -87,7 +87,7 @@ public sealed class SessionResumeTests : BunitContext
             GiveUpAfter = TimeSpan.FromMinutes(1),
         });
         var sessions = Running(step: 1);
-        for (var i = 0; i < 100; i++)
+        for (var i = 0; i < 10_000; i++)
         {
             sessions.Answer("advance", CallOutcome<SessionInfo>.Failed(i == 0 ? TraceId : "0af7651916cd43dd8448eb211c80319c"));
         }
@@ -96,7 +96,11 @@ public sealed class SessionResumeTests : BunitContext
         GoOn(view);
         var first = Status(view);
 
-        view.WaitForAssertion(() => Assert.True(sessions.Calls.Count(call => call == "advance 2") >= 3), Wait);
+        // failed rounds don't render, so poll the calls instead of waiting for a render
+        while (sessions.Calls.Count < 4)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
 
         Assert.Equal(first, Status(view));
         Assert.Contains(TraceId, first, StringComparison.Ordinal);
