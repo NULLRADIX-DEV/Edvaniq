@@ -8,9 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.Infrastructure;
 
-// POST /learning-goals/default and GET /learning-goals/{id}/profile of Planning, which say no more of a goal than its id,
-// level and language, and only the id is read. The Api hands this client the caller's token,
-// so Planning answers with that user's goals. The response type is ours, nothing of Planning is referenced (rule 6).
+// Asks Planning with the caller's token, reads only id and exam date of the user's goals
 public sealed partial class PlanningLearningGoals(HttpClient http, ILogger<PlanningLearningGoals> logger) : ILearningGoals
 {
     public static readonly Uri Address = new("https+http://planning-api");
@@ -49,7 +47,7 @@ public sealed partial class PlanningLearningGoals(HttpClient http, ILogger<Plann
     {
         var goal = await response.Content.ReadFromJsonAsync<LearningGoal>(JsonSerializerOptions.Web, cancellationToken);
         return goal is { Id: var id } && id != Guid.Empty
-            ? new LearningGoalInfo(id)
+            ? new LearningGoalInfo(id, goal.ExamDate)
             : throw new InvalidDataException("Planning answered without a goal.");
     }
 
@@ -70,5 +68,5 @@ public sealed partial class PlanningLearningGoals(HttpClient http, ILogger<Plann
     [LoggerMessage(Level = LogLevel.Warning, Message = "Planning could not be asked for the learning goal ({Error})")]
     private partial void LogUnavailable(string error);
 
-    private sealed record LearningGoal(Guid Id);
+    private sealed record LearningGoal(Guid Id, DateOnly? ExamDate);
 }

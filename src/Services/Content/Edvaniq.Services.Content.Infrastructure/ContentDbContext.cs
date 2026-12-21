@@ -40,6 +40,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicSummary> TopicSummaries => Set<TopicSummary>();
 
+    public DbSet<TopicOutline> TopicOutlines => Set<TopicOutline>();
+
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
@@ -179,6 +181,17 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         summary.HasIndex(item => new { item.Status, item.NextAttemptAt });
         summary.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.SummaryId).OnDelete(DeleteBehavior.Cascade);
         summary.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var outline = modelBuilder.Entity<TopicOutline>();
+        outline.Property(item => item.Id).ValueGeneratedNever();
+        outline.Property(item => item.Subject).HasMaxLength(TopicOutline.SubjectMaxLength);
+        outline.Property(item => item.Goal).HasMaxLength(TopicOutline.GoalMaxLength);
+        outline.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        outline.Property(item => item.FailureCode).HasConversion<string>().HasMaxLength(32);
+        outline.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
+        outline.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
+        outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
 
         // #340: the cards wait for Flashcards and go with their document.
         var card = modelBuilder.Entity<Card>();

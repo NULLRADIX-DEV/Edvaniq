@@ -1,0 +1,144 @@
+using System.Text.Json;
+
+using Edvaniq.BuildingBlocks.Domain;
+using Edvaniq.SharedKernel;
+
+namespace Edvaniq.Services.Content.Domain;
+
+// Topics for a goal before any material, from subject, goal and time alone. Two levels.
+public sealed class TopicOutline : IOwnedByUser
+{
+    public const int SubjectMaxLength = 80;
+
+    public const int GoalMaxLength = 200;
+
+    public const int MaxWeeks = 52;
+
+    public const string Unusable = "Die KI hat kein brauchbares Themengerüst geliefert. Versuch es noch einmal.";
+
+    private TopicOutline(
+        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime createdAt)
+    {
+        OwnerId = ownerId;
+        LearningGoalId = learningGoalId;
+        Subject = subject;
+        Goal = goal;
+        Weeks = weeks;
+        UsesTestDouble = usesTestDouble;
+        CreatedAt = createdAt;
+    }
+
+    public Guid Id { get; private set; } = Guid.NewGuid();
+
+    public string OwnerId { get; private set; }
+
+    // Planning's goal, for the profile of the prompt.
+    public Guid LearningGoalId { get; private set; }
+
+    public string Subject { get; private set; }
+
+    public string? Goal { get; private set; }
+
+    public int Weeks { get; private set; }
+
+    // Taken from the caller's token like a document's.
+    public bool UsesTestDouble { get; private set; }
+
+    public OutlineStatus Status { get; private set; } = OutlineStatus.Pending;
+
+    // The topics as JSON once it is ready, read them with TopicList.
+    public string? TopicsJson { get; private set; }
+
+    public string? Model { get; private set; }
+
+    public string? PromptVersion { get; private set; }
+
+    public FailureCode? FailureCode { get; private set; }
+
+    public string? FailureReason { get; private set; }
+
+    // UTC.
+    public DateTime CreatedAt { get; private set; }
+
+    public DateTime? ReadyAt { get; private set; }
+
+    public int AiOutages { get; private set; }
+
+    public DateTime? NextAttemptAt { get; private set; }
+
+    public static TopicOutline Request(
+        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime now)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(weeks, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(weeks, MaxWeeks);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(subject.Length, SubjectMaxLength);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(goal?.Length ?? 0, GoalMaxLength);
+        return new TopicOutline(ownerId, learningGoalId, subject, goal, weeks, usesTestDouble, now);
+    }
+
+    // Whole weeks from today's study day to the exam, at least one and at most MaxWeeks.
+    public static int WeeksUntil(DateOnly examDate, DateTime utcNow) =>
+        Math.Clamp((examDate.DayNumber - StudyDay.Of(utcNow).DayNumber + 6) / 7, 1, MaxWeeks);
+
+    public IReadOnlyList<OutlineTopic> TopicList() =>
+        TopicsJson is null ? [] : JsonSerializer.Deserialize<List<OutlineTopic>>(TopicsJson, JsonSerializerOptions.Web) ?? [];
+
+    public void Finish(IReadOnlyList<OutlineTopic> topics, string model, string promptVersion, DateTime now)
+    {
+        if (Status != OutlineStatus.Pending)
+        {
+            throw new InvalidOperationException($"Outline {Id} is {Status}, only a pending one can finish.");
+        }
+
+        Status = OutlineStatus.Ready;
+        TopicsJson = JsonSerializer.Serialize(topics, JsonSerializerOptions.Web);
+        Model = model;
+        PromptVersion = promptVersion;
+        ReadyAt = now;
+        ClearOutages();
+    }
+
+    public void Fail(DocumentFailure failure)
+    {
+        Status = OutlineStatus.Failed;
+        FailureCode = failure.Code;
+        FailureReason = failure.Text[..Math.Min(failure.Text.Length, Document.FailureReasonMaxLength)];
+        ClearOutages();
+    }
+
+    // Like Document.Postpone: false once the delays are used up, then it should fail.
+    public bool Postpone(DateTime now, IReadOnlyList<TimeSpan> delays, TimeSpan? retryAfter)
+    {
+        if (AiOutages >= delays.Count)
+        {
+            return false;
+        }
+
+        var delay = delays[AiOutages];
+        if (retryAfter > delay)
+        {
+            delay = retryAfter < Document.MaxOutageDelay ? retryAfter.Value : Document.MaxOutageDelay;
+        }
+
+        AiOutages++;
+        NextAttemptAt = now + delay;
+        return true;
+    }
+
+    private void ClearOutages()
+    {
+        AiOutages = 0;
+        NextAttemptAt = null;
+    }
+}
+
+// A topic of an outline with its subtopics, in the order to learn them.
+public sealed record OutlineTopic(string Name, IReadOnlyList<string> Subtopics);
+
+public enum OutlineStatus
+{
+    Pending,
+    Ready,
+    Failed,
+}

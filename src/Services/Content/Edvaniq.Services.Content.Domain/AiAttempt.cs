@@ -26,10 +26,13 @@ public sealed class AiAttempt : IOwnedByUser
     // The check of material and output before anything goes on (#298).
     public const string Moderation = "moderation";
 
+    // The topics of an outline, a call without a document.
+    public const string Outline = "outline";
+
     private AiAttempt(
         Guid callId, int attempt, string ownerId, Guid documentId, string purpose, string model, string promptVersion,
         DateTime calledAt, long durationMs, long inputTokens, long outputTokens, decimal? cost, AiAttemptOutcome outcome,
-        Guid? topicId, Guid? summaryId)
+        Guid? topicId, Guid? summaryId, Guid? outlineId)
     {
         CallId = callId;
         Attempt = attempt;
@@ -46,6 +49,7 @@ public sealed class AiAttempt : IOwnedByUser
         Outcome = outcome;
         TopicId = topicId;
         SummaryId = summaryId;
+        OutlineId = outlineId;
     }
 
     public Guid Id { get; private set; } = Guid.NewGuid();
@@ -57,6 +61,7 @@ public sealed class AiAttempt : IOwnedByUser
 
     public string OwnerId { get; private set; }
 
+    // Guid.Empty for a call without a document, an outline.
     public Guid DocumentId { get; private set; }
 
     public string Purpose { get; private set; }
@@ -85,13 +90,22 @@ public sealed class AiAttempt : IOwnedByUser
 
     public Guid? SummaryId { get; private set; }
 
+    public Guid? OutlineId { get; private set; }
+
     public static AiAttempt Of(
         Guid callId, int attempt, Document document, string purpose, string model, string promptVersion,
         DateTime calledAt, TimeSpan duration, long inputTokens, long outputTokens, decimal? cost, AiAttemptOutcome outcome,
         AiReference reference = default) =>
-        new(callId, attempt, document.OwnerId, document.Id, Cut(purpose, PurposeMaxLength), Cut(model, ModelMaxLength),
+        Of(callId, attempt, document.OwnerId, document.Id, purpose, model, promptVersion, calledAt, duration, inputTokens, outputTokens,
+            cost, outcome, reference);
+
+    public static AiAttempt Of(
+        Guid callId, int attempt, string ownerId, Guid documentId, string purpose, string model, string promptVersion,
+        DateTime calledAt, TimeSpan duration, long inputTokens, long outputTokens, decimal? cost, AiAttemptOutcome outcome,
+        AiReference reference) =>
+        new(callId, attempt, ownerId, documentId, Cut(purpose, PurposeMaxLength), Cut(model, ModelMaxLength),
             Cut(promptVersion, PromptVersionMaxLength), calledAt, (long)duration.TotalMilliseconds, inputTokens, outputTokens, cost, outcome,
-            reference.TopicId, reference.SummaryId);
+            reference.TopicId, reference.SummaryId, reference.OutlineId);
 
     // The model name comes from the provider, a long one must not lose the row.
     private static string Cut(string value, int length) => value.Length <= length ? value : value[..length];
@@ -106,9 +120,11 @@ public enum AiAttemptOutcome
     Failed,
 }
 // What an AI call is about beyond its document, for the cost log. Default for the topics of a document.
-public readonly record struct AiReference(Guid? TopicId = null, Guid? SummaryId = null)
+public readonly record struct AiReference(Guid? TopicId = null, Guid? SummaryId = null, Guid? OutlineId = null)
 {
     public static AiReference Topic(Guid topicId) => new(TopicId: topicId);
 
     public static AiReference Summary(Guid summaryId) => new(SummaryId: summaryId);
+
+    public static AiReference Outline(Guid outlineId) => new(OutlineId: outlineId);
 }

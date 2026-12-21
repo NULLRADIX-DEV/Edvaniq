@@ -141,6 +141,33 @@ public sealed class AiUsageRollupTests(ServiceFactory service) : IClassFixture<S
         return (first, first.AddDays(9), users);
     }
 
+    // #560: no document behind it, still in the budget and the daily sums
+    [Fact]
+    public async Task OutlineCall_CountsInBudgetAndSums_ButForNoDocument()
+    {
+        var today = OldDay();
+        var user = NewUser();
+        var at = today.AddDays(-AiUsageRollup.KeepDays - 1).ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+        var day = DateOnly.FromDateTime(at);
+        SetNow(at.AddHours(1));
+        var spent = await BudgetAsync();
+
+        await SeedAsync(AiAttempt.Of(
+            Guid.NewGuid(), 1, user, Guid.Empty, AiAttempt.Outline, "vendor/model-1", "outline-1", at, TimeSpan.FromSeconds(1), 100, 20,
+            0.75m, AiAttemptOutcome.Answered, AiReference.Outline(Guid.NewGuid())));
+
+        Assert.Equal(spent + 0.75m, await BudgetAsync());
+        Assert.Equal(0.75m, (await PerUserAsync(day, day))[user].Cost);
+        Assert.Empty(await PerDocumentAsync(day, day));
+
+        SetNow(today.ToDateTime(new TimeOnly(0, 0, 1), DateTimeKind.Utc));
+        Assert.Equal(1, await Rollup().FoldAsync(Cancel));
+
+        var sum = Assert.Single(await SumsAsync(day, day));
+        Assert.Equal((AiAttempt.Outline, 1, 0.75m), (sum.Purpose, sum.Calls, sum.Cost));
+        Assert.Empty(await AttemptTimesAsync(user));
+    }
+
     private static int months;
 
     private static DateOnly OldDay() => new DateOnly(1950, 1, 21).AddMonths(Interlocked.Increment(ref months));
@@ -200,6 +227,12 @@ public sealed class AiUsageRollupTests(ServiceFactory service) : IClassFixture<S
     {
         using var scope = Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<AiUsageReport>().PerUserAsync(from, to, Cancel);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, AiUsageTotal>> PerDocumentAsync(DateOnly from, DateOnly to)
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AiUsageReport>().PerDocumentAsync(from, to, Cancel);
     }
 
     private async Task<decimal> BudgetAsync()
