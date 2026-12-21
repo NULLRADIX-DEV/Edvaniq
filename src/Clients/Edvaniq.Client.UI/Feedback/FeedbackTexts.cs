@@ -377,6 +377,11 @@ public static class FeedbackTexts
     {
         public const string LoadFailed = "Der Stand ließ sich gerade nicht laden.";
 
+        // #325: the page keeps polling while a text is analyzed
+        public const string StillAsking = "Die Seite fragt von selbst weiter nach.";
+
+        public const string BackOnline = "Die Verbindung steht wieder.";
+
         // Under the text field (#312): the text goes to an AI.
         public const string NoPersonalData =
             "Gib keine persönlichen Daten ein, etwa Namen, Adressen oder Telefonnummern. Eine KI wertet den Text aus.";

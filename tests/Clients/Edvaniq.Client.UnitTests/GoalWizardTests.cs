@@ -280,6 +280,30 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal(2, goals.Created.Count);
     }
 
+    // #325: a failed save keeps every answer, the next save sends the same goal
+    [Fact]
+    public void SaveFailing_KeepsEveryAnswer()
+    {
+        goals.Create(CallOutcome<LearningGoalInfo>.Failed());
+        var page = Render<GoalWizard>();
+        FillExam(page);
+        Next(page);
+        Next(page);
+        Next(page);
+        Next(page);
+
+        Assert.NotNull(page.Find("[role=status] .connection-problem"));
+        var summary = page.Find(".goal-summary").TextContent;
+        Assert.Contains("Biologie-Klausur", summary);
+        Assert.Contains("eine 2", summary);
+
+        Next(page);
+
+        Assert.Equal(2, goals.Created.Count);
+        Assert.Equal(goals.Created[0], goals.Created[1]);
+        Assert.Equal("Biologie-Klausur", goals.Created[1].Name);
+    }
+
     // The login ran out on saving: what was entered waits for the same account and comes back after the login.
     [Fact]
     public async Task SignedOut_KeepsTheInput_ForAfterTheLogin()
