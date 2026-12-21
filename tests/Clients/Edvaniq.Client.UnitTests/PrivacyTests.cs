@@ -42,7 +42,7 @@ public sealed class PrivacyTests : BunitContext
     {
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("Edvaniq speichert zu jedem Text und jeder Datei, wann es das bestätigt hat und in welcher Fassung dieser Bestätigung.", text);
+        Assert.Contains("Edvaniq speichert zu jedem Text und jeder Datei, wann du das bestätigt hast und in welcher Fassung dieser Bestätigung.", text);
     }
 
     // The retention of learning records (Q27, #365).

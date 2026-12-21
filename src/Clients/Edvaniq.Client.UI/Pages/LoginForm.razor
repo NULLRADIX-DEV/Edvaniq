@@ -132,13 +132,7 @@
         resending = true;
         var outcome = await Confirmations.ResendAsync(resendTo);
         resending = false;
-        resendNote = outcome.Result switch
-        {
-            ResendResult.Sent when outcome.MailDelayed => $"{outcome.Note ?? FeedbackTexts.Login.Resent} {FeedbackTexts.Login.MailDelayed}",
-            ResendResult.Sent => outcome.Note ?? FeedbackTexts.Login.Resent,
-            ResendResult.Limited => outcome.Note ?? FeedbackTexts.Login.ResendLimited,
-            _ => FeedbackTexts.Login.ResendUnavailable,
-        };
+        resendNote = ResendNote.For(outcome);
     }
 
     // Autofill and password managers may fill the fields without an event, so the binding can still be empty. What the

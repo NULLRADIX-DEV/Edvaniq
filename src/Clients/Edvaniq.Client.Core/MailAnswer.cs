@@ -42,16 +42,37 @@ internal sealed record MailAnswer(bool MailDelayed = false, string? Note = null)
             return null;
         }
     }
+
+    // Code, title and trace of a refusal, null for a non-problem body.
+    public static async Task<ProblemDetail?> RefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            return await response.Content.ReadFromJsonAsync(MailAnswerJson.Default.ProblemDetail, cancellationToken);
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
 }
+
+internal sealed record ConfirmRequest(string Token);
 
 internal sealed record MailRequest(string Email);
 
 internal sealed record MailAnswerBody(bool MailDelayed, [property: JsonPropertyName(MailAnswer.NoteField)] string? Note);
 
-internal sealed record ProblemDetail(string? Detail);
+internal sealed record ProblemDetail(string? Detail = null, string? Code = null, string? Title = null, string? TraceId = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(MailRequest))]
+[JsonSerializable(typeof(ConfirmRequest))]
 [JsonSerializable(typeof(MailAnswerBody))]
 [JsonSerializable(typeof(ProblemDetail))]
 internal sealed partial class MailAnswerJson : JsonSerializerContext;

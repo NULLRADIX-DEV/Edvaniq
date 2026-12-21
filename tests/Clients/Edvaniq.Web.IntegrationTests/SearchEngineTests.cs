@@ -8,6 +8,8 @@ public sealed class SearchEngineTests
 {
     [Theory]
     [InlineData("/", HttpStatusCode.OK)]
+    [InlineData("/registrieren", HttpStatusCode.OK)]
+    [InlineData("/nutzungsbedingungen", HttpStatusCode.OK)]
     [InlineData("/datenschutz", HttpStatusCode.OK)]
     [InlineData("/gibt-es-nicht", HttpStatusCode.NotFound)]
     public async Task EveryPage_AsksNotToBeIndexed(string path, HttpStatusCode status)

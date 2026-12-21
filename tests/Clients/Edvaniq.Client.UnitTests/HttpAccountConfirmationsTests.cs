@@ -122,6 +122,72 @@ public sealed class HttpAccountConfirmationsTests
             await confirmations.ResendAsync("kim@example.org", TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Confirm_PostsTheTokenAsJson()
+    {
+        var requests = new List<(HttpRequestMessage Request, string Body)>();
+
+        var outcome = await Confirmations(requests, new HttpResponseMessage(HttpStatusCode.NoContent))
+            .ConfirmAsync("abc-123", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ConfirmOutcome(ConfirmResult.Confirmed), outcome);
+        var (request, body) = Assert.Single(requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(new Uri("https://edvaniq.test/api/identity/accounts/confirmations"), request.RequestUri);
+        Assert.Equal("""{"token":"abc-123"}""", body);
+    }
+
+    [Theory]
+    [InlineData("token_expired", ConfirmResult.Expired)]
+    [InlineData("token_used", ConfirmResult.Used)]
+    [InlineData("token_invalid", ConfirmResult.Invalid)]
+    public async Task ARefusedLink_HasItsResult_AndTheHostsTitle(string code, ConfirmResult result)
+    {
+        var outcome = await Confirmations([], Problem(HttpStatusCode.BadRequest, $$"""{"code":"{{code}}","title":"Dieser Link geht nicht."}"""))
+            .ConfirmAsync("abc", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ConfirmOutcome(result, "Dieser Link geht nicht."), outcome);
+    }
+
+    [Fact]
+    public async Task AnUnknownCode_IsUnavailable_WithTheTrace()
+    {
+        var outcome = await Confirmations([], Problem(HttpStatusCode.BadRequest, """{"code":"neu","traceId":"4bf92f3577b34da6a3ce929d0e0e4736"}"""))
+            .ConfirmAsync("abc", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ConfirmOutcome(ConfirmResult.Unavailable, TraceId: "4bf92f3577b34da6a3ce929d0e0e4736"), outcome);
+    }
+
+    [Fact]
+    public async Task Confirm_TooManyRequests_IsLimited_WithTheDetail()
+    {
+        var outcome = await Confirmations([], Problem(HttpStatusCode.TooManyRequests, """{"detail":"Gerade zu viele Anfragen."}"""))
+            .ConfirmAsync("abc", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ConfirmOutcome(ConfirmResult.Limited, "Gerade zu viele Anfragen."), outcome);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task Confirm_WithoutProblem_IsUnavailable(HttpStatusCode status)
+    {
+        var outcome = await Confirmations([], new HttpResponseMessage(status)).ConfirmAsync("abc", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ConfirmOutcome(ConfirmResult.Unavailable), outcome);
+    }
+
+    [Fact]
+    public async Task Confirm_NoConnection_IsUnavailable()
+    {
+        var confirmations = new HttpAccountConfirmations(Client((_, _) => throw new HttpRequestException("Connection refused")));
+
+        Assert.Equal(new ConfirmOutcome(ConfirmResult.Unavailable), await confirmations.ConfirmAsync("abc", TestContext.Current.CancellationToken));
+    }
+
+    private static HttpResponseMessage Problem(HttpStatusCode status, string body) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/problem+json") };
+
     private static HttpResponseMessage Accepted(string body) =>
         new(HttpStatusCode.Accepted) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 

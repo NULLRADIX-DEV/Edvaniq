@@ -510,6 +510,108 @@ public static class FeedbackTexts
 
         // Minor waiting for approval, only after the right password. Has to make sense to a child.
         public const string AwaitingApproval = "Dein Konto ist angelegt, aber noch nicht freigeschaltet. Weil du noch nicht 18 bist, brauchen wir vorher die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir dein Konto frei, und du kannst dich hier anmelden.";
+
+        public const string NoAccount = "Noch kein Konto?";
+
+        public const string ToRegistration = "Registrieren";
+    }
+
+    // Registration with an invite code. Identity owns the rules, the page checks what is missing.
+    public static class Registration
+    {
+        public const string Heading = "Registrieren";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string PasswordLabel = "Passwort";
+
+        public const string InviteLabel = "Einladungscode";
+
+        public const string PseudonymLabel = "Spitzname";
+
+        public const string PseudonymHint = "So siehst du dich in Edvaniq. Ein echter Name ist nicht nötig.";
+
+        public const string BirthYearLabel = "Geburtsjahr";
+
+        public const string BirthYearHint = "Nur das Jahr, zum Beispiel 2010.";
+
+        public const string ConsentStart = "Ich stimme den ";
+
+        public const string TermsLink = "Nutzungsbedingungen";
+
+        public const string ConsentMiddle = " und dem ";
+
+        public const string PrivacyLink = "Datenschutzhinweis";
+
+        public const string ConsentEnd = " zu.";
+
+        public const string NewTab = " (öffnet in einem neuen Tab)";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
+
+        public const string PasswordMissing = "Gib ein Passwort ein.";
+
+        public const string InviteMissing = "Gib deinen Einladungscode ein.";
+
+        public const string PseudonymMissing = "Gib einen Spitznamen ein.";
+
+        public const string BirthYearMissing = "Gib dein Geburtsjahr als Zahl ein, zum Beispiel 2010.";
+
+        public const string ConsentMissing = "Stimm den Nutzungsbedingungen und dem Datenschutzhinweis zu.";
+
+        public const string FixFields = "Bitte prüf die markierten Felder.";
+
+        public const string Submit = "Konto anlegen";
+
+        public const string Submitting = "Konto wird angelegt …";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Failed = "Das hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string TextsUnavailable = "Die Nutzungsbedingungen lassen sich gerade nicht laden. Lad die Seite in ein paar Minuten neu.";
+
+        public const string SentTitle = "Fast geschafft";
+
+        // Fallback for the host's sentence, the same whether the address has an account or not.
+        public const string Sent = "Schau in dein Postfach: Dort wartet eine Mail mit dem nächsten Schritt. Schau auch im Spam-Ordner nach.";
+
+        // Everyone sees it: the age rule stays with Identity.
+        public const string Minors = "Bist du unter 18, braucht dein Konto nach der Bestätigung noch die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir es frei.";
+
+        public const string ToLogin = "Zur Anmeldung";
+
+        public const string HaveAccount = "Schon ein Konto?";
+    }
+
+    // Page behind the confirmation mail link. A refused link never tells whether an account exists.
+    public static class Confirmation
+    {
+        public const string Heading = "Adresse bestätigen";
+
+        public const string Confirming = "Deine Adresse wird bestätigt …";
+
+        public const string Confirmed = "Deine Adresse ist bestätigt. Du kannst dich jetzt anmelden.";
+
+        public const string Minors = "Bist du unter 18, wartet dein Konto noch auf die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir es frei.";
+
+        public const string Expired = "Dieser Link ist abgelaufen. Fordere unten einen neuen an.";
+
+        public const string Used = "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt.";
+
+        public const string Invalid = "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere unten einen neuen an.";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Die Bestätigung hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string Retry = "Noch einmal versuchen";
+
+        public const string NewLinkHeading = "Neuen Link anfordern";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
     }
 
     // The mastery after an answer, which comes a moment later (#222).
