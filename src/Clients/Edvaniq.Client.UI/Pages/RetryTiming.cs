@@ -1,9 +1,9 @@
 namespace Edvaniq.Client.UI.Pages;
 
-// How often and how long the topics page asks while a text is analyzed, tests set shorter times
-public sealed record MaterialPolling(TimeSpan Interval, TimeSpan SlowInterval, TimeSpan SlowAfter, TimeSpan AnalysisLimit)
+// How often and how long a page asks again, tests set shorter times
+public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeSpan SlowAfter, TimeSpan AnalysisLimit)
 {
-    public static readonly MaterialPolling Default = new(
+    public static readonly RetryTiming Default = new(
         Interval: TimeSpan.FromSeconds(2),
         SlowInterval: TimeSpan.FromSeconds(5),
         SlowAfter: TimeSpan.FromMinutes(1),
@@ -11,6 +11,9 @@ public sealed record MaterialPolling(TimeSpan Interval, TimeSpan SlowInterval, T
 
     // longest wait between polls while offline
     public TimeSpan RetryCap { get; init; } = TimeSpan.FromSeconds(30);
+
+    // #397: after this long without an answer a page stops asking by itself, the button stays
+    public TimeSpan GiveUpAfter { get; init; } = TimeSpan.FromMinutes(2);
 
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 

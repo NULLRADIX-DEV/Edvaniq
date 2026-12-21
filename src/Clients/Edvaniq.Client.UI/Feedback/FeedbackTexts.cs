@@ -397,6 +397,16 @@ public static class FeedbackTexts
 
         public const string StepFailed = "Der nächste Schritt ließ sich gerade nicht laden.";
 
+        // #397: after a while without connection only the button is left
+        public const string StoppedAsking = "Die Seite fragt jetzt nicht mehr von selbst nach. Mit „" + Connection.Retry + "“ geht es noch einmal.";
+
+        // #397: Planning keeps one session per user, on whichever device it was started
+        public const string OtherSession = "Du hast schon eine Session offen, vielleicht auf einem anderen Gerät. Hier geht es mit ihr weiter.";
+
+        public const string MovedOn = "Auf einem anderen Gerät ging es inzwischen weiter.";
+
+        public const string EndedElsewhere = "Vielleicht wurde sie auf einem anderen Gerät beendet.";
+
         public const string CompleteFailed = "Die Session ließ sich gerade nicht abschließen.";
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
@@ -414,11 +424,6 @@ public static class FeedbackTexts
     public static class Material
     {
         public const string LoadFailed = "Der Stand ließ sich gerade nicht laden.";
-
-        // #325: the page keeps polling while a text is analyzed
-        public const string StillAsking = "Die Seite fragt von selbst weiter nach.";
-
-        public const string BackOnline = "Die Verbindung steht wieder.";
 
         // Under the text field (#312): the text goes to an AI.
         public const string NoPersonalData =
@@ -1277,6 +1282,11 @@ public static class FeedbackTexts
     // When a call or the app itself didn't get through. Never the user's fault.
     public static class Connection
     {
+        // #325: a page keeps asking by itself after a failure
+        public const string StillAsking = "Die Seite fragt von selbst weiter nach.";
+
+        public const string BackOnline = "Die Verbindung steht wieder.";
+
         public const string Advice =
             "Prüf deine Internetverbindung. Steht sie, liegt es an uns: Versuch es in ein paar Sekunden noch einmal.";
 

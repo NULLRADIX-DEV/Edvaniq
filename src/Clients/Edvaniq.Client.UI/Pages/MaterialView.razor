@@ -15,7 +15,7 @@
 <div class="material-status" role="status">
     @if (reconnected && State is not ViewState.LoadFailed)
     {
-        <Notice Kind="NoticeKind.Success" class="material-back"><p>@FeedbackTexts.Material.BackOnline</p></Notice>
+        <Notice Kind="NoticeKind.Success" class="material-back"><p>@FeedbackTexts.Connection.BackOnline</p></Notice>
     }
     @switch (State)
     {
@@ -33,7 +33,7 @@
             <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" TraceId="@loadTrace">
                 @if (asking)
                 {
-                    <p class="material-still-asking">@FeedbackTexts.Material.StillAsking</p>
+                    <p class="material-still-asking">@FeedbackTexts.Connection.StillAsking</p>
                 }
             </ConnectionProblem>
             break;
@@ -251,7 +251,7 @@
     private CancellationTokenSource? follow;
     private Task following = Task.CompletedTask;
     private bool refreshing;
-    private MaterialPolling polling = MaterialPolling.Default;
+    private RetryTiming polling = RetryTiming.Default;
 
     private bool loading = true;
 
@@ -370,7 +370,7 @@
 
     protected override Task OnInitializedAsync()
     {
-        polling = Services.GetService<MaterialPolling>() ?? MaterialPolling.Default;
+        polling = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
         if (Services.GetService<Drafts>()?.Take<PasteDraft>(nameof(PasteDraft)) is { } draft)
         {
             title = draft.Title;

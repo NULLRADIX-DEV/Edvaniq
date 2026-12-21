@@ -30,6 +30,9 @@ public sealed class SessionRunnerTests : BunitContext
     {
         Services.AddQuietAnswerSync();
         Services.AddSingleton<TimeProvider>(new ManualTime());
+
+        // only #397's tests ask again by themselves
+        Services.AddSingleton(new RetryTiming(TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.Zero, TimeSpan.FromHours(1)));
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(new TopicInfo(Topic, "Photosynthese", [])));
         Services.AddSingleton(new SummaryPolling(Interval: TimeSpan.FromMilliseconds(10), Limit: TimeSpan.FromMilliseconds(60)));
         Services.AddSingleton<ITopicSummaries>(new FakeTopicSummaries().OnRequest(
