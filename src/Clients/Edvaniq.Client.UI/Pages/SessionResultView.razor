@@ -1,8 +1,12 @@
 @implements IDisposable
 @inject ISessionResults Results
+@inject ILearningMaterial Material
 
-@* What an ended session brought (#406). Plain on purpose: the closing screen (#405) builds around it. The counts show as
-   soon as Planning names them, the mastery only once it is complete, never an old one. All waiting is the service's. *@
+@* #406: counts at once, the mastery only once complete and never an old one *@
+@* #405: the closing screen, its text from the counts and one main button to the next step *@
+<p class="session-result-title"><strong>@Closing.Title</strong></p>
+<p class="session-result-body">@Closing.Body</p>
+
 <div class="session-result-status" role="status">
     @switch (State)
     {
@@ -36,21 +40,40 @@
 
 @if (report is not null)
 {
-    <p class="session-result-counts">@FeedbackTexts.SessionReport.Counts(report.Correct, report.Answered)</p>
+    <p class="session-result-counts">@FeedbackTexts.SessionReport.Counts(report.Correct, report.Answered, report.Wrong)</p>
+    @if (GoalText is { } goal)
+    {
+        <p class="session-result-goal">@goal</p>
+    }
 }
 
-@if (State == ViewState.Ready && report is { Topics: { } topics } ready)
+@if (State == ViewState.Ready && report is { Topics: { } topics })
 {
     <ul class="session-result-topics" aria-label="@FeedbackTexts.SessionReport.MasteryLabel">
         @foreach (var (topic, after) in topics.Select(entry => (entry, entry.After)))
         {
             @if (after is not null)
             {
-                <li class="session-result-topic" data-topic="@topic.TopicId">@FeedbackTexts.SessionReport.Change(topic.Before?.Mastery, after.Mastery)</li>
+                <li class="session-result-topic" data-topic="@topic.TopicId">@FeedbackTexts.SessionReport.Topic(NameOf(topic.TopicId), topic.Before?.Mastery, after.Mastery, StateOf(after.State))</li>
             }
         }
     </ul>
-    <p class="session-result-next">@(ready.Next is null ? FeedbackTexts.SessionReport.BonusReview : FeedbackTexts.SessionReport.NextBlock)</p>
+}
+
+@if (report is not null && failure is null)
+{
+    var next = LearnNowStep.Of(report);
+    <div class="learn-now session-result-next">
+        @if (next is { Kind: LearnNowKind.Block, BlockId: { } block })
+        {
+            <a class="button learn-now-button" href="lernen/@block.ToString("D")">@FeedbackTexts.SessionReport.NextBlock<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(NameOf(report.Next!.TopicId))}")</span></a>
+        }
+        else
+        {
+            @* A new query each time, so a bonus review after a bonus review starts afresh *@
+            <a class="button learn-now-button" href="lernen/bonus?nach=@SessionId.ToString("D")">@FeedbackTexts.Plan.StartBonus</a>
+        }
+    </div>
 }
 
 @switch (State)
@@ -67,8 +90,13 @@
     [Parameter, EditorRequired]
     public Guid SessionId { get; set; }
 
+    // Broken off in the runner, known before Planning answers
+    [Parameter]
+    public bool Aborted { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private Guid? loaded;
+    private Dictionary<Guid, string> names = [];
     private bool waiting;
     private SessionReport? report;
     private CallOutcome<SessionReport>? failure;
@@ -99,6 +127,20 @@
         _ => ViewState.Slow,
     };
 
+    private FeedbackText Closing => Aborted
+        ? FeedbackTexts.For(SessionResult.Cancelled)
+        : report is { } shown
+            ? FeedbackTexts.For(SessionResults.StateOf(shown))
+            : new(FeedbackTexts.Runner.Completed, FeedbackTexts.Runner.CompletedHint);
+
+    private string? GoalText => report switch
+    {
+        { Bonus: true } => FeedbackTexts.SessionReport.BonusOutsideGoal,
+        { DailyGoal: DailyGoalState.Reached } => FeedbackTexts.Plan.GoalReached,
+        { DailyGoal: DailyGoalState.Open } => FeedbackTexts.SessionReport.GoalOpen,
+        _ => null,
+    };
+
     protected override async Task OnParametersSetAsync()
     {
         if (loaded == SessionId)
@@ -108,8 +150,46 @@
 
         loaded = SessionId;
         report = null;
+        var naming = NameAsync();
         await WaitAsync();
+        await naming;
     }
+
+    // Names only make the lines readable, without them each topic is still there.
+    private async Task NameAsync()
+    {
+        try
+        {
+            if (await Material.ListTopicsAsync(life.Token) is { Result: CallResult.Ok, Value: { } topics })
+            {
+                names = [];
+                foreach (var topic in topics)
+                {
+                    names.TryAdd(topic.Id, topic.Name);
+                    foreach (var subtopic in topic.Subtopics)
+                    {
+                        names.TryAdd(subtopic.Id, subtopic.Name);
+                    }
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
+
+    private static string? StateOf(string? state) => state switch
+    {
+        "new" => FeedbackTexts.Progress.New,
+        "weakness" => FeedbackTexts.Progress.Weakness,
+        "building" => FeedbackTexts.Progress.Building,
+        "secure" => FeedbackTexts.Progress.Secure,
+        _ => null,
+    };
 
     // Waits for the complete report, again from the start after the limit or a failure.
     private async Task WaitAsync()

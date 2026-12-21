@@ -74,8 +74,8 @@ public sealed class SessionRunnerTests : BunitContext
 
         Assert.Equal([StartCall, "advance 1", "advance 2", "complete"], sessions.Calls);
         AssertProgress(view, "Schritt 3 von 3: Abschluss", NewTopicSteps, current: 2);
-        Assert.Equal(FeedbackTexts.Runner.Completed, view.Find(".runner-done-title").TextContent);
-        Assert.Equal("3 von 5 richtig", view.Find(".session-result-counts").TextContent);
+        Assert.Equal(FeedbackTexts.For(SessionResult.Mixed).Title, view.Find(".session-result-title").TextContent);
+        Assert.Equal("3 von 5 richtig, 2 diesmal nicht richtig", view.Find(".session-result-counts").TextContent);
         Assert.Empty(view.FindAll(".runner-abort-button"));
         Assert.Equal("", view.Find(".runner-home").GetAttribute("href"));
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
@@ -147,6 +147,27 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
     }
 
+    // #405: the heading gets the focus once, not again when the mastery comes
+    [Fact]
+    public void Done_FocusesTheHeadingOnce_NotWhenTheMasteryComes()
+    {
+        var gate = new TaskCompletionSource();
+        Services.AddSingleton<ISessionResults>(new FakeSessionResults { Gate = gate }
+            .Round(CallOutcome<SessionReport>.Ok(Report()), Report() with { Complete = false, Topics = null }));
+        var sessions = new FakeSessions(FakeSessions.Of(Review, Unit, Quiz(3)) with { Existing = true, CurrentStep = 2 });
+        var view = RenderRunner(sessions, new FakeBlockQuiz().Open(QuizOf(answered: false)));
+
+        view.Find(".runner-abort-button").Click();
+        view.Find(".runner-abort-confirm").Click();
+        var focused = Focused();
+        Assert.Equal(ReferenceId(view.Find("#runner-heading")), focused[^1]);
+
+        gate.SetResult();
+
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".session-result-topic")));
+        Assert.Equal(focused, Focused());
+    }
+
     // AC: breaking off asks in the page first, yes ends the session once and shows what was answered
     [Theory]
     [InlineData(1)]
@@ -167,8 +188,8 @@ public sealed class SessionRunnerTests : BunitContext
 
         Assert.Equal([StartCall, "abort"], sessions.Calls);
         AssertProgress(view, "Schritt 3 von 3: Abschluss", NewTopicSteps, current: 2);
-        Assert.Equal(FeedbackTexts.For(SessionResult.Cancelled).Title, view.Find(".runner-done-title").TextContent);
-        Assert.Equal("3 von 5 richtig", view.Find(".session-result-counts").TextContent);
+        Assert.Equal(FeedbackTexts.For(SessionResult.Cancelled).Title, view.Find(".session-result-title").TextContent);
+        Assert.Equal("3 von 5 richtig, 2 diesmal nicht richtig", view.Find(".session-result-counts").TextContent);
         Assert.Empty(view.FindAll(".runner-confirm"));
         Assert.Empty(view.FindAll(".runner-abort-button"));
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);

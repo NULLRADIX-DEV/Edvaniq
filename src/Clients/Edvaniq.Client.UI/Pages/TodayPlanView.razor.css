@@ -43,14 +43,3 @@
     font-weight: 600;
     color: var(--color-right);
 }
-
-/* #409: the main step on Home, bigger than any other link on the page. */
-.learn-now {
-    margin: 0 0 var(--space-4);
-}
-
-.learn-now-button {
-    min-height: 3rem;
-    padding: var(--space-3) var(--space-6);
-    font-size: 1.125rem;
-}

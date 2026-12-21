@@ -100,12 +100,29 @@ public sealed class SessionRunnerPageTests(WebShell shell)
 
         await AssertStepAsync(page.Page, "Schritt 3 von 3: Abschluss", "Abschluss");
         await Assertions.Expect(heading).ToBeFocusedAsync();
-        await Assertions.Expect(page.Page.Locator(".runner-done-title")).ToHaveTextAsync("Session abgeschlossen.");
+        await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Stark, fast alles richtig.");
         await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("3 von 3 richtig");
+        await Assertions.Expect(page.Page.Locator(".session-result-goal")).ToHaveTextAsync("Dein Tagesziel für heute ist noch offen.");
+        await Assertions.Expect(page.Page.Locator(".session-result-topic")).ToHaveCountAsync(1);
         await Assertions.Expect(page.Page.Locator(".runner-abort-button")).ToHaveCountAsync(0);
         await AssertCleanAsync(page.Page, "done", width);
         await AxeScan.AssertHeadingOrderAsync(page.Page, $"{Path} done at {width} px");
+        await ReducedMotionTests.AssertStandsStillAsync(page.Page, $"{Path} done", width);
         Assert.Equal(["start", "advance 1", "advance 2", "complete"], Snapshot(calls, calls));
+
+        // #405: one keypress from the closing screen into the next block
+        var nextStep = page.Page.Locator(".session-result-next .learn-now-button");
+        await Assertions.Expect(nextStep).ToHaveTextAsync(new Regex("^Nächsten Block lernen zu „"));
+        await TabToAsync(page.Page, nextStep);
+        await page.Page.Keyboard.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex($"/lernen/{Material.LongWordBlockId}$"));
+        for (var i = 0; i < 50 && Snapshot(calls, calls).Count(call => call == "start") < 2; i++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(2, Snapshot(calls, calls).Count(call => call == "start"));
     }
 
     [Theory]
@@ -143,7 +160,7 @@ public sealed class SessionRunnerPageTests(WebShell shell)
 
         await AssertStepAsync(page.Page, "Schritt 3 von 3: Abschluss", "Abschluss");
         await Assertions.Expect(page.Page.Locator("#runner-heading")).ToBeFocusedAsync();
-        await Assertions.Expect(page.Page.Locator(".runner-done-title")).ToHaveTextAsync("Pause gemacht.");
+        await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Pause gemacht.");
         await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("0 von 0 richtig");
         await AssertCleanAsync(page.Page, "aborted", width);
         await AxeScan.AssertHeadingOrderAsync(page.Page, $"{Path} aborted at {width} px");

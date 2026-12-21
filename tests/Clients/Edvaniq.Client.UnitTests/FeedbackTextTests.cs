@@ -90,7 +90,7 @@ public sealed class FeedbackTextTests
     private static Regex Word(string pattern) =>
         new("\\b" + pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static List<string> Violations(string text) =>
+    internal static List<string> Violations(string text) =>
         Rules.Where(rule => rule.Pattern.IsMatch(text)).Select(rule => rule.Rule).ToList();
 
     // Every string constant in FeedbackTexts and its nested classes, plus the texts of every session result.

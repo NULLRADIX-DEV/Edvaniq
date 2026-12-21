@@ -120,12 +120,45 @@ public static class FeedbackTexts
 
         public const string NoStart = "vorher unbekannt";
 
-        public const string NextBlock = "Als Nächstes wartet der nächste Block in deinem Plan.";
+        // #405: the main button after a session, the bonus one is Plan.StartBonus.
+        public const string NextBlock = "Nächsten Block lernen";
 
-        public const string BonusReview = "Für heute ist alles erledigt. Wenn du magst, gibt es eine Bonus-Wiederholung.";
+        public const string GoalOpen = "Dein Tagesziel für heute ist noch offen.";
 
-        // "3 von 5 richtig".
-        public static string Counts(int correct, int answered) => $"{correct} von {answered} richtig";
+        public const string BonusOutsideGoal = "Die Bonus-Wiederholung zählt nicht zum Tagesziel.";
+
+        public const string More = "mehr als vorher";
+
+        public const string Less = "weniger als vorher";
+
+        public const string Same = "so viel wie vorher";
+
+        public const string StateLabel = "Stand";
+
+        // "3 von 5 richtig, 2 diesmal nicht richtig", the second part only when there is one.
+        public static string Counts(int correct, int answered, int wrong = 0) =>
+            wrong > 0 ? $"{correct} von {answered} richtig, {wrong} diesmal nicht richtig" : $"{correct} von {answered} richtig";
+
+        // A drop is said in words like a rise, never only by colour.
+        public static string? Direction(int? before, int after) => before switch
+        {
+            null => null,
+            { } start when after > start => More,
+            { } start when after < start => Less,
+            _ => Same,
+        };
+
+        // "Zellatmung: 50 % → 62 %, mehr als vorher. Stand: im Aufbau".
+        public static string Topic(string name, int? before, int after, string? state)
+        {
+            var line = $"{name}: {Change(before, after)}";
+            if (Direction(before, after) is { } direction)
+            {
+                line += $", {direction}";
+            }
+
+            return state is null ? line : $"{line}. {StateLabel}: {state}";
+        }
 
         // "50 % → 62 %".
         public static string Change(int? before, int after) => before is { } start ? $"{start} % → {after} %" : $"{NoStart} → {after} %";

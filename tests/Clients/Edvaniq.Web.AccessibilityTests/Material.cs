@@ -456,6 +456,7 @@ internal static class Material
                     dailyGoal = "open",
                     nextStep = new { kind = "block", blockId = LongWordBlockId, topicId = LongWordTopicId, blockKind = "learn", minutes = 15 },
                     topicRemoved = false,
+                    bonus,
                 });
             }
         });

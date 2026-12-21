@@ -51,7 +51,7 @@ public sealed class ReducedMotionTests(WebShell shell)
         await AssertStandsStillAsync(page.Page, path, width);
     }
 
-    private static async Task AssertStandsStillAsync(IPage page, string path, int width)
+    internal static async Task AssertStandsStillAsync(IPage page, string path, int width)
     {
         await page.EvaluateAsync(AddProbe, Probe);
 
