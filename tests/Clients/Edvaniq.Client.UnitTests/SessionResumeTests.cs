@@ -81,6 +81,11 @@ public sealed class SessionResumeTests : BunitContext
     [Fact]
     public void AskingAgain_KeepsTheHint_WhileItFails()
     {
+        Services.AddSingleton(new RetryTiming(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.Zero, TimeSpan.Zero)
+        {
+            RetryCap = TimeSpan.FromMilliseconds(20),
+            GiveUpAfter = TimeSpan.FromMinutes(1),
+        });
         var sessions = Running(step: 1);
         for (var i = 0; i < 100; i++)
         {
