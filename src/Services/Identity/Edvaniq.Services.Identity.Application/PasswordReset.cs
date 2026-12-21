@@ -11,10 +11,7 @@ public enum ResetResult
     PasswordRules,
 }
 
-// A new password by a link in a mail (#253). Asking always gets the same answer: a mail goes only to a confirmed user
-// account, within the limits per account (#267). The link holds an hour and once, the new password follows the rules of
-// registration, and with it every other open reset link goes. Tokens issued before stay valid until they run out
-// (docs/tokens.md).
+// New password by mail link (#253), same answer for every address, flow in docs/tokens.md
 public sealed class PasswordReset(
     IAccounts accounts, IAccountTokens tokens, SystemMails mails, IIdentityTransactions transactions, TimeProvider time)
 {
@@ -38,20 +35,20 @@ public sealed class PasswordReset(
     }
 
     // The account with its new password, or why not. A password against the rules costs no link.
-    public async Task<(ResetResult Result, Account? Account)> CompleteAsync(string? value, string? password, CancellationToken cancellationToken)
+    public async Task<ResetOutcome> CompleteAsync(string? value, string? password, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            return (ResetResult.Invalid, null);
+            return new ResetOutcome(ResetResult.Invalid);
         }
 
-        if (password is null || PasswordHasher.Check(password) is not null)
+        if (PasswordPolicy.Violation(password) is { } violation)
         {
-            return (ResetResult.PasswordRules, null);
+            return new ResetOutcome(ResetResult.PasswordRules, Detail: violation);
         }
 
         var hash = AccountToken.HashOf(value.Trim());
-        var passwordHash = PasswordHasher.Hash(password);
+        var passwordHash = PasswordHasher.Hash(password!);
         var now = time.GetUtcNow().UtcDateTime;
         await using var transaction = await transactions.BeginAsync(cancellationToken);
         if (await tokens.TryUseAsync(hash, TokenPurpose.PasswordReset, now, cancellationToken) is not { } accountId)
@@ -62,22 +59,21 @@ public sealed class PasswordReset(
                 { Purpose: TokenPurpose.PasswordReset } => ResetResult.Expired,
                 _ => ResetResult.Invalid,
             };
-            return (result, null);
+            return new ResetOutcome(result);
         }
 
         if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { } account)
         {
-            return (ResetResult.Invalid, null);
+            return new ResetOutcome(ResetResult.Invalid);
         }
 
         account.SetPasswordHash(passwordHash);
-        foreach (var other in await tokens.SinceAsync(account.Id, TokenPurpose.PasswordReset, DateTime.MinValue, cancellationToken))
-        {
-            other.Use(now);
-        }
-
+        await tokens.RevokeAsync(account.Id, TokenPurpose.PasswordReset, now, cancellationToken);
         await accounts.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return (ResetResult.Done, account);
+        return new ResetOutcome(ResetResult.Done, account);
     }
 }
+
+// Detail is the sentence for the user when the password breaks the rules.
+public sealed record ResetOutcome(ResetResult Result, Account? Account = null, string? Detail = null);

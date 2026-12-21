@@ -69,7 +69,7 @@ Der Browser meldet sich über den Web-Host an: `POST /session/login` mit `{"name
 | 429 | `locked` | die Anmeldung ist gesperrt, `Retry-After` nennt die Wartezeit. Die Grenze des Web-Hosts je Client-Adresse antwortet ebenfalls mit 429 und `Retry-After`, ohne `code`. |
 | 502 | | Identity hat keine brauchbare Antwort gegeben |
 
-Nach 5 Fehlversuchen innerhalb von 15 Minuten sperrt Identity die Anmeldung für 15 Minuten (#252). Gezählt wird je Anmeldename bzw. Adresse, gleich ob es dazu ein Konto gibt, die Sperre verrät also nichts über ein Konto. Während der Sperre scheitert auch das richtige Passwort. Danach geht die Anmeldung von selbst wieder, und eine erfolgreiche Anmeldung setzt den Zähler zurück. Die Sperre lebt nur im Speicher von Identity, ein Neustart hebt sie auf.
+Nach 5 Fehlversuchen innerhalb von 15 Minuten sperrt Identity die Anmeldung für 15 Minuten (#252). Gezählt wird je Anmeldename bzw. Adresse, gleich ob es dazu ein Konto gibt, die Sperre verrät also nichts über ein Konto. Während der Sperre scheitert auch das richtige Passwort. Danach geht die Anmeldung von selbst wieder. Eine erfolgreiche Anmeldung setzt den Zähler zurück, ebenso ein neues Passwort über den Link aus der Mail ([Passwort zurücksetzen](#passwort-zurücksetzen)). Die Sperre lebt nur im Speicher von Identity, ein Neustart hebt sie auf.
 
 ## Kontoarten
 
@@ -105,7 +105,22 @@ Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nich
 
 Ein falsches aktuelles Passwort zählt wie ein falsches Passwort bei der Anmeldung ([Sperre nach Fehlversuchen](#token-holen)), und zwar im selben Zähler: Wer über eine gekaperte Sitzung Passwörter durchprobiert, sperrt damit auch die Anmeldung. Ist sie gesperrt, antwortet der Endpunkt mit 429, ohne das Passwort zu prüfen, auch bei einem richtigen. Eine erfolgreiche Änderung setzt den Zähler nicht zurück. Zusätzlich begrenzt das Gateway den Endpunkt je Konto, der Web-Host leitet ihn nur mit angemeldeter Sitzung und dem Token des Nutzers weiter.
 
-Laufende Sitzungen bleiben gültig, bis ihr Token abläuft ([Gültigkeit](#gültigkeit)). Eine Änderung meldet andere Sitzungen nicht ab. Weder das alte noch das neue Passwort, noch ein Hash oder ein Token stehen im Log, das prüfen die `LoggingTests` von Identity.
+Laufende Sitzungen bleiben gültig, bis ihr Token abläuft ([Gültigkeit](#gültigkeit)). Eine Änderung meldet andere Sitzungen nicht ab, macht aber offene Links zum Zurücksetzen des Passworts ungültig. Weder das alte noch das neue Passwort, noch ein Hash oder ein Token stehen im Log, das prüfen die `LoggingTests` von Identity.
+
+## Passwort zurücksetzen
+
+Wer sein Passwort vergessen hat, fordert mit `POST /api/identity/accounts/password-resets` und `{"email": "…"}` einen Link an. Die Antwort ist immer `202` mit `{"mailDelayed": …, "notice": "…"}`. `notice` ist ein fester Satz für den Nutzer, der sagt, dass eine Mail unterwegs ist, wenn es ein Konto mit der Adresse gibt. Antwort und Satz sind für jede Adresse gleich, ob es sie gibt, ob sie bestätigt ist oder ob zu oft gefragt wurde. Eine Mail bekommt nur ein Nutzerkonto mit bestätigter Adresse.
+
+Der Link führt auf `/konto/passwort-neu`, gilt ab dem Versand eine Stunde und nur einmal, auch wenn er zweimal gleichzeitig benutzt wird. Ein neuer Link macht ältere ungültig. Die Seite schickt das Token aus dem Fragment mit dem neuen Passwort an `POST /api/identity/accounts/password-resets/complete` mit `{"token": "…", "password": "…"}`. Bei Erfolg antwortet Identity mit `204`, ab dann gilt nur noch das neue Passwort, alle anderen offenen Links des Kontos sind ungültig, und die [Sperre nach Fehlversuchen](#token-holen) ist aufgehoben. Sonst antwortet es mit 400 und einem Problem, dessen Titel der Satz für den Nutzer ist:
+
+| `code` | Bedeutung |
+|---|---|
+| `password_rules` | das Passwort folgt nicht den Regeln der Registrierung ([Passwörter](#passwörter)), der Link bleibt gültig |
+| `token_expired` | der Link ist abgelaufen |
+| `token_used` | der Link wurde schon benutzt oder durch einen neueren ersetzt |
+| `token_invalid` | den Link gibt es nicht, auch ein Bestätigungslink gilt hier nicht |
+
+Anders als beim Löschen eines Kontos (#953) gilt ein Token, das vor dem Zurücksetzen ausgestellt wurde, bis zu seinem Ablauf weiter, höchstens eine Stunde ([Gültigkeit](#gültigkeit)). Beide Routen gehen am Web-Host und am Gateway ohne Sitzung und ohne Token durch, der Web-Host begrenzt sie je Client-Adresse.
 
 ## Teamkonto anlegen
 
@@ -155,13 +170,15 @@ Die Mails sind kurzer deutscher Text ohne HTML, Bilder oder Zählpixel und ohne 
 
 `Mail:Provider` wählt den Versand: `None` hält alle Mails zurück, bis ein Mail-Dienst eingerichtet ist (#247), dabei entsteht kein Token, `Recording` verschickt nichts und hält die Mails im Speicher, für Tests und lokale Läufe im AppHost. Im Log stehen von einer Mail nur Id, Art und Versuche, nie Adresse, Betreff oder Text.
 
+Manche Mails kann jeder auslösen, der eine Adresse kennt: einen neuen Bestätigungslink, einen Link zum Zurücksetzen des Passworts und den Hinweis, dass es schon ein Konto gibt. Damit niemand über Edvaniq ein Postfach flutet, gehen davon je Konto nur wenige hinaus, alle Arten zusammen gezählt. Darüber geht keine Mail hinaus, aber die Antwort bleibt dieselbe, sie verrät also kein Konto. Eine verschickte Mail bleibt dafür ohne Text bis zum Ende ihrer 24 Stunden stehen. Dazu kommt am Web-Host eine Grenze je Client-Adresse, über der er mit 429, einem Satz für den Nutzer in `detail` und `Retry-After` antwortet.
+
 ## Registrierung
 
 Ein Konto legt man mit E-Mail-Adresse, Passwort, Einladungscode, einem Spitznamen (Pseudonym) und dem Geburtsjahr an, mehr fragt Edvaniq nicht ab. Der Web-Host reicht `POST /api/identity/accounts` ohne Sitzung und ohne Token an Identity weiter (`POST /accounts`) und begrenzt die Registrierungen je Client-Adresse (`Login:RegistrationsPerClientPerHour`).
 
 Identity prüft zuerst alles, was der Nutzer eingegeben hat, und löst erst danach den Code ein, ein Tippfehler kostet also keinen Code. Das Pseudonym hat 3 bis 24 Zeichen aus Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich und mindestens einen Buchstaben, ein `@` geht nicht. Es muss nicht eindeutig sein und kommt in kein Token. Das Geburtsjahr muss 8 bis 100 Jahre zurückliegen. Code und neues Konto werden in einer Transaktion gespeichert, von zwei Registrierungen mit demselben Code zur selben Zeit bekommt nur eine das Konto.
 
-Die Antwort ist `202` mit `{"mailDelayed": false}`, gleich, ob es die Adresse schon gibt oder nicht, und sie dauert in beiden Fällen gleich lang, weil das Passwort immer gehasht wird. Gibt es ein bestätigtes Konto mit der Adresse, verbraucht die Registrierung den Code trotzdem und schickt an die Adresse eine Mail, dass sie schon ein Konto hat. So verrät weder die Antwort noch ein zweiter Versuch mit demselben Code, wer registriert ist. Ein noch unbestätigtes Konto mit der Adresse ersetzt die neue Registrierung, sonst könnte jemand eine fremde Adresse belegen. `mailDelayed` ist `true`, wenn Mails gerade länger warten als sonst (siehe System-Mails). Ein neues Konto ist unbestätigt und kann sich erst nach der Bestätigung seiner Adresse anmelden.
+Die Antwort ist `202` mit `{"mailDelayed": false}`, gleich, ob es die Adresse schon gibt oder nicht, und sie dauert in beiden Fällen gleich lang, weil das Passwort immer gehasht wird. Gibt es ein bestätigtes Konto mit der Adresse, verbraucht die Registrierung den Code trotzdem und schickt an die Adresse eine Mail, dass sie schon ein Konto hat, im Rahmen der Grenze je Konto ([System-Mails](#system-mails)). So verrät weder die Antwort noch ein zweiter Versuch mit demselben Code, wer registriert ist. Ein noch unbestätigtes Konto mit der Adresse ersetzt die neue Registrierung, sonst könnte jemand eine fremde Adresse belegen. `mailDelayed` ist `true`, wenn Mails gerade länger warten als sonst (siehe System-Mails). Ein neues Konto ist unbestätigt und kann sich erst nach der Bestätigung seiner Adresse anmelden.
 
 Eine Ablehnung ist ein Problem mit Status 400, dem Satz für den Nutzer als `title` und einem `code`: `consent_missing`, `consent_outdated`, `invite_missing`, `invite_invalid`, `invite_redeemed`, `invite_revoked`, `email_invalid`, `password_rules`, `pseudonym_invalid` oder `birth_year_invalid`. Zu viele Registrierungen von einer Client-Adresse beantwortet der Web-Host mit 429 und `Retry-After`. Die Grenze ist hoch genug für eine Schulklasse hinter einem gemeinsamen Anschluss, der eigentliche Schutz ist der Einladungscode.
 
@@ -173,9 +190,9 @@ Nach der Registrierung bekommt die Adresse eine Mail mit einem Link, der ab dem 
 
 Wer laut Geburtsjahr minderjährig sein könnte, also das Geburtsjahr liegt weniger als 19 Jahre zurück, ist nach der Bestätigung noch nicht aktiv: Das Konto wartet auf die Freigabe durch den Betreiber, eine Anmeldung ergibt bis dahin `awaiting_approval`.
 
-Einen neuen Link fordert man mit `POST /api/identity/accounts/confirmations/resend` und `{"email": "…"}` an. Die Antwort ist immer `202` mit `{"mailDelayed": …}`, ob es die Adresse gibt, ob sie schon bestätigt ist oder ob zu oft gefragt wurde, bleibt offen. Ein neuer Link macht ältere ungültig. Je Konto gibt es höchstens einen pro Minute und fünf am Tag, den ersten mitgezählt, und keinen, solange die vorige Mail noch nicht verschickt ist. Viele Anfragen gleichzeitig zählen wie nacheinander. Dazu kommt die Grenze des Web-Hosts je Client-Adresse.
+Einen neuen Link fordert man mit `POST /api/identity/accounts/confirmations/resend` und `{"email": "…"}` an. Die Antwort ist immer `202` mit `{"mailDelayed": …, "notice": "…"}` wie beim [Zurücksetzen des Passworts](#passwort-zurücksetzen), ob es die Adresse gibt, ob sie schon bestätigt ist oder ob zu oft gefragt wurde, bleibt offen. Ein neuer Link macht ältere ungültig. Es gelten die Grenzen aus [System-Mails](#system-mails), und solange die vorige Mail noch nicht verschickt ist, kommt keine neue dazu. Viele Anfragen gleichzeitig zählen wie nacheinander.
 
-Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Abgelaufene Bestätigungslinks verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
+Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Abgelaufene Links, auch die zum Zurücksetzen des Passworts, verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
 
 Solange kein Mail-Dienst eingerichtet ist, bestätigt der Betreiber eine Adresse von Hand, mit derselben Altersregel:
 

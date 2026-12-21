@@ -9,7 +9,7 @@ public interface IMailOutbox
     // Whether a mail of this kind waits for the account.
     Task<bool> AnyWaitingForAsync(Guid accountId, MailKind kind, CancellationToken cancellationToken);
 
-    // The mails of the account asked for since then, sent or not, newest first by the time they were asked for.
+    // Creation times of the account's mails since then, sent or not, newest first
     Task<IReadOnlyList<DateTime>> AskedSinceAsync(Guid accountId, DateTime since, CancellationToken cancellationToken);
 
     // Whether a mail waits since before this time, a sign that the mail service is away.
@@ -28,6 +28,9 @@ public interface IAccountTokens
 
     // Of the account and purpose, made since then, newest first.
     Task<IReadOnlyList<AccountToken>> SinceAsync(Guid accountId, TokenPurpose purpose, DateTime since, CancellationToken cancellationToken);
+
+    // Marks every open token of the account and purpose used, saved with the caller's next save.
+    Task RevokeAsync(Guid accountId, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken);
 }
 
 // The pages of the web app a mail links to, under its public HTTPS address (Mail:PublicBaseUrl). A token goes into the
@@ -50,7 +53,7 @@ public sealed record MailContent(string Subject, string Body);
 // save of the caller, the text and the token of its link come only when it is sent (MailDispatcher).
 public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 {
-    // At most this many mails per account and day, and one per minute (#267): nobody can flood an inbox through Edvaniq.
+    // Limits per account for mails anyone can set off (#267)
     public const int PerAccountPerDay = 5;
 
     public static readonly TimeSpan PerAccountPause = TimeSpan.FromMinutes(1);
@@ -66,9 +69,7 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 
     public void PasswordReset(Account account) => Add(account, MailKind.PasswordReset);
 
-    // A mail someone else may set off (#267), only within the limits per account. Over them nothing goes out, and the
-    // caller answers as if it had: nobody learns that the address has an account. Call it while the account's row is
-    // locked (IAccounts.LockByEmailAsync), so requests at once count one after the other.
+    // Queues the mail unless the account hit its limits (#267), call with the account row locked
     public async Task<bool> TryAsync(Account account, MailKind kind, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;

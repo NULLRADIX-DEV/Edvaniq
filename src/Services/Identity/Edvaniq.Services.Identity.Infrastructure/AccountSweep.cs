@@ -8,11 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Identity.Infrastructure;
 
-// Clears up after registrations (#266): a user account whose address isn't confirmed within UnconfirmedFor goes, with
-// its mails and links (cascade). It never logged in, so no other service holds anything of it, and no UserDeleted goes
-// out. A link (confirmation or reset) that ran out more than ExpiredFor ago goes too, until then it still answers
-// "expired". The log names counts only. The database calls are synchronous on purpose, MySql.Data's OpenAsync can hang
-// forever.
+// Drops unconfirmed accounts and old links (#266), sync DB calls since MySql.Data's OpenAsync can hang
 public sealed partial class AccountSweep(
     IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider time, ILogger<AccountSweep> logger) : BackgroundService
 {

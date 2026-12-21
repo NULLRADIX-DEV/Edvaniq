@@ -79,7 +79,7 @@ public sealed class Registration(
             var existing = await accounts.FindByEmailAsync(email, cancellationToken);
             if (existing is { Status: not AccountStatus.Unconfirmed })
             {
-                // Within the limits per account (#267), so registering over and over floods no inbox.
+                // Limited per account (#267), repeated registering floods no inbox
                 await mails.TryAsync(existing, MailKind.AlreadyRegistered, cancellationToken);
             }
             else

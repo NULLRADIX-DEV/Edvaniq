@@ -35,8 +35,7 @@ public sealed class OutgoingMail
 
     public int Attempts { get; private set; }
 
-    // UTC, when it went out. A sent mail stays until MaxAge without anything in it, so the limits per account (#267)
-    // count it.
+    // Sent mails stay until MaxAge, empty, so the limits per account count them
     public DateTime? SentAt { get; private set; }
 
     public DateTime ExpiresAt => CreatedAt + MaxAge;

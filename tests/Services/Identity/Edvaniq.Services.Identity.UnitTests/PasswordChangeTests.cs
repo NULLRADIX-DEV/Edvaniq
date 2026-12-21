@@ -1,5 +1,6 @@
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Domain;
+using Edvaniq.Testing;
 
 namespace Edvaniq.Services.Identity.UnitTests;
 
@@ -10,9 +11,10 @@ public sealed class PasswordChangeTests
 
     private readonly InMemoryAccounts accounts = new();
     private readonly CountingAttempts attempts = new();
+    private readonly RevokingTokens tokens = new();
     private readonly PasswordChange change;
 
-    public PasswordChangeTests() => change = new PasswordChange(accounts, attempts);
+    public PasswordChangeTests() => change = new PasswordChange(accounts, attempts, tokens, new TestTime());
 
     [Fact]
     public async Task RightPassword_ReplacesTheHash_ForATeamAccount()
@@ -172,6 +174,40 @@ public sealed class PasswordChangeTests
         var account = Account.CreateUser(email, "Anna", 2001, PasswordHasher.Hash(Current), DateTime.UnixEpoch);
         accounts.Add(account);
         return account;
+    }
+
+    // #253: a changed password ends open reset links, a refused change keeps them
+    [Fact]
+    public async Task Change_RevokesOpenResetLinks_OnlyOnSuccess()
+    {
+        var account = AddUser("anna@example.org");
+
+        await ChangeAsync(account, "a wrong password", Next);
+        Assert.Empty(tokens.Revoked);
+
+        await ChangeAsync(account, Current, Next);
+        Assert.Equal([(account.Id, TokenPurpose.PasswordReset)], tokens.Revoked);
+    }
+
+    private sealed class RevokingTokens : IAccountTokens
+    {
+        public List<(Guid, TokenPurpose)> Revoked { get; } = [];
+
+        public void Add(AccountToken token) => throw new NotSupportedException();
+
+        public Task<AccountToken?> FindByHashAsync(string hash, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Guid?> TryUseAsync(string hash, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<AccountToken>> SinceAsync(Guid accountId, TokenPurpose purpose, DateTime since, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task RevokeAsync(Guid accountId, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken)
+        {
+            Revoked.Add((accountId, purpose));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class CountingAttempts : ILoginAttempts

@@ -300,7 +300,7 @@ public sealed partial class ConfirmationTests(IdentityDatabase database) : IClas
     private static List<OutgoingMail> Waiting(IdentityFactory identity, string email)
     {
         var id = Find(identity, email)!.Id;
-        return Query(identity, db => db.OutgoingMails.AsNoTracking().Where(mail => mail.AccountId == id).ToList());
+        return Query(identity, db => db.OutgoingMails.AsNoTracking().Where(mail => mail.AccountId == id && mail.SentAt == null).ToList());
     }
 
     private static Account? Find(IdentityFactory identity, string email) =>

@@ -10,10 +10,7 @@ public enum ConfirmResult
     Used,
 }
 
-// Confirming the address of a new account (#250). Registration asks for the first link, a user who lost it asks for a
-// new one within the limits of mails per account (SystemMails.TryAsync), and a new one replaces the older ones. Asking never
-// tells whether the address has an account. The operator confirms by hand while there is no mail service
-// (account confirm).
+// Confirms a new account's address (#250), resends within SystemMails.TryAsync, flow in docs/tokens.md
 public sealed class Confirmation(
     IAccounts accounts, IAccountTokens tokens, IMailOutbox outbox, SystemMails mails, IIdentityTransactions transactions, TimeProvider time)
 {

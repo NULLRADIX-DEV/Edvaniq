@@ -14,7 +14,7 @@ public interface ILoginAttempts
 
 // A logged-in account sets a new password (#254). The account comes from the token, never from the request. Neither
 // password nor hash is ever logged or returned.
-public sealed class PasswordChange(IAccounts accounts, ILoginAttempts attempts)
+public sealed class PasswordChange(IAccounts accounts, ILoginAttempts attempts, IAccountTokens tokens, TimeProvider time)
 {
     public const string CurrentInvalidCode = "current_password_invalid";
 
@@ -59,6 +59,7 @@ public sealed class PasswordChange(IAccounts accounts, ILoginAttempts attempts)
         }
 
         account.SetPasswordHash(PasswordHasher.Hash(newPassword!));
+        await tokens.RevokeAsync(account.Id, TokenPurpose.PasswordReset, time.GetUtcNow().UtcDateTime, cancellationToken);
         await accounts.SaveAsync(cancellationToken);
         return new PasswordChangeResult(PasswordChangeOutcome.Changed);
     }

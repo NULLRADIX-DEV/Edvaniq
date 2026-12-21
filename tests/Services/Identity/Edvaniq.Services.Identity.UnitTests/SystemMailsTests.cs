@@ -31,6 +31,29 @@ public sealed partial class SystemMailsTests
         Assert.Equal((MailKind.Confirmation, account.Id, time.GetUtcNow().UtcDateTime, 0), (mail.Kind, mail.AccountId, mail.DueAt, mail.Attempts));
     }
 
+    // #267: one limit per account across mail kinds, lifted a day later
+    [Fact]
+    public async Task TryAsync_LimitsMailsPerAccount_AcrossKinds_UntilADayIsOver()
+    {
+        var other = Account.CreateUser("tom@example.org", "Tom", 2000, "hash", DateTime.UtcNow);
+        MailKind[] kinds = [MailKind.PasswordReset, MailKind.Confirmation, MailKind.AlreadyRegistered];
+
+        Assert.True(await Mails.TryAsync(account, MailKind.PasswordReset, TestContext.Current.CancellationToken));
+        Assert.False(await Mails.TryAsync(account, MailKind.AlreadyRegistered, TestContext.Current.CancellationToken));
+        Assert.True(await Mails.TryAsync(other, MailKind.PasswordReset, TestContext.Current.CancellationToken));
+        for (var i = 1; i < SystemMails.PerAccountPerDay; i++)
+        {
+            time.Advance(SystemMails.PerAccountPause);
+            Assert.True(await Mails.TryAsync(account, kinds[i % kinds.Length], TestContext.Current.CancellationToken));
+        }
+
+        time.Advance(SystemMails.PerAccountPause);
+        Assert.False(await Mails.TryAsync(account, MailKind.PasswordReset, TestContext.Current.CancellationToken));
+        time.Advance(TimeSpan.FromDays(1));
+        Assert.True(await Mails.TryAsync(account, MailKind.PasswordReset, TestContext.Current.CancellationToken));
+        Assert.Equal(SystemMails.PerAccountPerDay + 1, outbox.Mails.Count(mail => mail.AccountId == account.Id));
+    }
+
     [Fact]
     public void Confirmation_LinksToTheConfirmPage_WithTheTokenInTheFragment()
     {

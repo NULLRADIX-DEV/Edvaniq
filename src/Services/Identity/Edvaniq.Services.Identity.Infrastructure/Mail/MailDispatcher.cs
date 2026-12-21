@@ -27,11 +27,7 @@ internal sealed class MailOutbox(IdentityDbContext db) : IMailOutbox
             .ToListAsync(cancellationToken);
 }
 
-// Sends the mails of the outbox (#248). Each mail is written only now, and a link gets its token only now: its hash is
-// saved together with the mark that the mail is sent, a new confirmation link replaces the older ones. A mail that fails
-// waits and is tried again (OutgoingMail.RetryDelays), no token of it is kept. One older than OutgoingMail.MaxAge goes,
-// sent or not. Without a mail service (MailProvider.None) mails only wait, and no token is made at all. The log names a
-// mail by id and kind, never address, text or token.
+// Sends the outbox (#248), text and token made only at sending, see docs/tokens.md "System-Mails"
 public sealed partial class MailDispatcher(
     IServiceScopeFactory scopes, IOptions<MailOptions> options, MailLinks links, TimeProvider time, ILogger<MailDispatcher> logger,
     IMailSender? sender = null) : BackgroundService
