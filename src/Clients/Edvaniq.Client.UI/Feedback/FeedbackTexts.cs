@@ -118,8 +118,6 @@ public static class FeedbackTexts
 
         public const string MasteryLabel = "Wie gut du das Thema kannst";
 
-        public const string NoStart = "vorher unbekannt";
-
         // #405: the main button after a session, the bonus one is Plan.StartBonus.
         public const string NextBlock = "Nächsten Block lernen";
 
@@ -148,7 +146,7 @@ public static class FeedbackTexts
             _ => Same,
         };
 
-        // "Zellatmung: 50 % → 62 %, mehr als vorher. Stand: im Aufbau".
+        // "Zellatmung: von 50 % auf 62 %, mehr als vorher. Stand: im Aufbau".
         public static string Topic(string name, int? before, int after, string? state)
         {
             var line = $"{name}: {Change(before, after)}";
@@ -160,8 +158,8 @@ public static class FeedbackTexts
             return state is null ? line : $"{line}. {StateLabel}: {state}";
         }
 
-        // "50 % → 62 %".
-        public static string Change(int? before, int after) => before is { } start ? $"{start} % → {after} %" : $"{NoStart} → {after} %";
+        // Words, no arrow: screen readers skip it or read it as one.
+        public static string Change(int? before, int after) => before is { } start ? $"von {start} % auf {after} %" : $"jetzt {after} %";
     }
 
     public static class Summary
@@ -459,7 +457,7 @@ public static class FeedbackTexts
 
         public const string ReviewSkip = "Überspringen";
 
-        public const string ReviewSkipped = "Die Themen prüfen kannst du jederzeit später unter „Themen“ → „Themenverzeichnis“.";
+        public const string ReviewSkipped = "Die Themen prüfen kannst du jederzeit später unter „Themen“ im „Themenverzeichnis“.";
 
         public static string WithTitle(string text, string title) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, text, title);

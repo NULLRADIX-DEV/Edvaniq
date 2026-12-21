@@ -20,6 +20,7 @@ public sealed class FeedbackTextTests
         ("Kleinreden", Word("nur (noch )?(\\d|ein|eine|zwei|drei|wenige)\\b")),
         ("mehr als ein Ausrufezeichen", new Regex("!.*!", RegexOptions.Singleline)),
         ("Großbuchstaben", new Regex("\\b\\p{Lu}{3,}\\b")),
+        ("Pfeil statt Worten", new Regex("[←→⇒⇐]")),
     ];
 
     public static TheoryData<SessionResult> Results => new(Enum.GetValues<SessionResult>());
@@ -68,6 +69,7 @@ public sealed class FeedbackTextTests
     [InlineData("Super!!", "mehr als ein Ausrufezeichen")]
     [InlineData("Toll! Weiter so!", "mehr als ein Ausrufezeichen")]
     [InlineData("Das war NICHT richtig.", "Großbuchstaben")]
+    [InlineData("50 % → 62 %", "Pfeil statt Worten")]
     public void EachRule_FindsWhatItForbids(string text, string rule) =>
         Assert.Contains(rule, Violations(text));
 

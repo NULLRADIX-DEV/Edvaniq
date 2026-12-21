@@ -31,5 +31,6 @@ Höchstens ein Ausrufezeichen je Text, und nur für Lob. Ein Text vergleicht nic
 | Kleinreden | „Nur 3 von 10 richtig.“ | Macht ein Ergebnis klein, statt es zu nennen. |
 | mehr als ein Ausrufezeichen | „Super!!“ | Wirkt laut, Lob braucht keine Kette. |
 | Großbuchstaben | „NICHT richtig“ | Liest sich wie Anschreien. |
+| Pfeil statt Worten | „50 % → 62 %“ | Screenreader lesen den Pfeil nicht oder als Zeichen vor, „von 50 % auf 62 %“ sagt dasselbe. |
 
 Ein neuer Text kommt nach `FeedbackTexts` und wird vor dem Merge von zwei Teammitgliedern gegengelesen. Der Test fängt die groben Fälle, ob ein Satz freundlich klingt, entscheidet ein Mensch.

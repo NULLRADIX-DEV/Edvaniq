@@ -25,7 +25,7 @@ public sealed class SessionResultViewTests : BunitContext
         Assert.Equal(FeedbackTexts.For(SessionResult.ManyMistakes).Title, page.Find(".session-result-title").TextContent);
         Assert.Equal(FeedbackTexts.For(SessionResult.ManyMistakes).Body, page.Find(".session-result-body").TextContent);
         Assert.Equal("1 von 5 richtig, 4 diesmal nicht richtig", page.Find(".session-result-counts").TextContent);
-        Assert.Equal("Photosynthese: 50 % → 42 %, weniger als vorher. Stand: im Aufbau", page.Find(".session-result-topic").TextContent);
+        Assert.Equal("Photosynthese: von 50 % auf 42 %, weniger als vorher. Stand: im Aufbau", page.Find(".session-result-topic").TextContent);
         Assert.Equal(FeedbackTexts.SessionReport.GoalOpen, page.Find(".session-result-goal").TextContent);
         var next = page.Find(".session-result-next a.learn-now-button");
         Assert.Equal($"lernen/{NextBlockId:D}", next.GetAttribute("href"));
@@ -65,9 +65,9 @@ public sealed class SessionResultViewTests : BunitContext
 
     // All right leaves the second part out, a rise and an unknown start are said in words too.
     [Theory]
-    [InlineData(5, 50, 62, "5 von 5 richtig", "Photosynthese: 50 % → 62 %, mehr als vorher. Stand: im Aufbau")]
-    [InlineData(4, 62, 62, "4 von 5 richtig, 1 diesmal nicht richtig", "Photosynthese: 62 % → 62 %, so viel wie vorher. Stand: im Aufbau")]
-    [InlineData(3, null, 40, "3 von 5 richtig, 2 diesmal nicht richtig", "Photosynthese: vorher unbekannt → 40 %. Stand: im Aufbau")]
+    [InlineData(5, 50, 62, "5 von 5 richtig", "Photosynthese: von 50 % auf 62 %, mehr als vorher. Stand: im Aufbau")]
+    [InlineData(4, 62, 62, "4 von 5 richtig, 1 diesmal nicht richtig", "Photosynthese: von 62 % auf 62 %, so viel wie vorher. Stand: im Aufbau")]
+    [InlineData(3, null, 40, "3 von 5 richtig, 2 diesmal nicht richtig", "Photosynthese: jetzt 40 %. Stand: im Aufbau")]
     public void CountsAndChange_InWords(int correct, int? before, int after, string counts, string topic)
     {
         var page = Render(Ok(Report(correct, before, after)));
