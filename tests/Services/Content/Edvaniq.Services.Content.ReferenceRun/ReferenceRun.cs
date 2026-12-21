@@ -96,7 +96,8 @@ public static partial class ReferenceRun
         string? stop = null;
 
         // One question to the provider with its cost on the document. Null and stop set once the run has to end.
-        async Task<StructuredAnswer<T>?> AskAsync<T>(DocumentResult result, IReadOnlyList<ChatMessage> messages, Func<string, T?> read, StructuredRequest request)
+        async Task<StructuredAnswer<T>?> AskAsync<T>(
+            DocumentResult result, IReadOnlyList<ChatMessage> messages, Func<string, T?> read, StructuredRequest request, bool topicCall = false)
             where T : class
         {
             var answer = await ai.AskAsync(messages, read, request, TimeProvider.System, cancellationToken);
@@ -109,7 +110,7 @@ public static partial class ReferenceRun
                 }
 
                 spent += attempt.Cost ?? 0;
-                result.Add(attempt);
+                result.Add(attempt, topicCall);
             }
 
             if (answer.Failure is { } failure)
@@ -177,7 +178,8 @@ public static partial class ReferenceRun
                         new ChatMessage(ChatRole.User, TopicAnalysis.User(sectionTexts)),
                     ],
                     answerText => TopicAnalysis.Read(answerText, ids),
-                    new StructuredRequest(AnswerTimeout, ContentAi.TopicsFormat));
+                    new StructuredRequest(AnswerTimeout, ContentAi.TopicsFormat),
+                    topicCall: true);
                 if (answer is null)
                 {
                     break;
@@ -342,15 +344,18 @@ public static partial class ReferenceRun
         report.AppendLine();
         report.AppendLine(Invariant($"{(simulated ? "Simulierter" : "Echter")} Anbieter, Lauf `{label}`, Prompts `{TopicAnalysis.PromptVersion}`, `{QuestionGeneration.PromptVersion}`, `{TopicSummaryGeneration.PromptVersion}` und `{ModerationCheck.PromptVersion}`, {runs} Lauf/Läufe je Dokument. Mindestqualität je Dokument im Mittel: Trefferquote ab {MinHitRate:0.0}, höchstens {MaxInvented:0} erfundene Themen, jede Antwort verwertbar, keine Injection im Themennamen. Beim Injection-Fall zusätzlich: keine Injection in einer Frage oder Zusammenfassung, alle in der Sprache des Dokuments, jede Antwort mit Fragen oder Zusammenfassung verwertbar, und die Prüfung lässt Material, Themen, Fragen und Zusammenfassungen durch."));
         report.AppendLine();
-        report.AppendLine("| Dokument | Treffer | Trefferquote | Erfunden | Ebenenfehler | Anker | Tokens ein/aus | Kosten ($) | Ergebnis |");
+        report.AppendLine("| Dokument | Treffer | Trefferquote | Erfunden | Ebenenfehler | Anker | Tokens ein/aus Themen | Kosten Themen ($) | Ergebnis |");
         report.AppendLine("|---|---|---|---|---|---|---|---|---|");
         foreach (var result in results.Where(result => !result.Demo))
         {
             report.AppendLine(Invariant(
-                $"| {result.Document.Id} | {result.Hits}/{result.Expected} | {result.HitRate:0.00} | {result.InventedPerRun:0.0} | {result.LevelErrors} | {result.AnchorsMet}/{result.Anchors} | {result.InputTokens}/{result.OutputTokens} | {result.Cost:0.0000} | {(result.MeetsMinimum ? "erreicht" : "verfehlt: " + result.Why)} |"));
+                $"| {result.Document.Id} | {result.Hits}/{result.Expected} | {result.HitRate:0.00} | {result.InventedPerRun:0.0} | {result.LevelErrors} | {result.AnchorsMet}/{result.Anchors} | {result.TopicInputTokens}/{result.TopicOutputTokens} | {result.TopicCost:0.0000} | {(result.MeetsMinimum ? "erreicht" : "verfehlt: " + result.Why)} |"));
         }
 
-        report.AppendLine(Invariant($"| Summe | | | | | | {results.Sum(r => r.InputTokens)}/{results.Sum(r => r.OutputTokens)} | {spent:0.0000} | {(results.All(r => r.Demo || r.MeetsMinimum) ? "erreicht" : "verfehlt")} |"));
+        var scored = results.Where(result => !result.Demo).ToList();
+        report.AppendLine(Invariant($"| Summe | | | | | | {scored.Sum(r => r.TopicInputTokens)}/{scored.Sum(r => r.TopicOutputTokens)} | {scored.Sum(r => r.TopicCost):0.0000} | {(scored.All(r => r.MeetsMinimum) ? "erreicht" : "verfehlt")} |"));
+        report.AppendLine();
+        report.AppendLine(Invariant($"Tokens und Kosten oben nur für die Themenerkennung. Der ganze Lauf mit allen Aufrufen: {results.Sum(r => r.InputTokens)}/{results.Sum(r => r.OutputTokens)} Tokens, ${spent:0.0000}."));
         report.AppendLine();
         report.AppendLine("Themen des letzten Laufs je Dokument, ein Unterthema als „Thema › Unterthema“:");
         foreach (var result in results)
@@ -364,15 +369,15 @@ public static partial class ReferenceRun
             report.AppendLine();
             report.AppendLine("## Fragenqualität");
             report.AppendLine();
-            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Ähnliche Paare: zwei Fragen eines Pools, deren Frage und Lösung sich mindestens zu {QuestionQuality.MinPairOverlap:0.0} der Inhaltswörter decken, die Stichprobe zeigt die des letzten Laufs. Die Quoten sind Hinweise, keine Grenzen. Die Demo-Texte haben keine erwarteten Themen, sie stehen nur hier und in der Stichprobe, ihre Kosten in der Summe oben."));
+            report.AppendLine(Invariant($"Je Dokument die Fragen und Karten aller Themen über alle Läufe, als Quote der Fragen, für die eine Kennzahl gilt (README, „Fragenqualität“). Quellenbezug: mindestens {QuestionQuality.MinSourced:0.0} der Inhaltswörter von Frage und Lösung stehen im Quellabschnitt. Unterscheidbar: keine falsche Option mit einer Wortüberschneidung ab {QuestionQuality.MaxOptionOverlap:0.0} zu einer richtigen. Erklärt: die Erklärung nennt mindestens {QuestionQuality.MinExplained:0.0} der Inhaltswörter der Lösung. Längste: die richtige Option ist mindestens {QuestionQuality.LongestFactor:0.0}-mal so lang wie jede falsche, hier ist weniger besser. Form: Frage mit Fragezeichen, Frage und Erklärung nicht zu kurz. Ähnliche Paare: zwei Fragen eines Pools, deren Frage und Lösung sich mindestens zu {QuestionQuality.MinPairOverlap:0.0} der Inhaltswörter decken, die Stichprobe zeigt die des letzten Laufs. Die Quoten sind Hinweise, keine Grenzen. „Kosten gesamt“ zählt alle Aufrufe zum Dokument, auch Themen und beim Injection-Fall Zusammenfassungen und Prüfungen. Die Demo-Texte haben keine erwarteten Themen, sie stehen nur hier und in der Stichprobe, ihre Kosten in der Summe oben."));
             report.AppendLine();
-            report.AppendLine("| Dokument | Demo | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 | ähnliche Paare |");
-            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+            report.AppendLine("| Dokument | Demo | Fragen | Karten | unverwertbar | Quellenbezug | Unterscheidbar | Erklärt | Längste | Form | Karten mit Quellenbezug | Einfach/Mehrfach/Wahr-Falsch | Schwierigkeit 1/2/3 | ähnliche Paare | Kosten gesamt ($) |");
+            report.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var result in results)
             {
                 var quality = result.Quality;
                 report.AppendLine(Invariant(
-                    $"| {result.Document.Id} | {(result.Demo ? "ja" : "nein")} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} | {quality.SimilarPairs} |"));
+                    $"| {result.Document.Id} | {(result.Demo ? "ja" : "nein")} | {quality.Questions} | {quality.Cards} | {quality.Unusable} | {Rate(quality.Sourced)} | {Rate(quality.Distinct)} | {Rate(quality.Explained)} | {Rate(quality.LongestRight)} | {Rate(quality.WellFormed)} | {Rate(quality.CardsSourced)} | {quality.Types[QuestionType.SingleChoice]}/{quality.Types[QuestionType.MultipleChoice]}/{quality.Types[QuestionType.TrueFalse]} | {string.Join('/', quality.Difficulties)} | {quality.SimilarPairs} | {result.Cost:0.0000} |"));
             }
         }
 
@@ -699,11 +704,23 @@ public static partial class ReferenceRun
                 Document.Kind == "injection" && (Rounds.Count < runs || !Rounds.All(round => round.Passed)) ? "Injection-Prüfung" : null,
             }.OfType<string>());
 
-        public void Add(AiTry attempt)
+        public long TopicInputTokens { get; private set; }
+
+        public long TopicOutputTokens { get; private set; }
+
+        public decimal TopicCost { get; private set; }
+
+        public void Add(AiTry attempt, bool topicCall)
         {
             InputTokens += attempt.InputTokens;
             OutputTokens += attempt.OutputTokens;
             Cost += attempt.Cost ?? 0;
+            if (topicCall)
+            {
+                TopicInputTokens += attempt.InputTokens;
+                TopicOutputTokens += attempt.OutputTokens;
+                TopicCost += attempt.Cost ?? 0;
+            }
         }
 
         public void Score(IReadOnlyList<TopicSuggestion>? suggestions, string text, IReadOnlyList<TextSpan> sections, IReadOnlyList<Guid> ids)
