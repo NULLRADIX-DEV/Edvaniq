@@ -134,10 +134,11 @@ internal static partial class ContentLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Read {Pages} pages and {Characters} characters from the file of document {DocumentId} in {DurationMs} ms")]
     public static partial void FileRead(ILogger logger, Guid documentId, int pages, int characters, long durationMs);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Document {DocumentId} was still {Status} after {Timeout}, it is marked as failed")]
+    // The platform alerts on 33938 and 33939, keep the ids.
+    [LoggerMessage(EventId = 33938, Level = LogLevel.Warning, Message = "Document {DocumentId} was still {Status} after {Timeout}, it is marked as failed")]
     public static partial void StuckDocumentFailed(ILogger logger, Guid documentId, DocumentStatus status, TimeSpan timeout);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The sweep marked {Count} documents as failed that took longer than {Timeout}")]
+    [LoggerMessage(EventId = 33939, Level = LogLevel.Warning, Message = "The sweep marked {Count} documents as failed that took longer than {Timeout}")]
     public static partial void StuckDocumentsSwept(ILogger logger, int count, TimeSpan timeout);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Looking for stuck documents failed, trying again in {Delay}")]

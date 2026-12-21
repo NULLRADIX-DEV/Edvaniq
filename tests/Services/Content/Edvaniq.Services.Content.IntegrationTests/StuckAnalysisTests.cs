@@ -16,6 +16,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -46,10 +47,14 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
         var id = await PasteAsync(client);
         await Splitter().SplitAsync(id, Cancel);
 
-        var swept = await Sweep(TimeSpan.Zero).SweepAsync(Cancel);
+        var logs = new EventIds();
+        var swept = await Sweep(TimeSpan.Zero, logs).SweepAsync(Cancel);
 
         Assert.True(swept >= 1);
         Assert.Equal((DocumentStatus.Failed, Document.AnalysisTimedOut), StatusOf(id));
+        // The platform alerts on these ids (#332).
+        Assert.Contains(33938, logs.Seen);
+        Assert.Contains(33939, logs.Seen);
         using var retried = await client.PostAsync($"/documents/{id}/retry", null, Cancel);
         Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
         await Splitter().SplitAsync(id, Cancel);
@@ -145,9 +150,9 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
             ? ActivatorUtilities.CreateInstance<DocumentAnalyzer>(service.Services, chat)
             : ActivatorUtilities.CreateInstance<DocumentAnalyzer>(service.Services, chat, options);
 
-    private StuckAnalysisSweep Sweep(TimeSpan timeout)
+    private StuckAnalysisSweep Sweep(TimeSpan timeout, ILogger<StuckAnalysisSweep>? logger = null)
     {
-        var sweep = ActivatorUtilities.CreateInstance<StuckAnalysisSweep>(service.Services, NullLogger<StuckAnalysisSweep>.Instance);
+        var sweep = ActivatorUtilities.CreateInstance<StuckAnalysisSweep>(service.Services, logger ?? NullLogger<StuckAnalysisSweep>.Instance);
         sweep.Timeout = timeout;
         return sweep;
     }
@@ -208,6 +213,18 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
         builder.Configuration.AddInMemoryCollection([KeyValuePair.Create("Ai:Provider", (string?)SimulatedChatClient.Provider)]);
         builder.AddContentAi();
         return builder.Build();
+    }
+
+    private sealed class EventIds : ILogger<StuckAnalysisSweep>
+    {
+        public List<int> Seen { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Seen.Add(eventId.Id);
     }
 
     // Runs the sweep while the AI works on the first prompt.
