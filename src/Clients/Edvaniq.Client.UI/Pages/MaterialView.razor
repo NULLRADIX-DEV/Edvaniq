@@ -13,6 +13,10 @@
 @* The state of the newest text lives in one live region, so a screen reader announces each step. Buttons stay outside,
    they keep the focus. Titles, topics and messages are text from the user or the analysis, Razor writes them as text. *@
 <div class="material-status" role="status">
+    @if (reconnected && State is not ViewState.LoadFailed)
+    {
+        <Notice Kind="NoticeKind.Success" class="material-back"><p>@FeedbackTexts.Material.BackOnline</p></Notice>
+    }
     @switch (State)
     {
         case ViewState.Loading:
@@ -26,7 +30,12 @@
             }
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" TraceId="@loadTrace" />
+            <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" TraceId="@loadTrace">
+                @if (asking)
+                {
+                    <p class="material-still-asking">@FeedbackTexts.Material.StillAsking</p>
+                }
+            </ConnectionProblem>
             break;
         case ViewState.Empty:
             @* The form right below is the next step. *@
@@ -82,7 +91,7 @@
 }
 
 @* #285: every document with kind and status, only the newest one is announced above *@
-@if (State is not ViewState.SignedOut and not ViewState.Loading && documents.Count > 0)
+@if (answered && State is not ViewState.SignedOut && documents.Count > 0)
 {
     <section class="material-section" aria-labelledby="material-list-heading">
         <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
@@ -120,7 +129,7 @@
     </section>
 }
 
-@if (State is not ViewState.SignedOut and not ViewState.Loading)
+@if (answered && State is not ViewState.SignedOut)
 {
     @if (topics.Count > 0)
     {
@@ -151,7 +160,7 @@
 }
 
 @* Stays while signed out, so a text typed but not sent doesn't vanish with the login. *@
-@if (State is not ViewState.Loading)
+@if (answered)
 {
     @* One confirmation for texts and files alike (#278). Content wants it with each of them and refuses either without. *@
     <div class="material-section material-confirm">
@@ -245,6 +254,14 @@
     private MaterialPolling polling = MaterialPolling.Default;
 
     private bool loading = true;
+
+    // only the first load hides the form, a reload would drop the chosen file
+    private bool answered;
+
+    private bool asking;
+
+    // back online after failed polls, shown until the next answer
+    private bool reconnected;
     private bool signedOut;
     private bool loadFailed;
     private string? loadTrace;
@@ -386,6 +403,7 @@
     {
         loading = true;
         loadFailed = false;
+        reconnected = false;
         try
         {
             if (await RefreshAsync(topicsAnyway: true, life.Token))
@@ -399,6 +417,7 @@
         finally
         {
             loading = false;
+            answered = true;
         }
     }
 
@@ -441,8 +460,13 @@
                 signedOut = true;
                 return false;
             default:
+                // keep the first trace of a failure run, a new one would re-announce the hint
+                if (!loadFailed)
+                {
+                    loadTrace = outcome.TraceId;
+                }
+
                 loadFailed = true;
-                loadTrace = outcome.TraceId;
                 return false;
         }
     }
@@ -453,6 +477,7 @@
         follow?.Cancel();
         follow?.Dispose();
         gaveUp = false;
+        asking = false;
         if (!AnyRunning)
         {
             follow = null;
@@ -494,29 +519,45 @@
 
     private async Task FollowAsync(CancellationToken cancellationToken)
     {
+        // failed polls back off instead of stopping, the next answer brings the state back
         var waited = TimeSpan.Zero;
+        var retry = TimeSpan.Zero;
+        asking = true;
         try
         {
             while (AnyRunning)
             {
                 if (waited >= polling.AnalysisLimit)
                 {
+                    asking = false;
                     gaveUp = true;
                     StateHasChanged();
                     return;
                 }
 
-                var wait = polling.Wait(waited);
+                var wait = loadFailed ? retry = polling.Retry(retry) : polling.Wait(waited);
                 await Task.Delay(wait, cancellationToken);
                 waited += wait;
 
+                var failedBefore = loadFailed;
                 var through = await RefreshAsync(topicsAnyway: false, cancellationToken);
-                StateHasChanged();
-                if (!through)
+                if (through)
                 {
+                    retry = TimeSpan.Zero;
+                    reconnected = failedBefore;
+                }
+
+                if (signedOut)
+                {
+                    asking = false;
+                    StateHasChanged();
                     return;
                 }
+
+                StateHasChanged();
             }
+
+            asking = false;
 
             // The worker charges the pages once it has read them, so the count changes only now.
             if (waited > TimeSpan.Zero)
