@@ -30,7 +30,10 @@ public sealed class FlagTests(ServiceFactory service) : IClassFixture<ServiceFac
         var flaggedAt = Stored(question.Id).FlaggedAt;
         Assert.NotNull(flaggedAt);
         var sent = Assert.Single(Sent(question.Id));
-        Assert.Equal((alice.Id, question.Id, topicId, flaggedAt.Value), (sent.UserId, sent.ItemId, sent.TopicId, sent.FlaggedAt));
+        Assert.Equal((alice.Id, question.Id, topicId), (sent.UserId, sent.ItemId, sent.TopicId));
+
+        // The column keeps microseconds, the event the full ticks.
+        Assert.Equal(flaggedAt.Value, sent.FlaggedAt, TimeSpan.FromMilliseconds(1));
     }
 
     [Fact]
