@@ -268,6 +268,10 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("varchar(4000)");
 
+                    b.Property<DateTime?>("FlaggedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("ModelId")
                         .IsRequired()
                         .HasMaxLength(200)

@@ -39,6 +39,7 @@ app.MapAttemptEndpoints();
 app.MapQuestionPoolEndpoints();
 app.MapQuizEndpoints();
 app.MapAnswerEndpoints();
+app.MapQuestionEndpoints();
 
 app.Run();
 
