@@ -1248,7 +1248,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         var model = scope.ServiceProvider.GetRequiredService<ContentDbContext>().Model;
 
         Assert.Equal(
-            ["Attempt", "CallId", "CalledAt", "Cost", "DocumentId", "DurationMs", "Id", "InputTokens", "Model", "Outcome", "OutputTokens", "OwnerId", "PromptVersion", "Purpose", "SummaryId", "TopicId"],
+            ["Attempt", "CallId", "CalledAt", "Cost", "DocumentId", "DurationMs", "Id", "InputTokens", "Model", "Outcome", "OutlineId", "OutputTokens", "OwnerId", "PromptVersion", "Purpose", "SummaryId", "TopicId"],
             model.FindEntityType(typeof(AiAttempt))!.GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
             ["Attempts", "Calls", "Cost", "Day", "DurationMs", "InputTokens", "Model", "OutputTokens", "PromptVersion", "Purpose", "UnpricedAttempts"],

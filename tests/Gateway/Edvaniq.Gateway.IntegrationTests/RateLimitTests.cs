@@ -22,6 +22,7 @@ public sealed partial class RateLimitTests
         { "content", "POST", "/content/documents/files", "ai" },
         { "content", "POST", $"/content/documents/{Guid.Empty}/retry", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
+        { "content", "POST", "/content/outlines", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", null },
 
         // The demo asks no AI, and a user has one (#411).
