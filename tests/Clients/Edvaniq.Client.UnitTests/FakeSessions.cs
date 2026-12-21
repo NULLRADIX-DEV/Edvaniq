@@ -26,7 +26,7 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
         SessionOutcome.Running,
         Bonus: false);
 
-    // "start", "get", "advance", "complete" or "abort".
+    // "start", "bonus", "get", "advance", "complete" or "abort".
     public FakeSessions Answer(string call, CallOutcome<SessionInfo> outcome)
     {
         if (!answers.TryGetValue(call, out var queue))
@@ -40,6 +40,9 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
 
     public Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default) =>
         AnswerAsync("start", $"start {blockId:D}", () => Session);
+
+    public Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default) =>
+        AnswerAsync("bonus", "bonus", () => Session);
 
     public Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         AnswerAsync("get", "get", () => Session);

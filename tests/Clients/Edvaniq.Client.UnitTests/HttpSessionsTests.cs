@@ -48,6 +48,34 @@ public sealed class HttpSessionsTests
         Assert.Equal((true, 2), (outcome.Value!.Existing, outcome.Value.CurrentStep));
     }
 
+    // #409: a bonus review has no block of the plan to send.
+    [Fact]
+    public async Task StartBonus_PostsWithoutBody_AndReadsTheSession()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        var outcome = await Sessions(requests, Answer(HttpStatusCode.Created, Body(bonus: true)))
+            .StartBonusAsync(TestContext.Current.CancellationToken);
+
+        var (request, body) = Assert.Single(requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(new Uri("https://edvaniq.test/api/planning/sessions/bonus"), request.RequestUri);
+        Assert.Null(body);
+        Assert.Equal((CallResult.Ok, true), (outcome.Result, outcome.Value!.Bonus));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, CallResult.Rejected)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, CallResult.Failed)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Failed)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    public async Task StartBonus_Errors_ComeBackAsResults(HttpStatusCode status, CallResult expected)
+    {
+        var outcome = await Sessions([], Problem(status, "Für eine Bonus-Wiederholung gibt es gerade kein geübtes Thema mit Fragen."))
+            .StartBonusAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome.Result);
+    }
+
     [Fact]
     public async Task Get_ReadsTheSession()
     {

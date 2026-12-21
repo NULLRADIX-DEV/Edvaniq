@@ -43,6 +43,11 @@
                 <p>@FeedbackTexts.Runner.BlockDoneHint</p>
             </Notice>
             break;
+        case ViewState.NoBonusTopic:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.NoBonusTopic" class="runner-no-bonus">
+                <p>@FeedbackTexts.Runner.NoBonusTopicHint</p>
+            </Notice>
+            break;
         case ViewState.StartFailed:
             <ConnectionProblem Title="@FeedbackTexts.Runner.StartFailed" TraceId="@trace" />
             break;
@@ -57,7 +62,7 @@
 
 @switch (State)
 {
-    case ViewState.BlockGone or ViewState.BlockDone:
+    case ViewState.BlockGone or ViewState.BlockDone or ViewState.NoBonusTopic:
         <div class="runner-way">
             <a class="button runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
         </div>
@@ -156,11 +161,15 @@
 }
 
 @code {
-    [Parameter, EditorRequired]
+    // #409: with Bonus a bonus review instead of the block's session
+    [Parameter]
     public Guid BlockId { get; set; }
 
+    [Parameter]
+    public bool Bonus { get; set; }
+
     private readonly CancellationTokenSource life = new();
-    private Guid? loaded;
+    private (Guid, bool)? loaded;
 
     private CallResult? startFailure;
     private SessionInfo? session;
@@ -189,6 +198,7 @@
         SignedOut,
         BlockGone,
         BlockDone,
+        NoBonusTopic,
         StartFailed,
         Skipping,
         Ended,
@@ -200,6 +210,7 @@
     private ViewState State => this switch
     {
         { startFailure: CallResult.SignedOut } => ViewState.SignedOut,
+        { startFailure: CallResult.Rejected, Bonus: true } => ViewState.NoBonusTopic,
         { startFailure: CallResult.NotFound } => ViewState.BlockGone,
         { startFailure: CallResult.Rejected } => ViewState.BlockDone,
         { startFailure: not null } => ViewState.StartFailed,
@@ -253,13 +264,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (loaded == BlockId)
+        if (loaded == (BlockId, Bonus))
         {
             return;
         }
 
         // Another block is another session.
-        loaded = BlockId;
+        loaded = (BlockId, Bonus);
         session = null;
         startFailure = null;
         ended = endedHere = confirming = false;
@@ -301,7 +312,7 @@
         CallOutcome<SessionInfo> outcome;
         try
         {
-            outcome = await Sessions.StartAsync(BlockId, life.Token);
+            outcome = Bonus ? await Sessions.StartBonusAsync(life.Token) : await Sessions.StartAsync(BlockId, life.Token);
         }
         catch (OperationCanceledException)
         {

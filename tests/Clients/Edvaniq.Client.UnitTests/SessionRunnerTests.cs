@@ -263,6 +263,51 @@ public sealed class SessionRunnerTests : BunitContext
         AssertProgress(view, "Schritt 1 von 2: Quiz", ["Quiz", "Abschluss"], current: 0);
     }
 
+    // #409: a bonus review starts without a block and runs its quiz on Planning's block
+    [Fact]
+    public void Bonus_StartsWithoutABlock_AndRunsTheQuiz()
+    {
+        var sessions = new FakeSessions(FakeSessions.Of(Review, Quiz(5)) with { Bonus = true });
+        var quizzes = new FakeBlockQuiz().Open(QuizOf(answered: false));
+        var view = RenderBonus(sessions, quizzes);
+
+        Assert.Equal(["bonus", "advance 1"], sessions.Calls);
+        AssertProgress(view, "Schritt 1 von 2: Quiz", ["Quiz", "Abschluss"], current: 0);
+        Assert.Equal([(Topic, Block, 5)], quizzes.Opened);
+    }
+
+    // #409: no practised topic is a hint with the way home
+    [Fact]
+    public void Bonus_WithoutATopic_IsAHint_WithTheWayHome()
+    {
+        var sessions = new FakeSessions(FakeSessions.Of(Review, Quiz(3)))
+            .Answer("bonus", new CallOutcome<SessionInfo>(CallResult.Rejected, Messages: ["Planning's sentence."]));
+        var view = RenderBonus(sessions);
+
+        var status = view.Find("[role=status]").TextContent;
+        Assert.Contains(FeedbackTexts.Runner.NoBonusTopic, status, StringComparison.Ordinal);
+        Assert.Contains(FeedbackTexts.Runner.NoBonusTopicHint, status, StringComparison.Ordinal);
+        Assert.DoesNotContain(FeedbackTexts.Runner.BlockDone, status, StringComparison.Ordinal);
+        Assert.Equal("", view.Find(".runner-home").GetAttribute("href"));
+        Assert.Equal(["bonus"], sessions.Calls);
+    }
+
+    // #409: LearningEngine away or a rate limit, the retry starts the bonus again
+    [Fact]
+    public void Bonus_StartFailed_OffersARetry()
+    {
+        var sessions = new FakeSessions(FakeSessions.Of(Quiz(3)) with { Bonus = true })
+            .Answer("bonus", CallOutcome<SessionInfo>.Failed());
+        var view = RenderBonus(sessions);
+
+        Assert.Contains(FeedbackTexts.Runner.StartFailed, view.Find("[role=status]").TextContent, StringComparison.Ordinal);
+
+        view.Find(".state-actions button").Click();
+
+        Assert.Equal(["bonus", "bonus"], sessions.Calls);
+        AssertProgress(view, "Schritt 1 von 2: Quiz", ["Quiz", "Abschluss"], current: 0);
+    }
+
     // AC: Planning saying the session has ended is a hint with the way home, no error page.
     [Fact]
     public void Ended_OnAStep_IsAHint_WithTheWayHome()
@@ -326,6 +371,14 @@ public sealed class SessionRunnerTests : BunitContext
         Services.AddSingleton<IBlockQuiz>(quizzes ?? new FakeBlockQuiz().Open(QuizOf(answered: false)));
         Services.AddSingleton<ICheckQuestions>(new FakeCheckQuestions().Start(new CheckQuestions(Topic, false, [])));
         return Render<SessionRunnerView>(parameters => parameters.Add(p => p.BlockId, Block));
+    }
+
+    private IRenderedComponent<SessionRunnerView> RenderBonus(FakeSessions sessions, FakeBlockQuiz? quizzes = null)
+    {
+        Services.AddSingleton<ISessions>(sessions);
+        Services.AddSingleton<IBlockQuiz>(quizzes ?? new FakeBlockQuiz().Open(QuizOf(answered: false)));
+        Services.AddSingleton<ICheckQuestions>(new FakeCheckQuestions().Start(new CheckQuestions(Topic, false, [])));
+        return Render<SessionRunnerView>(parameters => parameters.Add(p => p.Bonus, true));
     }
 
     private static SessionStep Quiz(int? questions) => new(SessionStepKind.Quiz, Empty: false, questions);

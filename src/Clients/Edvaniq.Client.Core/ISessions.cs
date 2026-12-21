@@ -6,6 +6,9 @@ public interface ISessions
     // Starts the session of a block of today's plan or brings back the user's running one
     Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default);
 
+    // #408: bonus review or the running session, Rejected without a practised topic
+    Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default);
+
     // The session as it is now, NotFound for a missing one or another user's
     Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default);
 

@@ -86,6 +86,24 @@ public sealed class HttpTodayPlanTests
         Assert.Equal(expected, outcome.Value.DailyGoal);
     }
 
+    // #409: the block Jetzt lernen goes on with, only when it is one of the plan's blocks
+    [Theory]
+    [InlineData(Shortened, Shortened)]
+    [InlineData("0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", null)]
+    [InlineData(null, null)]
+    public async Task Get_ReadsTheNextBlock(string? next, string? expected)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review","id":"{{NotReady}}","done":true},
+             {"topicId":"{{Learn}}","minutes":20,"kind":"learn","id":"{{Shortened}}","done":false}],
+             "masteryAvailable":true,"dailyGoal":"open","nextBlockId":{{(next is null ? "null" : $"\"{next}\"")}}}
+            """));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected is null ? null : Guid.Parse(expected), outcome.Value!.NextBlockId);
+    }
+
     // #396: a session starts with the block's id, older hosts send none
     [Fact]
     public async Task Get_ReadsTheBlockIds()
