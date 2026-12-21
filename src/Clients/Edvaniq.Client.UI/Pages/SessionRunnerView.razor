@@ -312,18 +312,19 @@
         }
 
         // Another block is another session.
-        loaded = (BlockId, Bonus);
+        var (wanted, other) = ((BlockId, Bonus), OtherSession);
+        loaded = wanted;
         StopAsking();
         session = null;
         startFailure = null;
         ended = endedHere = confirming = reconnected = redirected = false;
-        hint = OtherSession ? Hint.OtherSession : Hint.None;
+        hint = other ? Hint.OtherSession : Hint.None;
         failedTitle = null;
         retry = null;
-        await StartAsync(focus: OtherSession);
+        await StartAsync(focus: other);
 
         // The hint is for this visit, a reload or bookmark later must not repeat it
-        if (OtherSession && !redirected)
+        if (other && !redirected && loaded == wanted)
         {
             Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("andere", (string?)null), replace: true);
         }
@@ -429,12 +430,26 @@
         }
     }
 
-    private Task GoOnAsync() => NextOf(session!) is { } next
-        ? CallAsync(() => Sessions.AdvanceAsync(session!.Id, next, life.Token), FeedbackTexts.Runner.StepFailed, focus: true, ending: false)
-        : CallAsync(() => Sessions.CompleteAsync(session!.Id, life.Token), FeedbackTexts.Runner.CompleteFailed, focus: true, ending: true);
+    private Task GoOnAsync()
+    {
+        ClearNotes();
+        return NextOf(session!) is { } next
+            ? CallAsync(() => Sessions.AdvanceAsync(session!.Id, next, life.Token), FeedbackTexts.Runner.StepFailed, focus: true, ending: false)
+            : CallAsync(() => Sessions.CompleteAsync(session!.Id, life.Token), FeedbackTexts.Runner.CompleteFailed, focus: true, ending: true);
+    }
 
-    private Task AbortAsync() =>
-        CallAsync(() => Sessions.AbortAsync(session!.Id, life.Token), FeedbackTexts.Runner.AbortFailed, focus: true, ending: true);
+    private Task AbortAsync()
+    {
+        ClearNotes();
+        return CallAsync(() => Sessions.AbortAsync(session!.Id, life.Token), FeedbackTexts.Runner.AbortFailed, focus: true, ending: true);
+    }
+
+    // Hints stay until the user moves on, skipping an empty step keeps them
+    private void ClearNotes()
+    {
+        reconnected = false;
+        hint = Hint.None;
+    }
 
     private Task RetryAsync() => retry?.Invoke() ?? Task.CompletedTask;
 
@@ -472,8 +487,6 @@
         failedTitle = null;
         trace = null;
         retry = null;
-        reconnected = false;
-        hint = Hint.None;
         CallOutcome<SessionInfo> outcome;
         try
         {

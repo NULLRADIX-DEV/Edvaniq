@@ -176,7 +176,7 @@ public sealed class SessionResumeTests : BunitContext
 
         var navigation = Services.GetRequiredService<BunitNavigationManager>();
         Assert.Equal($"http://localhost/lernen/{OtherBlock:D}?andere=true", navigation.Uri);
-        Assert.True(navigation.History.Peek().Options.ReplaceHistoryEntry);
+        Assert.True(navigation.History.First().Options.ReplaceHistoryEntry);
     }
 
     // A88: a bonus page finds a block's session running, and the other way round
@@ -204,19 +204,22 @@ public sealed class SessionResumeTests : BunitContext
         Assert.Equal("http://localhost/", Services.GetRequiredService<BunitNavigationManager>().Uri);
     }
 
-    // A88: sent here from another page the runner says why, focus on the heading so it is heard
-    [Fact]
-    public void SentHere_SaysItIsTheOpenSession()
+    // A88: sent here from another page the runner says why, also past an empty review, focus on the heading
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SentHere_SaysItIsTheOpenSession(int step)
     {
-        Services.AddSingleton<ISessions>(Running(step: 1));
+        Services.AddSingleton<ISessions>(Running(step));
         var navigation = Services.GetRequiredService<BunitNavigationManager>();
         navigation.NavigateTo($"lernen/{Block:D}?andere=true");
         var view = Render<SessionRunnerView>(parameters => parameters.Add(p => p.BlockId, Block).Add(p => p.OtherSession, true));
 
+        view.WaitForAssertion(() => Assert.Equal("Schritt 1 von 3: Neues Thema", view.Find("#runner-heading").TextContent), Wait);
         Assert.Equal(FeedbackTexts.Runner.OtherSession, view.Find(".runner-other-session").TextContent);
         Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
         Assert.Equal($"http://localhost/lernen/{Block:D}", navigation.Uri);
-        Assert.True(navigation.History.Peek().Options.ReplaceHistoryEntry);
+        Assert.True(navigation.History.First().Options.ReplaceHistoryEntry);
     }
 
     // After the limit the hint names the button by its label

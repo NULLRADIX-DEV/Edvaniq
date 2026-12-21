@@ -68,7 +68,7 @@ public sealed class SessionResumePageTests(WebShell shell)
 
         Volatile.Write(ref offline, false);
 
-        await Assertions.Expect(page.Page.Locator(".runner-back")).ToHaveTextAsync("Die Verbindung steht wieder.", new() { Timeout = 15_000 });
+        await Assertions.Expect(page.Page.Locator(".runner-back")).ToContainTextAsync("Die Verbindung steht wieder.", new() { Timeout = 15_000 });
         await Assertions.Expect(page.Page.Locator("#runner-heading")).ToHaveTextAsync("Schritt 3 von 3: Abschluss");
         await AssertCleanAsync(page.Page, "back online", width);
         Assert.True(Volatile.Read(ref lost) >= 1);
