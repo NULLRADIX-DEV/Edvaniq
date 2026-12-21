@@ -16,9 +16,12 @@ namespace Edvaniq.Gateway.IntegrationTests;
 // check, health and the 404 for unknown paths answer without one.
 public sealed class TokenTests
 {
-    // Open by design: the token endpoint, registering and confirming without an account and the versions of the legal
-    // texts to agree to (#249, #250, #261).
-    private static readonly string[] OpenRoutes = ["identity-token", "identity-accounts", "identity-confirmation", "identity-resend", "identity-legal-versions"];
+    // Open by design: token, registration, confirmation, legal versions, password reset
+    private static readonly string[] OpenRoutes =
+    [
+        "identity-token", "identity-accounts", "identity-confirmation", "identity-resend", "identity-legal-versions", "identity-reset",
+        "identity-reset-complete",
+    ];
 
     // Goes through the routes of appsettings.json, so a new route is covered without a change here.
     [Fact]

@@ -16,6 +16,8 @@ internal static class AccountEndpoints
         app.MapPost("/accounts", RegisterAsync).AllowAnonymous();
         app.MapPost("/accounts/confirmations", ConfirmAsync).AllowAnonymous();
         app.MapPost("/accounts/confirmations/resend", ResendAsync).AllowAnonymous();
+        app.MapPost("/accounts/password-resets", RequestResetAsync).AllowAnonymous();
+        app.MapPost("/accounts/password-resets/complete", CompleteResetAsync).AllowAnonymous();
 
         // The only one with a user's token (#254): the account comes from its subject, never from the request.
         app.MapPost("/accounts/password", ChangePasswordAsync).RequireAuthorization(UserTokenCheck.Policy);
@@ -82,7 +84,32 @@ internal static class AccountEndpoints
         };
 
     private static async Task<IResult> ResendAsync(EmailBody? body, Confirmation confirmation, CancellationToken cancellationToken) =>
-        TypedResults.Accepted((string?)null, new Accepted(await confirmation.ResendAsync(body?.Email, cancellationToken)));
+        TypedResults.Accepted((string?)null, new MailRequested(await confirmation.ResendAsync(body?.Email, cancellationToken)));
+
+    private static async Task<IResult> RequestResetAsync(EmailBody? body, PasswordReset reset, CancellationToken cancellationToken) =>
+        TypedResults.Accepted((string?)null, new MailRequested(await reset.RequestAsync(body?.Email, cancellationToken)));
+
+    // A new password also lifts the lock after failed logins (#252).
+    private static async Task<IResult> CompleteResetAsync(
+        ResetBody? body, PasswordReset reset, LoginLock loginLock, CancellationToken cancellationToken)
+    {
+        var outcome = await reset.CompleteAsync(body?.Token, body?.Password, cancellationToken);
+        if (outcome.Account is not null)
+        {
+            loginLock.Clear(outcome.Account.Email);
+        }
+
+        return outcome.Result switch
+        {
+            ResetResult.Done => TypedResults.NoContent(),
+            ResetResult.PasswordRules => Refused(PasswordPolicy.Code, outcome.Detail!),
+            ResetResult.Expired => Refused("token_expired", "Dieser Link ist abgelaufen. Fordere einen neuen an."),
+            ResetResult.Used => Refused("token_used", "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt."),
+            _ => Refused("token_invalid", "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an."),
+        };
+    }
+
+    private sealed record ResetBody(string? Token, string? Password);
 
     private sealed record LegalVersionsAnswer(string TermsVersion, string PrivacyVersion);
 
@@ -97,4 +124,13 @@ internal static class AccountEndpoints
 
     // Whether the mail may come late (SystemMails.DelayedAsync), the same for a new address and a known one.
     private sealed record Accepted(bool MailDelayed);
+
+    // Same notice for every address, also over the limits per account (#267).
+    private sealed record MailRequested(bool MailDelayed)
+    {
+        public const string Text =
+            "Wenn es ein Konto mit dieser Adresse gibt, ist eine Mail unterwegs. Kommt keine, prüf den Spam-Ordner und versuch es später noch einmal.";
+
+        public string Notice => Text;
+    }
 }

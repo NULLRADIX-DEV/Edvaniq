@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 
 using Edvaniq.Testing;
 
@@ -52,6 +53,9 @@ public sealed class RegistrationRouteTests
     [Theory]
     [InlineData("/api/identity/accounts/confirmations", "/identity/accounts/confirmations", "Login:ConfirmationsPerClientPerMinute")]
     [InlineData("/api/identity/accounts/confirmations/resend", "/identity/accounts/confirmations/resend", "Login:ResendsPerClientPer10Minutes")]
+    [InlineData("/api/identity/accounts/password-resets", "/identity/accounts/password-resets", "Login:ResetsPerClientPer10Minutes")]
+    [InlineData(
+        "/api/identity/accounts/password-resets/complete", "/identity/accounts/password-resets/complete", "Login:ResetCompletionsPerClientPerMinute")]
     public async Task ConfirmationRoutes_ReachIdentity_WithoutToken_AndHaveTheirLimit(string path, string forwarded, string limit)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -66,6 +70,30 @@ public sealed class RegistrationRouteTests
         Assert.Equal(("POST", forwarded, "", ""), (echo.Method, echo.Path, echo.Authorization, echo.Cookie));
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.Equal(0, gateway.TokenRequests);
+    }
+
+    // #267: a route that sets off a mail says in German why it refuses, the wait in Retry-After.
+    [Theory]
+    [InlineData(Path, "Login:RegistrationsPerClientPerHour")]
+    [InlineData("/api/identity/accounts/confirmations/resend", "Login:ResendsPerClientPer10Minutes")]
+    [InlineData("/api/identity/accounts/password-resets", "Login:ResetsPerClientPer10Minutes")]
+    public async Task MailRoutes_RefuseWithASentence(string path, string limit)
+    {
+        await using var gateway = await StubService.StartAsync("gateway-stub");
+        await using var web = new WebFactory(gateway.Address, configure: builder => builder.UseSetting(limit, "1"));
+        using var browser = web.CreateBrowser();
+
+        using var allowed = await browser.PostAsJsonAsync(path, new { email = "lena@example.org" }, TestContext.Current.CancellationToken);
+        using var refused = await browser.PostAsJsonAsync(path, new { email = "lena@example.org" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.NotNull(refused.Headers.RetryAfter?.Delta);
+        Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(
+            "Von deinem Anschluss kamen gerade zu viele Anfragen. Warte ein paar Minuten und versuch es dann noch einmal.",
+            problem.GetProperty("detail").GetString());
+        Assert.Equal(429, problem.GetProperty("status").GetInt32());
     }
 
     // #261: the versions of the legal texts to agree to, open like registering, with a limit per client address.

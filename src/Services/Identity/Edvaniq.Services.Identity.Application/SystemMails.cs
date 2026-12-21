@@ -9,6 +9,9 @@ public interface IMailOutbox
     // Whether a mail of this kind waits for the account.
     Task<bool> AnyWaitingForAsync(Guid accountId, MailKind kind, CancellationToken cancellationToken);
 
+    // Creation times of the account's mails since then, sent or not, newest first
+    Task<IReadOnlyList<DateTime>> AskedSinceAsync(Guid accountId, DateTime since, CancellationToken cancellationToken);
+
     // Whether a mail waits since before this time, a sign that the mail service is away.
     Task<bool> AnyWaitingSinceAsync(DateTime before, CancellationToken cancellationToken);
 }
@@ -25,6 +28,9 @@ public interface IAccountTokens
 
     // Of the account and purpose, made since then, newest first.
     Task<IReadOnlyList<AccountToken>> SinceAsync(Guid accountId, TokenPurpose purpose, DateTime since, CancellationToken cancellationToken);
+
+    // Marks every open token of the account and purpose used, saved with the caller's next save.
+    Task RevokeAsync(Guid accountId, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken);
 }
 
 // The pages of the web app a mail links to, under its public HTTPS address (Mail:PublicBaseUrl). A token goes into the
@@ -47,6 +53,11 @@ public sealed record MailContent(string Subject, string Body);
 // save of the caller, the text and the token of its link come only when it is sent (MailDispatcher).
 public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 {
+    // Limits per account for mails anyone can set off (#267)
+    public const int PerAccountPerDay = 5;
+
+    public static readonly TimeSpan PerAccountPause = TimeSpan.FromMinutes(1);
+
     // A mail that waits longer than this tells the user it may come late.
     public static readonly TimeSpan DelayedAfter = TimeSpan.FromMinutes(5);
 
@@ -57,6 +68,20 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
     public void AlreadyRegistered(Account account) => Add(account, MailKind.AlreadyRegistered);
 
     public void PasswordReset(Account account) => Add(account, MailKind.PasswordReset);
+
+    // Queues the mail unless the account hit its limits (#267), call with the account row locked
+    public async Task<bool> TryAsync(Account account, MailKind kind, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var asked = await outbox.AskedSinceAsync(account.Id, now - TimeSpan.FromDays(1), cancellationToken);
+        if (asked.Count >= PerAccountPerDay || asked.Count > 0 && now - asked[0] < PerAccountPause)
+        {
+            return false;
+        }
+
+        Add(account, kind);
+        return true;
+    }
 
     // True if mails wait longer than they should: the user hears that theirs may come late.
     public Task<bool> DelayedAsync(CancellationToken cancellationToken) =>

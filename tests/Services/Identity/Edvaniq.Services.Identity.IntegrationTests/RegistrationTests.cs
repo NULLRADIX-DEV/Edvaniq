@@ -6,6 +6,7 @@ using Edvaniq.Services.Identity.Api.Accounts;
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Domain;
 using Edvaniq.Services.Identity.Infrastructure;
+using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -112,13 +113,15 @@ public sealed class RegistrationTests(IdentityDatabase database) : IClassFixture
     [Fact]
     public async Task KnownAddress_GetsTheSameAnswer_AndAMail()
     {
-        await using var identity = new IdentityFactory(connectionString: database.ConnectionString);
+        var time = new TestTime();
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString, time: time);
         var email = NewEmail();
         using (await RegisterAsync(identity, email, await CodeAsync(identity)))
         {
         }
 
         await ActivateAsync(identity, email);
+        time.Advance(SystemMails.PerAccountPause);
         var code = await CodeAsync(identity);
         using var response = await RegisterAsync(identity, email.ToUpperInvariant(), code, "anderes Passwort!!", "Jemand Anderes", 2000);
 

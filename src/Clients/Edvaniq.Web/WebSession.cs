@@ -290,6 +290,12 @@ internal sealed class LoginOptions
 
     // Reads of the versions of the legal texts (#261) a client address may make in a minute.
     public int LegalVersionsPerClientPerMinute { get; set; }
+
+    // Reset mails a client address may ask for in ten minutes (#253)
+    public int ResetsPerClientPer10Minutes { get; set; }
+
+    // Reset links a client address may try in a minute.
+    public int ResetCompletionsPerClientPerMinute { get; set; }
 }
 
 internal static class LoginLimit
@@ -300,6 +306,14 @@ internal static class LoginLimit
     public const string ConfirmationPolicy = "confirmation";
     public const string ResendPolicy = "confirmation-resend";
     public const string LegalVersionsPolicy = "legal-versions";
+    public const string ResetPolicy = "password-reset";
+    public const string ResetCompletionPolicy = "password-reset-complete";
+
+    public const string TooManyMailsDetail =
+        "Von deinem Anschluss kamen gerade zu viele Anfragen. Warte ein paar Minuten und versuch es dann noch einmal.";
+
+    // Mail routes refuse with a sentence for the user, not a bare 429 (#267)
+    private static readonly HashSet<string> MailPolicies = [RegistrationPolicy, ResendPolicy, ResetPolicy];
 
     public static IServiceCollection AddLoginLimit(this IServiceCollection services)
     {
@@ -310,27 +324,40 @@ internal static class LoginLimit
             .Validate(options => options.ConfirmationsPerClientPerMinute > 0, "Login:ConfirmationsPerClientPerMinute must be above 0.")
             .Validate(options => options.ResendsPerClientPer10Minutes > 0, "Login:ResendsPerClientPer10Minutes must be above 0.")
             .Validate(options => options.LegalVersionsPerClientPerMinute > 0, "Login:LegalVersionsPerClientPerMinute must be above 0.")
+            .Validate(options => options.ResetsPerClientPer10Minutes > 0, "Login:ResetsPerClientPer10Minutes must be above 0.")
+            .Validate(options => options.ResetCompletionsPerClientPerMinute > 0, "Login:ResetCompletionsPerClientPerMinute must be above 0.")
             .ValidateOnStart();
 
         // The client address is the browser's, behind nginx from X-Forwarded-For (Program.cs).
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = (context, _) =>
+            options.OnRejected = async (context, _) =>
             {
+                var http = context.HttpContext;
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var wait))
                 {
-                    context.HttpContext.Response.Headers.RetryAfter =
-                        ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                    http.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
                 }
 
-                return ValueTask.CompletedTask;
+                if (http.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName is { } policy
+                    && MailPolicies.Contains(policy))
+                {
+                    http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    await http.RequestServices.GetRequiredService<IProblemDetailsService>().TryWriteAsync(new ProblemDetailsContext
+                    {
+                        HttpContext = http,
+                        ProblemDetails = { Status = StatusCodes.Status429TooManyRequests, Detail = TooManyMailsDetail },
+                    });
+                }
             };
             PerClient(options, WebLogin.RateLimitPolicy, limits => limits.PerClientPerMinute, TimeSpan.FromMinutes(1));
             PerClient(options, RegistrationPolicy, limits => limits.RegistrationsPerClientPerHour, TimeSpan.FromHours(1));
             PerClient(options, ConfirmationPolicy, limits => limits.ConfirmationsPerClientPerMinute, TimeSpan.FromMinutes(1));
             PerClient(options, ResendPolicy, limits => limits.ResendsPerClientPer10Minutes, TimeSpan.FromMinutes(10));
             PerClient(options, LegalVersionsPolicy, limits => limits.LegalVersionsPerClientPerMinute, TimeSpan.FromMinutes(1));
+            PerClient(options, ResetPolicy, limits => limits.ResetsPerClientPer10Minutes, TimeSpan.FromMinutes(10));
+            PerClient(options, ResetCompletionPolicy, limits => limits.ResetCompletionsPerClientPerMinute, TimeSpan.FromMinutes(1));
         });
 
         return services;
