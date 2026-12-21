@@ -173,8 +173,8 @@ public sealed class ShellLayoutTests : BunitContext
         var shell = RenderShell();
 
         var links = shell.FindAll("footer a");
-        Assert.Equal(["Impressum", "Datenschutz", "Open Source"], links.Select(link => link.TextContent));
-        Assert.Equal([Imprint.Url, "datenschutz", "open-source"], links.Select(link => link.GetAttribute("href")));
+        Assert.Equal(["Impressum", "Nutzungsbedingungen", "Datenschutz", "Open Source"], links.Select(link => link.TextContent));
+        Assert.Equal([Imprint.Url, "nutzungsbedingungen", "datenschutz", "open-source"], links.Select(link => link.GetAttribute("href")));
     }
 
     [Fact]

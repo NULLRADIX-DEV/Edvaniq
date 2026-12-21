@@ -1,0 +1,176 @@
+@implements IDisposable
+@inject IAccountConfirmations Confirmations
+@inject IJSRuntime JS
+@using Microsoft.JSInterop
+
+@* Always there: a screen reader announces the outcome. *@
+<div role="status">
+    @switch (outcome?.Result)
+    {
+        case null:
+            <p class="confirmation-running">@FeedbackTexts.Confirmation.Confirming</p>
+            break;
+        case ConfirmResult.Confirmed:
+            <Notice Kind="NoticeKind.Success" class="confirmation-done">
+                <p>@FeedbackTexts.Confirmation.Confirmed</p>
+                <p>@FeedbackTexts.Confirmation.Minors</p>
+            </Notice>
+            <p><a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
+            break;
+        case ConfirmResult.Limited:
+            <Notice Kind="NoticeKind.Warning" class="confirmation-limited">
+                <p>@(outcome.Title ?? FeedbackTexts.Confirmation.Limited)</p>
+            </Notice>
+            break;
+        case ConfirmResult.Unavailable:
+            <Notice Kind="NoticeKind.Error" class="confirmation-failed">
+                <p>@FeedbackTexts.Confirmation.Unavailable</p>
+                <RequestId Value="@outcome.TraceId" />
+            </Notice>
+            @if (token is not null)
+            {
+                <button type="button" class="button button-secondary" @onclick="ConfirmAsync">@FeedbackTexts.Confirmation.Retry</button>
+            }
+            break;
+        default:
+            <Notice Kind="NoticeKind.Warning" class="confirmation-refused">
+                <p>@Refusal(outcome)</p>
+            </Notice>
+            break;
+    }
+</div>
+
+@if (outcome?.Result is ConfirmResult.Expired or ConfirmResult.Used or ConfirmResult.Invalid)
+{
+    <section class="confirmation-new-link" aria-labelledby="confirmation-new-link-heading">
+        <h2 id="confirmation-new-link-heading">@FeedbackTexts.Confirmation.NewLinkHeading</h2>
+        <form @onsubmit="ResendAsync" novalidate>
+            <TextField @ref="emailField" Id="confirmation-email" Label="@FeedbackTexts.Confirmation.EmailLabel" Value="@email"
+                       ValueChanged="value => email = value" Error="@emailError" Immediate="true" Required="true"
+                       type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" />
+            <div role="status">
+                @if (resendNote is not null)
+                {
+                    <p class="confirmation-resend-note">@resendNote</p>
+                }
+            </div>
+            @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+            <button type="submit" class="button">
+                @(resending ? FeedbackTexts.Login.Resending : FeedbackTexts.Login.Resend)
+            </button>
+        </form>
+    </section>
+}
+
+@code {
+    public const string LinkTokenModule = "./_content/Edvaniq.Client.UI/link-token.js";
+
+    private readonly CancellationTokenSource life = new();
+    private TextField? emailField;
+    private string? token;
+    private ConfirmOutcome? outcome;
+    private string email = "";
+    private string? emailError;
+    private string? resendNote;
+    private bool resending;
+    private bool confirming;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        token = await TakeTokenAsync();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            token = null;
+            outcome = new ConfirmOutcome(ConfirmResult.Invalid);
+            StateHasChanged();
+            return;
+        }
+
+        await ConfirmAsync();
+        StateHasChanged();
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (confirming || token is null)
+        {
+            return;
+        }
+
+        confirming = true;
+        outcome = null;
+        try
+        {
+            outcome = await Confirmations.ConfirmAsync(token, life.Token);
+            if (outcome.Result != ConfirmResult.Unavailable)
+            {
+                token = null;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            confirming = false;
+        }
+    }
+
+    // The fragment leaves the address bar before anything else happens.
+    private async Task<string?> TakeTokenAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", LinkTokenModule);
+            return await module.InvokeAsync<string?>("take");
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        if (resending)
+        {
+            return;
+        }
+
+        emailError = email.Trim().Length == 0 ? FeedbackTexts.Confirmation.EmailMissing : null;
+        if (emailError is not null)
+        {
+            resendNote = null;
+            StateHasChanged();
+            if (emailField is not null)
+            {
+                await emailField.FocusAsync();
+            }
+
+            return;
+        }
+
+        resending = true;
+        var answer = await Confirmations.ResendAsync(email.Trim(), life.Token);
+        resending = false;
+        resendNote = ResendNote.For(answer);
+    }
+
+    private static string Refusal(ConfirmOutcome refused) => refused.Title ?? refused.Result switch
+    {
+        ConfirmResult.Expired => FeedbackTexts.Confirmation.Expired,
+        ConfirmResult.Used => FeedbackTexts.Confirmation.Used,
+        _ => FeedbackTexts.Confirmation.Invalid,
+    };
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

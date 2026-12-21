@@ -1,0 +1,15 @@
+@page "/registrieren"
+
+<PageTitle>Registrieren – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.Registration.Heading</h1>
+
+@* Only the browser talks to Identity, the prerender has nobody to ask. *@
+@if (RendererInfo.IsInteractive)
+{
+    <RegistrationView />
+}
+else
+{
+    <PageLoading />
+}

@@ -52,6 +52,7 @@ public sealed class RoutesTests : BunitContext
     [Theory]
     [InlineData("/", "Start")]
     [InlineData("/login", "Anmelden")]
+    [InlineData("/nutzungsbedingungen", "Nutzungsbedingungen")]
     [InlineData("/datenschutz", "Datenschutzhinweis")]
     [InlineData("/open-source", "Open-Source-Hinweise")]
     [InlineData("/bausteine", "Bausteine")]

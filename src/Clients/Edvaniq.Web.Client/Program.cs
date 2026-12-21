@@ -52,6 +52,7 @@ builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgre
 builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
 builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
 builder.Services.AddScoped<IAccountConfirmations>(services => new HttpAccountConfirmations(Watched(services)));
+builder.Services.AddScoped<IRegistration>(services => new HttpRegistration(Watched(services)));
 builder.Services.AddSingleton<IWebSession>(new HttpWebSession(new HttpClient
 {
     BaseAddress = host,
