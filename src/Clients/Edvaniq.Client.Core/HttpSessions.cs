@@ -10,12 +10,17 @@ public sealed class HttpSessions(HttpClient http) : ISessions
 {
     public const string Path = "api/planning/sessions";
 
+    public const string BonusPath = "api/planning/sessions/bonus";
+
     public static string PathOf(Guid sessionId) => $"api/planning/sessions/{sessionId:D}";
 
     public static string PathOf(Guid sessionId, string action) => $"api/planning/sessions/{sessionId:D}/{action}";
 
     public Task<CallOutcome<SessionInfo>> StartAsync(Guid blockId, CancellationToken cancellationToken = default) =>
         PostAsync(Path, JsonContent.Create(new StartBody(blockId), SessionRunJson.Default.StartBody), cancellationToken);
+
+    public Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default) =>
+        PostAsync(BonusPath, null, cancellationToken);
 
     public Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         SendAsync(token => http.GetAsync(PathOf(sessionId), token), cancellationToken);

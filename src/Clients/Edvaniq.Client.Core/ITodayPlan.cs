@@ -22,7 +22,8 @@ public sealed record TodayPlan(
     IReadOnlyList<Guid> NotReadyTopicIds,
     DateOnly? ExamDate = null,
     int? DaysToExam = null,
-    DailyGoal DailyGoal = DailyGoal.None);
+    DailyGoal DailyGoal = DailyGoal.None,
+    Guid? NextBlockId = null);
 
 // Kind null when unknown, Done once its session ended today, Id starts a session
 public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null);

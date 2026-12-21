@@ -96,6 +96,7 @@ internal static class Material
                 new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2 },
             },
         dailyGoal = emptyReason is not null ? "none" : done >= 3 ? "reached" : "open",
+        nextBlockId = emptyReason is not null || done >= 3 ? (Guid?)null : new[] { ReviewBlockId, BlockId, LongWordBlockId }[done],
         emptyReason,
         masteryAvailable,
         shortenedTopicIds = emptyReason is not null ? Array.Empty<Guid>() : [LongWordTopicId],
@@ -364,6 +365,9 @@ internal static class Material
 
     public static readonly Guid LongWordTopicId = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
+    // #409: the block Planning makes up for a bonus review, none of the plan's
+    public static readonly Guid BonusBlockId = Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a64");
+
     public static readonly Guid SessionId = Guid.Parse("3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c63");
 
     // #396: Lichtreaktion is a new topic with unit and two-question quiz, others go straight to quiz
@@ -374,6 +378,7 @@ internal static class Material
         var right = new Dictionary<Guid, int> { [check] = 1, [first] = 0, [second] = 0 };
         var graded = new List<bool>();
         var block = Guid.Empty;
+        var bonus = false;
         var current = 0;
         var outcome = "running";
         var review = new { kind = "review", empty = true, questions = (int?)null };
@@ -395,7 +400,7 @@ internal static class Material
                     currentStep = current,
                     outcome,
                     existing = false,
-                    bonus = false,
+                    bonus,
                 };
             }
         }
@@ -426,6 +431,7 @@ internal static class Material
 
         await page.RouteAsync("**/api/planning/sessions", route =>
             Call(route, "start", () => block = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("blockId").GetGuid(), 201));
+        await page.RouteAsync("**/api/planning/sessions/bonus", route => Call(route, "bonus", () => (block, bonus) = (BonusBlockId, true), 201));
         await page.RouteAsync("**/api/planning/sessions/*/advance", route =>
         {
             var step = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("step").GetInt32();

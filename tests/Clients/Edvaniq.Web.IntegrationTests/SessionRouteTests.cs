@@ -13,6 +13,7 @@ public sealed class SessionRouteTests
     public static TheoryData<string, string> Forwarded => new()
     {
         { "POST", "/api/planning/sessions" },
+        { "POST", "/api/planning/sessions/bonus" },
         { "GET", $"/api/planning/sessions/{Id}" },
         { "POST", $"/api/planning/sessions/{Id}/advance" },
         { "POST", $"/api/planning/sessions/{Id}/complete" },
@@ -56,7 +57,7 @@ public sealed class SessionRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    // No active session, bonus review or activity yet, no other step and no malformed id
+    // No active session or activity yet, no other step and no malformed id
     [Theory]
     [InlineData("GET", "/api/planning/sessions")]
     [InlineData("GET", "/api/planning/sessions/bonus")]
@@ -65,7 +66,6 @@ public sealed class SessionRouteTests
     [InlineData("GET", "/api/planning/sessions/not-a-guid")]
     [InlineData("DELETE", $"/api/planning/sessions/{Id}")]
     [InlineData("DELETE", $"/api/planning/sessions/{Id}/abort")]
-    [InlineData("POST", "/api/planning/sessions/bonus")]
     [InlineData("POST", "/api/planning/sessions/active")]
     [InlineData("POST", $"/api/planning/sessions/{Id}")]
     [InlineData("POST", $"/api/planning/sessions/{Id}/activity")]

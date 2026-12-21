@@ -355,6 +355,13 @@ public static class FeedbackTexts
 
         public const string EndedHint = "Deine Antworten bis dahin zählen. Auf der Startseite geht es weiter.";
 
+        // #409: the bonus review needs a topic that was learned already.
+        public const string BonusTitle = "Bonus-Wiederholung";
+
+        public const string NoBonusTopic = "Für eine Bonus-Wiederholung gibt es gerade kein passendes Thema.";
+
+        public const string NoBonusTopicHint = "Sobald du ein Thema aus deinem Plan gelernt hast, kannst du es hier wiederholen.";
+
         public const string StartFailed = "Die Session ließ sich gerade nicht starten.";
 
         public const string StepFailed = "Der nächste Schritt ließ sich gerade nicht laden.";
@@ -579,6 +586,11 @@ public static class FeedbackTexts
 
         // #385: nothing open today, a bonus review is possible (started with #409).
         public const string Bonus = "Wenn du magst, ist noch eine Bonus-Wiederholung möglich.";
+
+        // #409: the main button on Home, one label for each case.
+        public const string LearnNow = "Jetzt lernen";
+
+        public const string StartBonus = "Bonus-Wiederholung starten";
 
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
