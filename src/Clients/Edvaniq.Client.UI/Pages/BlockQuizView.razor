@@ -39,10 +39,10 @@
     </Notice>
 }
 
-@switch (State)
+@switch (ActionState)
 {
     case ViewState.NotReady:
-        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="OpenAsync"
+        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic">
             <a class="block-quiz-summary-link" href="themen/@TopicId.ToString("D")/zusammenfassung">@FeedbackTexts.Quiz.ReadSummary</a>
         </StateActions>
@@ -51,7 +51,7 @@
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="OpenAsync"
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.Question:
@@ -112,6 +112,9 @@
 
     // Opened again after a failure: the user did something, so the first question takes the focus. Never on the first load.
     private bool retried;
+
+    // The state opened again from, its button stays while the call runs.
+    private ViewState? retryFrom;
     private bool focusDone;
     private ElementReference doneHeading;
 
@@ -137,6 +140,8 @@
         { run: not null } => ViewState.Done,
         _ => ViewState.Loading,
     };
+
+    private ViewState ActionState => State == ViewState.Loading && retryFrom is { } from ? from : State;
 
     private string TallyText =>
         string.Format(CultureInfo.InvariantCulture, FeedbackTexts.BlockQuiz.Tally, run!.Tally.Right, run.Tally.Total);
@@ -169,6 +174,19 @@
         catch (JSException)
         {
             // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        retryFrom = State;
+        try
+        {
+            await OpenAsync();
+        }
+        finally
+        {
+            retryFrom = null;
         }
     }
 

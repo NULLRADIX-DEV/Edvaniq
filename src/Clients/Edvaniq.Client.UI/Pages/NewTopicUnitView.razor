@@ -45,7 +45,8 @@
         </div>
         break;
     case ViewState.ChecksFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadChecksAsync" />
+    case ViewState.LoadingChecks when retrying:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryChecksAsync" />
         break;
     case ViewState.Gone:
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
@@ -108,6 +109,9 @@
     // Every call to check-questions makes new attempts: one per unit, again only after a failure. A retry after a timeout
     // that got through at the server leaves its attempts open, they just stay unanswered.
     private bool loadingChecks;
+
+    // The button stays while the call it started runs, and keeps the focus.
+    private bool retrying;
     private CheckQuestions? checks;
     private CallResult? checksFailure;
     private string? checksTrace;
@@ -255,6 +259,19 @@
         await LoadChecksAsync();
     }
 
+    private async Task RetryChecksAsync()
+    {
+        retrying = true;
+        try
+        {
+            await LoadChecksAsync();
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
+
     private async Task LoadChecksAsync()
     {
         if (loadingChecks || checks is not null)
@@ -265,7 +282,7 @@
         loadingChecks = true;
         checksFailure = null;
         checksTrace = null;
-        focusStep = true;
+        focusStep = !retrying;
         CallOutcome<CheckQuestions> outcome;
         try
         {

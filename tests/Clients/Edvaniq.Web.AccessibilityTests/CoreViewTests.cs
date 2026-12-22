@@ -95,6 +95,8 @@ public sealed class CoreViewTests(WebShell shell)
         { "question", "**/api/assessment/attempts", "legend" },
         { "runner start", "**/api/planning/sessions", "#runner-heading" },
         { "runner summary", "**/api/content/topics/*/summaries/*", "#runner-heading" },
+        { "runner checks", "**/api/assessment/check-questions", "legend" },
+        { "runner quiz", "**/api/assessment/quizzes", "legend" },
         { "runner abort", "**/api/planning/sessions/*/abort", "#runner-heading" },
         { "result", "**/api/planning/sessions/*/result", "#runner-heading" },
     };
@@ -109,6 +111,7 @@ public sealed class CoreViewTests(WebShell shell)
         {
             "summary" or "source" or "passage" => (Summary, (Func<IPage, Task>)AnswerSourcesAsync),
             "question" => (Quiz, browser => Material.AnswerQuizAsync(browser)),
+            "runner quiz" => ($"/lernen/{Material.ReviewBlockId}", AnswerSessionAsync),
             _ => (Runner, AnswerSessionAsync),
         };
         await using var open = await shell.OpenSignedInAsync(path, WebShell.PhoneWidth, prepare: async browser =>
@@ -128,6 +131,11 @@ public sealed class CoreViewTests(WebShell shell)
         if (name == "passage")
         {
             await page.Locator(".source-toggle").First.PressAsync("Enter");
+        }
+        else if (name == "runner checks")
+        {
+            await SeeAsync(page, ".summary-text p");
+            await page.Locator(".unit-actions button").PressAsync("Enter");
         }
         else if (name is "runner abort" or "result")
         {
