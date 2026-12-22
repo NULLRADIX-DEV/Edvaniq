@@ -89,6 +89,8 @@
         };
         if (topics is not null)
         {
+            // the page draws the values at once, the hint has to go first
+            StateHasChanged();
             await OnLoaded.InvokeAsync(topics);
         }
     }

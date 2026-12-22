@@ -131,11 +131,20 @@ public sealed class TopicStandingTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Progress.Updating, page.Find(".standings-status").TextContent), Wait);
         Assert.Empty(page.FindAll(".topic-standing"));
+        var contradictions = 0;
+        page.OnMarkupUpdated += (_, _) =>
+        {
+            if (page.Markup.Contains("62 %", StringComparison.Ordinal) && page.Markup.Contains(FeedbackTexts.Progress.Updating, StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref contradictions);
+            }
+        };
 
         Volatile.Write(ref arrived, true);
 
         page.WaitForAssertion(() => Assert.Equal("62 %, im Aufbau", Standing(page, "Photosynthese")), Wait);
         Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
+        Assert.Equal(0, Volatile.Read(ref contradictions));
     }
 
     [Fact]
