@@ -12,7 +12,7 @@
     @if (Run.Current.IsKnownType)
     {
         <QuestionCard Question="Run.Current" Round="Run.Index" TopicId="TopicId" Documents="Documents" FocusOnShow="moved"
-                      OnGraded="Graded" OnGone="OnGone">
+                      Resume="Resume" Draft="Draft" OnGraded="Graded" OnGone="OnGone">
             <Next>
                 <div class="quiz-actions">
                     <button type="button" class="button" @onclick="MoveOn">@(Run.IsLast ? LastText : FeedbackTexts.BlockQuiz.Next)</button>
@@ -41,6 +41,13 @@
     // Whether the first question shown takes the focus. Never on the first load of a page, after the user did something.
     [Parameter]
     public bool FocusOnShow { get; set; }
+
+    // #398: the question left open when the login ran out, and where the next one would wait
+    [Parameter]
+    public QuestionDraft? Resume { get; set; }
+
+    [Parameter]
+    public StepDraft? Draft { get; set; }
 
     // The button below the last question.
     [Parameter]

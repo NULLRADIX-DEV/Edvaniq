@@ -173,6 +173,26 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
         Assert.Single(EventsOf(left));
     }
 
+    [Fact]
+    public async Task SessionLeftOnARemovedTopic_IsNotEnded_ByAnotherUsersStart()
+    {
+        var (alice, token) = NewUser("alice");
+        var (bob, bobToken) = NewUser("bob");
+        var (gone, bobs) = (Guid.NewGuid(), Guid.NewGuid());
+        Answer(token, (gone, 10));
+        Answer(bobToken, (bobs, 10));
+        await DeliverAsync(new TopicsChanged(alice, LearningGoal.DefaultIdFor(alice), First, [gone], []));
+        await DeliverAsync(new TopicsChanged(bob, LearningGoal.DefaultIdFor(bob), First, [bobs], []));
+        var left = await StartAsync(token, (await PlanAsync(token)).Blocks[0].Id);
+        Query(db => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == alice && topic.TopicId == gone).ExecuteDelete());
+
+        var started = await StartAsync(bobToken, (await PlanAsync(bobToken)).Blocks[0].Id);
+
+        Assert.True(SessionOf(started).IsActive);
+        Assert.True(SessionOf(left).IsActive);
+        Assert.Empty(EventsOf(left));
+    }
+
     private static (string User, string Token) NewUser(string name)
     {
         var user = $"{name}-{Guid.NewGuid():N}";

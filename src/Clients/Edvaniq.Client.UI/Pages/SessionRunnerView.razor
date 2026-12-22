@@ -119,7 +119,7 @@
             @switch (step)
             {
                 case { Kind: SessionStepKind.IntroductionUnit, Empty: false }:
-                    <NewTopicUnitView TopicId="session.TopicId" SessionId="session.Id" OnTopicGone="TopicGoneAsync">
+                    <NewTopicUnitView TopicId="session.TopicId" SessionId="session.Id" Draft="draft" OnTopicGone="TopicGoneAsync">
                         <AfterDone>
                             <div class="runner-way">
                                 <button type="button" class="button runner-go-on" @onclick="GoOnAsync">@GoOnText</button>
@@ -128,7 +128,7 @@
                     </NewTopicUnitView>
                     break;
                 case { Kind: SessionStepKind.Quiz, Empty: false }:
-                    <BlockQuizView TopicId="session.TopicId" BlockId="session.BlockId" Size="step.Questions ?? BlockQuizView.DefaultSize"
+                    <BlockQuizView TopicId="session.TopicId" BlockId="session.BlockId" Size="step.Questions ?? BlockQuizView.DefaultSize" Draft="draft"
                                    OnTopicGone="TopicGoneAsync">
                         <AfterDone>
                             <div class="runner-way">
@@ -217,6 +217,9 @@
     private int? goneStep;
     private int reloads;
     private bool lookingUp;
+
+    // #398: what the current step keeps for the time after a new login
+    private StepDraft? draft;
 
     private bool confirming;
     private bool focusHeading;
@@ -430,6 +433,11 @@
         }
 
         startFailure = outcome.Result is CallResult.SignedOut or CallResult.NotFound or CallResult.Rejected ? outcome.Result : CallResult.Failed;
+        if (startFailure is CallResult.NotFound or CallResult.Rejected)
+        {
+            CloseDraft();
+        }
+
         return startFailure != CallResult.Failed;
     }
 
@@ -446,6 +454,7 @@
         }
 
         session = next;
+        KeepDraftFor(next);
         focusHeading = focus;
         if (next.Running && next.Steps[next.CurrentStep].Empty && NextOf(next) is { } target)
         {
@@ -557,7 +566,7 @@
                     return true;
                 }
 
-                ended = true;
+                EndHere();
                 confirming = false;
                 focusHeading = focus;
                 return true;
@@ -617,7 +626,7 @@
                 break;
             case { Result: CallResult.Ok, Value.Running: false }:
             case { Result: CallResult.NotFound }:
-                ended = true;
+                EndHere();
                 focusHeading = true;
                 break;
             case { Result: CallResult.Ok, Value: { } next } when next.CurrentStep > shown.CurrentStep:
@@ -651,7 +660,44 @@
         }
     }
 
-    private void GoHome() => Navigation.NavigateTo(SessionEndedNote.Path, replace: true);
+    private void GoHome()
+    {
+        CloseDraft();
+        Navigation.NavigateTo(SessionEndedNote.Path, replace: true);
+    }
+
+    private void EndHere()
+    {
+        ended = true;
+        CloseDraft();
+    }
+
+    // Also without a step shown yet: a draft must not wait for a later session
+    private void CloseDraft()
+    {
+        draft?.Close();
+        draft = null;
+        if (Services.GetService<Drafts>() is { } drafts)
+        {
+            StepDraft.Forget(drafts);
+        }
+    }
+
+    // One per step, a new one drops what an earlier step or session left
+    private void KeepDraftFor(SessionInfo shown)
+    {
+        if (!shown.Running)
+        {
+            CloseDraft();
+            return;
+        }
+
+        if (draft?.IsFor(shown.Id, shown.CurrentStep) != true)
+        {
+            draft?.Close();
+            draft = Services.GetService<Drafts>() is { } drafts ? new StepDraft(drafts, shown.Id, shown.CurrentStep) : null;
+        }
+    }
 
     // Same call again with growing waits, Planning takes each one once
     private void StartAsking(Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle)
@@ -764,7 +810,7 @@
                 break;
             case { Result: CallResult.Ok, Value.Running: false }:
             case { Result: CallResult.NotFound }:
-                ended = true;
+                EndHere();
                 focusHeading = true;
                 break;
             case { Result: CallResult.Ok, Value: { } next } when next.CurrentStep > shown.CurrentStep:

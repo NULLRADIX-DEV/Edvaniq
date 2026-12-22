@@ -28,6 +28,13 @@ public sealed class Drafts
         }
     }
 
+    // Looks without taking it.
+    public T? Find<T>(string key)
+        where T : class =>
+        kept.GetValueOrDefault(key) as T;
+
+    public void Drop(string key) => kept.Remove(key);
+
     // Each draft comes back once.
     public T? Take<T>(string key)
         where T : class =>

@@ -1,6 +1,8 @@
 @using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.JSInterop
 @implements IDisposable
+@inject IServiceProvider Services
 @inject ICheckQuestions Checks
 @inject ILearningMaterial Material
 
@@ -49,7 +51,8 @@
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.Questions:
-        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow OnMoved="MovedAsync" OnGone="Gone" />
+        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow
+                       Resume="resume" Draft="Draft" OnMoved="MovedAsync" OnGone="Gone" />
         break;
     case ViewState.NoChecks:
         <section class="unit-no-checks" aria-labelledby="unit-no-checks-heading">
@@ -90,6 +93,10 @@
     [Parameter]
     public EventCallback OnTopicGone { get; set; }
 
+    // #398: keeps where the unit stood when the login runs out
+    [Parameter]
+    public StepDraft? Draft { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private DocumentLookup documents = default!;
     private Guid? loaded;
@@ -105,6 +112,7 @@
     private CallResult? checksFailure;
     private string? checksTrace;
     private QuestionRun? run;
+    private QuestionDraft? resume;
     private bool gone;
     private NewTopicUnitResult? result;
 
@@ -156,7 +164,7 @@
 
     protected override void OnInitialized() => documents = new DocumentLookup(Material);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (loaded == TopicId)
         {
@@ -171,7 +179,40 @@
         checksFailure = null;
         checksTrace = null;
         run = null;
+        resume = null;
         result = null;
+        if (Draft?.Take() is { Unit: { } unit } draft)
+        {
+            await GoOnFromAsync(unit, draft.Question);
+        }
+    }
+
+    // Same attempts as before the login, new ones would count answered questions twice
+    private async Task GoOnFromAsync(UnitDraft unit, QuestionDraft? open)
+    {
+        onChecks = true;
+        summaryShown = unit.SummaryShown;
+        checks = unit.Checks;
+        run = unit.Run;
+        resume = open;
+        result = unit.Result;
+        if (checks is null)
+        {
+            await LoadChecksAsync();
+        }
+        else if (result is not null)
+        {
+            focusDone = true;
+        }
+        else if (run is null)
+        {
+            focusNoChecks = true;
+        }
+        else
+        {
+            run.SkipGraded();
+            await MovedAsync();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -288,6 +329,11 @@
 
     public void Dispose()
     {
+        if (onChecks && !gone && Services.GetService<SessionWatch>() is { Ended: true })
+        {
+            Draft?.Keep(new UnitDraft(summaryShown, checks, run, result));
+        }
+
         life.Cancel();
         life.Dispose();
     }
