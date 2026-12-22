@@ -43,6 +43,27 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // no hint and no change if it fails, a hint already on screen has its own button
+    public async Task ReloadQuietlyAsync()
+    {
+        if (life.IsCancellationRequested || state != LoadState.Done)
+        {
+            return;
+        }
+
+        try
+        {
+            var outcome = await Learning.ListAsync(life.Token);
+            if (outcome.Result == CallResult.Ok && !life.IsCancellationRequested)
+            {
+                await OnLoaded.InvokeAsync(outcome.Value!);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     private async Task RetryAsync()
     {
         await LoadAsync();
