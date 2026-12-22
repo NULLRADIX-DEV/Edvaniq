@@ -5,6 +5,12 @@
 @* One source of a question or a summary (#351): the document with its pages, and on request the place in the
    original. Title and window are the user's text, Razor writes them as text, the mark is the only element around it. *@
 <div class="source">
+    <div role="@(Quiet && !retriedDocument ? null : "status")">
+        @if (DocumentFailed)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" TraceId="@documentOutcome!.TraceId" />
+        }
+    </div>
     @switch (documentOutcome?.Result)
     {
         case null:
@@ -65,9 +71,9 @@
                             }
                         }
                     }
-                    else if (section?.Result is not (null or CallResult.Ok or CallResult.NotFound or CallResult.SignedOut))
+                    else if (retryingSection || section?.Result is not (null or CallResult.Ok or CallResult.NotFound or CallResult.SignedOut))
                     {
-                        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadSectionAsync" />
+                        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetrySectionAsync" />
                     }
                 </div>
             }
@@ -84,12 +90,11 @@
                 <p class="source-hint">@FeedbackTexts.Sources.CannotOpen</p>
             }
             break;
-        case CallResult.SignedOut:
-            break;
-        default:
-            <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" TraceId="@documentOutcome.TraceId" />
-            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadDocumentAsync" />
-            break;
+    }
+
+    @if (DocumentFailed || retryingDocument)
+    {
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryDocumentAsync" />
     }
 </div>
 
@@ -101,6 +106,11 @@
     private CallOutcome<SectionSource>? section;
     private bool open;
     private bool loadingSection;
+
+    // The button stays while the call it started runs.
+    private bool retryingDocument;
+    private bool retryingSection;
+    private bool retriedDocument;
     private (Guid, Guid?)? loaded;
 
     [Parameter, EditorRequired]
@@ -119,6 +129,12 @@
     [Parameter]
     public int? PageTo { get; set; }
 
+    // One of several sources below each other: they fail together, only the first says so.
+    [Parameter]
+    public bool Quiet { get; set; }
+
+    private bool DocumentFailed => documentOutcome is { Result: not (CallResult.Ok or CallResult.SignedOut) };
+
     private string? PagesText => PageFrom is { } from ? FeedbackTexts.Sources.Pages(from, PageTo) : null;
 
     protected override async Task OnParametersSetAsync()
@@ -132,6 +148,19 @@
         open = false;
         section = null;
         await LoadDocumentAsync();
+    }
+
+    private async Task RetryDocumentAsync()
+    {
+        retryingDocument = retriedDocument = true;
+        try
+        {
+            await LoadDocumentAsync();
+        }
+        finally
+        {
+            retryingDocument = false;
+        }
     }
 
     private async Task LoadDocumentAsync()
@@ -156,6 +185,19 @@
         if (open && section?.Result != CallResult.Ok)
         {
             await LoadSectionAsync();
+        }
+    }
+
+    private async Task RetrySectionAsync()
+    {
+        retryingSection = true;
+        try
+        {
+            await LoadSectionAsync();
+        }
+        finally
+        {
+            retryingSection = false;
         }
     }
 

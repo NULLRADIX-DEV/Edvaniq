@@ -26,6 +26,7 @@
 
 .plan-details {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-3);
     color: var(--color-ink-muted);
 }

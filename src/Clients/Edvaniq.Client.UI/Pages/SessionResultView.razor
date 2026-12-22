@@ -76,14 +76,13 @@
     </div>
 }
 
-@switch (State)
+@if (State == ViewState.LoadFailed || retrying)
 {
-    case ViewState.Slow:
-        <StateActions ActionText="@FeedbackTexts.SessionReport.CheckAgain" OnAction="WaitAsync" />
-        break;
-    case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="WaitAsync" />
-        break;
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+else if (State == ViewState.Slow)
+{
+    <StateActions ActionText="@FeedbackTexts.SessionReport.CheckAgain" OnAction="WaitAsync" />
 }
 
 @code {
@@ -101,6 +100,9 @@
     private Guid? loaded;
     private Dictionary<Guid, string> names = [];
     private bool waiting;
+
+    // Until the first report is back, from then on the view only waits for the mastery.
+    private bool retrying;
     private SessionReport? report;
     private CallOutcome<SessionReport>? failure;
 
@@ -198,6 +200,19 @@
         _ => null,
     };
 
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        try
+        {
+            await WaitAsync();
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
+
     // Waits for the complete report, again from the start after the limit or a failure.
     private async Task WaitAsync()
     {
@@ -232,6 +247,7 @@
             _ = view.InvokeAsync(() =>
             {
                 view.report = value;
+                view.retrying = false;
                 view.StateHasChanged();
             });
     }

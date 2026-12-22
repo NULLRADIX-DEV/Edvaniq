@@ -11,7 +11,7 @@ public sealed class ShellScanTests(WebShell shell)
 
     public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", NotFound]);
 
-    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen"]);
+    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/plan", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen"]);
 
     public static TheoryData<string, int> Login { get; } = Combine(["/login"]);
 
@@ -92,6 +92,11 @@ public sealed class ShellScanTests(WebShell shell)
         if (path == "/")
         {
             await Assertions.Expect(page.Locator(".plan-blocks")).ToContainTextAsync("Photosynthese");
+        }
+
+        if (path == "/plan")
+        {
+            await Assertions.Expect(page.Locator(".week-days")).ToContainTextAsync("Photosynthese");
         }
 
         if (path == "/lernziele")

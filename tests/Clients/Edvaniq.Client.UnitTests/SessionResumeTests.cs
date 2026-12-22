@@ -305,6 +305,56 @@ public sealed class SessionResumeTests : BunitContext
         Assert.DoesNotContain(TraceId, view.Markup, StringComparison.Ordinal);
     }
 
+    // #425: a double click, or a click while the runner itself is asking, stays one call
+    [Theory]
+    [InlineData("start", false)]
+    [InlineData("start", true)]
+    [InlineData("abort", false)]
+    [InlineData("abort", true)]
+    public async Task Retry_IsOneCall(string call, bool runnerIsAsking)
+    {
+        if (!runnerIsAsking)
+        {
+            Services.AddSingleton(new RetryTiming(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), TimeSpan.Zero, TimeSpan.Zero));
+        }
+
+        var (first, second) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var sessions = Running(step: 1).Answer(call, CallOutcome<SessionInfo>.Failed(TraceId));
+        (sessions.GatedCall, sessions.Gate) = (call, first);
+        var view = RenderRunner(sessions);
+        if (call == "abort")
+        {
+            view.Find(".runner-abort-button").Click();
+            view.Find(".runner-abort-confirm").Click();
+        }
+
+        sessions.Gate = second;
+        first.SetResult();
+        view.WaitForAssertion(() => Assert.Single(view.FindAll(".runner-status ~ .state-actions")), Wait);
+        while (runnerIsAsking && Count() < 2)
+        {
+            await Task.Delay(10, Xunit.TestContext.Current.CancellationToken);
+        }
+
+        var retry = view.Find(".runner-status ~ .state-actions button");
+        var clicks = Task.WhenAll(retry.ClickAsync(new()), retry.ClickAsync(new()));
+        if (!runnerIsAsking)
+        {
+            Assert.Equal(FeedbackTexts.Connection.Retrying, view.Find(".runner-status ~ .state-actions button").TextContent);
+        }
+
+        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(2, Count());
+
+        second.SetResult();
+        await clicks;
+        view.WaitForAssertion(() => Assert.Empty(view.FindAll(".runner-status ~ .state-actions")), Wait);
+        await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(2, Count());
+
+        int Count() => sessions.Calls.Count(made => made.StartsWith(call, StringComparison.Ordinal));
+    }
+
     private static FakeSessions Running(int step) =>
         new(FakeSessions.Of(Review, Unit, Quiz) with { Existing = true, CurrentStep = step });
 
