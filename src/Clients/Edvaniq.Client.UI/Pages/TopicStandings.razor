@@ -19,7 +19,10 @@
             break;
         case LoadState.Failed:
             <ConnectionProblem Title="@FeedbackTexts.Progress.LoadFailed" Problem="@trace">
-                <p>@FeedbackTexts.Progress.TopicsStillThere</p>
+                @if (FailedHint is not null)
+                {
+                    <p>@FailedHint</p>
+                }
             </ConnectionProblem>
             break;
     }
@@ -40,6 +43,10 @@
 
     [Parameter, EditorRequired]
     public EventCallback<IReadOnlyList<TopicProgress>> OnLoaded { get; set; }
+
+    // What still works on this page without the mastery.
+    [Parameter]
+    public string? FailedHint { get; set; }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

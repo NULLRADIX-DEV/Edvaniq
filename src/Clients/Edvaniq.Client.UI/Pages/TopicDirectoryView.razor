@@ -6,6 +6,7 @@
 @inject ILearningGoals Goals
 @inject IServiceProvider Services
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 @* All topics on two levels, each opens to its key terms, its sources and what the user can do with it (#295). Hidden ones
    sit apart at the end and can come back from there. A new topic goes in at the top. *@
@@ -118,7 +119,7 @@
 
     @if (topics.Count > 0 || hidden.Count > 0)
     {
-        <TopicStandings @ref="standingsLoader" OnLoaded="TakeStandings" />
+        <TopicStandings @ref="standingsLoader" OnLoaded="TakeStandings" FailedHint="@FeedbackTexts.Progress.TopicsStillThere" />
     }
 
     @if (topics.Count > 0)
@@ -127,7 +128,7 @@
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
-                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Standing="standings.GetValueOrDefault(topic.Id)" Loader="loader" Life="life.Token">
+                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
@@ -141,7 +142,7 @@
                                     {
                                         <li @key="subtopic.Id">
                                             <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3"
-                                                        Standing="standings.GetValueOrDefault(subtopic.Id)" Loader="loader" Life="life.Token">
+                                                        Standing="standings.GetValueOrDefault(subtopic.Id)" StartOpen="startOpen.Contains(subtopic.Id)" Loader="loader" Life="life.Token">
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                 OnHide="() => HideAsync(subtopic.Id, subtopic.Name, 0)"
@@ -254,6 +255,10 @@
     private ElementReference undoButton;
     private ElementReference retryButton;
 
+    // The topic a link leads to, null once the page went there.
+    private Guid? target;
+    private IReadOnlyList<Guid> startOpen = [];
+
     private Focus focusNext;
     private Guid focusTopic;
 
@@ -261,7 +266,15 @@
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
-    protected override Task OnInitializedAsync() => LoadAsync(quiet: false);
+    // Opens this topic and puts the focus on it, once.
+    [Parameter]
+    public Guid? Target { get; set; }
+
+    protected override Task OnInitializedAsync()
+    {
+        target = Target;
+        return LoadAsync(quiet: false);
+    }
 
     // LearningEngine may still leave out a topic already back
     private void TakeStandings(IReadOnlyList<TopicProgress> loaded)
@@ -392,6 +405,25 @@
         }
 
         state = ViewState.Shown;
+        GoToTarget();
+    }
+
+    // The address loses the topic, or the way back would jump there again.
+    private void GoToTarget()
+    {
+        if (target is not { } id)
+        {
+            return;
+        }
+
+        target = null;
+        if (topics.FirstOrDefault(topic => topic.Id == id || topic.Subtopics.Any(subtopic => subtopic.Id == id)) is { } upper)
+        {
+            startOpen = [upper.Id, id];
+            FocusTopic(id);
+        }
+
+        Navigation.NavigateTo(TopicDirectory.Path, replace: true);
     }
 
     private async Task AddTopicAsync()
@@ -561,11 +593,16 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var target = focusNext;
+        var next = focusNext;
         focusNext = Focus.None;
+        if (next == Focus.Topic)
+        {
+            startOpen = [];
+        }
+
         try
         {
-            switch (target)
+            switch (next)
             {
                 case Focus.Undo when undo is not null:
                     await undoButton.FocusAsync();
