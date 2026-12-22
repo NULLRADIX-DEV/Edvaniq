@@ -14,7 +14,7 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
     private const int Tries = 5;
 
     public Task<Card?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.Id == id, cancellationToken);
+        db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.Id == id && card.FlaggedAt == null, cancellationToken);
 
     public async Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken)
     {

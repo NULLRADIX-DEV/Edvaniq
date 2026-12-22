@@ -106,6 +106,24 @@ public sealed class DueCardTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal(Ids(card), await DueAsync(_alice, Today));
     }
 
+    [Fact]
+    public async Task FlaggedCards_AreNotDue()
+    {
+        await TopicsAreAsync(1, shown: [_topic]);
+        var card = await AddCardAsync(_alice, _topic);
+        foreach (var flagged in new[]
+        {
+            Card.Create(Guid.NewGuid(), _alice, _topic, "Frage", "Antwort", Seed.Now),
+            Card.Create(Guid.NewGuid(), _alice, _topic, "Frage", "Antwort", Seed.Now),
+        })
+        {
+            flagged.Flag(Seed.Now);
+            await StoreAsync(flagged);
+        }
+
+        Assert.Equal(Ids(card), await DueAsync(_alice, Today));
+    }
+
     // Rated the given number of days after Seed.Now.
     private async Task<Card> AddCardAsync(string owner, Guid topic, params (CardRating Rating, int Day)[] reviews)
     {

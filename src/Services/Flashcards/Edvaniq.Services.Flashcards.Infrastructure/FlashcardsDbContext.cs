@@ -19,9 +19,9 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
     public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
 
-    // Own cards that may be learned. Without a known, shown topic a card pauses.
+    // Own cards that may be learned. A flagged one pauses, and one without a known, shown topic.
     public IQueryable<Card> LearnableCards =>
-        Cards.Where(card => KnownTopics.Any(topic => topic.TopicId == card.TopicId && !topic.Hidden));
+        Cards.Where(card => card.FlaggedAt == null && KnownTopics.Any(topic => topic.TopicId == card.TopicId && !topic.Hidden));
 
     // New cards and those whose day has come.
     public IQueryable<Card> DueCards(DateOnly studyDay) =>
@@ -33,6 +33,9 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         card.Property(entry => entry.Id).ValueGeneratedNever();
         card.Property(entry => entry.Front).HasMaxLength(Card.FrontMaxLength);
         card.Property(entry => entry.Back).HasMaxLength(Card.BackMaxLength);
+
+        // Two flags at once: the later one updates no row and sends no second ItemFlagged.
+        card.Property(entry => entry.FlaggedAt).IsConcurrencyToken();
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
         card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
 

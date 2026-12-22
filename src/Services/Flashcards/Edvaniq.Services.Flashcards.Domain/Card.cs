@@ -59,6 +59,9 @@ public sealed class Card : IOwnedByUser
             ? new CardMemory(stability, difficulty, lastReview)
             : null;
 
+    // When the user flagged the card as wrong or inappropriate, UTC. It's paused from then on.
+    public DateTime? FlaggedAt { get; private set; }
+
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
         new(id, ownerId, topicId, front, back, createdAt, null);
 
@@ -95,5 +98,17 @@ public sealed class Card : IOwnedByUser
 
         (Front, Back) = (front, back);
         (Stability, Difficulty, LastReviewOn, DueOn) = (null, null, null, null);
+    }
+
+    // Only the first flag counts, false if the card already has one.
+    public bool Flag(DateTime now)
+    {
+        if (FlaggedAt is not null)
+        {
+            return false;
+        }
+
+        FlaggedAt = Microseconds.Of(now);
+        return true;
     }
 }

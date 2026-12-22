@@ -21,6 +21,8 @@ public static class InfrastructureExtensions
     {
         builder.Services.AddMySqlDbContext<FlashcardsDbContext>(DatabaseName);
         builder.Services.AddScoped<ICards, Cards>();
+        builder.Services.AddScoped<IFlaggedCards, FlaggedCards>();
+        builder.Services.AddScoped<CardFlagging>();
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
         builder.Services.AddScoped<IAnswers, Answers>();
         builder.Services.AddScoped<CardReviews>();
