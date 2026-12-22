@@ -54,9 +54,9 @@ internal sealed class BackendTokens(
 
     private async Task<CachedToken> FetchAsync()
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(application.ApplicationStopping);
-        timeout.CancelAfter(FetchTimeout);
-        var cancellationToken = timeout.Token;
+        using var timeout = new CancellationTokenSource(FetchTimeout, time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, application.ApplicationStopping);
+        var cancellationToken = either.Token;
 
         // Taken before the request, so the time the request takes counts against the token.
         var requestedAt = time.GetUtcNow();
