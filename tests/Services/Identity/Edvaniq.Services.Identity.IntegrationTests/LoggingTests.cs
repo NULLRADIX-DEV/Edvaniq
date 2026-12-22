@@ -117,6 +117,37 @@ public sealed partial class LoggingTests(IdentityDatabase database) : IClassFixt
         identity.Logs.AssertNone(password, newPassword, wrongPassword, rejectedPassword, hash, hash.Split('$')[^1], token, identity.ClientSecret);
     }
 
+    // #534: neither who it was nor what they typed gets into the log.
+    [Fact]
+    public async Task AccountDeletion_LogsNothingOfThePerson()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var email = $"geht-{Guid.NewGuid():N}@example.org";
+        var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+        var wrongPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+        await using var identity = new IdentityFactory(
+            new Dictionary<string, string?> { [WebHostDefaults.EnvironmentKey] = Environments.Production },
+            connectionString: database.ConnectionString);
+        var user = Domain.Account.CreateUser(email, $"Fuchs{RandomNumberGenerator.GetHexString(8)}", 1990, PasswordHasher.Hash(password), DateTime.UtcNow);
+        user.Confirm(DateTime.UtcNow);
+        using (var scope = identity.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.Accounts.Add(user);
+            await db.SaveChangesAsync(cancel);
+        }
+
+        using var login = await identity.LoginAsync(email, password);
+        var token = (await login.Content.ReadFromJsonAsync<Dictionary<string, object>>(cancel))!["access_token"].ToString()!;
+        using var client = PasswordChangeTests.ClientWith(identity, token);
+        using var wrong = await client.PostAsJsonAsync("/accounts/deletion", new { currentPassword = wrongPassword }, cancel);
+        using var deleted = await client.PostAsJsonAsync("/accounts/deletion", new { currentPassword = password }, cancel);
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.NoContent), (wrong.StatusCode, deleted.StatusCode));
+        Assert.NotEmpty(identity.Logs.Entries);
+        identity.Logs.AssertNone(email, user.Pseudonym!, user.Id.ToString("D"), password, wrongPassword, user.PasswordHash, token);
+    }
+
     // #314: the way of a new person, from the invite code over the mail with the link to the first login by address.
     // Nothing they typed or got gets into the log: address, password, pseudonym, year of birth, code, link and token.
     [Fact]

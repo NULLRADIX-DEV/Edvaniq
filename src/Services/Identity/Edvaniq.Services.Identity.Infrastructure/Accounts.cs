@@ -50,6 +50,20 @@ internal sealed class Accounts(IdentityDbContext db) : IAccounts
             return false;
         }
     }
+
+    public async Task<bool> SaveUnlessGoneAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
 }
 
 // A transaction on Identity's database. Every save in it joins it (ServiceDbContext saves in a transaction of its own

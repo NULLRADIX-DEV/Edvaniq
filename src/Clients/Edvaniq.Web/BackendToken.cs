@@ -18,6 +18,9 @@ public static class BackendToken
 {
     public const string MetadataKey = "BackendToken";
 
+    // On the route that deletes the account, with a 204 every login of it ends.
+    public const string EndsAccountKey = "EndsAccount";
+
     private const string UserTokenSent = "edvaniq-user-token-sent";
 
     public static IReverseProxyBuilder AddBackendToken(this IReverseProxyBuilder proxy)
@@ -55,6 +58,10 @@ public static class BackendToken
 
             context.AddRequestTransform(AddTokenAsync);
             context.AddResponseTransform(EndRejectedLoginAsync);
+            if (context.Route.Metadata.GetValueOrDefault(EndsAccountKey) == "true")
+            {
+                context.AddResponseTransform(EndDeletedAccountAsync);
+            }
         });
 
         return proxy;
@@ -69,6 +76,15 @@ public static class BackendToken
             && transform.HttpContext.Items.ContainsKey(UserTokenSent))
         {
             await WebSession.EndLoginAsync(transform.HttpContext);
+        }
+    }
+
+    private static async ValueTask EndDeletedAccountAsync(ResponseTransformContext transform)
+    {
+        if (transform.ProxyResponse?.StatusCode == System.Net.HttpStatusCode.NoContent
+            && transform.HttpContext.Items.ContainsKey(UserTokenSent))
+        {
+            await WebSession.EndAccountAsync(transform.HttpContext);
         }
     }
 

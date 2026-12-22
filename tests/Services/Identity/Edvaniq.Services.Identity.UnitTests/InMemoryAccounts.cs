@@ -24,6 +24,8 @@ internal sealed class InMemoryAccounts : IAccounts
 
     public Task<bool> SaveUnlessTakenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
+    public Task<bool> SaveUnlessGoneAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
     public Task LockByEmailAsync(string email, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<IReadOnlyList<Account>> AwaitingApprovalAsync(CancellationToken cancellationToken) =>
