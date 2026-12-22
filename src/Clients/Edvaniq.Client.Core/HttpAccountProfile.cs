@@ -29,6 +29,8 @@ public sealed class HttpAccountProfile(HttpClient http) : IAccountProfile
         return name;
     }
 
+    public void Forget() => known = null;
+
     private async Task<string?> LoadAsync(CancellationToken cancellationToken)
     {
         try

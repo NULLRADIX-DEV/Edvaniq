@@ -55,6 +55,16 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
     }
 
+    // #536: no number for the backups, only what is sure
+    [Fact]
+    public void Notice_SaysHowToDeleteTheAccount()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("Du kannst dein Konto in den Einstellungen selbst löschen.", text);
+        Assert.Contains("In Sicherungskopien bleiben die Daten noch eine Weile, bis die Kopien gelöscht werden.", text);
+    }
+
     // The retention of learning records (Q27, #365).
     [Fact]
     public void Notice_NamesTheRetentionOfLearningRecords()

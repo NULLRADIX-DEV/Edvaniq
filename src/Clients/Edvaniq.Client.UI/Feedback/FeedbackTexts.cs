@@ -1114,6 +1114,68 @@ public static class FeedbackTexts
         public const string AccountGone = "Dein Passwort wurde nicht geändert. Dieses Konto gibt es nicht mehr.";
     }
 
+    // #536: nothing here claims more than the client knows
+    public static class Deletion
+    {
+        public const string Heading = "Konto löschen";
+
+        public const string Intro = "Du kannst dein Konto jederzeit selbst löschen. Auf der nächsten Seite steht zuerst, was dabei passiert.";
+
+        public const string WhatGoes = "Das wird gelöscht:";
+
+        public static readonly IReadOnlyList<string> Items =
+        [
+            "dein Konto mit E-Mail-Adresse, Spitzname und Geburtsjahr",
+            "deine Lernziele und dein Plan",
+            "deine Texte und Dateien mit den Themen, Fragen und Zusammenfassungen daraus",
+            "deine Antworten und dein Lernstand",
+        ];
+
+        public const string Consequences = "Du wirst überall abgemeldet. Deine Daten werden kurz danach gelöscht. In Sicherungskopien bleiben sie noch eine Weile, dann verschwinden sie auch dort.";
+
+        public const string NewAccount = "Für ein neues Konto brauchst du einen neuen Einladungscode.";
+
+        public const string PasswordLabel = "Dein Passwort";
+
+        public const string PasswordHint = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public const string PasswordMissing = "Gib dein Passwort ein, um dein Konto zu löschen.";
+
+        public const string Confirm = "Konto endgültig löschen";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string PasswordInvalid = "Dein Passwort stimmt nicht. Dein Konto wurde nicht gelöscht.";
+
+        public const string Locked = "Zu viele Versuche. Dein Konto wurde nicht gelöscht. Versuch es später noch einmal.";
+
+        public const string TeamAccount = "Dieses Konto verwaltet das Edvaniq-Team. Du kannst es nicht selbst löschen.";
+
+        public const string Refused = "Dein Konto wurde nicht gelöscht. Versuch es später noch einmal.";
+
+        public const string Unclear = "Wir haben keine Antwort bekommen. Vielleicht ist dein Konto schon gelöscht, vielleicht noch nicht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string DoneHeading = "Dein Konto ist gelöscht";
+
+        public const string Done = "Du bist abgemeldet. Deine übrigen Daten werden jetzt gelöscht. In Sicherungskopien bleiben sie noch eine Weile. Danke, dass du Edvaniq ausprobiert hast.";
+
+        public const string ToStart = "Zur Startseite";
+
+        public const string SignedOutHeading = "Du bist abgemeldet";
+
+        public const string SignedOutUnclear = "Wir wissen nicht sicher, ob dein Konto gelöscht ist. Melde dich an, um es zu prüfen: Klappt das mit deinem richtigen Passwort nicht mehr, ist dein Konto sehr wahrscheinlich gelöscht.";
+
+        public const string ToLogin = "Anmelden";
+
+        public const string Neutral = "Eine Bestätigung steht hier nur direkt nach dem Löschen. Hast du dein Konto gerade gelöscht, bleibt es dabei.";
+
+        public const string StillSignedIn = "Du bist angemeldet. Dein Konto kannst du in den Einstellungen löschen.";
+
+        public const string ToSettings = "Zu den Einstellungen";
+    }
+
     // The overview of the learning goals.
     public static class GoalList
     {

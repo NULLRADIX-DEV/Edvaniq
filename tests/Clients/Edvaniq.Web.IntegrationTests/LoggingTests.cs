@@ -94,6 +94,27 @@ public sealed class LoggingTests
         web.Logs.AssertNone(email, email.Split('@')[0], password, code, pseudonym, confirmation, web.ClientSecret);
     }
 
+    // #536: the password that confirms a deletion stays out of the log, whatever the answer.
+    [Theory]
+    [InlineData(StatusCodes.Status204NoContent)]
+    [InlineData(StatusCodes.Status400BadRequest)]
+    [InlineData(StatusCodes.Status503ServiceUnavailable)]
+    public async Task AccountDeletion_LogsNoPassword(int status)
+    {
+        var password = $"passwort-{Guid.NewGuid():N}";
+        await using var gateway = await StubService.StartAsync("gateway-stub");
+        gateway.Fail("POST", "/identity/accounts/deletion", status);
+        await using var web = new WebFactory(gateway.Address, configure: builder => builder.UseEnvironment("Production"));
+        using var browser = web.CreateBrowser(handleCookies: false);
+        browser.DefaultRequestHeaders.Add("Cookie", await LoginTests.LoginCookieAsync(browser));
+
+        using var response = await browser.PostAsJsonAsync("/api/identity/accounts/deletion", new { currentPassword = password }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.NotEmpty(web.Logs.Entries);
+        web.Logs.AssertNone(password);
+    }
+
     // Without a token the browser gets a problem. The warning names its trace and why, still without a secret.
     [Fact]
     public async Task NoToken_TheWarningNamesTheTraceOfTheProblem_AndNoSecret()

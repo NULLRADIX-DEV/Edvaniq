@@ -93,6 +93,25 @@ public sealed class AccountDeletionRouteTests
         Assert.Equal(HttpStatusCode.Unauthorized, await UserStatusAsync(browser, other));
     }
 
+    // #536: Back or a bookmark after the deletion ends at the login.
+    [Fact]
+    public async Task Deleted_AProtectedPageLeadsToTheLogin()
+    {
+        await using var gateway = await StubService.StartAsync("gateway-stub");
+        await using var web = new WebFactory(gateway.Address);
+        using var browser = web.CreateBrowser();
+        await LoginTests.LoginCookieAsync(browser);
+        gateway.Fail("POST", BackendPath, StatusCodes.Status204NoContent);
+        using var before = await browser.GetAsync("/einstellungen", TestContext.Current.CancellationToken);
+
+        using var deleted = await DeleteAsync(browser);
+        using var after = await browser.GetAsync("/einstellungen", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.Found, after.StatusCode);
+        Assert.Contains("/login?returnUrl=", after.Headers.Location!.OriginalString);
+    }
+
     // Nothing was deleted, so nobody is signed out.
     [Theory]
     [InlineData(StatusCodes.Status400BadRequest)]

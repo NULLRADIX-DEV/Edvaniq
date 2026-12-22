@@ -5,4 +5,7 @@ public interface IAccountProfile
 {
     // Null if there is no name right now, another account key asks again
     Task<string?> NameAsync(string account, CancellationToken cancellationToken = default);
+
+    // The account is gone, its name goes too
+    void Forget();
 }

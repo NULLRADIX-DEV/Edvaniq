@@ -17,6 +17,7 @@ public class ClientPagesTests
         ["/konto/bestaetigen"] = "the link from the mail confirms an account before its first login",
         ["/konto/passwort-vergessen"] = "someone who forgot the password can't sign in",
         ["/konto/passwort-neu"] = "the link from the reset mail sets a new password",
+        ["/konto/loeschung"] = "after the deletion there is no account left to sign in with",
         ["/nutzungsbedingungen"] = "terms, the same for everyone",
         ["/datenschutz"] = "privacy notice, the same for everyone",
         ["/open-source"] = "license list, the same for everyone",

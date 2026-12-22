@@ -1,0 +1,14 @@
+.deletion-form {
+    max-width: 24rem;
+}
+
+.deletion-form .button {
+    min-height: 2.75rem;
+    margin-top: var(--space-4);
+}
+
+.deletion-cancel {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}

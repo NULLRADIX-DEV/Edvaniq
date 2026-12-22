@@ -306,6 +306,7 @@ public sealed partial class LoginTests
     [InlineData("/konto/bestaetigen")]
     [InlineData("/konto/passwort-vergessen")]
     [InlineData("/konto/passwort-neu")]
+    [InlineData("/konto/loeschung")]
     [InlineData("/nutzungsbedingungen")]
     [InlineData("/datenschutz")]
     [InlineData("/open-source")]

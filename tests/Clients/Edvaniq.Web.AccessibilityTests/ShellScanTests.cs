@@ -9,9 +9,9 @@ public sealed class ShellScanTests(WebShell shell)
 {
     private const string NotFound = "/there-is-no-such-page";
 
-    public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", NotFound]);
+    public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", NotFound]);
 
-    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/plan", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen"]);
+    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/plan", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen", "/einstellungen/konto-loeschen"]);
 
     public static TheoryData<string, int> Login { get; } = Combine(["/login"]);
 
@@ -112,6 +112,11 @@ public sealed class ShellScanTests(WebShell shell)
         if (path == "/einstellungen")
         {
             await Assertions.Expect(page.Locator("#budget-minutes")).ToHaveValueAsync("60");
+        }
+
+        if (path == "/einstellungen/konto-loeschen")
+        {
+            await Assertions.Expect(page.Locator("#deletion-password")).ToBeVisibleAsync();
         }
 
         if (path == "/themen/verzeichnis")
