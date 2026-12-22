@@ -93,13 +93,18 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
         Guid sessionId, Guid topicId, CancellationToken cancellationToken)
     {
         var checks = db.Attempts.Where(attempt => attempt.SessionId == sessionId && attempt.TopicId == topicId && attempt.CheckPosition != null);
+
+        // Checked first, a set saved in between would look empty otherwise
+        if (!await checks.AnyAsync(cancellationToken))
+        {
+            return null;
+        }
+
         var rows = await db.AskedQuestions(checks)
             .AsNoTracking()
             .OrderBy(row => row.Attempt.CheckPosition)
             .ToListAsync(cancellationToken);
-        return rows.Count > 0 || await checks.AnyAsync(cancellationToken)
-            ? [.. rows.Select(row => (row.Attempt, row.Question))]
-            : null;
+        return [.. rows.Select(row => (row.Attempt, row.Question))];
     }
 
     public async Task<bool> TryAddChecksAsync(IReadOnlyList<Attempt> checks, CancellationToken cancellationToken)

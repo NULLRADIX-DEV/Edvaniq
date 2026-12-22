@@ -105,12 +105,17 @@ public sealed class PlainTextLearningPageTests(WebShell shell)
             createdAt = new DateTime(2026, 11, 15, 9, 0, 0, DateTimeKind.Utc),
             sources = Array.Empty<object>(),
         }));
-        await browser.RouteAsync("**/api/assessment/check-questions", route => PlainText.FulfillAsync(route, new
+        var made = false;
+        await browser.RouteAsync("**/api/assessment/check-questions", route =>
         {
-            topicId = Material.LightReactionId,
-            status = "ready",
-            questions = new[] { Question(Check) },
-        }));
+            made |= !JsonDocument.Parse(route.Request.PostData!).RootElement.TryGetProperty("startedOnly", out _);
+            return PlainText.FulfillAsync(route, new
+            {
+                topicId = Material.LightReactionId,
+                status = made ? "ready" : "notStarted",
+                questions = made ? new[] { Question(Check) } : [],
+            });
+        });
         await browser.RouteAsync("**/api/assessment/quizzes", route => PlainText.FulfillAsync(route, new
         {
             id = Guid.NewGuid(),
