@@ -189,6 +189,46 @@ public sealed class LoginTests(IdentityDatabase database) : IClassFixture<Identi
         Assert.Equal(HttpStatusCode.OK, open.StatusCode);
     }
 
+    // #485: the lock counts per login, guessing from many addresses doesn't get around it.
+    [Fact]
+    public async Task FailedLogins_FromDifferentAddresses_LockTheLogin()
+    {
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString);
+        await CreateAccountAsync(identity, "hunted");
+
+        var statuses = new List<int>();
+        for (var attempt = 0; attempt <= LoginLock.MaxFailures; attempt++)
+        {
+            var password = attempt < LoginLock.MaxFailures ? "the wrong password" : Password;
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["grant_type"] = "password",
+                ["client_id"] = IdentityFactory.ClientId,
+                ["client_secret"] = identity.ClientSecret,
+                ["username"] = "hunted",
+                ["password"] = password,
+            });
+            var body = await form.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+            var address = $"203.0.113.{attempt + 1}";
+            var answer = await identity.Server.SendAsync(
+                context =>
+                {
+                    context.Connection.RemoteIpAddress = IPAddress.Parse(address);
+                    context.Request.Method = "POST";
+                    context.Request.Path = "/connect/token";
+                    context.Request.Headers["X-Forwarded-For"] = address;
+                    context.Request.ContentType = "application/x-www-form-urlencoded";
+                    context.Request.ContentLength = body.Length;
+                    context.Request.Body = new MemoryStream(body);
+                },
+                TestContext.Current.CancellationToken);
+            statuses.Add(answer.Response.StatusCode);
+        }
+
+        Assert.All(statuses.SkipLast(1), status => Assert.Equal(400, status));
+        Assert.Equal(429, statuses[^1]);
+    }
+
     // Failures further apart than the window don't add up, and a login that goes through starts counting anew.
     [Fact]
     public async Task FailuresApart_OrBeforeASuccess_DontLock()
