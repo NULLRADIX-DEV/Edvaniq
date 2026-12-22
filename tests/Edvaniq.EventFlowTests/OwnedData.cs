@@ -17,6 +17,7 @@ internal static class OwnedData
         ["knowledge"] = services.QueryKnowledge(db => RowsIn(db, user)),
         ["assessment"] = services.QueryAssessment(db => RowsIn(db, user)),
         ["learningengine"] = services.QueryLearningEngine(db => RowsIn(db, user)),
+        ["flashcards"] = services.QueryFlashcards(db => RowsIn(db, user)),
     };
 
     private static List<string> RowsIn(DbContext db, string user) =>

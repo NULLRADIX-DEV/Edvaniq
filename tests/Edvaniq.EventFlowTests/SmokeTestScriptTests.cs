@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
 
+using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +44,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         Assert.Contains("Walkthrough step 13/13: result", output, StringComparison.Ordinal);
         Assert.Contains("Walkthrough passed", output, StringComparison.Ordinal);
         Assert.DoesNotContain(password, output, StringComparison.Ordinal);
+        AddCard(user);
         Assert.All(OwnedData.Of(services, user), service => Assert.NotEmpty(service.Value));
 
         await browsers.DeleteAccountAsync(account, Cancel);
@@ -49,6 +52,16 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         await FlowSteps.WaitForAsync(
             () => Task.FromResult(OwnedData.Of(services, user).Values.All(rows => rows.Count == 0)), "A service kept data of the smoke account.");
         Assert.Equal(ofBob, OwnedData.Of(services, bob));
+    }
+
+    // Identity holds the account itself, every other service with a database may hold data of its user.
+    [Fact]
+    public void OwnedData_CoversEveryServiceWithADatabase()
+    {
+        var compose = File.ReadAllText(Path.Combine(Root(), "deploy", "compose.yml"));
+        var deployed = Regex.Matches(compose, "^  ([a-z]+)-migrate:", RegexOptions.Multiline).Select(match => match.Groups[1].Value);
+
+        Assert.Equal(deployed.Except(["identity"]).Order(), OwnedData.Of(services, "nobody").Keys.Order());
     }
 
     [Fact]
@@ -76,6 +89,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         await FlowSteps.WaitForAsync(
             () => Task.FromResult(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Any(record => record.OwnerId == user))),
             "LearningEngine never got the answer.");
+        AddCard(user);
         var data = OwnedData.Of(services, user);
         await FlowSteps.WaitForAsync(
             async () =>
@@ -89,6 +103,14 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         Assert.All(data, service => Assert.NotEmpty(service.Value));
         return data;
     }
+
+    // No endpoint creates cards yet.
+    private void AddCard(string user) =>
+        services.QueryFlashcards(db =>
+        {
+            db.Cards.Add(Card.Create(Guid.NewGuid(), user, Guid.NewGuid(), "Was spaltet Licht?", "Wasser", DateTime.UtcNow));
+            return db.SaveChanges();
+        });
 
     private async Task<Guid> PastedAsync(string user, CancellationToken stop)
     {
