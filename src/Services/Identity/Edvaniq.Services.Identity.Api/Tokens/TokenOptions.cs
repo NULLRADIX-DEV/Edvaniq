@@ -21,7 +21,7 @@ internal sealed class TokenOptions
     // A P-256 private key, PKCS#8 in Base64.
     public string SigningKey { get; set; } = "";
 
-    // Only while the key is changed: the key before, in the same form. Its public half stays in the key set.
+    // Only while the key is changed: the next or the previous key, published but never signing.
     public string? PreviousSigningKey { get; set; }
 
     // The clients by id: web, the web host, and content, Content's worker asking Knowledge.

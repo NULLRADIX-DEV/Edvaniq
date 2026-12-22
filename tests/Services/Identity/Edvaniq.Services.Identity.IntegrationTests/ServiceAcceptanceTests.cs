@@ -132,8 +132,11 @@ public sealed class ServiceAcceptanceTests(IdentityDatabase database) : IClassFi
 
     // A service with the token check from BuildingBlocks.Web and GET /me like Planning. Its key requests go to
     // Identity's test server instead of over the network.
-    private static async Task<WebApplication> StartServiceAsync(
-        IdentityFactory identity, string validIssuer = IdentityFactory.Issuer)
+    private static Task<WebApplication> StartServiceAsync(
+        IdentityFactory identity, string validIssuer = IdentityFactory.Issuer) =>
+        StartServiceAsync(identity.Server.CreateHandler(), validIssuer);
+
+    internal static async Task<WebApplication> StartServiceAsync(HttpMessageHandler identity, string validIssuer = IdentityFactory.Issuer)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -145,7 +148,7 @@ public sealed class ServiceAcceptanceTests(IdentityDatabase database) : IClassFi
         // Configure, not PostConfigure: the bearer's own post-configure step builds the key client from this handler.
         builder.Services.Configure<JwtBearerOptions>(
             JwtBearerDefaults.AuthenticationScheme,
-            options => options.BackchannelHttpHandler = identity.Server.CreateHandler());
+            options => options.BackchannelHttpHandler = identity);
 
         var app = builder.Build();
         app.UseAuthentication();
@@ -156,7 +159,7 @@ public sealed class ServiceAcceptanceTests(IdentityDatabase database) : IClassFi
         return app;
     }
 
-    private static Task<HttpResponseMessage> GetMeAsync(WebApplication service, string? token)
+    internal static Task<HttpResponseMessage> GetMeAsync(WebApplication service, string? token)
     {
         var client = service.GetTestClient();
         if (token is not null)
