@@ -116,10 +116,19 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<double?>("Difficulty")
+                        .HasColumnType("double");
+
+                    b.Property<DateTime?>("DueOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Front")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("LastReviewOn")
+                        .HasColumnType("date");
 
                     b.Property<string>("OwnerId")
                         .IsRequired()
@@ -130,12 +139,17 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<Guid?>("PairId")
                         .HasColumnType("char(36)");
 
+                    b.Property<double?>("Stability")
+                        .HasColumnType("double");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "DueOn");
 
                     b.HasIndex("OwnerId", "TopicId");
 

@@ -40,4 +40,4 @@ Die Intervalle wachsen schnell. Den Deckel bis zur Prüfung setzt #441 auf das f
 
 ## Nochmal
 
-Nach Nochmal kommt eine Karte am selben Lerntag wieder, in derselben Wiederholung. `Fsrs` nennt mindestens einen Tag, das Wiederbringen regelt deshalb #439.
+Nach Nochmal bleibt eine Karte am selben Lerntag fällig und kommt in derselben Wiederholung noch einmal. `Fsrs` nennt mindestens einen Tag, deshalb setzt `Card.Review` den Termin hier selbst. Bricht der Nutzer vorher ab, ist die Karte an den Tagen danach weiter fällig. Bewertet er sie am selben Lerntag noch mit Schwer, Gut oder Leicht, kommt sie frühestens am nächsten Lerntag wieder.
