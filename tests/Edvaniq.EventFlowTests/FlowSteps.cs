@@ -58,11 +58,7 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         using var pasted = await content.PostAsJsonAsync("/documents", text, cancellationToken);
         Assert.Equal(HttpStatusCode.Created, pasted.StatusCode);
         var documentId = (await pasted.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("id").GetGuid();
-
-        await ActivatorUtilities.CreateInstance<DocumentSplitter>(services.Content.Services).SplitAsync(documentId, cancellationToken);
-        await ActivatorUtilities.CreateInstance<DocumentAnalyzer>(services.Content.Services, Chat).AnalyzeAsync(documentId, cancellationToken);
-        var pools = ActivatorUtilities.CreateInstance<QuestionPools>(services.Content.Services, Chat);
-        await WaitForAsync(async () => await pools.FinishAsync(documentId, cancellationToken), "The worker never got the topics from Knowledge.");
+        await AnalyzeAsync(documentId, cancellationToken);
 
         var topics = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters()
             .Where(topic => topic.DocumentId == documentId).Select(topic => topic.Id).ToList());
@@ -79,6 +75,15 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         }
 
         return topics;
+    }
+
+    // The worker's rounds after the text is there, with the simulated AI.
+    public async Task AnalyzeAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        await ActivatorUtilities.CreateInstance<DocumentSplitter>(services.Content.Services).SplitAsync(documentId, cancellationToken);
+        await ActivatorUtilities.CreateInstance<DocumentAnalyzer>(services.Content.Services, Chat).AnalyzeAsync(documentId, cancellationToken);
+        var pools = ActivatorUtilities.CreateInstance<QuestionPools>(services.Content.Services, Chat);
+        await WaitForAsync(async () => await pools.FinishAsync(documentId, cancellationToken), "The worker never got the topics from Knowledge.");
     }
 
     // Asks a question of the topic and answers it right, with the solution read from Assessment's database.

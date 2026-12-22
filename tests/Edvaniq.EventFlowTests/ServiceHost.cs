@@ -8,9 +8,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.EventFlowTests;
 
-// One service as it runs, with the settings given (its database and the broker), trusting the tokens of TestTokens.
+// One service as it runs, with its database and the broker, trusting only TrustedKeys.
 // Services adds what a test hands the service in place of another one.
-public sealed class ServiceHost<TEntryPoint>(IReadOnlyDictionary<string, string> settings, Action<IServiceCollection>? services = null)
+public sealed class ServiceHost<TEntryPoint>(
+    IReadOnlyDictionary<string, string> settings, TrustedKeys keys, Action<IServiceCollection>? services = null)
     : WebApplicationFactory<TEntryPoint>
     where TEntryPoint : class
 {
@@ -30,7 +31,7 @@ public sealed class ServiceHost<TEntryPoint>(IReadOnlyDictionary<string, string>
                     options.TokenValidationParameters.ValidateIssuer = true;
                     options.TokenValidationParameters.ValidIssuer = null;
                     options.TokenValidationParameters.ValidIssuers = [TestTokens.Issuer];
-                    options.TokenValidationParameters.IssuerSigningKeys = [TestTokens.SigningKey];
+                    options.TokenValidationParameters.IssuerSigningKeyResolver = (_, _, _, _) => keys.Current;
                 });
             services?.Invoke(collection);
         });

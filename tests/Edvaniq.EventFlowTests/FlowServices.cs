@@ -45,6 +45,8 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public IReadOnlyList<Receiver> Receivers { get; private set; } = [];
 
+    public TrustedKeys Keys { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
         Knowledge = await StartAsync<knowledge::Program, KnowledgeInfra.KnowledgeDbContext>(KnowledgeInfra.InfrastructureExtensions.DatabaseName);
@@ -198,7 +200,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         settings ??= [];
         settings[$"ConnectionStrings:{database}"] = connectionString;
         settings[$"ConnectionStrings:{MessagingExtensions.NatsConnectionName}"] = nats.Url;
-        var host = new ServiceHost<TEntryPoint>(settings, services);
+        var host = new ServiceHost<TEntryPoint>(settings, Keys, services);
         hosts.Add(host);
 
         // The same synchronous call the migrate step makes. Services starts the host with the new database.
