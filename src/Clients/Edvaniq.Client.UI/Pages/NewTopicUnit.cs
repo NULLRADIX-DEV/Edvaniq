@@ -10,5 +10,5 @@ public enum SummaryState
     Gone,
 }
 
-// How a unit went on this device (#396). SummaryShown is null after a reload, Check without questions.
+// How a unit went on this device. SummaryShown is null after a reload, Check without questions.
 public sealed record NewTopicUnitResult(bool? SummaryShown, QuizTally? Check);

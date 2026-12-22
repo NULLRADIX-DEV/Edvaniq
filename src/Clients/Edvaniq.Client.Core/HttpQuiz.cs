@@ -155,7 +155,7 @@ internal sealed record CheckBody(
 
 internal sealed record CheckResponse(Guid TopicId, string Status, IReadOnlyList<CheckedQuestion> Questions);
 
-// Answered is null from a server that doesn't tell yet.
+// Answered is null from an older server.
 internal sealed record CheckedQuestion(
     Guid Id,
     Guid TopicId,
