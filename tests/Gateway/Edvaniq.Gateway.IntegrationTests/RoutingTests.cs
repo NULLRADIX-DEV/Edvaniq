@@ -18,12 +18,12 @@ public sealed class RoutingTests
     private static readonly string Token = TestTokens.Create("alice");
 
     // Every active service has its own prefix, which the gateway cuts off. The token arrives as the caller sent it.
-    // Assessment and LearningEngine have no endpoints yet, so a stub proves the way.
     [Theory]
     [InlineData("planning")]
     [InlineData("content")]
     [InlineData("knowledge")]
     [InlineData("assessment")]
+    [InlineData("flashcards")]
     [InlineData("learningengine")]
     public async Task ServiceRoute_ReachesItsService_WithoutPrefix_WithTheToken(string service)
     {
