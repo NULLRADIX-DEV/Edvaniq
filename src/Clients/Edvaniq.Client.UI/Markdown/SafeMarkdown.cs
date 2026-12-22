@@ -1,3 +1,5 @@
+using Edvaniq.Client.Core;
+
 using Markdig;
 using Markdig.Extensions.EmphasisExtras;
 using Markdig.Extensions.Tables;
@@ -29,7 +31,7 @@ public sealed class SafeMarkdown : ComponentBase
     private static readonly string[] Schemes = [Uri.UriSchemeHttp, Uri.UriSchemeHttps, Uri.UriSchemeMailto];
 
     [Parameter]
-    public string? Text { get; set; }
+    public MarkdownText Text { get; set; }
 
     // Only emphasis and code, for places that take no blocks and no links, like a legend or a label.
     [Parameter]
@@ -43,7 +45,7 @@ public sealed class SafeMarkdown : ComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        var text = Text ?? "";
+        var text = Text.RawMarkdown;
         MarkdownDocument document;
         try
         {

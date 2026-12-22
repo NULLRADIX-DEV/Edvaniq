@@ -196,14 +196,16 @@ public sealed class SummaryTests : BunitContext
         Assert.Equal(["Da."], Paragraphs(page));
     }
 
-    // AI text is only ever text: markup in it shows as written, each line is its own paragraph.
+    // Markdown shows formatted, HTML as written, headings sit below the page's own
     [Fact]
-    public void Text_IsShownAsText_LineByLine()
+    public void Text_IsShownAsSafeMarkdown()
     {
         var page = RenderPage(new FakeTopicSummaries()
-            .OnRequest(Ready(SummaryLength.Standard, "Erster <b>Absatz</b>.\n\n<script>alert(1)</script>\nDritter.")));
+            .OnRequest(Ready(SummaryLength.Standard, "# Titel\n\nErster <b>Absatz</b>.\n\n<script>alert(1)</script>\n\n**Dritter**.")));
 
         Assert.Equal(["Erster <b>Absatz</b>.", "<script>alert(1)</script>", "Dritter."], Paragraphs(page));
+        Assert.Equal("Titel", page.Find(".summary-text h2").TextContent);
+        Assert.Equal("Dritter", page.Find(".summary-text strong").TextContent);
         Assert.Empty(page.FindAll(".summary-text b"));
         Assert.Empty(page.FindAll(".summary-text script"));
     }
