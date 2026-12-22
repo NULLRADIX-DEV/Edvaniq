@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test after a deploy. The workflow Deploy runs it from outside, over the public address: the shell loads, and a
-# ping goes through web host, gateway and Planning into its database and back. The new release may still be warming
-# up, so the whole check gets a few tries. Then the walkthrough runs once with the throwaway account the workflow made
-# for this run (SMOKE_ACCOUNT, SMOKE_PASSWORD): paste a text, topics, a question, the answer, mastery and today's plan
-# moving the topic back. Its documents go to the simulated AI. The workflow deletes the account and all its data
-# afterwards. If anything fails after a deploy, the workflow rolls back by itself.
+# Checks a fresh deploy from outside, the workflow Deploy rolls back by itself when this fails.
 set -euo pipefail
 
 base=${SMOKE_BASE_URL:-https://edvaniq.nullradix.de}
@@ -107,7 +102,8 @@ def minutes_and_place(plan, topic):
     return sum(block["minutes"] for block in blocks if block["topicId"] == topic), places[0] if places else len(blocks)
 
 
-steps = ["login", "paste", "analysis", "topics", "plan", "question", "answer", "mastery", "replanned"]
+steps = ["login", "paste", "analysis", "topics", "plan", "question", "answer", "mastery", "replanned",
+         "session", "check", "complete", "result"]
 step = steps[0]
 
 
@@ -116,6 +112,172 @@ def go(name):
     step = name
     print(f"Walkthrough step {steps.index(name) + 1}/{len(steps)}: {name}", flush=True)
 
+
+def today():
+    return expect(step, "GET", "/api/planning/plan/today", 200)
+
+
+# plans of two study days don't compare, a part that crosses 04:00 gets one more run
+def within_one_day(part):
+    for _ in range(2):
+        day = today()["studyDay"]
+        problem = None
+        try:
+            part()
+        except Failed as failure:
+            problem = failure
+        try:
+            crossed = today()["studyDay"] != day
+        except Failed as failure:
+            raise problem or failure
+        if not crossed:
+            if problem:
+                raise problem
+            return
+        print("The study day changed on the way", flush=True)
+    raise Failed("the study day changed twice")
+
+
+# every other option of the simulated AI is right, SimulatedDistractorTests keeps this list alike
+distractors = ["Nichts aus dem Material", "Ein Thema außerhalb des Materials", "Gar kein Thema"]
+
+
+def answer_right(attempt):
+    right = [index for index, option in enumerate(attempt["options"]) if option not in distractors]
+    if not right:
+        raise Failed(f"no option of the {attempt['type']} question is right: {attempt['options']}")
+    choice = {"options": right} if attempt["type"] == "multipleChoice" else {"option": right[0]}
+    graded = expect(step, "POST", f"/api/assessment/attempts/{attempt['id']}/answer", 200, {**choice, "responseTimeMs": 5000})
+    if not graded["correct"]:
+        raise Failed(f"the {attempt['type']} answer {choice} was not right, answers {graded['answers']}")
+
+
+def answer_and_replan():
+    go("plan")
+
+    def first_plan():
+        plan = today()
+        learn = [block for block in learn_blocks(plan) if block["topicId"] in topics]
+        return plan if plan.get("masteryAvailable") and learn else None
+
+    before = wait(step, first_plan)
+    candidates = list(dict.fromkeys(block["topicId"] for block in learn_blocks(before) if block["topicId"] in topics))[:3]
+
+    go("question")
+
+    # 409 means no questions for the topic yet. One that stays without any for 40 s makes way for the next learn block.
+    attempt = None
+    for topic in candidates:
+        until = min(deadline, time.monotonic() + 40)
+        while attempt is None and time.monotonic() < until:
+            code, answer = call("POST", "/api/assessment/attempts", {"topicId": topic})
+            if code == 201:
+                attempt = answer
+            elif code == 409:
+                time.sleep(2)
+            else:
+                raise Failed(f"POST /api/assessment/attempts answered {code}: {answer}")
+        if attempt is not None:
+            break
+    if attempt is None:
+        plan = today()
+        raise Failed(
+            f"no question for any of {len(candidates)} learn block topics of {len(topics)}, "
+            f"notReadyTopicIds {plan.get('notReadyTopicIds')}")
+
+    go("answer")
+    answer_right(attempt)
+    answered.add(topic)
+
+    go("mastery")
+
+    def recorded():
+        mastery = expect(step, "GET", "/api/learningengine/mastery", 200)
+        entry = next((item for item in mastery["topics"] if item["topicId"] == topic), None)
+        return entry if entry and entry.get("lastAnswerId") == attempt["id"] else None
+
+    wait(step, recorded, interval=0.5)
+
+    go("replanned")
+    minutes, place = minutes_and_place(before, topic)
+
+    def moved_back():
+        plan = today()
+        if plan["studyDay"] != before["studyDay"]:
+            raise Failed("the study day changed")
+        after_minutes, after_place = minutes_and_place(plan, topic)
+        return True if after_minutes < minutes or after_place > place else None
+
+    wait(step, moved_back, interval=1)
+
+
+def session_to_result():
+    go("session")
+    started = {}
+
+    # 404 when the plan just changed, the next round reads the new one
+    def start():
+        plan = today()
+        if not (plan["masteryAvailable"] and plan["questionPoolsAvailable"]):
+            return None
+        open_blocks = [block for block in learn_blocks(plan) if block["topicId"] in topics and not block["done"]]
+        if not open_blocks:
+            return None
+        # a topic without an answer yet has the most room to rise
+        block = next((block for block in open_blocks if block["topicId"] not in answered), open_blocks[0])
+        code, answer = call("POST", "/api/planning/sessions", {"blockId": block["id"]})
+        if code == 201:
+            started["block"] = block
+            return answer
+        if code == 200:
+            expect(step, "POST", f"/api/planning/sessions/{answer['id']}/abort", 200)
+        elif code != 404:
+            raise Failed(f"POST /api/planning/sessions answered {code}: {answer}")
+        return None
+
+    session = wait(step, start)
+    block = started["block"]
+    topic = block["topicId"]
+    path = f"/api/planning/sessions/{session['id']}"
+
+    go("check")
+
+    def check_questions():
+        check = expect(step, "POST", "/api/assessment/check-questions", 200, {"topicId": topic, "sessionId": session["id"]})
+        return check["questions"] if check["status"] == "ready" else None
+
+    questions = wait(step, check_questions)
+    if not questions:
+        raise Failed("ready without a single question")
+    for question in questions:
+        answer_right(question)
+
+    go("complete")
+    expect(step, "POST", f"{path}/advance", 200, {"step": len(session["steps"]) - 1})
+    outcome = expect(step, "POST", f"{path}/complete", 200)["outcome"]
+    if outcome != "completed":
+        raise Failed(f"the session is {outcome}")
+
+    go("result")
+
+    # 503 or incomplete until every answer arrived
+    def complete_result():
+        code, answer = call("GET", f"{path}/result")
+        if code not in (200, 503):
+            raise Failed(f"GET {path}/result answered {code}: {answer}")
+        return answer if code == 200 and answer["complete"] else None
+
+    result = wait(step, complete_result, interval=1)
+    if result["outcome"] != "completed" or result["wrong"] or result["answered"] != result["correct"] or result["correct"] < len(questions):
+        raise Failed(f"{len(questions)} right answers became {result}")
+    change = next((item for item in result["topics"] if item["topicId"] == topic), None)
+    if not change or not change["before"] or not change["after"] or change["after"]["mastery"] <= change["before"]["mastery"]:
+        raise Failed(f"the mastery did not rise: {change}")
+    if not any(item["id"] == block["id"] and item["done"] for item in today()["blocks"]):
+        raise Failed("the block of the session is not done in today's plan")
+
+
+answered = set()
 
 try:
     if not account or not password:
@@ -150,68 +312,8 @@ try:
 
     topics = wait(step, topics_of_document)
 
-    go("plan")
-
-    def first_plan():
-        plan = expect(step, "GET", "/api/planning/plan/today", 200)
-        learn = [block for block in learn_blocks(plan) if block["topicId"] in topics]
-        return plan if plan.get("masteryAvailable") and learn else None
-
-    before = wait(step, first_plan)
-    candidates = list(dict.fromkeys(block["topicId"] for block in learn_blocks(before) if block["topicId"] in topics))[:3]
-
-    go("question")
-
-    # 409 means no questions for the topic yet. One that stays without any for 40 s makes way for the next learn block.
-    attempt = None
-    for topic in candidates:
-        until = min(deadline, time.monotonic() + 40)
-        while attempt is None and time.monotonic() < until:
-            code, answer = call("POST", "/api/assessment/attempts", {"topicId": topic})
-            if code == 201:
-                attempt = answer
-            elif code == 409:
-                time.sleep(2)
-            else:
-                raise Failed(f"POST /api/assessment/attempts answered {code}: {answer}")
-        if attempt is not None:
-            break
-    if attempt is None:
-        plan = expect(step, "GET", "/api/planning/plan/today", 200)
-        raise Failed(
-            f"no question for any of {len(candidates)} learn block topics of {len(topics)}, "
-            f"notReadyTopicIds {plan.get('notReadyTopicIds')}")
-
-    go("answer")
-    # The options come shuffled. Every option of the simulated AI is right except these, true/false keeps its order with
-    # the right one first. ContentAi.SimulatedDistractors holds the same, SimulatedDistractorTests keeps both alike.
-    distractors = ["Nichts aus dem Material", "Ein Thema außerhalb des Materials", "Gar kein Thema"]
-    right = [index for index, option in enumerate(attempt["options"]) if option not in distractors]
-    if not right:
-        raise Failed(f"no option of the {attempt['type']} question is right: {attempt['options']}")
-    choice = {"options": right} if attempt["type"] == "multipleChoice" else {"option": right[0]}
-    graded = expect(step, "POST", f"/api/assessment/attempts/{attempt['id']}/answer", 200, {**choice, "responseTimeMs": 5000})
-    if not graded["correct"]:
-        raise Failed(f"the {attempt['type']} answer {choice} was not right, answers {graded['answers']}")
-
-    go("mastery")
-
-    def recorded():
-        mastery = expect(step, "GET", "/api/learningengine/mastery", 200)
-        entry = next((item for item in mastery["topics"] if item["topicId"] == topic), None)
-        return entry if entry and entry.get("lastAnswerId") == attempt["id"] else None
-
-    wait(step, recorded, interval=0.5)
-
-    go("replanned")
-    minutes, place = minutes_and_place(before, topic)
-
-    def moved_back():
-        plan = expect(step, "GET", "/api/planning/plan/today", 200)
-        after_minutes, after_place = minutes_and_place(plan, topic)
-        return True if after_minutes < minutes or after_place > place else None
-
-    wait(step, moved_back, interval=1)
+    within_one_day(answer_and_replan)
+    within_one_day(session_to_result)
     print("Walkthrough passed")
 except Failed as failure:
     print(f"::error::Walkthrough failed at step {steps.index(step) + 1}/{len(steps)} ({step}): {failure}")

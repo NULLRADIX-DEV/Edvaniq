@@ -2,10 +2,13 @@ extern alias gateway;
 extern alias identity;
 extern alias web;
 
+using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Infrastructure;
 using Edvaniq.Services.Identity.Infrastructure.Mail;
@@ -13,6 +16,8 @@ using Edvaniq.Testing;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +40,8 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     private WebApplicationFactory<identity::Program> identity = null!;
 
     private WebApplicationFactory<web::Edvaniq.Web.Components.App> web = null!;
+
+    private Func<WebApplicationFactory<web::Edvaniq.Web.Components.App>> newWeb = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -83,7 +90,7 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
                 JwtBearerDefaults.AuthenticationScheme, options => options.BackchannelHttpHandler = identity.Server.CreateHandler());
         });
 
-        web = Start<web::Edvaniq.Web.Components.App>(
+        newWeb = () => Start<web::Edvaniq.Web.Components.App>(
             new()
             {
                 ["ReverseProxy:Clusters:gateway:Destinations:gateway:Address"] = "http://gateway.test",
@@ -96,6 +103,7 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
                     new InMemoryForwarder(new Dictionary<string, Func<HttpMessageHandler>> { ["gateway"] = gateway.Server.CreateHandler }));
                 services.ConfigureHttpClientDefaults(client => client.ConfigurePrimaryHttpMessageHandler(gateway.Server.CreateHandler));
             });
+        web = newWeb();
     }
 
     public async ValueTask DisposeAsync()
@@ -112,6 +120,34 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     // HTTPS because the session cookie is Secure.
     public HttpClient CreateBrowser() =>
         web.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+    // One more web host on a real port, a process outside the test can reach it.
+    public string ListenOnHttps(X509Certificate2 certificate)
+    {
+        var host = newWeb();
+        host.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+        host.StartServer();
+        return host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+    }
+
+    // Same service as "account set --test-double".
+    public async Task<string> CreateTestDoubleAsync(string name, string password, CancellationToken cancellationToken)
+    {
+        using var scope = identity.Services.CreateScope();
+        var (account, _) = await scope.ServiceProvider.GetRequiredService<AccountService>()
+            .SetPasswordAsync(name, password, cancellationToken, usesTestDouble: true);
+        return account.Id.ToString("D");
+    }
+
+    // Same service as "account delete", without a broker here the event goes out by hand.
+    public async Task DeleteAccountAsync(string name, CancellationToken cancellationToken)
+    {
+        using var scope = identity.Services.CreateScope();
+        Assert.True(await scope.ServiceProvider.GetRequiredService<AccountDeletion>().DeleteAsync(name, cancellationToken));
+        var waiting = Assert.Single(QueryIdentity(db => db.Set<OutboxMessage>().ToList()));
+        await flow.Broker.EnsureStreamAsync(new StreamSpec(EventRoute.StreamOf("identity"), EventRoute.SubjectsOf("identity")), cancellationToken);
+        await flow.Broker.PublishAsync(new OutgoingMessage(waiting.Subject, waiting.MessageId, waiting.Payload), cancellationToken);
+    }
 
     // Same service as the operator's "invite create".
     public async Task<string> CreateInviteCodeAsync(CancellationToken cancellationToken)
