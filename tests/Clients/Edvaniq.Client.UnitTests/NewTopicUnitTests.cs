@@ -190,7 +190,89 @@ public sealed class NewTopicUnitTests : BunitContext
         Assert.Empty(checks.Started);
     }
 
-    // Every call makes new attempts: not while loading, not again on a render, not again after the end.
+    // #1164: a reload goes on at the first open question without the summary, and the tally has all
+    [Fact]
+    public void Begun_GoesOnAtTheFirstOpenQuestion()
+    {
+        var checks = new FakeCheckQuestions { Begun = Begun((SingleQuestion, true), (TrueFalseQuestion, null)) };
+        var quiz = new FakeQuiz().Answer(new GradedAnswer(Second, 1, false, 0, "Ja.", 1000));
+        var view = RenderView(checks, quiz, Summaries());
+
+        Assert.Equal([(Topic, Session)], checks.LookedFor);
+        Assert.Equal("Schritt 2 von 3: Checkfragen", view.Find(".unit-step").TextContent);
+        Assert.Equal("Frage 2 von 2", view.Find(".block-quiz-progress").TextContent);
+        Assert.Empty(view.FindAll(".summary-text"));
+        Assert.Empty(Focused());
+
+        view.Find("#option-1").Change("1");
+        view.Find("form").Submit();
+        view.Find(".quiz-feedback ~ .quiz-actions button").Click();
+
+        Assert.Equal("1 von 2 Checkfragen richtig.", view.Find(".unit-tally").TextContent);
+        Assert.Empty(view.FindAll(".unit-summary-line"));
+        Assert.Equal(new NewTopicUnitResult(null, new QuizTally(1, 2, 2)), Assert.Single(finished));
+        Assert.Equal(ReferenceId(view.Find("#unit-done-heading")), Focused().Last());
+        Assert.Equal(Second, Assert.Single(quiz.Answered).AttemptId);
+        Assert.Empty(checks.Started);
+    }
+
+    [Fact]
+    public void Begun_AllAnswered_ShowsTheResult_WithoutTakingTheFocus()
+    {
+        var checks = new FakeCheckQuestions { Begun = Begun((SingleQuestion, true), (TrueFalseQuestion, false)) };
+        var view = RenderView(checks, new FakeQuiz(), Summaries());
+
+        Assert.Equal("Schritt 3 von 3: Ergebnis", view.Find(".unit-step").TextContent);
+        Assert.Equal("1 von 2 Checkfragen richtig.", view.Find(".unit-tally").TextContent);
+        Assert.Single(finished);
+        Assert.Empty(Focused());
+        Assert.Empty(checks.Started);
+    }
+
+    // Not found or failed, the way over the summary still brings the questions already begun
+    [Fact]
+    public void LookingFailed_TheSummaryLeadsToTheBegunQuestions()
+    {
+        var checks = new FakeCheckQuestions().Start(Begun((SingleQuestion, true), (TrueFalseQuestion, null)));
+        var view = RenderView(checks, new FakeQuiz(), Summaries());
+
+        Assert.NotEmpty(view.FindAll(".summary-text"));
+        view.Find(".unit-actions button").Click();
+
+        Assert.Equal("Frage 2 von 2", view.Find(".block-quiz-progress").TextContent);
+        Assert.Equal(ReferenceId(view.Find("legend")), Focused().Last());
+    }
+
+    [Fact]
+    public void WhileLooking_ThereIsNoSummaryYet()
+    {
+        var checks = new FakeCheckQuestions { BegunGate = new() };
+        var view = RenderView(checks, new FakeQuiz(), Summaries());
+
+        Assert.Contains(FeedbackTexts.NewTopicUnit.LoadingChecks, view.Find("[role=status]").TextContent, StringComparison.Ordinal);
+        Assert.Empty(view.FindAll(".unit-step"));
+        Assert.Empty(view.FindAll(".unit-actions"));
+
+        checks.BegunGate.SetResult();
+        view.WaitForAssertion(() => Assert.NotEmpty(view.FindAll(".summary-text")), Wait);
+        Assert.Equal("Schritt 1 von 3: Zusammenfassung", view.Find(".unit-step").TextContent);
+    }
+
+    [Fact]
+    public void WithoutASession_LooksForNothing()
+    {
+        var checks = new FakeCheckQuestions { Begun = Begun((SingleQuestion, null)) };
+        Services.AddSingleton<ICheckQuestions>(checks);
+        Services.AddSingleton<IQuiz>(new FakeQuiz());
+        Services.AddSingleton<ITopicSummaries>(Summaries());
+
+        var view = Render<NewTopicUnitView>(parameters => parameters.Add(p => p.TopicId, Topic));
+
+        Assert.Empty(checks.LookedFor);
+        Assert.NotEmpty(view.FindAll(".summary-text"));
+    }
+
+    // Asked for once: not while loading, not again on a render, not again after the end.
     [Fact]
     public void CheckQuestions_AreAskedForOnce()
     {
@@ -269,7 +351,11 @@ public sealed class NewTopicUnitTests : BunitContext
 
     private static TopicSummary Ready(string text) => new(Topic, SummaryLength.Standard, SummaryStatus.Ready, text, null, true, []);
 
-    private static CheckQuestions Checks(params AskedQuestion[] questions) => new(Topic, true, questions);
+    private static CheckQuestions Checks(params AskedQuestion[] questions) => new(Topic, true, [.. questions.Select(question => new CheckQuestion(question))]);
+
+    // Correct null: still open
+    private static CheckQuestions Begun(params (AskedQuestion Asked, bool? Correct)[] questions) =>
+        new(Topic, true, [.. questions.Select(question => new CheckQuestion(question.Asked, question.Correct is not null, question.Correct))]);
 
     private List<string> Focused() =>
         [.. JSInterop.Invocations

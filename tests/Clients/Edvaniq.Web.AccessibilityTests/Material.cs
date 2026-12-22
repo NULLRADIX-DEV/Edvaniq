@@ -371,12 +371,17 @@ internal static class Material
     public static readonly Guid SessionId = Guid.Parse("3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c63");
 
     // #396: Lichtreaktion is a new topic with unit and two-question quiz, others go straight to quiz
-    public static async Task AnswerSessionAsync(IPage page, List<string> calls, List<int> sizes)
+    // checks: what each check-questions call did, none, made or same
+    public static async Task AnswerSessionAsync(
+        IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false)
     {
-        Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
+        Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), secondCheck = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e04"),
+            first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
             second = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e03");
-        var right = new Dictionary<Guid, int> { [check] = 1, [first] = 0, [second] = 0 };
+        var right = new Dictionary<Guid, int> { [check] = 1, [secondCheck] = 0, [first] = 0, [second] = 0 };
         var graded = new List<bool>();
+        var checkGrades = new Dictionary<Guid, bool>();
+        var checksMade = false;
         var block = Guid.Empty;
         var bonus = false;
         var current = 0;
@@ -416,7 +421,7 @@ internal static class Material
             return FulfillAsync(route, Session(), status);
         }
 
-        static object Question(Guid id, string type, string text, string[] options) => new
+        static object Question(Guid id, string type, string text, string[] options, bool? correct = null) => new
         {
             id,
             topicId = LightReactionId,
@@ -425,8 +430,8 @@ internal static class Material
             text,
             options,
             difficulty = 1,
-            answered = false,
-            correct = (bool?)null,
+            answered = correct is not null,
+            correct,
         };
 
         await page.RouteAsync("**/api/planning/sessions", route =>
@@ -472,12 +477,27 @@ internal static class Material
             createdAt = new DateTime(2026, 11, 15, 9, 0, 0, DateTimeKind.Utc),
             sources = Array.Empty<object>(),
         }));
-        await page.RouteAsync("**/api/assessment/check-questions", route => FulfillAsync(route, new
+        await page.RouteAsync("**/api/assessment/check-questions", route =>
         {
-            topicId = LightReactionId,
-            status = "ready",
-            questions = new[] { Question(check, "singleChoice", "Wo findet die Lichtreaktion statt?", ["Im Zellkern", "In den Thylakoiden"]) },
-        }));
+            var startedOnly = JsonDocument.Parse(route.Request.PostData!).RootElement.TryGetProperty("startedOnly", out var only) && only.GetBoolean();
+            lock (calls)
+            {
+                checks?.Add(checksMade ? "same" : startedOnly ? "none" : "made");
+                checksMade |= !startedOnly;
+                bool? Grade(Guid id) => checkGrades.TryGetValue(id, out var correct) ? correct : null;
+                object[] questions =
+                [
+                    Question(check, "singleChoice", "Wo findet die Lichtreaktion statt?", ["Im Zellkern", "In den Thylakoiden"], Grade(check)),
+                    Question(secondCheck, "trueFalse", "Die Lichtreaktion braucht Wasser.", ["Wahr", "Falsch"], Grade(secondCheck)),
+                ];
+                return FulfillAsync(route, new
+                {
+                    topicId = LightReactionId,
+                    status = checksMade ? "ready" : "notStarted",
+                    questions = checksMade ? questions[..(twoChecks ? 2 : 1)] : [],
+                });
+            }
+        });
         await page.RouteAsync("**/api/assessment/quizzes", route =>
         {
             lock (calls)
@@ -505,6 +525,7 @@ internal static class Material
             lock (calls)
             {
                 graded.Add(chosen == right[id]);
+                checkGrades[id] = chosen == right[id];
             }
 
             return FulfillAsync(route, new

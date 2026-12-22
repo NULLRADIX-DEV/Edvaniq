@@ -33,6 +33,49 @@ public sealed class SessionResumePageTests(WebShell shell)
         await AssertCleanAsync(page.Page, "reloaded", width);
     }
 
+    // #1164: the reload lands on the open check question, the answered one is not asked again
+    [Theory]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task ReloadDuringTheChecks_GoesOnAtTheOpenQuestion(int width)
+    {
+        List<string> calls = [], checks = [];
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Plan());
+            await Material.AnswerSessionAsync(browser, calls, [], checks, twoChecks: true);
+        });
+        var check = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Antwort prüfen" });
+        await page.Page.Locator(".unit-actions button").ClickAsync();
+        await page.Page.GetByLabel("In den Thylakoiden").CheckAsync();
+        await check.ClickAsync();
+        await Assertions.Expect(page.Page.Locator("#feedback-heading")).ToContainTextAsync("Richtig! Gut gemacht.");
+
+        await page.Page.ReloadAsync();
+
+        await Assertions.Expect(page.Page.Locator("legend")).ToHaveTextAsync("Die Lichtreaktion braucht Wasser.");
+        await Assertions.Expect(page.Page.Locator(".block-quiz-progress")).ToHaveTextAsync("Frage 2 von 2");
+        await Assertions.Expect(page.Page.Locator(".summary-text")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Page.Locator("legend")).Not.ToBeFocusedAsync();
+        await AssertCleanAsync(page.Page, "reloaded during the check questions", width);
+
+        await page.Page.GetByLabel("Wahr").CheckAsync();
+        await check.ClickAsync();
+        await page.Page.Locator(".quiz-feedback ~ .quiz-actions button").ClickAsync();
+        await Assertions.Expect(page.Page.Locator(".unit-tally")).ToHaveTextAsync("2 von 2 Checkfragen richtig.");
+        await Assertions.Expect(page.Page.Locator("#unit-done-heading")).ToBeFocusedAsync();
+        await AssertCleanAsync(page.Page, "result after the reload", width);
+
+        await page.Page.ReloadAsync();
+
+        await Assertions.Expect(page.Page.Locator(".unit-tally")).ToHaveTextAsync("2 von 2 Checkfragen richtig.");
+        await Assertions.Expect(page.Page.Locator(".runner-go-on")).ToBeVisibleAsync();
+        lock (calls)
+        {
+            Assert.Equal(["none", "made", "same", "same"], checks);
+        }
+    }
+
     // AC: offline a hint, the runner asks again and the abort goes in once it is back
     [Theory]
     [InlineData(WebShell.PhoneWidth)]

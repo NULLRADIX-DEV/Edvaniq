@@ -10,7 +10,5 @@ public enum SummaryState
     Gone,
 }
 
-// How a new topic unit went on this device, for the session runner (#396). SummaryShown: the summary was there when the
-// user went on. Check is null when the topic had no check questions yet. Only the display: what a session counts comes
-// from Planning (#403).
-public sealed record NewTopicUnitResult(bool SummaryShown, QuizTally? Check);
+// How a unit went on this device (#396). SummaryShown is null after a reload, Check without questions.
+public sealed record NewTopicUnitResult(bool? SummaryShown, QuizTally? Check);

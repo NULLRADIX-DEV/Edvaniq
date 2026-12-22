@@ -28,6 +28,10 @@ public sealed class HttpCheckQuestionsTests
           "source":{"documentId":"{{{DocumentId}}}","sectionId":"{{{SectionId}}}","model":"m","promptVersion":"questions-2"}}]}
         """;
 
+    private static readonly string MarkedJson = ReadyJson
+        .Replace("\"difficulty\":1,", "\"difficulty\":1,\"answered\":true,\"correct\":true,", StringComparison.Ordinal)
+        .Replace("\"difficulty\":2,", "\"difficulty\":2,\"answered\":false,\"correct\":null,", StringComparison.Ordinal);
+
     private const string NotReadyJson = $$"""{"topicId":"{{TopicId}}","status":"notReady","questions":[]}""";
 
     [Fact]
@@ -50,15 +54,60 @@ public sealed class HttpCheckQuestionsTests
             check.Questions,
             first =>
             {
-                Assert.Equal(Guid.Parse(FirstAttempt), first.Id);
-                Assert.Equal(QuestionTypes.TrueFalse, first.Type);
+                Assert.Equal(Guid.Parse(FirstAttempt), first.Asked.Id);
+                Assert.Equal(QuestionTypes.TrueFalse, first.Asked.Type);
+                Assert.False(first.Answered);
             },
             second =>
             {
-                Assert.Equal(["A", "B", "C"], second.Options);
-                Assert.Equal(QuestionTypes.MultipleChoice, second.Type);
-                Assert.Equal(Guid.Parse(DocumentId), second.Source!.DocumentId);
+                Assert.Equal(["A", "B", "C"], second.Asked.Options);
+                Assert.Equal(QuestionTypes.MultipleChoice, second.Asked.Type);
+                Assert.Equal(Guid.Parse(DocumentId), second.Asked.Source!.DocumentId);
             });
+    }
+
+    // #1164: what the session has comes with its marks
+    [Fact]
+    public async Task Started_AsksWithoutMaking_AndReadsTheMarks()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        var checks = Checks(requests, Answer(HttpStatusCode.OK, MarkedJson));
+
+        var begun = await checks.StartedAsync(Guid.Parse(TopicId), Guid.Parse(SessionId), TestContext.Current.CancellationToken);
+
+        Assert.Equal($$"""{"topicId":"{{TopicId}}","sessionId":"{{SessionId}}","startedOnly":true}""", Assert.Single(requests).Body);
+        Assert.Equal([(true, true), (false, null)], begun!.Questions.Select(question => (question.Answered, question.Correct)));
+    }
+
+    [Theory]
+    [InlineData("notStarted")]
+    [InlineData("notReady")]
+    public async Task Started_WithoutQuestions_IsNothing(string status)
+    {
+        var checks = Checks([], Answer(HttpStatusCode.OK, NotReadyJson.Replace("notReady", status, StringComparison.Ordinal)));
+
+        Assert.Null(await checks.StartedAsync(Guid.Parse(TopicId), Guid.Parse(SessionId), TestContext.Current.CancellationToken));
+    }
+
+    // A server from before #1164 makes new questions, the unit then begins with its summary
+    [Fact]
+    public async Task Started_FromAnOlderServer_IsNothing()
+    {
+        var checks = Checks([], Answer(HttpStatusCode.OK, ReadyJson));
+
+        Assert.Null(await checks.StartedAsync(Guid.Parse(TopicId), Guid.Parse(SessionId), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task Started_Failing_IsNothing(HttpStatusCode status)
+    {
+        var checks = Checks([], Problem(status));
+
+        Assert.Null(await checks.StartedAsync(Guid.Parse(TopicId), Guid.Parse(SessionId), TestContext.Current.CancellationToken));
     }
 
     [Fact]

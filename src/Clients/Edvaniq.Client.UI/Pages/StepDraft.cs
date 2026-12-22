@@ -3,8 +3,8 @@ using Edvaniq.Client.UI.Shell;
 
 namespace Edvaniq.Client.UI.Pages;
 
-// #398: a learning unit past its summary, the run goes on where it stood with the attempts it has
-public sealed record UnitDraft(bool SummaryShown, CheckQuestions? Checks, QuestionRun? Run, NewTopicUnitResult? Result);
+// #398: a learning unit past its summary, its questions come back from Assessment
+public sealed record UnitDraft(bool? SummaryShown);
 
 public sealed record SessionDraft(Guid SessionId, int Step, QuestionDraft? Question = null, UnitDraft? Unit = null);
 
