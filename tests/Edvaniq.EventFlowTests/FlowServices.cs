@@ -1,5 +1,6 @@
 extern alias assessment;
 extern alias content;
+extern alias flashcards;
 extern alias knowledge;
 extern alias learningengine;
 extern alias planning;
@@ -18,15 +19,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using AssessmentInfra = Edvaniq.Services.Assessment.Infrastructure;
 using ContentInfra = Edvaniq.Services.Content.Infrastructure;
+using FlashcardsInfra = Edvaniq.Services.Flashcards.Infrastructure;
 using KnowledgeInfra = Edvaniq.Services.Knowledge.Infrastructure;
 using LearningEngineInfra = Edvaniq.Services.LearningEngine.Infrastructure;
 using PlanningInfra = Edvaniq.Services.Planning.Infrastructure;
 
 namespace Edvaniq.EventFlowTests;
 
-// Content, Knowledge and Knowledge's three receivers in one process, each with its own database and user, all on the
-// same NATS. The services know nothing of each other, only the broker connects them, and Content asks Knowledge over
-// HTTP with its own internal token, Planning with the token of the user who pastes.
+// The services in one process, each with its own database, connected only by NATS and real HTTP clients.
 public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : IAsyncLifetime
 {
     private readonly List<IAsyncDisposable> hosts = [];
@@ -42,6 +42,8 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public WebApplicationFactory<planning::Program> Planning { get; private set; } = null!;
 
     public WebApplicationFactory<learningengine::Program> LearningEngine => learningEngine!;
+
+    public WebApplicationFactory<flashcards::Program> Flashcards { get; private set; } = null!;
 
     public IReadOnlyList<Receiver> Receivers { get; private set; } = [];
 
@@ -108,6 +110,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         Planning = planningHost;
         var learningEngineHost = await StartAsync<learningengine::Program, LearningEngineInfra.LearningEngineDbContext>(LearningEngineInfra.InfrastructureExtensions.DatabaseName);
         learningEngine = learningEngineHost;
+        Flashcards = await StartAsync<flashcards::Program, FlashcardsInfra.FlashcardsDbContext>(FlashcardsInfra.InfrastructureExtensions.DatabaseName);
 
         Receivers =
         [
@@ -149,6 +152,8 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public T QueryPlanning<T>(Func<PlanningInfra.PlanningDbContext, T> query) => Query(Planning.Services, query);
 
     public T QueryLearningEngine<T>(Func<LearningEngineInfra.LearningEngineDbContext, T> query) => Query(LearningEngine.Services, query);
+
+    public T QueryFlashcards<T>(Func<FlashcardsInfra.FlashcardsDbContext, T> query) => Query(Flashcards.Services, query);
 
     // Waits like the tests do, but works the message out only when the time is up, so it shows the state at the end.
     public static async Task WaitForAsync(Func<Task<bool>> condition, Func<string> because, TimeSpan timeout)
