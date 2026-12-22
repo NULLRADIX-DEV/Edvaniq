@@ -295,17 +295,22 @@ jobs:
         run: |
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
           mapfile -t images < images.txt
+          pushed=()
+          failed=()
           for image in "${images[@]}"; do
             docker tag "$image" "$REGISTRY/$image"
-            for attempt in 1 2 3 4 5; do
-              docker push --quiet "$REGISTRY/$image" && break
-              [ "$attempt" -lt 5 ] || { echo "::error::Pushing $image failed 5 times"; exit 1; }
-              echo "::warning::Pushing $image failed, attempt $attempt of 5"
-              sleep $((attempt * 15))
-            done
+            if docker push --quiet "$REGISTRY/$image" \
+              || { sleep 10; docker push "$REGISTRY/$image"; } \
+              || { sleep 30; docker push "$REGISTRY/$image"; }; then
+              pushed+=("$image")
+            else
+              failed+=("$image")
+              echo "::error::Pushing $image failed three times"
+            fi
           done
           docker logout "$REGISTRY"
           {
-            echo "### Pushed ${#images[@]} images"
-            for image in "${images[@]}"; do echo "- \`$REGISTRY/$image\`"; done
+            echo "### Pushed ${#pushed[@]} of ${#images[@]} images"
+            for image in "${pushed[@]}"; do echo "- \`$REGISTRY/$image\`"; done
           } >> "$GITHUB_STEP_SUMMARY"
+          [ "${#failed[@]}" -eq 0 ]
