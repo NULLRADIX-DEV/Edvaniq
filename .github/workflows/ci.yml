@@ -161,8 +161,11 @@ jobs:
           echo "${GITLEAKS_SHA256}  ${file}" | sha256sum -c -
           tar -xzf "${file}" gitleaks
 
+      - name: Check that the scan finds samples
+        run: python3 deploy/check_secret_scan.py ./gitleaks .gitleaks.toml
+
       - name: Scan git history
-        run: ./gitleaks git --no-banner --redact --exit-code 1 .
+        run: ./gitleaks git --no-banner --redact --exit-code 1 --log-opts="--all --full-history -m" .
 
   images:
     name: Container images
