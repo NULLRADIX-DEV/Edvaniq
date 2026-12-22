@@ -27,6 +27,7 @@ internal static class ClientTextRule
         // sentences of the services
         "CallOutcome.FieldErrors",
         "CallOutcome.Messages",
+        "CallProblem.Limit",
         "ConfirmOutcome.Title",
         "DocumentInfo.FailureReason",
         "MailSent.Note",
@@ -39,6 +40,7 @@ internal static class ClientTextRule
         "AskedQuestion.Type",
         "BlockQuizQuestion.Type",
         "CallOutcome.TraceId",
+        "CallProblem.TraceId",
         "ConfirmOutcome.TraceId",
         "DocumentInfo.Format",
         "DocumentInfo.Origin",

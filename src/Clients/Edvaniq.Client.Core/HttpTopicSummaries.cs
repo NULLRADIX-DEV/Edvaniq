@@ -37,8 +37,7 @@ public sealed class HttpTopicSummaries(HttpClient http) : ITopicSummaries
                             ? new CallOutcome<TopicSummary>(CallResult.NotReady, Messages: [noMaterial])
                             : CallOutcome<TopicSummary>.Failed();
                     case HttpStatusCode.TooManyRequests:
-                        return new CallOutcome<TopicSummary>(
-                            CallResult.Limited, Messages: await ProblemTitle.ReadAsync(response, cancellationToken) is { } limit ? [limit] : []);
+                        return await LimitAnswer.ReadAsync<TopicSummary>(response, cancellationToken);
                     case HttpStatusCode.ServiceUnavailable:
                         // Content's 503 names why (AI paused, topics away). One without a sentence, from the gateway, is
                         // a connection problem.

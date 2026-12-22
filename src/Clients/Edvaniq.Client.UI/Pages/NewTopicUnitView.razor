@@ -23,7 +23,7 @@
             <Loading Text="@FeedbackTexts.NewTopicUnit.LoadingChecks" />
             break;
         case ViewState.ChecksFailed:
-            <ConnectionProblem Title="@FeedbackTexts.NewTopicUnit.ChecksFailed" TraceId="@checksTrace" />
+            <ConnectionProblem Title="@FeedbackTexts.NewTopicUnit.ChecksFailed" Problem="@checksTrace" />
             break;
         case ViewState.Gone:
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Quiz.TopicGone" class="quiz-topic-gone" />
@@ -114,7 +114,7 @@
     private bool retrying;
     private CheckQuestions? checks;
     private CallResult? checksFailure;
-    private string? checksTrace;
+    private CallProblem? checksTrace;
     private QuestionRun? run;
     private QuestionDraft? resume;
     private bool gone;
@@ -318,7 +318,7 @@
                 break;
             default:
                 checksFailure = outcome.Result == CallResult.SignedOut ? CallResult.SignedOut : CallResult.Failed;
-                checksTrace = outcome.TraceId;
+                checksTrace = outcome.Problem;
                 break;
         }
     }

@@ -37,6 +37,8 @@ public sealed class HttpTopicDirectory(HttpClient http) : ITopicDirectory
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<T>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<T>(response, cancellationToken);
                     case HttpStatusCode.NotFound:
                         return new CallOutcome<T>(CallResult.NotFound);
                     case var _ when !response.IsSuccessStatusCode:

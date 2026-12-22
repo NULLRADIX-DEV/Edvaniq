@@ -23,7 +23,7 @@
                     <Loading Text="@FeedbackTexts.TopicDirectory.DetailsLoading" />
                     break;
                 case CallResult.Failed:
-                    <ConnectionProblem Title="@FeedbackTexts.TopicDirectory.DetailsFailed" TraceId="@details.TraceId" />
+                    <ConnectionProblem Title="@FeedbackTexts.TopicDirectory.DetailsFailed" Problem="@details.Problem" />
                     break;
             }
         </div>

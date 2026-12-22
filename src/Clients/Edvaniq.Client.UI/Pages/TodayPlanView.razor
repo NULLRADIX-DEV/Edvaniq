@@ -34,7 +34,7 @@
                 <Loading />
                 break;
             case ViewState.LoadFailed:
-                <ConnectionProblem Title="@FeedbackTexts.Plan.LoadFailed" TraceId="@trace" />
+                <ConnectionProblem Title="@FeedbackTexts.Plan.LoadFailed" Problem="@trace" />
                 break;
             case ViewState.Shown when plan!.Blocks.Count == 0:
                 <EmptyState Title="@Empty.Title" Hint="@Empty.Hint">
@@ -181,7 +181,7 @@
     private bool retrying;
     private TodayPlan? plan;
     private Dictionary<Guid, string> names = [];
-    private string? trace;
+    private CallProblem? trace;
     private int loads;
     private bool syncing;
     private bool syncLate;
@@ -232,13 +232,13 @@
         syncLate = !arrived;
         if (arrived)
         {
-            await LoadPlanAsync();
+            syncLate = !await LoadPlanAsync();
         }
     }
 
     // A shown plan stays until the new one is there, so a return doesn't flash a loading hint. Only the newest load
     // counts when two overlap. The documents (#385) come along, a plan with blocks never waits for them.
-    private async Task LoadPlanAsync()
+    private async Task<bool> LoadPlanAsync()
     {
         var load = ++loads;
         var planCall = Plans.GetAsync();
@@ -247,7 +247,7 @@
         var (planned, topics) = (await planCall, await topicsCall);
         if (load != loads)
         {
-            return;
+            return true;
         }
 
         if (planned.Result == CallResult.SignedOut || topics.Result == CallResult.SignedOut)
@@ -259,10 +259,15 @@
                 state = ViewState.SignedOut;
             }
         }
+        else if (state == ViewState.Shown && (planned.Result == CallResult.Limited || topics.Result == CallResult.Limited))
+        {
+            // The shown plan stays, just not up to date.
+            return false;
+        }
         else if (planned.Result != CallResult.Ok || topics.Result != CallResult.Ok)
         {
             // Without names the list would only say "Thema" again and again.
-            trace = planned.TraceId ?? topics.TraceId;
+            trace = planned.Problem ?? topics.Problem;
             state = ViewState.LoadFailed;
         }
         else
@@ -276,7 +281,7 @@
                 var documents = await documentsCall;
                 if (load != loads)
                 {
-                    return;
+                    return true;
                 }
 
                 noGoal = goals.Result == CallResult.Ok && goals.Value!.Count == 0;
@@ -303,6 +308,8 @@
 
             state = ViewState.Shown;
         }
+
+        return true;
     }
 
     // A plan with blocks shows the documents once they are there. A failed call leaves the hint as it was.

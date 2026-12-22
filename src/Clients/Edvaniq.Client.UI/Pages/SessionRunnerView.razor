@@ -50,7 +50,7 @@
             <Loading Text="@FeedbackTexts.Runner.Starting" />
             break;
         case ViewState.Skipping when failedTitle is not null:
-            <ConnectionProblem Title="@failedTitle" TraceId="@trace">@AskingNote</ConnectionProblem>
+            <ConnectionProblem Title="@failedTitle" Problem="@trace">@AskingNote</ConnectionProblem>
             break;
         case ViewState.BlockGone:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.BlockGone" class="runner-block-gone">
@@ -68,7 +68,7 @@
             </Notice>
             break;
         case ViewState.StartFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Runner.StartFailed" TraceId="@trace">@AskingNote</ConnectionProblem>
+            <ConnectionProblem Title="@FeedbackTexts.Runner.StartFailed" Problem="@trace">@AskingNote</ConnectionProblem>
             break;
         case ViewState.Step when lookingUp:
             <Loading />
@@ -77,7 +77,7 @@
             <Loading Text="@FeedbackTexts.Runner.Saving" />
             break;
         case ViewState.Step when failedTitle is not null:
-            <ConnectionProblem Title="@failedTitle" TraceId="@trace">@AskingNote</ConnectionProblem>
+            <ConnectionProblem Title="@failedTitle" Problem="@trace">@AskingNote</ConnectionProblem>
             break;
     }
 </div>
@@ -196,7 +196,7 @@
 
     private CallResult? startFailure;
     private SessionInfo? session;
-    private string? trace;
+    private CallProblem? trace;
 
     // Ended: Planning said on a step the session is over. EndedHere: finished or broken off here
     private bool ended;
@@ -406,8 +406,8 @@
             return;
         }
 
-        trace = outcome.TraceId;
-        StartAsking(StartCallAsync, next => StartedAsync(next, focus: true));
+        trace = outcome.Problem;
+        StartAsking(StartCallAsync, next => StartedAsync(next, focus: true), outcome.RetryAfter);
     }
 
     private Task<CallOutcome<SessionInfo>> StartCallAsync() =>
@@ -551,9 +551,9 @@
         }
 
         failedTitle = failed;
-        trace = outcome.TraceId;
+        trace = outcome.Problem;
         retry = () => CallAsync(call, failed, focus: true, ending);
-        StartAsking(call, next => SettledAsync(next, focus, ending));
+        StartAsking(call, next => SettledAsync(next, focus, ending), outcome.RetryAfter);
     }
 
     // False for a failure worth asking again, Planning ending the session ends it here
@@ -611,9 +611,9 @@
             StopAsking();
             busy = true;
             outcome = await Sessions.GetAsync(shown.Id, life.Token);
-            for (var waited = TimeSpan.Zero; !again && waited < timing.GoneFor && outcome is { Result: CallResult.Ok, Value.Running: true }; waited += timing.Interval)
+            for (var waited = TimeSpan.Zero; waited < timing.GoneFor && (outcome.Result == CallResult.Limited || (!again && outcome is { Result: CallResult.Ok, Value.Running: true })); waited += timing.Interval)
             {
-                await Task.Delay(timing.Interval, life.Token);
+                await Task.Delay(outcome.RetryAfter ?? timing.Interval, life.Token);
                 outcome = await Sessions.GetAsync(shown.Id, life.Token);
             }
         }
@@ -712,11 +712,11 @@
     }
 
     // Same call again with growing waits, Planning takes each one once
-    private void StartAsking(Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle)
+    private void StartAsking(Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle, TimeSpan? pause)
     {
         gaveUp = false;
         asking = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
-        _ = AskAgainAsync(call, settle, asking);
+        _ = AskAgainAsync(call, settle, pause, asking);
     }
 
     private void StopAsking()
@@ -727,7 +727,7 @@
     }
 
     private async Task AskAgainAsync(
-        Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle, CancellationTokenSource own)
+        Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle, TimeSpan? pause, CancellationTokenSource own)
     {
         var cancellationToken = own.Token;
         var waited = TimeSpan.Zero;
@@ -736,9 +736,10 @@
         {
             while (waited < timing.GiveUpAfter)
             {
-                wait = timing.Retry(wait);
-                await Task.Delay(wait, cancellationToken);
-                waited += wait;
+                var next = pause ?? (wait = timing.Retry(wait));
+                pause = null;
+                await Task.Delay(next, cancellationToken);
+                waited += next;
                 if (busy)
                 {
                     continue;
@@ -760,13 +761,15 @@
                 (failedTitle, retry, trace) = (null, null, null);
                 if (!await settle(outcome))
                 {
-                    // Still down: the same hint stays, nothing new to announce
-                    (failedTitle, retry, trace) = (title, again, first);
+                    // Still down: the same hint stays, only another reason is new
+                    (failedTitle, retry, trace) = (title, again, CallProblem.Keep(first, outcome.Problem));
+                    StateHasChanged();
+                    pause = outcome.RetryAfter;
                     continue;
                 }
 
                 Finish(own);
-                reconnected = outcome.Result == CallResult.Ok && failedTitle is null && startFailure is null;
+                reconnected = first?.Limit is null && outcome.Result == CallResult.Ok && failedTitle is null && startFailure is null;
                 StateHasChanged();
                 return;
             }

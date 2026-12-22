@@ -32,7 +32,7 @@
             }
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" TraceId="@loadTrace">
+            <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" Problem="@loadTrace">
                 @if (asking)
                 {
                     <p class="material-still-asking">@FeedbackTexts.Connection.StillAsking</p>
@@ -59,7 +59,7 @@
             </Notice>
             @if (retried == latest.Id)
             {
-                <RetryProblem Limit="retryLimit" Failed="retryFailed" TraceId="@retryTrace" />
+                <RetryProblem Limit="retryLimit" Failed="retryFailed" Problem="@retryTrace" />
             }
             break;
         case ViewState.Ready:
@@ -117,7 +117,7 @@
                         <LiveRegion class="material-item-problem">
                             @if (retried == document.Id && document.Id != latest?.Id)
                             {
-                                <RetryProblem Limit="retryLimit" Failed="retryFailed" TraceId="@retryTrace" />
+                                <RetryProblem Limit="retryLimit" Failed="retryFailed" Problem="@retryTrace" />
                             }
                         </LiveRegion>
                         @* Stays enabled while it starts: a disabled button would lose the keyboard focus. *@
@@ -274,7 +274,11 @@
     private bool reconnected;
     private bool signedOut;
     private bool loadFailed;
-    private string? loadTrace;
+    private CallProblem? loadTrace;
+
+    // A limit stopped the last poll: when to ask next, and whether the topics are still to come.
+    private TimeSpan? pause;
+    private bool topicsDue;
     private bool gaveUp;
 
     // The newest of the user's documents, the page follows it until its topics are there.
@@ -310,7 +314,7 @@
 
     private Guid? retrying;
     private bool retryFailed;
-    private string? retryTrace;
+    private CallProblem? retryTrace;
 
     // The document the last retry was for, its messages show at it.
     private Guid? retried;
@@ -420,7 +424,8 @@
 
         try
         {
-            quota = await quotas.GetAsync(life.Token) is { Result: CallResult.Ok, Value: { } value } ? value : null;
+            var outcome = await quotas.GetAsync(life.Token);
+            quota = outcome.Result == CallResult.Limited ? quota : outcome.Value;
         }
         catch (OperationCanceledException)
         {
@@ -460,6 +465,7 @@
     // Documents always, topics when asked or once an analysis is over. False when it didn't get through
     private async Task<bool> RefreshAsync(bool topicsAnyway, CancellationToken cancellationToken)
     {
+        pause = null;
         var running = documents.Where(Running).Select(document => document.Id).ToHashSet();
         var list = await Material.ListDocumentsAsync(cancellationToken);
         if (!Accept(list))
@@ -471,9 +477,10 @@
         latest = documents.FirstOrDefault();
         var finished = running.Any(id => documents.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
 
-        if (topicsAnyway || finished)
+        if (topicsAnyway || finished || topicsDue)
         {
             var found = await Material.ListTopicsAsync(cancellationToken);
+            topicsDue = found.Result == CallResult.Limited;
             if (!Accept(found))
             {
                 return false;
@@ -495,12 +502,14 @@
             case CallResult.SignedOut:
                 signedOut = true;
                 return false;
+            case CallResult.Limited when !loading:
+                // what is shown stays, FollowAsync asks again
+                pause = outcome.RetryAfter;
+                loadTrace = CallProblem.Keep(loadTrace, outcome.Problem);
+                return false;
             default:
                 // keep the first trace of a failure run, a new one would re-announce the hint
-                if (!loadFailed)
-                {
-                    loadTrace = outcome.TraceId;
-                }
+                loadTrace = loadFailed ? CallProblem.Keep(loadTrace, outcome.Problem) : outcome.Problem;
 
                 loadFailed = true;
                 return false;
@@ -514,7 +523,7 @@
         follow?.Dispose();
         gaveUp = false;
         asking = false;
-        if (!AnyRunning)
+        if (!AnyRunning && !topicsDue)
         {
             follow = null;
             return;
@@ -543,6 +552,10 @@
                 signedOut = false;
                 StartFollowing();
             }
+            else if (topicsDue)
+            {
+                StartFollowing();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -561,7 +574,7 @@
         asking = true;
         try
         {
-            while (AnyRunning)
+            while (AnyRunning || topicsDue)
             {
                 if (waited >= polling.AnalysisLimit)
                 {
@@ -571,11 +584,12 @@
                     return;
                 }
 
-                var wait = loadFailed ? retry = polling.Retry(retry) : polling.Wait(waited);
+                var wait = pause ?? (loadFailed ? retry = polling.Retry(retry) : polling.Wait(waited));
+                pause = null;
                 await Task.Delay(wait, cancellationToken);
                 waited += wait;
 
-                var failedBefore = loadFailed;
+                var failedBefore = loadFailed && loadTrace?.Limit is null;
                 var through = await RefreshAsync(topicsAnyway: false, cancellationToken);
                 if (through)
                 {
@@ -663,8 +677,13 @@
                     if (await RefreshAsync(topicsAnyway: false, life.Token))
                     {
                         retryFailed = documents.Any(document => document.Id == failed.Id && document.Status == DocumentStatus.Failed);
-                        retryTrace = outcome.TraceId;
+                        retryTrace = outcome.Problem;
                         StartFollowing();
+                    }
+                    else if (!loadFailed && !signedOut)
+                    {
+                        retryFailed = true;
+                        retryTrace = outcome.Problem;
                     }
 
                     break;
@@ -686,6 +705,7 @@
     // A new or changed document from Content, without asking for the whole list again.
     private void Keep(DocumentInfo document)
     {
+        pause = null;
         documents = documents.Any(known => known.Id == document.Id)
             ? [.. documents.Select(known => known.Id == document.Id ? document : known)]
             : [document, .. documents];

@@ -20,6 +20,11 @@ public sealed class HttpMaterialQuota(HttpClient http) : IMaterialQuota
                     return CallOutcome<MaterialQuota>.SignedOut;
                 }
 
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return await LimitAnswer.ReadAsync<MaterialQuota>(response, cancellationToken);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return CallOutcome<MaterialQuota>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));

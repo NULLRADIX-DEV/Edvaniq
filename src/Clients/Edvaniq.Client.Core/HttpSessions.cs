@@ -59,6 +59,8 @@ public sealed class HttpSessions(HttpClient http) : ISessions
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<SessionInfo>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<SessionInfo>(response, cancellationToken);
                     case HttpStatusCode.NotFound:
                         return new(CallResult.NotFound, Messages: await TitleAsync(response, cancellationToken));
                     case HttpStatusCode.Conflict:

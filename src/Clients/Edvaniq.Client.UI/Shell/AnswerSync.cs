@@ -44,6 +44,7 @@ public sealed class AnswerSync : IDisposable
     public async Task<AnswerSyncResult> WaitAsync(CancellationToken cancellationToken = default)
     {
         var started = time.GetTimestamp();
+        var paused = TimeSpan.Zero;
         IReadOnlyList<TopicProgress>? latest = null;
         while (true)
         {
@@ -67,7 +68,15 @@ public sealed class AnswerSync : IDisposable
                 }
             }
 
-            if (time.GetElapsedTime(started) + timing.Interval > timing.Limit)
+            // The server named this wait, it doesn't count as a late answer.
+            if (outcome is { Result: CallResult.Limited, RetryAfter: { } pause })
+            {
+                await Task.Delay(pause, time, cancellationToken);
+                paused += pause;
+                continue;
+            }
+
+            if (time.GetElapsedTime(started) - paused + timing.Interval > timing.Limit)
             {
                 return new AnswerSyncResult(false, latest);
             }

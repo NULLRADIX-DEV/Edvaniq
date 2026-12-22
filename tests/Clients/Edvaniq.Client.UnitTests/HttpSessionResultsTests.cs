@@ -135,6 +135,29 @@ public sealed class HttpSessionResultsTests
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
 
+    // #484: a limit in between is no failure, the report on screen stays and the next one follows.
+    [Fact]
+    public async Task Wait_GoesOnAfterALimit()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var results = Results(requests, Fast, Pending(), Limited(), Complete());
+
+        var outcome = await results.WaitForCompleteAsync(Guid.Parse(Session), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, requests.Count);
+        Assert.True(outcome.Value!.Complete);
+    }
+
+    // Nothing on screen yet, so the page says why instead of loading on and on.
+    [Fact]
+    public async Task Wait_LimitedAtOnce_EndsWithTheReason()
+    {
+        var outcome = await Results([], Fast, Limited())
+            .WaitForCompleteAsync(Guid.Parse(Session), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal((CallResult.Limited, CallProblem.TooMany), (outcome.Result, outcome.Problem!.Limit));
+    }
+
     [Fact]
     public void DefaultLimit_StaysWellBelowTheServersWarning() =>
         Assert.True(SessionResultPolling.Default.Limit <= TimeSpan.FromMinutes(1));
@@ -160,6 +183,13 @@ public sealed class HttpSessionResultsTests
         {
             Content = new StringContent($$"""{"status":{{(int)status}},"traceId":"{{TraceId}}"}""", Encoding.UTF8, "application/problem+json"),
         };
+
+    private static Func<HttpResponseMessage> Limited() => () =>
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.RetryAfter = new(TimeSpan.FromSeconds(1));
+        return response;
+    };
 
     // Answers in order, then the last one again and again.
     private static HttpSessionResults Results(List<HttpRequestMessage> requests, SessionResultPolling polling, params Func<HttpResponseMessage>[] answers)

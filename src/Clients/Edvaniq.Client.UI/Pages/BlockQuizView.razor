@@ -21,7 +21,7 @@
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Quiz.TopicGone" class="quiz-topic-gone" />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.BlockQuiz.LoadFailed" TraceId="@loadTrace" />
+            <ConnectionProblem Title="@FeedbackTexts.BlockQuiz.LoadFailed" Problem="@loadTrace" />
             break;
         case ViewState.Question when !run!.Current.IsKnownType:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.UnknownType" class="quiz-unknown-type">
@@ -105,7 +105,7 @@
 
     private bool loading = true;
     private CallResult? openFailure;
-    private string? loadTrace;
+    private CallProblem? loadTrace;
     private QuestionRun? run;
     private QuestionDraft? resume;
     private bool poolTooSmall;
@@ -231,7 +231,7 @@
         }
 
         openFailure = outcome.Result is CallResult.SignedOut or CallResult.NotReady or CallResult.NotFound ? outcome.Result : CallResult.Failed;
-        loadTrace = outcome.TraceId;
+        loadTrace = outcome.Problem;
         if (openFailure == CallResult.NotFound)
         {
             await OnTopicGone.InvokeAsync();

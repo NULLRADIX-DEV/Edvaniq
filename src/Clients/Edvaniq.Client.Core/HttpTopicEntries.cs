@@ -27,6 +27,8 @@ public sealed class HttpTopicEntries(HttpClient http, TimeSpan? busyPause = null
                         return CallOutcome<TopicAdded>.Ok(new TopicAdded(AlreadyThere: true));
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<TopicAdded>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<TopicAdded>(response, cancellationToken);
                     case HttpStatusCode.BadRequest:
                         var (error, traceId) = await NameErrorAsync(response, cancellationToken);
                         return error is null
@@ -77,6 +79,8 @@ public sealed class HttpTopicEntries(HttpClient http, TimeSpan? busyPause = null
                     : CallOutcome<TopicEdit>.Failed();
             case HttpStatusCode.Unauthorized:
                 return CallOutcome<TopicEdit>.SignedOut;
+            case HttpStatusCode.TooManyRequests:
+                return await LimitAnswer.ReadAsync<TopicEdit>(response, cancellationToken);
             case HttpStatusCode.NotFound:
                 return new CallOutcome<TopicEdit>(CallResult.NotFound);
             case HttpStatusCode.Conflict:
