@@ -1114,7 +1114,7 @@ public static class FeedbackTexts
         public const string AccountGone = "Dein Passwort wurde nicht geändert. Dieses Konto gibt es nicht mehr.";
     }
 
-    // Deleting the own account (#536). Nothing here claims more than the client knows.
+    // #536: nothing here claims more than the client knows
     public static class Deletion
     {
         public const string Heading = "Konto löschen";
