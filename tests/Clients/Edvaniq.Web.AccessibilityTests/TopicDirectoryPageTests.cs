@@ -9,7 +9,10 @@ namespace Edvaniq.Web.AccessibilityTests;
 public sealed class TopicDirectoryPageTests(WebShell shell)
 {
     private const string Path = "/themen/verzeichnis";
+    private const string Mastery = "**/api/learningengine/mastery";
     private const float SmallestTarget = 44;
+
+    private static readonly Guid Subtopic = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
     private static readonly Guid Section = Guid.Parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
 
@@ -108,6 +111,63 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} added at {WebShell.PhoneWidth} px");
     }
 
+    // #468: the state is text, at 320 px, with large text and in forced colors
+    [Fact]
+    public async Task Standing_IsReadWithTheTopic_AndSeenInForcedColors()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, 320, prepare: AnswerAsync);
+        var topic = Toggle(page.Page, "Photosynthese");
+        await Assertions.Expect(topic).ToHaveAccessibleDescriptionAsync("62 %, im Aufbau");
+        await topic.PressAsync("Enter");
+        await Assertions.Expect(Toggle(page.Page, "Lichtreaktion")).ToHaveAccessibleDescriptionAsync("70 %, Schwäche");
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with the standing at 320 px");
+
+        await page.Page.EvaluateAsync("() => { document.documentElement.style.fontSize = '200%'; }");
+        await AssertNoSidewaysScrollAsync(page.Page);
+
+        var bar = page.Page.Locator(".topic-standing-bar").First;
+        var fill = bar.Locator("rect");
+        var width = await bar.EvaluateAsync<double>("e => e.clientWidth");
+        Assert.Equal(0.62, await fill.EvaluateAsync<double>("e => e.getBoundingClientRect().width") / width, 0.02);
+
+        await page.Page.EmulateMediaAsync(new PageEmulateMediaOptions { ForcedColors = ForcedColors.Active });
+        Assert.NotEqual(
+            await bar.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor"),
+            await fill.EvaluateAsync<string>("e => getComputedStyle(e).fill"));
+    }
+
+    // #468: only LearningEngine is down
+    [Fact]
+    public async Task WithoutLearningEngine_TheTopicsStay_AndTheFocusToo()
+    {
+        var fails = true;
+        var held = new TaskCompletionSource();
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await AnswerAsync(browser);
+            await browser.RouteAsync(Mastery, async route =>
+            {
+                await held.Task;
+                await (fails ? route.AbortAsync() : route.FallbackAsync());
+            });
+        });
+        var topic = Toggle(page.Page, "Photosynthese");
+        await topic.FocusAsync();
+        held.SetResult();
+
+        var status = page.Page.Locator(".standings-status");
+        await Assertions.Expect(status).ToContainTextAsync("Dein Lernstand ließ sich gerade nicht laden.");
+        await Assertions.Expect(topic).ToBeFocusedAsync();
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} without the standing at {WebShell.PhoneWidth} px");
+
+        fails = false;
+        await page.Page.Locator("main .state-actions button").PressAsync("Enter");
+        await Assertions.Expect(topic).ToHaveAccessibleDescriptionAsync("62 %, im Aufbau");
+        await Assertions.Expect(status).ToBeEmptyAsync();
+        await Assertions.Expect(page.Page.Locator("main h1")).ToBeFocusedAsync();
+    }
+
     [Theory]
     [InlineData("Analyzing", "Die Analyse läuft noch.")]
     [InlineData(null, "Du hast noch kein Material.")]
@@ -136,6 +196,15 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
         ];
         await Material.AnswerAsync(page, documents: [new[] { Material.Document("Ready") }], topics: [topics]);
         await page.RouteAsync("**/api/knowledge/topics?includeHidden=true", route => FulfillAsync(route, topics));
+        await page.RouteAsync(Mastery, route => FulfillAsync(route, new
+        {
+            ruleVersion = 2,
+            topics = new[]
+            {
+                new { topicId = Material.TopicId, mastery = 62, state = "building", lastAnswerId = (Guid?)Material.AttemptId },
+                new { topicId = Subtopic, mastery = 70, state = "weakness", lastAnswerId = (Guid?)Material.AttemptId },
+            },
+        }));
         await page.RouteAsync("**/api/knowledge/topics/*/terms", route => FulfillAsync(route, new[]
         {
             new { term = "Chlorophyll", definition = "Grüner Farbstoff, der Licht aufnimmt.", documentId = Material.DocumentId, sectionId = Section },

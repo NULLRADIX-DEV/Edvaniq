@@ -114,13 +114,18 @@
         </div>
     }
 
+    @if (topics.Count > 0 || hidden.Count > 0)
+    {
+        <TopicStandings OnLoaded="TakeStandings" />
+    }
+
     @if (topics.Count > 0)
     {
         <ul class="directory-list">
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
-                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Loader="loader" Life="life.Token">
+                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Standing="standings.GetValueOrDefault(topic.Id)" Loader="loader" Life="life.Token">
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
@@ -133,7 +138,8 @@
                                     @foreach (var subtopic in topic.Subtopics)
                                     {
                                         <li @key="subtopic.Id">
-                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3" Loader="loader" Life="life.Token">
+                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3"
+                                                        Standing="standings.GetValueOrDefault(subtopic.Id)" Loader="loader" Life="life.Token">
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                 OnHide="() => HideAsync(subtopic.Id, subtopic.Name, 0)"
@@ -211,6 +217,9 @@
     // Hidden topics with their subtopics, then hidden subtopics of visible topics.
     private IReadOnlyList<HiddenEntry> hidden = [];
 
+    // From LearningEngine by topic, kept over a hide, the undo needs it again.
+    private IReadOnlyDictionary<Guid, TopicProgress> standings = new Dictionary<Guid, TopicProgress>();
+
     private IReadOnlyList<DocumentInfo> documents = [];
     private IReadOnlyList<LearningGoalInfo> goals = [];
     private TopicDetailsLoader? loader;
@@ -244,6 +253,8 @@
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
     protected override Task OnInitializedAsync() => LoadAsync(quiet: false);
+
+    private void TakeStandings(IReadOnlyList<TopicProgress> loaded) => standings = loaded.ToDictionary(topic => topic.TopicId);
 
     // The button has the focus and stays while it runs.
     private async Task RetryLoadAsync()

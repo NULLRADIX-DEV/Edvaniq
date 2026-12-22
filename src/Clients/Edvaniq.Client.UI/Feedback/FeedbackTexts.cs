@@ -737,6 +737,22 @@ public static class FeedbackTexts
         public const string Building = "im Aufbau";
 
         public const string Secure = "sicher";
+
+        public const string Loading = "Dein Lernstand wird geladen …";
+
+        public const string LoadFailed = "Dein Lernstand ließ sich gerade nicht laden.";
+
+        public const string TopicsStillThere = "Deine Themen kannst du trotzdem ansehen und bearbeiten.";
+
+        // Null for a state this client doesn't know yet.
+        public static string? StateOf(TopicState? state) => state switch
+        {
+            TopicState.New => New,
+            TopicState.Weakness => Weakness,
+            TopicState.Building => Building,
+            TopicState.Secure => Secure,
+            _ => null,
+        };
     }
 
     // Today's plan on Home.

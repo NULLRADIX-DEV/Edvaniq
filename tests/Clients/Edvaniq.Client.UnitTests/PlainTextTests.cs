@@ -183,6 +183,8 @@ public sealed class PlainTextTests
         context.Services.AddSingleton<ITopicDirectory>(directory);
         context.Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
         context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        context.Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
+        context.Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         var page = context.Render<TopicDirectory>();
