@@ -72,16 +72,16 @@ else
     }
 </div>
 
-@switch (State)
+@switch (ActionState)
 {
     case ViewState.Slow:
         <StateActions ActionText="@FeedbackTexts.Summary.CheckAgain" OnAction="CheckAgainAsync" />
         break;
     case ViewState.Failed or ViewState.Limited:
-        <StateActions ActionText="@FeedbackTexts.Summary.TryAgain" OnAction="() => RequestAsync(selected)" />
+        <StateActions ActionText="@FeedbackTexts.Summary.TryAgain" OnAction="RetryAsync" />
         break;
     case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => RequestAsync(selected)" />
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
         break;
     case ViewState.NotFound when !Embedded:
         <StateActions Href="themen" LinkText="@FeedbackTexts.Summary.BackToTopics" />
@@ -111,7 +111,7 @@ else
                     {
                         <li @key="source.DocumentId">
                             <SourceView Lookup="documents" DocumentId="source.DocumentId" SectionId="source.SectionId"
-                                        PageFrom="source.PageFrom" PageTo="source.PageTo" />
+                                        PageFrom="source.PageFrom" PageTo="source.PageTo" Quiet="source != Current.Sources[0]" />
                         </li>
                     }
                 </ul>
@@ -154,6 +154,9 @@ else
     // Lengths asked for right now, so switching away and back doesn't ask a second time.
     private readonly HashSet<SummaryLength> requesting = [];
     private bool slow;
+
+    // The length asked for again and the state it was in, its button stays while the call runs.
+    private (SummaryLength Length, ViewState From)? retry;
 
     // A call for the selected length that brought no summary.
     private CallOutcome<TopicSummary>? problem;
@@ -204,6 +207,8 @@ else
             _ => ViewState.Loading,
         },
     };
+
+    private ViewState ActionState => State == ViewState.Loading && retry is { } again && again.Length == selected ? again.From : State;
 
     protected override void OnInitialized()
     {
@@ -276,6 +281,12 @@ else
         };
     }
 
+    private Task RetryAsync()
+    {
+        retry = (selected, State);
+        return RequestAsync(selected);
+    }
+
     // Asks Content for it, also again for a failed one: Content starts that one anew.
     private async Task RequestAsync(SummaryLength length)
     {
@@ -299,11 +310,13 @@ else
         finally
         {
             requesting.Remove(length);
+            retry = retry?.Length == length ? null : retry;
         }
 
         // The user may have picked another length meanwhile, that one is followed instead.
         if (Take(length, outcome) is { Status: SummaryStatus.Pending } && length == selected)
         {
+            StateHasChanged();
             await FollowAsync(length);
         }
     }

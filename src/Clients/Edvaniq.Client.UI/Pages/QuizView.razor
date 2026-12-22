@@ -44,13 +44,13 @@
     }
 </div>
 
-@switch (State)
+@switch (ActionState)
 {
     case ViewState.NotReady when ownTopic:
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic" />
         break;
     case ViewState.NotReady:
-        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="() => AskAsync(focus: true)"
+        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic">
             <a class="quiz-summary-link" href="@SummaryHref">@FeedbackTexts.Quiz.ReadSummary@NameForReaders()</a>
         </StateActions>
@@ -59,7 +59,7 @@
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => AskAsync(focus: true)"
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.UnknownType:
@@ -101,6 +101,9 @@
 
     private bool loading = true;
     private bool askingNow;
+
+    // The state asked again from, its button stays while the call runs.
+    private ViewState? retryFrom;
     private bool signedOut;
     private CallResult? askFailure;
     private string? loadTrace;
@@ -146,6 +149,8 @@
         { asked: not null } => ViewState.Question,
         _ => ViewState.Loading,
     };
+
+    private ViewState ActionState => State == ViewState.Loading && retryFrom is { } from ? from : State;
 
     private string DraftKey => $"{nameof(QuestionDraft)}:{TopicId:D}";
 
@@ -253,6 +258,19 @@
         await name;
     }
 
+    private async Task RetryAsync()
+    {
+        retryFrom = State;
+        try
+        {
+            await AskAsync(focus: true);
+        }
+        finally
+        {
+            retryFrom = null;
+        }
+    }
+
     // A new attempt with a new question. Opened again, the page asks anew: an attempt left open counts nowhere.
     private async Task AskAsync(bool focus, bool quiet = false)
     {
@@ -303,7 +321,9 @@
         // Quietly back with a question, the hint and its button are gone: the focus goes where the button would have
         // taken it.
         focusQuestion = asked is { IsKnownType: true } && (focus || quiet);
-        focusPage = focus && !focusQuestion;
+
+        // Asked again for nothing, the button is still there and keeps the focus.
+        focusPage = focus && !focusQuestion && retryFrom != State;
     }
 
     // The topic went away while its question was open.

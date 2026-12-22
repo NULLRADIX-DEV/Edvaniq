@@ -12,6 +12,7 @@ public sealed class FocusTests(WebShell shell)
         { "/themen/verzeichnis", "**/api/content/documents" },
         { "/einstellungen", "**/api/planning/daily-budget" },
         { "/", "**/api/planning/plan/today" },
+        { "/plan", "**/api/planning/plan/week" },
     };
 
     [Theory]

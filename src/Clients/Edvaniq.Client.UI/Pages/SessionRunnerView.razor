@@ -23,7 +23,7 @@
 @* A new element for each step, read out as new. *@
 @if (HeadingText is { } headingText)
 {
-    <h2 id="runner-heading" class="runner-heading" tabindex="-1" @key="headingText" @ref="heading">@headingText</h2>
+    <h2 id="runner-heading" class="runner-heading" tabindex="-1" data-focus-rescue @key="headingText" @ref="heading">@headingText</h2>
 }
 
 @* #397: back in the tab the runner looks once whether another device moved the session on *@
@@ -46,7 +46,7 @@
     @switch (State)
     {
         case ViewState.Starting:
-        case ViewState.Skipping when busy:
+        case ViewState.Skipping when failedTitle is null && busy:
             <Loading Text="@FeedbackTexts.Runner.Starting" />
             break;
         case ViewState.Skipping when failedTitle is not null:
@@ -73,7 +73,7 @@
         case ViewState.Step when lookingUp:
             <Loading />
             break;
-        case ViewState.Step when busy:
+        case ViewState.Step when failedTitle is null && busy:
             <Loading Text="@FeedbackTexts.Runner.Saving" />
             break;
         case ViewState.Step when failedTitle is not null:
@@ -90,11 +90,8 @@
         </div>
         break;
     case ViewState.StartFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => StartAsync(focus: true)">
-            <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
-        </StateActions>
-        break;
-    case ViewState.Skipping when failedTitle is not null && retry is not null && !busy:
+    case ViewState.Starting or ViewState.Skipping when retrying:
+    case ViewState.Skipping when failedTitle is not null && retry is not null:
         <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync">
             <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
         </StateActions>
@@ -108,7 +105,7 @@
         break;
     case ViewState.Step:
         <ActivityWatch OnActivity="ReportActivity" />
-        @if (failedTitle is not null && retry is not null && !busy)
+        @if (retrying || (failedTitle is not null && retry is not null))
         {
             <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
         }
@@ -209,6 +206,9 @@
     private bool busy;
     private string? failedTitle;
     private Func<Task>? retry;
+
+    // The user asked again, the button stays while the call runs
+    private bool retrying;
 
     // #399: apart from busy, a signal never holds up the user's own calls
     private bool reporting;
@@ -483,7 +483,19 @@
         hint = Hint.None;
     }
 
-    private Task RetryAsync() => retry?.Invoke() ?? Task.CompletedTask;
+    // While the runner itself is asking, busy keeps this from being a second call
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        try
+        {
+            await (startFailure is not null ? StartAsync(focus: true) : retry?.Invoke() ?? Task.CompletedTask);
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
 
     private void AskAbort()
     {

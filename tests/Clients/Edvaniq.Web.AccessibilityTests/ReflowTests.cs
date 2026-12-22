@@ -22,7 +22,7 @@ public sealed class ReflowTests(WebShell shell)
         () => {
             const groups = new Set();
             window.tabStops = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
-                .filter(e => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden")
+                .filter(e => e.tabIndex >= 0 && !e.matches(":disabled") && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden")
                 .filter(e => e.type !== "radio" || (!groups.has(e.name) && groups.add(e.name)));
             document.activeElement?.blur();
             return window.tabStops.map(e => e.outerHTML.slice(0, 120));
@@ -106,20 +106,26 @@ public sealed class ReflowTests(WebShell shell)
     public async Task Tab_ReachesEveryControl_InOrder_WithAVisibleFocus(string path)
     {
         await using var page = await OpenAsync(path, WebShell.PhoneWidth);
-        var stops = await page.Page.EvaluateAsync<string[]>(Stops);
+
+        await AssertTabWalkAsync(page.Page, path);
+    }
+
+    internal static async Task AssertTabWalkAsync(IPage page, string path)
+    {
+        var stops = await page.EvaluateAsync<string[]>(Stops);
         Assert.NotEmpty(stops);
-        await page.Page.Locator(".skip-link").FocusAsync();
+        await page.Locator(".skip-link").FocusAsync();
 
         for (var i = 0; i < stops.Length; i++)
         {
-            var stop = await page.Page.EvaluateAsync<TabStop>(Stop);
+            var stop = await page.EvaluateAsync<TabStop>(Stop);
             Assert.True(stop.Index == i, $"Stop {i} on {path} should be {stops[i]}, but Tab is at {(stop.Index < 0 ? "no known stop" : stops[stop.Index])}.");
             Assert.True(stop.Shown, $"The focus on {stops[i]} on {path} cannot be seen.");
-            await page.Page.Keyboard.PressAsync("Tab");
+            await page.Keyboard.PressAsync("Tab");
         }
     }
 
-    private static async Task AssertFitsAsync(IPage page, string where)
+    internal static async Task AssertFitsAsync(IPage page, string where)
     {
         var overflow = await page.EvaluateAsync<int>(Overflow);
         Assert.True(overflow <= 0, $"The page scrolls {overflow} px sideways: {where}.");
