@@ -110,6 +110,10 @@
     [Parameter, EditorRequired]
     public CancellationToken Life { get; set; }
 
+    // Open from the first render on.
+    [Parameter]
+    public bool StartOpen { get; set; }
+
     // The subtopics, shown inside the open topic.
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
@@ -124,6 +128,12 @@
 
     // Back to the topic after a change somewhere else, undoing a hide for instance.
     public ValueTask FocusAsync() => toggle.FocusAsync();
+
+    protected override Task OnInitializedAsync()
+    {
+        open = StartOpen;
+        return open ? LoadAsync() : Task.CompletedTask;
+    }
 
     private async Task ToggleAsync()
     {

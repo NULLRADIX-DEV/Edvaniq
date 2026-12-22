@@ -1,0 +1,174 @@
+@implements IDisposable
+@inject ILearningMaterial Material
+@inject AnswerSync Sync
+
+@* The weaknesses on Home (#454). Loads on its own, the plan never waits for it. *@
+<RefreshOnReturn OnReturn="ReturnAsync" />
+
+<section class="weaknesses" aria-labelledby="@(view == View.Nothing ? null : "weaknesses-heading")">
+    @if (view != View.Nothing)
+    {
+        <h2 id="weaknesses-heading">@FeedbackTexts.Weaknesses.Heading</h2>
+    }
+
+    <TopicStandings @ref="standings" OnLoaded="TakeAsync" />
+
+    <div class="weaknesses-status" role="status">
+        @if (namesFailed)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.Progress.LoadFailed" Problem="@trace" />
+        }
+        else if (view == View.NotYet)
+        {
+            <p>@FeedbackTexts.Weaknesses.NotYet</p>
+        }
+        else if (view == View.None)
+        {
+            <p>@FeedbackTexts.Weaknesses.None</p>
+        }
+    </div>
+
+    @if (namesFailed || retrying)
+    {
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryNamesAsync" />
+    }
+
+    @if (view == View.List)
+    {
+        <p>@FeedbackTexts.Weaknesses.Intro</p>
+        <ul class="weakness-items">
+            @foreach (var (topic, index) in (all ? shown : shown.Take(Short)).Select((topic, index) => (topic, index)))
+            {
+                var standingId = $"weakness-{topic.Progress.TopicId:N}";
+                <li @key="topic.Progress.TopicId" class="weakness">
+                    <div class="weakness-topic">
+                        <a class="weakness-link" href="@TopicDirectory.LinkTo(topic.Progress.TopicId)" aria-describedby="@standingId" @ref="links[index]">@topic.Name</a>
+                        <TopicStanding Id="@standingId" Progress="topic.Progress" />
+                    </div>
+                    <PracticeLink TopicId="topic.Progress.TopicId" Name="@topic.Name" />
+                </li>
+            }
+        </ul>
+        @if (shown.Count > Short)
+        {
+            <button type="button" class="button-secondary weakness-more" @onclick="Toggle">@(all ? FeedbackTexts.Weaknesses.Less : string.Format(FeedbackTexts.Weaknesses.More, shown.Count - Short))</button>
+        }
+    }
+</section>
+
+@code {
+    private const int Short = 3;
+
+    private readonly CancellationTokenSource life = new();
+    private TopicStandings? standings;
+    private View view = View.Nothing;
+    private IReadOnlyList<TopicProgress> weaknesses = [];
+    private Dictionary<Guid, string> names = [];
+    private IReadOnlyList<(TopicProgress Progress, string Name)> shown = [];
+    private ElementReference[] links = [];
+    private bool all;
+    private bool focusMore;
+    private bool namesFailed;
+    private bool retrying;
+    private CallProblem? trace;
+
+    // A problem on screen has its own button.
+    private Task ReturnAsync() => namesFailed || retrying || standings is null ? Task.CompletedTask : standings.ReloadQuietlyAsync();
+
+    private async Task TakeAsync(IReadOnlyList<TopicProgress> topics)
+    {
+        // same order as LearningEngine's own list, the lowest mastery first
+        weaknesses = [.. topics.Where(topic => topic.State == TopicState.Weakness).OrderBy(topic => topic.Mastery).ThenBy(topic => topic.TopicId)];
+        if (weaknesses.Count > 0)
+        {
+            await LoadNamesAsync();
+            return;
+        }
+
+        namesFailed = false;
+
+        // no praise while an answer is on its way or a state is unknown
+        view = Sync.HasPending || topics.Count == 0 || topics.Any(topic => topic.State is null) ? View.Nothing
+            : topics.All(topic => topic.State == TopicState.New) ? View.NotYet
+            : View.None;
+    }
+
+    private async Task LoadNamesAsync()
+    {
+        CallOutcome<IReadOnlyList<TopicInfo>> topics;
+        try
+        {
+            topics = await Material.ListTopicsAsync(life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (topics.Result == CallResult.Ok)
+        {
+            names = [];
+            foreach (var topic in topics.Value!)
+            {
+                names.TryAdd(topic.Id, topic.Name);
+                foreach (var subtopic in topic.Subtopics)
+                {
+                    names.TryAdd(subtopic.Id, subtopic.Name);
+                }
+            }
+        }
+        else if (!weaknesses.All(topic => names.ContainsKey(topic.TopicId)))
+        {
+            // the shell says the login ran out
+            namesFailed = topics.Result != CallResult.SignedOut;
+            trace = topics.Problem;
+            view = View.Nothing;
+            return;
+        }
+
+        namesFailed = false;
+
+        shown = [.. weaknesses.Where(topic => names.ContainsKey(topic.TopicId)).Select(topic => (topic, names[topic.TopicId]))];
+        links = new ElementReference[shown.Count];
+        view = shown.Count > 0 ? View.List : View.Nothing;
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryNamesAsync()
+    {
+        retrying = true;
+        namesFailed = false;
+        await LoadNamesAsync();
+        retrying = false;
+    }
+
+    private void Toggle()
+    {
+        all = !all;
+        focusMore = all;
+    }
+
+    // The new ones stand above the button.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusMore)
+        {
+            focusMore = false;
+            await links[Short].FocusAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private enum View
+    {
+        Nothing,
+        NotYet,
+        None,
+        List,
+    }
+}

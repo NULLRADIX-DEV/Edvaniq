@@ -40,6 +40,7 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/content/documents", new[] { Material.Document("Ready") });
         gateway.Answer("GET", "/knowledge/topics", Material.Topics);
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
+        gateway.Answer("GET", "/learningengine/mastery", new { ruleVersion = 2, topics = Array.Empty<object>() });
         gateway.Answer("GET", "/planning/plan/week", Material.Week());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
         gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });

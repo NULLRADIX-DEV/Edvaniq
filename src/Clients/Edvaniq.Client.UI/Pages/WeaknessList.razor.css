@@ -1,0 +1,41 @@
+.weaknesses,
+.weaknesses-status {
+    overflow-wrap: anywhere;
+}
+
+.weakness-items {
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    list-style: none;
+}
+
+.weakness {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border-radius: var(--radius);
+}
+
+/* Names from the analysis can be one long word. */
+.weakness-topic {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+.weakness-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    max-width: 100%;
+    min-height: 2.75rem;
+    font-weight: 600;
+}
+
+.weakness-more {
+    max-width: 100%;
+    min-height: 2.75rem;
+}

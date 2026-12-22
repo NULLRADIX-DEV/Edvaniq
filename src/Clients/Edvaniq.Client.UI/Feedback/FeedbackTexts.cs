@@ -755,6 +755,23 @@ public static class FeedbackTexts
         };
     }
 
+    // The weaknesses on Home (#454).
+    public static class Weaknesses
+    {
+        public const string Heading = "Deine Schwächen";
+
+        public const string Intro = "Bei diesen Themen bringt dir Üben gerade am meisten.";
+
+        public const string NotYet = "Hier siehst du später, welche Themen noch Übung brauchen. Beantworte dafür ein paar Fragen.";
+
+        public const string None = "Gerade hast du keine Schwächen. Gut gemacht!";
+
+        // {0} is how many more there are.
+        public const string More = "Weitere anzeigen ({0})";
+
+        public const string Less = "Weniger anzeigen";
+    }
+
     // Today's plan on Home.
     public static class Plan
     {

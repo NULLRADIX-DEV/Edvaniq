@@ -8,9 +8,21 @@
 @* Only the browser talks to Knowledge and Content. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <TopicDirectoryView />
+    <TopicDirectoryView Target="@(Guid.TryParse(Topic, out var id) ? id : null)" />
 }
 else
 {
     <PageLoading />
+}
+
+@code {
+    public const string Path = "themen/verzeichnis";
+
+    private const string Query = "thema";
+
+    [SupplyParameterFromQuery(Name = Query)]
+    public string? Topic { get; set; }
+
+    // The directory with this topic open.
+    public static string LinkTo(Guid topicId) => $"{Path}?{Query}={topicId:D}";
 }
