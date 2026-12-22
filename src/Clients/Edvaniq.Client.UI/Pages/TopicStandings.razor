@@ -43,12 +43,13 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
-    // no hint and no change if it fails, a hint already on screen has its own button
-    public async Task ReloadQuietlyAsync()
+    // changes nothing if it fails, returns the pause a limit asks for
+    public async Task<TimeSpan?> ReloadQuietlyAsync()
     {
         if (life.IsCancellationRequested || state != LoadState.Done)
         {
-            return;
+            // a hint on screen has its own button
+            return null;
         }
 
         try
@@ -58,9 +59,12 @@
             {
                 await OnLoaded.InvokeAsync(outcome.Value!);
             }
+
+            return outcome.RetryAfter;
         }
         catch (OperationCanceledException)
         {
+            return null;
         }
     }
 

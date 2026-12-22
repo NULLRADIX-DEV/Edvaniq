@@ -224,6 +224,23 @@ public sealed class TopicStandingTests : BunitContext
     }
 
     [Fact]
+    public void ShownAgain_AtALimit_WaitsAsLongAsItSays()
+    {
+        progress
+            .Answer()
+            .Answer(new CallOutcome<IReadOnlyList<TopicProgress>>(CallResult.Limited, RetryAfter: TimeSpan.FromSeconds(1)))
+            .Answer(new TopicProgress(HiddenTopic, 85, TopicState.Secure, Answer));
+        var page = RenderPage(progress, timing: Quick);
+
+        ShowAgain(page, "Zellatmung");
+        Thread.Sleep(300);
+
+        Assert.Equal(2, progress.Calls);
+        Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
+        page.WaitForAssertion(() => Assert.Equal("85 %, sicher", Standing(page, "Zellatmung")), Wait);
+    }
+
+    [Fact]
     public void SubtopicShownAgain_HasItsStanding_OnceItsTopicOpens()
     {
         directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([new(Upper, "Photosynthese", [new(Lower, "Lichtreaktion", Hidden: true)])]);

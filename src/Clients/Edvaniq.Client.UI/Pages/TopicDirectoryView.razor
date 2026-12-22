@@ -291,14 +291,14 @@
             while (!awaited.All(standings.ContainsKey))
             {
                 triesLeft--;
-                await (standingsLoader?.ReloadQuietlyAsync() ?? Task.CompletedTask);
+                var pause = standingsLoader is null ? null : await standingsLoader.ReloadQuietlyAsync();
                 if (triesLeft == 0 || awaited.All(standings.ContainsKey))
                 {
                     break;
                 }
 
                 wait = timing.Retry(wait);
-                await Task.Delay(wait, token);
+                await Task.Delay(pause ?? wait, token);
             }
         }
         catch (OperationCanceledException)
