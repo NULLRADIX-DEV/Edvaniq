@@ -5,10 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace Edvaniq.Gateway;
 
-// Calls that cost AI, answers, session steps and password changes are limited per account, the sub of the checked token,
-// so one account can't flood a service or the AI bill. A route opts in with RateLimiterPolicy in ReverseProxy, the numbers come from
-// RateLimits. The count lives in this process and starts empty after a restart, there is one gateway. Both clients come
-// through here, the web host and the app.
+// Keeps one account from flooding a service or the AI bill, whichever client it uses.
+// Routes name their limit as RateLimiterPolicy, the count is in memory of the one gateway.
 public static class AccountRateLimits
 {
     public const string Section = "RateLimits";
@@ -21,10 +19,16 @@ public static class AccountRateLimits
 
     public const string Password = "password";
 
-    public static readonly IReadOnlyList<string> Policies = [Ai, Answers, Sessions, Password];
+    public const string Changes = "changes";
+
+    public const string Reads = "reads";
+
+    public static readonly IReadOnlyList<string> Policies = [Ai, Answers, Sessions, Password, Changes, Reads];
 
     // The token handler keeps "sub" as it is (AddTokenValidation).
     private const string AccountClaim = "sub";
+
+    private const string ClientClaim = "client_id";
 
     // No numbers and no window, the user only needs to know it passes.
     public const string TooMany = "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuch es dann noch einmal.";
@@ -49,8 +53,9 @@ public static class AccountRateLimits
             {
                 options.AddPolicy(policy, context =>
                 {
-                    // Technical clients have no sub, and none of them calls these routes.
-                    if (context.User.FindFirst(AccountClaim)?.Value is not { Length: > 0 } account)
+                    // A client's own token names the client as sub too. The web host limits what it sends as itself.
+                    if (context.User.FindFirst(AccountClaim)?.Value is not { Length: > 0 } account
+                        || account == context.User.FindFirst(ClientClaim)?.Value)
                     {
                         return RateLimitPartition.GetNoLimiter("");
                     }

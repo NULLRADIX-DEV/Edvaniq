@@ -6,7 +6,11 @@ using System.Text.RegularExpressions;
 using Edvaniq.Testing;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+
+using Yarp.ReverseProxy.Configuration;
 
 namespace Edvaniq.Gateway.IntegrationTests;
 
@@ -14,7 +18,7 @@ namespace Edvaniq.Gateway.IntegrationTests;
 // problem with Retry-After, a normal session and a quiz sent at once after being offline stay well below.
 public sealed partial class RateLimitTests
 {
-    // Every call of Content, Assessment, Planning and Identity that changes something, with its limit or none. A new endpoint
+    // Every call of these services that changes something, with its limit or none. A new endpoint
     // there turns WriteEndpoints_AreAllListed red until it is listed here.
     public static readonly TheoryData<string, string, string, string?> WriteEndpoints = new()
     {
@@ -23,14 +27,12 @@ public sealed partial class RateLimitTests
         { "content", "POST", $"/content/documents/{Guid.Empty}/retry", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
         { "content", "POST", "/content/outlines", "ai" },
-        { "content", "DELETE", $"/content/documents/{Guid.Empty}", null },
+        { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
 
-        // The demo asks no AI, and a user has one (#411).
-        { "content", "POST", "/content/demo", null },
-        { "content", "DELETE", "/content/demo", null },
-
-        // A reset only puts the demo back, no AI either (#412).
-        { "content", "POST", "/content/demo/reset", null },
+        // The demo asks no AI, not even a reset.
+        { "content", "POST", "/content/demo", "changes" },
+        { "content", "DELETE", "/content/demo", "changes" },
+        { "content", "POST", "/content/demo/reset", "changes" },
         { "assessment", "POST", "/assessment/attempts", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/answer", "answers" },
         { "assessment", "POST", "/assessment/check-questions", "answers" },
@@ -38,7 +40,7 @@ public sealed partial class RateLimitTests
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
 
         // A flag counts once per question, a repeat changes nothing.
-        { "assessment", "POST", $"/assessment/questions/{Guid.Empty}/flag", null },
+        { "assessment", "POST", $"/assessment/questions/{Guid.Empty}/flag", "changes" },
         { "planning", "POST", "/planning/sessions", "sessions" },
         { "planning", "POST", "/planning/sessions/bonus", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/abort", "sessions" },
@@ -46,15 +48,20 @@ public sealed partial class RateLimitTests
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/advance", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/activity", "sessions" },
 
-        // The guest ping of the smoke test, limited at the web host.
-        { "planning", "POST", "/planning/ping", null },
+        // The guest ping of the smoke test has no user and is limited at the web host.
+        { "planning", "POST", "/planning/ping", "changes" },
 
         // Settings a person changes now and then, nothing that costs.
-        { "planning", "POST", "/planning/learning-goals/default", null },
-        { "planning", "POST", "/planning/learning-goals", null },
-        { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", null },
-        { "planning", "PUT", "/planning/daily-budget", null },
-        { "planning", "POST", "/planning/examples", null },
+        { "planning", "POST", "/planning/learning-goals/default", "changes" },
+        { "planning", "POST", "/planning/learning-goals", "changes" },
+        { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", "changes" },
+        { "planning", "PUT", "/planning/daily-budget", "changes" },
+        { "planning", "POST", "/planning/examples", "changes" },
+
+        { "knowledge", "POST", "/knowledge/topics", "changes" },
+        { "knowledge", "PATCH", $"/knowledge/topics/{Guid.Empty}", "changes" },
+        { "knowledge", "PUT", $"/knowledge/topics/{Guid.Empty}/hidden", "changes" },
+        { "knowledge", "DELETE", $"/knowledge/topics/{Guid.Empty}/hidden", "changes" },
 
         // Both check the current password.
         { "identity", "POST", "/identity/accounts/password", "password" },
@@ -71,14 +78,13 @@ public sealed partial class RateLimitTests
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    // With one call a minute the second gets turned away, unless the endpoint has no limit. Each case its own account,
-    // and the call reaches its service without the prefix, so the specific route is the one that took it.
+    // Only the listed limit is down to one call, or every one where none may apply.
     [Theory]
     [MemberData(nameof(WriteEndpoints))]
     public async Task Endpoint_HasItsLimit_AndReachesItsService(string service, string method, string path, string? policy)
     {
         await using var stub = await StubService.StartAsync($"{service}-stub");
-        await using var gateway = Gateway(stub, permits: 1);
+        await using var gateway = Gateway(stub, permits: 1, only: policy);
         using var client = ClientFor(gateway, $"user-{Guid.NewGuid():N}");
 
         using var first = await SendAsync(client, method, path);
@@ -190,6 +196,78 @@ public sealed partial class RateLimitTests
         Assert.Equal(HttpStatusCode.TooManyRequests, deletion.StatusCode);
     }
 
+    // #484: a call needs a limit, only what works without a login has none. The web host limits those.
+    [Fact]
+    public async Task EveryRouteForUsers_HasALimit()
+    {
+        await using var gateway = new GatewayFactory("http://127.0.0.1:9");
+        var routes = gateway.Services.GetServices<IProxyConfigProvider>().SelectMany(provider => provider.GetConfig().Routes).ToList();
+
+        Assert.NotEmpty(routes);
+        Assert.All(
+            routes.Where(route => route.AuthorizationPolicy != "anonymous"),
+            route => Assert.True(AccountRateLimits.Policies.Contains(route.RateLimiterPolicy), $"{route.RouteId} has no limit."));
+    }
+
+    [Theory]
+    [InlineData("planning", "/planning/plan/today")]
+    [InlineData("planning", "/planning/sessions/active")]
+    [InlineData("content", "/content/documents")]
+    [InlineData("content", "/content/topics/1/summaries/short")]
+    [InlineData("knowledge", "/knowledge/topics")]
+    [InlineData("assessment", "/assessment/question-pools")]
+    [InlineData("flashcards", "/flashcards/cards/1")]
+    [InlineData("learningengine", "/learningengine/mastery")]
+    public async Task Reads_HaveTheirOwnLimit(string service, string path)
+    {
+        await using var stub = await StubService.StartAsync($"{service}-stub");
+        await using var gateway = Gateway(stub, permits: 1);
+        using var client = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+
+        using var change = await SendAsync(client, "PUT", "/planning/daily-budget");
+        using var first = await SendAsync(client, "GET", path);
+        using var second = await SendAsync(client, "GET", path);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (change.StatusCode, first.StatusCode));
+        Assert.Equal(path[(service.Length + 1)..], (await first.Content.ReadFromJsonAsync<Echo>(Cancel))!.Path);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+    }
+
+    // With the limits of appsettings.json: three tabs ask every two seconds for a minute, and each loads six pages.
+    [Fact]
+    public async Task ThreeTabsThatKeepAsking_StayBelowAQuarterOfTheLimit()
+    {
+        await using var stub = await StubService.StartAsync("stub");
+        await using var gateway = Gateway(stub, permits: null);
+        using var client = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+        var limit = gateway.Services.GetRequiredService<IConfiguration>().GetValue<int>("RateLimits:reads:PermitsPerMinute");
+        var calls = 3 * (30 + (6 * 3));
+
+        for (var call = 0; call < calls; call++)
+        {
+            using var response = await SendAsync(client, "GET", "/content/documents");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        Assert.True(calls < limit / 4, $"{calls} calls, the limit is {limit}.");
+    }
+
+    // The guest ping of the smoke test carries the web host's own token.
+    [Fact]
+    public async Task CallWithoutAUser_IsNotCounted()
+    {
+        await using var stub = await StubService.StartAsync("planning-stub");
+        await using var gateway = Gateway(stub, permits: 1);
+        using var client = gateway.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.CreateForClient("web", TestTokens.Audience));
+
+        for (var call = 0; call < 3; call++)
+        {
+            using var response = await SendAsync(client, "POST", "/planning/ping");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-5")]
@@ -208,28 +286,35 @@ public sealed partial class RateLimitTests
     public void WriteEndpoints_AreAllListed()
     {
         var root = RepositoryRoot();
-        foreach (var service in new[] { "content", "assessment", "planning", "identity" })
+        foreach (var service in new[] { "content", "assessment", "planning", "knowledge", "flashcards", "learningengine", "identity" })
         {
-            var name = char.ToUpperInvariant(service[0]) + service[1..];
+            var name = service == "learningengine" ? "LearningEngine" : char.ToUpperInvariant(service[0]) + service[1..];
             var api = Path.Combine(root, "src", "Services", name, $"Edvaniq.Services.{name}.Api");
             var mapped = Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories)
                 .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                 .Sum(file => WriteMapping().Count(File.ReadAllText(file)));
             var listed = WriteEndpoints.Count(row => row.Data.Item1 == service);
 
-            Assert.True(mapped == listed, $"{name} maps {mapped} endpoints that change something, the table lists {listed}. Give the new one a limit or say why not.");
+            Assert.True(mapped == listed, $"{name} maps {mapped} endpoints that change something, the table lists {listed}. Give the new one a limit.");
         }
     }
 
-    private static GatewayFactory Gateway(StubService stub, int? permits) => new(
+    private static GatewayFactory Gateway(StubService stub, int? permits, string? only = null) => new(
         stub.Address,
         identityAddress: stub.Address,
-        services: new Dictionary<string, string> { ["content"] = stub.Address, ["assessment"] = stub.Address },
+        services: new Dictionary<string, string>
+        {
+            ["content"] = stub.Address,
+            ["assessment"] = stub.Address,
+            ["knowledge"] = stub.Address,
+            ["flashcards"] = stub.Address,
+            ["learningengine"] = stub.Address,
+        },
         configure: builder =>
         {
             if (permits is { } limit)
             {
-                foreach (var policy in AccountRateLimits.Policies)
+                foreach (var policy in AccountRateLimits.Policies.Where(policy => only is null || policy == only))
                 {
                     builder.UseSetting($"RateLimits:{policy}:PermitsPerMinute", limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
