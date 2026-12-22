@@ -439,6 +439,22 @@ Das Dokument merkt sich das Lernziel (`Document.LearningGoalId`), und der Worker
 
 Dokumente und Themen von vor dem Standard-Lernziel haben keins: Dokumente mit `null`, Themen mit `Guid.Empty`. Auch eine Nachricht ohne Lernziel, die beim Deploy noch unterwegs ist, landet dort. Bekommt Knowledge das erste `DocumentAnalyzed` mit Lernziel, zieht es im selben Speichern alle Themen des Nutzers ohne Lernziel dorthin um. Dann schickt es zwei `TopicsChanged`, eins für das Lernziel mit allen Themen und eins für `Guid.Empty` ohne Themen. Die IDs bleiben, Fragen und Lern-Nachweise bleiben also gültig. Die Empfänger brauchen dafür nichts Eigenes, denn ein Thema, das in einem anderen Lernziel auftaucht, ziehen sie ohnehin mit um. Danach hat der Nutzer keine Themen ohne Lernziel mehr, und spätere Analysen ziehen nichts mehr um.
 
+## Tagesbudget verteilen
+
+Das [Tagesbudget](spec/glossary.md#tagesbudget) gilt für alle Lernziele zusammen. `BudgetSplit` in der Domain von Planning teilt die Minuten eines Lerntags so auf, dass eine nahe Prüfung mehr Zeit bekommt. Der Tagesplan nutzt die Verteilung noch nicht, er plant bisher nur das Standard-Lernziel mit dem ganzen Budget (#1188).
+
+Zuerst bekommt jedes aktive Lernziel 5 Minuten, die Schrittweite des Planers. Der Rest geht in Schritten von 5 Minuten nach Gewicht. Ein Lernziel ohne Prüfungstermin hat das Gewicht 1, mit Termin sind es 1 + 7 / Tage bis zur Prüfung. Eine Prüfung in einer Woche zählt also doppelt. Was keinen vollen Schritt mehr ergibt, bekommt das Lernziel mit dem nächsten Termin.
+
+| Lernziele | Budget | Anteile |
+|---|---|---|
+| Prüfung in 3 und in 21 Tagen | 60 min | 40 und 20 |
+| Prüfung morgen, in 3 Tagen, in 21 Tagen und ohne Termin | 60 min | 30, 15, 10 und 5 |
+| dieselben vier | 12 min | 7, 5, 0 und 0 |
+
+Die Anteile ergeben zusammen genau das Budget. Der frühere Termin bekommt nie weniger als der spätere, bei fast gleichen Terminen aber manchmal gleich viel, zum Beispiel je 30 Minuten bei Prüfungen in 20 und 21 Tagen. Reicht das Budget nicht für 5 Minuten je Lernziel, gehen die spätesten Termine und die Lernziele ohne Termin leer aus. Bei gleichem Termin entscheidet die ID, die Reihenfolge der Eingabe spielt keine Rolle.
+
+Ein abgeschlossenes Lernziel bekommt nichts, ebenso eines, dessen Termin vorbei ist. Auch am Prüfungstag selbst gibt es keinen Anteil. Das ist die eine Ausnahme von „je näher, desto mehr“: Der Prüfungstag ist für den Planer kein Lerntag mehr, die Minuten wären verloren. Hat kein Lernziel mehr einen Lerntag vor sich, bleibt das Budget ungenutzt.
+
 ## Starten
 
 Wie du das Backend und die Web-Shell lokal mit einem Befehl startest, steht in der [README](../README.md#lokal-starten).

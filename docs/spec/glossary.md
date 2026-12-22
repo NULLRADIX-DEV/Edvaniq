@@ -288,7 +288,7 @@ Nicht: Session, Tagesplan-Eintrag, Plan-Block
 
 ### Tagesbudget
 
-Die Minuten, die ein Nutzer an einem Wochentag lernen will, einmal für alle seine Lernziele zusammen. Der Planer verteilt sie nach Prüfungsnähe auf die aktiven Lernziele, und solange der Nutzer kein Budget gesetzt hat, gilt ein Standardbudget.
+Die Minuten, die ein Nutzer an einem Wochentag lernen will, einmal für alle seine Lernziele zusammen. Der Planer verteilt sie [nach Prüfungsnähe](../architecture.md#tagesbudget-verteilen) auf die aktiven Lernziele, und solange der Nutzer kein Budget gesetzt hat, gilt ein Standardbudget.
 
 Im Code: `DailyBudget`
 
