@@ -423,7 +423,7 @@ Für den Wiederholungsblock fragt Planning mit dem Token des Nutzers `GET /answe
 
 Eine Frage steht darin, wenn ihre letzte Antwort falsch war. „Lösung anzeigen“ zählt dabei als falsch. Wer sie danach richtig beantwortet, sieht sie nicht mehr. Weil Assessment Versuche nach 30 Tagen löscht ([Aufbewahrung](service-internals.md#aufbewahrung-gestellter-fragen-in-assessment)), reicht die Liste so weit zurück. `answerId` ist der letzte falsche Versuch und damit die `answerId` seines Lern-Nachweises.
 
-Gefragt werden nur Fragen, die Assessment überhaupt ausgeben darf: eigene Fragen eines bekannten Themas, das der Nutzer nicht ausgeblendet hat. Diese Regel steht an einer Stelle (`AssessmentDbContext.DeliverableQuestions`), Quiz, Checkfragen und das Quiz der Schwächen nutzen sie ebenso. Gemeldete Fragen kommen mit #472 dazu. `savedAsCard` sagt, ob der Nutzer aus der Frage schon eine Karte gemacht hat ([Fehlerkarte](spec/object-model.md#eine-fehlerkarte-ist-eine-neue-karte)). Den Zeitpunkt hält die Frage selbst, er geht mit ihr und mit dem Nutzer.
+Gefragt werden nur Fragen, die Assessment überhaupt ausgeben darf: eigene Fragen eines bekannten Themas, das der Nutzer nicht ausgeblendet hat. Diese Regel steht an einer Stelle (`AssessmentDbContext.DeliverableQuestions`), Quiz, Checkfragen und das Quiz der Schwächen nutzen sie ebenso. Gemeldete Fragen gehören nicht dazu. `savedAsCard` sagt, ob der Nutzer aus der Frage schon eine Karte gemacht hat ([Fehlerkarte](spec/object-model.md#eine-fehlerkarte-ist-eine-neue-karte)). Den Zeitpunkt hält die Frage selbst, er geht mit ihr und mit dem Nutzer.
 
 ## Standard-Lernziel
 
