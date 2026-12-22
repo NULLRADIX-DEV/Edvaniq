@@ -22,6 +22,14 @@ public sealed class LearningMaterialRouteTests
     [InlineData("GET", "/api/knowledge/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections", "/knowledge/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections")]
     [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections", "/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections")]
     [InlineData("POST", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/retry", "/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/retry")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
+    [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/short", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/short")]
+    [InlineData("GET", "/api/content/demo", "/content/demo")]
+    [InlineData("POST", "/api/content/demo", "/content/demo")]
+    [InlineData("DELETE", "/api/content/demo", "/content/demo")]
+    [InlineData("POST", "/api/content/demo/reset", "/content/demo/reset")]
+    [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/file", "/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/file")]
+    [InlineData("GET", "/api/content/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/original", "/content/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/original")]
     public async Task AfterLogin_TheCallReachesTheService_WithTheUsersToken(string method, string path, string arrives)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -67,6 +75,14 @@ public sealed class LearningMaterialRouteTests
     [InlineData("GET", "/api/knowledge/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections")]
     [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections")]
     [InlineData("POST", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/retry")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
+    [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/detailed")]
+    [InlineData("GET", "/api/content/demo")]
+    [InlineData("POST", "/api/content/demo")]
+    [InlineData("DELETE", "/api/content/demo")]
+    [InlineData("POST", "/api/content/demo/reset")]
+    [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/file")]
+    [InlineData("GET", "/api/content/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/original")]
     public async Task WithoutLogin_IsRefused_AndNothingIsForwarded(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -83,13 +99,12 @@ public sealed class LearningMaterialRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    // Only what the page needs goes on: no single document, no change of a topic, no other path of the services. Adding a
-    // topic has its own route (TopicRouteTests).
+    // Only what the page needs goes on: no single document, no other path of the services. Changing a topic has its own
+    // routes (TopicRouteTests).
     [Theory]
     [InlineData("DELETE", "/api/content/documents")]
     [InlineData("PUT", "/api/content/documents")]
     [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
-    [InlineData("PATCH", "/api/knowledge/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     [InlineData("GET", "/api/knowledge/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     [InlineData("GET", "/api/content/sections")]
     [InlineData("GET", "/api/content/documents/files")]
@@ -100,6 +115,16 @@ public sealed class LearningMaterialRouteTests
     [InlineData("GET", "/api/knowledge/topics/not-a-guid/sections")]
     [InlineData("PUT", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections")]
     [InlineData("GET", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
+    [InlineData("PUT", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
+    [InlineData("DELETE", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
+    [InlineData("POST", "/api/content/topics/not-a-guid/summaries/standard")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard/more")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
+    [InlineData("DELETE", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/file")]
+    [InlineData("GET", "/api/content/documents/not-a-guid/file")]
+    [InlineData("POST", "/api/content/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/original")]
+    [InlineData("GET", "/api/content/sections/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     public async Task OtherMethodsAndPaths_AreNotForwarded(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");

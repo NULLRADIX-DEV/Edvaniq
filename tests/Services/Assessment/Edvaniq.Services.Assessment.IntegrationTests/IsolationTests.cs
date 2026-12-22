@@ -17,19 +17,25 @@ namespace Edvaniq.Services.Assessment.IntegrationTests;
 // an attempt each run with a resource of their own. The routes that take A's topic in the body have their own test.
 public sealed class IsolationTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
-    internal static IsolationCheck Check() => Attempts(Topics(new IsolationCheck()));
+    internal static IsolationCheck Check() => Questions(Attempts(Topics(new IsolationCheck())));
 
     private static IsolationCheck Topics(IsolationCheck check) => check
         .Exempt("GET", "/me", "Only the caller's own id from the token.")
         .Item("GET", "/question-pools/{topicId:guid}")
         .List("GET", "/question-pools")
-        .Exempt("POST", "/attempts", "A's topic in the body: OtherUser_CannotUseAForeignTopicInABody.")
-        .Exempt("POST", "/check-questions", "A's topic in the body: OtherUser_CannotUseAForeignTopicInABody.")
-        .Exempt("POST", "/quizzes", "A's topic in the body: OtherUser_CannotUseAForeignTopicInABody.")
-        .Exempt("POST", "/quizzes/weaknesses", "Topics come from LearningEngine for the caller: WeaknessQuizTests.ForeignWeaknessTopics_GiveNoQuestions.");
+        .Exempt("POST", "/attempts", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
+        .Exempt("POST", "/check-questions", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
+        .Exempt("POST", "/quizzes", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
+        .Exempt("POST", "/quizzes/weaknesses", "Topics come from LearningEngine for the caller.", nameof(WeaknessQuizTests.ForeignWeaknessTopics_GiveNoQuestions))
+        .Exempt("GET", "/answers", "Block and session ids in the query.", nameof(AnswerTests.ForeignBlockAndSession_GiveNoAnswers))
+        .Exempt("GET", "/answers/mistakes", "A's goal in the query.", nameof(MistakeTests.OtherUsersGoals_AndHiddenTopics_StayOut));
 
     private static IsolationCheck Attempts(IsolationCheck check) => check
         .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 });
+
+    // A's pool is the read-back, a flag from B would take the question out of it
+    private static IsolationCheck Questions(IsolationCheck check) => check
+        .Item("POST", "/questions/{id:guid}/flag");
 
     [Fact]
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);
@@ -42,11 +48,15 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     public Task OtherUser_CannotAnswerAForeignAttempt() =>
         Attempts(new IsolationCheck()).RunAsync(service, async owner => (await SeedAsync(owner)).Attempt);
 
+    [Fact]
+    public Task OtherUser_CannotFlagAForeignQuestion() =>
+        Questions(new IsolationCheck()).RunAsync(service, async owner => (await SeedAsync(owner)).Question);
+
     // B gets for A's topic exactly what B gets for a topic that does not exist, on every route that takes one in its body.
     [Fact]
     public async Task OtherUser_CannotUseAForeignTopicInABody()
     {
-        var (topic, _) = await SeedAsync(NewUser("alice"));
+        var (topic, _, _) = await SeedAsync(NewUser("alice"));
         using var bob = ClientFor(NewUser("bob"));
         var unknown = Guid.NewGuid();
 
@@ -97,14 +107,17 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     }
 
     // A topic of A with a question, and an attempt of A at it. A reads the topic's pool, the attempt has no read of its own.
-    private async Task<(OwnedResource Topic, OwnedResource Attempt)> SeedAsync(string owner)
+    private async Task<(OwnedResource Topic, OwnedResource Attempt, OwnedResource Question)> SeedAsync(string owner)
     {
         var question = await service.AddQuestionAsync(owner);
         var topic = question.TopicId!.Value;
         await service.AddKnownTopicAsync(owner, topic);
         var attempt = await service.AddAttemptAsync(question);
         var read = $"/question-pools/{topic}";
-        return (new OwnedResource(topic, read, topic.ToString()), new OwnedResource(attempt.Id, read, attempt.Id.ToString()));
+        return (
+            new OwnedResource(topic, read, topic.ToString()),
+            new OwnedResource(attempt.Id, read, attempt.Id.ToString()),
+            new OwnedResource(question.Id, read, topic.ToString()));
     }
 
     // The answer without the trace, which differs on every request.

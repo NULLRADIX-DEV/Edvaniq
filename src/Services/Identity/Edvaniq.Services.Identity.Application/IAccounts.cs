@@ -7,6 +7,8 @@ public interface IAccounts
     // By the normalized name.
     Task<Account?> FindAsync(string name, CancellationToken cancellationToken);
 
+    Task<Account?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
+
     // By the normalized address.
     Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
@@ -15,4 +17,13 @@ public interface IAccounts
     void Remove(Account account);
 
     Task SaveAsync(CancellationToken cancellationToken);
+
+    // The user accounts waiting for the operator's approval, oldest confirmation first.
+    Task<IReadOnlyList<Account>> AwaitingApprovalAsync(CancellationToken cancellationToken);
+
+    // Locks the row of the account with this normalized address until the open transaction ends, if there is one.
+    Task LockByEmailAsync(string email, CancellationToken cancellationToken);
+
+    // Saves, or returns false and keeps nothing if an account with the same name or address came first.
+    Task<bool> SaveUnlessTakenAsync(CancellationToken cancellationToken);
 }

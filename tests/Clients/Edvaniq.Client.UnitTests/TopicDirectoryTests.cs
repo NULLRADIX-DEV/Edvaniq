@@ -3,6 +3,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,9 +51,13 @@ public sealed class TopicDirectoryTests : BunitContext
         Assert.Equal([Photosynthese], directory.TermCalls);
     }
 
-    [Fact]
-    public void OpenTopic_ShowsTermsAndSources_ByDocument_InOrder()
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("ja-JP")]
+    [InlineData("")]
+    public void OpenTopic_ShowsTermsAndSources_ByDocument_InOrder(string culture)
     {
+        using var _ = Cultures.Use(culture);
         var directory = Directory();
         directory.WithTerms(Photosynthese, CallOutcome<IReadOnlyList<KeyTermInfo>>.Ok(
             [new KeyTermInfo("Chlorophyll", "Grüner Farbstoff, der Licht aufnimmt.", Pdf, Sections[0])]));
@@ -83,6 +88,21 @@ public sealed class TopicDirectoryTests : BunitContext
 
         // The document that is gone is left out without asking for it.
         Assert.DoesNotContain(Gone, directory.DocumentSectionCalls);
+    }
+
+    // #346: an open topic leads to its summary.
+    [Fact]
+    public void OpenTopic_LeadsToItsSummary()
+    {
+        var page = RenderPage(Directory());
+
+        Assert.Empty(page.FindAll("a.summary-link"));
+
+        Toggle(page, "Photosynthese").Click();
+
+        var link = Panel(page, "Photosynthese").QuerySelector("a.summary-link")!;
+        Assert.Equal($"themen/{Photosynthese}/zusammenfassung", link.GetAttribute("href"));
+        Assert.Equal("Zusammenfassung zu „Photosynthese“", link.TextContent);
     }
 
     [Fact]
@@ -265,6 +285,10 @@ public sealed class TopicDirectoryTests : BunitContext
     private IRenderedComponent<TopicDirectory> RenderPage(FakeTopicDirectory directory)
     {
         Services.AddSingleton<ITopicDirectory>(directory);
+        Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
+        Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<TopicDirectory>();

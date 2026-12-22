@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Content.Domain;
 
@@ -23,6 +25,9 @@ public sealed class StuckAnalysisSweep(
 
     public TimeSpan Timeout { get; set; } = options.Value.Timeout;
 
+    // Read by the worker's health check in deploy/compose.yml, goes stale when a round hangs
+    public string HeartbeatFile { get; set; } = Path.Combine(Path.GetTempPath(), "content-worker-alive");
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = options.Value.SweepInterval;
@@ -30,6 +35,7 @@ public sealed class StuckAnalysisSweep(
         {
             while (true)
             {
+                Beat();
                 try
                 {
                     await SweepAsync(stoppingToken);
@@ -44,6 +50,19 @@ public sealed class StuckAnalysisSweep(
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    // Unix seconds, for a health check with bash alone
+    private void Beat()
+    {
+        try
+        {
+            File.WriteAllText(HeartbeatFile, time.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A missing beat turns the container unhealthy, enough of a report
         }
     }
 

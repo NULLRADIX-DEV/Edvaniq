@@ -83,7 +83,8 @@ public sealed class IntroductionFlowTests(FlowServices services) : IDisposable
 
     // #395 and A25 the whole way: a session on the new topic's block, its check questions under the session's id, and
     // finishing it in Planning. Planning's dispatcher sends SessionCompleted, LearningEngine introduces the topic with
-    // that session, and the block is done in today's plan. The flake point Manager 1 knows ("Assessment did not take the
+    // that session, and the block is done in today's plan. With #1040 the block's quiz is answered too, and its answers
+    // count from the unit's start. The flake point Manager 1 knows ("Assessment did not take the
     // questions of every topic over") sits in TopicsWithQuestionsAsync, shared with the test above.
     [Fact(Timeout = 180_000)]
     public async Task FinishingTheSessionInPlanning_IntroducesTheTopic_AndTheBlockIsDone()
@@ -100,7 +101,8 @@ public sealed class IntroductionFlowTests(FlowServices services) : IDisposable
         var sessionId = session.GetProperty("id").GetGuid();
         await SessionAsync(planning, HttpMethod.Post, $"/sessions/{sessionId}/advance", new { step = 1 }, HttpStatusCode.OK, cancellationToken);
         var answers = await AnswerCheckQuestionsWrongAsync(token, block.TopicId, sessionId, cancellationToken);
-        await WaitForAsync(() => Task.FromResult(Records(alice, block.TopicId) == answers), "LearningEngine did not store the check answers.");
+        answers += await AnswerQuizWrongAsync(token, block.TopicId, block.Id, cancellationToken);
+        await WaitForAsync(() => Task.FromResult(Records(alice, block.TopicId) == answers), "LearningEngine did not store the unit's answers.");
         var completed = await SessionAsync(planning, HttpMethod.Post, $"/sessions/{sessionId}/complete", new { }, HttpStatusCode.OK, cancellationToken);
         Assert.Equal("completed", completed.GetProperty("outcome").GetString());
 
@@ -109,11 +111,102 @@ public sealed class IntroductionFlowTests(FlowServices services) : IDisposable
         Assert.Equal((block.TopicId, sessionId), (introduction.TopicId, introduction.SessionId));
         Assert.Equal("weakness", (await MasteryAsync(token, block.TopicId, cancellationToken)).State);
 
+        // #1040: the unit's start came with SessionCompleted, so the quiz answers, which carry no session, count too.
+        Assert.Equal(session.GetProperty("startedAt").GetDateTime(), introduction.UnitStartedAt!.Value, TimeSpan.FromMilliseconds(1));
+        var records = services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters()
+            .Where(record => record.OwnerId == alice && record.TopicId == block.TopicId).ToList());
+        Assert.Contains(records, record => record.SessionId is null);
+        Assert.All(records, record => Assert.True(introduction.Counts(record)));
+
         var plan = await PlanAsync(token, cancellationToken);
         Assert.True(plan.Blocks.Single(entry => entry.Id == block.Id).Done);
     }
 
+    // #406 AC1, AC3 and AC4 the whole way, with a late delivery: Assessment's outbox is held, so LearningEngine doesn't
+    // have the answers when the session ends. The result shows the counts but no mastery. Once the outbox runs again the
+    // result is complete with the answers in it, and the mastery the plan reads is the same. The answers and
+    // SessionCompleted delivered again, in the other order, change nothing. Same flake point as above
+    // (TopicsWithQuestionsAsync).
+    [Fact(Timeout = 180_000)]
+    public async Task LateAnswers_ResultWaits_ThenCountsThemOnce()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var token = TestTokens.Create(alice);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await TopicsWithQuestionsAsync(token, alice);
+        var block = await BlockToLearnAsync(token, cancellationToken);
+        using var planning = Client(services.Planning.CreateClient(), token);
+        var session = await SessionAsync(planning, HttpMethod.Post, "/sessions", new { blockId = block.Id }, HttpStatusCode.Created, cancellationToken);
+        var sessionId = session.GetProperty("id").GetGuid();
+        await SessionAsync(planning, HttpMethod.Post, $"/sessions/{sessionId}/advance", new { step = 1 }, HttpStatusCode.OK, cancellationToken);
+
+        var dispatcher = services.Assessment.Services.GetServices<IHostedService>().Single(hosted => hosted.GetType().Name == "OutboxDispatcher");
+        await dispatcher.StopAsync(cancellationToken);
+        int answers;
+        JsonElement pending;
+        try
+        {
+            answers = await AnswerCheckQuestionsWrongAsync(token, block.TopicId, sessionId, cancellationToken);
+            answers += await AnswerQuizWrongAsync(token, block.TopicId, block.Id, cancellationToken);
+            await SessionAsync(planning, HttpMethod.Post, $"/sessions/{sessionId}/complete", new { }, HttpStatusCode.OK, cancellationToken);
+            await WaitForAsync(() => Task.FromResult(Introductions(alice).Count == 1), "LearningEngine did not introduce the topic.");
+
+            pending = await SessionAsync(planning, HttpMethod.Get, $"/sessions/{sessionId}/result", new { }, HttpStatusCode.OK, cancellationToken);
+            Assert.Equal(0, Records(alice, block.TopicId));
+        }
+        finally
+        {
+            await dispatcher.StartAsync(CancellationToken.None);
+        }
+
+        Assert.Equal((answers, false), (pending.GetProperty("answered").GetInt32(), pending.GetProperty("complete").GetBoolean()));
+        Assert.Equal(JsonValueKind.Null, pending.GetProperty("topics").ValueKind);
+
+        await WaitForAsync(() => Task.FromResult(Records(alice, block.TopicId) == answers), "LearningEngine did not get the late answers.");
+        var complete = await SessionAsync(planning, HttpMethod.Get, $"/sessions/{sessionId}/result", new { }, HttpStatusCode.OK, cancellationToken);
+        Assert.True(complete.GetProperty("complete").GetBoolean());
+        var change = Assert.Single(complete.GetProperty("topics").EnumerateArray());
+        Assert.Equal("new", change.GetProperty("before").GetProperty("state").GetString());
+        var after = change.GetProperty("after");
+        Assert.Equal((after.GetProperty("mastery").GetInt32(), after.GetProperty("state").GetString()!), await MasteryAsync(token, block.TopicId, cancellationToken));
+        Assert.True((await PlanAsync(token, cancellationToken)).Blocks.Single(entry => entry.Id == block.Id).Done);
+
+        // Everything again, SessionCompleted first, then the answers newest first, each under a new message id.
+        var answered = services.QueryAssessment(db => db.Set<OutboxMessage>().AsNoTracking()
+            .Where(message => message.Subject.EndsWith(".answerrecorded") && message.Payload.Contains(alice))
+            .OrderByDescending(message => message.Id)
+            .ToList());
+        var ended = services.QueryPlanning(db => db.Set<OutboxMessage>().AsNoTracking()
+            .Single(message => message.Subject.EndsWith(".sessioncompleted") && message.Payload.Contains(sessionId.ToString())));
+        Assert.Equal(answers, answered.Count);
+        var again = new List<Guid> { await RepublishAsync("planning", ended, cancellationToken) };
+        foreach (var message in answered)
+        {
+            again.Add(await RepublishAsync("assessment", message, cancellationToken));
+        }
+
+        await WaitForAsync(() => Task.FromResult(again.All(HandledByLearningEngine)), "LearningEngine did not handle the repeated messages.");
+        var repeated = await SessionAsync(planning, HttpMethod.Get, $"/sessions/{sessionId}/result", new { }, HttpStatusCode.OK, cancellationToken);
+        Assert.Equal(answers, Records(alice, block.TopicId));
+        Assert.Single(Introductions(alice));
+        Assert.Equal(complete.GetProperty("topics").GetRawText(), repeated.GetProperty("topics").GetRawText());
+        Assert.Equal(answers, repeated.GetProperty("answered").GetInt32());
+    }
+
     public void Dispose() => ai.Dispose();
+
+    // A message as its sender's dispatcher sent it, under a new id, so the inbox can't drop it as known.
+    private async Task<Guid> RepublishAsync(string service, OutboxMessage message, CancellationToken cancellationToken)
+    {
+        await services.Broker.EnsureStreamAsync(
+            new StreamSpec(EventRoute.StreamOf(service), EventRoute.SubjectsOf(service)), cancellationToken);
+        var messageId = Guid.NewGuid();
+        await services.Broker.PublishAsync(new OutgoingMessage(message.Subject, messageId, message.Payload), cancellationToken);
+        return messageId;
+    }
+
+    private bool HandledByLearningEngine(Guid messageId) =>
+        services.QueryLearningEngine(db => db.Set<InboxMessage>().Any(entry => entry.MessageId == messageId));
 
     // The first learn block of today, on a new topic: every topic is new before its unit.
     private async Task<PlannedBlock> BlockToLearnAsync(string token, CancellationToken cancellationToken) =>
@@ -176,6 +269,24 @@ public sealed class IntroductionFlowTests(FlowServices services) : IDisposable
         Assert.Equal("ready", check.GetProperty("status").GetString());
 
         var ids = check.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("id").GetGuid()).ToList();
+        foreach (var id in ids)
+        {
+            using var graded = await assessment.PostAsJsonAsync($"/attempts/{id}/answer", new { showSolution = true, responseTimeMs = 5000 }, cancellationToken);
+            Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
+        }
+
+        return ids.Count;
+    }
+
+    // Opens the block's quiz and shows every solution, so each counts as a wrong answer without a session.
+    private async Task<int> AnswerQuizWrongAsync(string token, Guid topicId, Guid blockId, CancellationToken cancellationToken)
+    {
+        using var assessment = Client(services.Assessment.CreateClient(), token);
+        using var opened = await assessment.PostAsJsonAsync("/quizzes", new { topicId, blockId, size = 2 }, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+        var quiz = await opened.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+
+        var ids = quiz.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("id").GetGuid()).ToList();
         foreach (var id in ids)
         {
             using var graded = await assessment.PostAsJsonAsync($"/attempts/{id}/answer", new { showSolution = true, responseTimeMs = 5000 }, cancellationToken);

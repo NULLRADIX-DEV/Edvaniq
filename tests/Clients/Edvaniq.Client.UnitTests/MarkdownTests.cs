@@ -2,6 +2,7 @@ using AngleSharp.Dom;
 
 using Bunit;
 
+using Edvaniq.Client.Core;
 using Edvaniq.Client.TestData;
 using Edvaniq.Client.UI.Markdown;
 
@@ -232,7 +233,7 @@ public sealed class MarkdownTests
     {
         var context = new BunitContext();
         return context.Render<SafeMarkdown>(parameters => parameters
-            .Add(p => p.Text, text)
+            .Add(p => p.Text, (MarkdownText)text)
             .Add(p => p.Inline, inline)
             .Add(p => p.HeadingOffset, headingOffset));
     }

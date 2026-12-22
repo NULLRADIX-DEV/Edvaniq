@@ -20,6 +20,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<QuestionPool> QuestionPools => Set<QuestionPool>();
 
+    public DbSet<PoolMaterial> PoolMaterials => Set<PoolMaterial>();
+
+    public DbSet<PoolQuestion> PoolQuestions => Set<PoolQuestion>();
+
     public DbSet<AiAttempt> AiAttempts => Set<AiAttempt>();
 
     public DbSet<AiUsageDay> AiUsageDays => Set<AiUsageDay>();
@@ -36,7 +40,15 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicSummary> TopicSummaries => Set<TopicSummary>();
 
+    public DbSet<TopicOutline> TopicOutlines => Set<TopicOutline>();
+
+    public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
+
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
+
+    public DbSet<Card> Cards => Set<Card>();
+
+    public const string DuplicateIndex = "IX_Documents_Material";
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -45,6 +57,9 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
         // TEXT ends at 64 KB, 200,000 characters of UTF-8 need up to 800 KB.
         document.Property(item => item.Text).HasColumnType("mediumtext");
+
+        // A default in the database, so a document written by the code before #349 is material too.
+        document.Property(item => item.Origin).HasDefaultValue(DocumentOrigin.Material);
         // The status says which job has a document. Whoever saves a new one first wins, a second worker on the same
         // document fails at its save instead of reporting it twice.
         document.Property(item => item.Status).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
@@ -58,6 +73,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         document.Property(item => item.OutputLanguage).HasMaxLength(Document.OutputLanguageMaxLength);
         document.Property(item => item.FileFormat).HasConversion<string>().HasMaxLength(16);
         document.Property(item => item.MaterialConfirmationVersion).HasMaxLength(MaterialConfirmation.VersionMaxLength);
+
+        // #530: one document per material in a goal, also for two uploads at once. Null twice is allowed.
+        document.Property(item => item.ContentHash).HasMaxLength(MaterialHash.Length).IsFixedLength();
+        document.HasIndex(item => new { item.OwnerId, item.LearningGoalId, item.ContentHash }).IsUnique().HasDatabaseName(DuplicateIndex);
 
         // A document takes its sections along when it goes. Each place in a document exists once, so splitting the
         // same document again cannot add a section twice.
@@ -75,6 +94,29 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         pool.HasKey(item => item.TopicId);
         pool.Property(item => item.TopicId).ValueGeneratedNever();
         pool.HasOne<Document>().WithMany().HasForeignKey(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        pool.Property(item => item.QuestionKeys).HasMaxLength(QuestionPool.KeysMaxLength);
+
+        // Defaults in the database, so a pool written by the code before #339 gets valid values too.
+        pool.Property(item => item.TopUps).HasDefaultValue(0);
+        pool.Property(item => item.TopUpOutages).HasDefaultValue(0);
+        pool.Property(item => item.TopUpStopped).HasDefaultValue(false);
+        pool.Property(item => item.Rounds).HasDefaultValue(0);
+
+        // The material of a pool goes with its section and with its pool (#915).
+        var material = modelBuilder.Entity<PoolMaterial>();
+        material.HasKey(item => new { item.TopicId, item.SectionId });
+        material.HasOne<QuestionPool>().WithMany().HasForeignKey(item => item.TopicId).OnDelete(DeleteBehavior.Cascade);
+        material.HasOne<Section>().WithMany().HasForeignKey(item => item.SectionId).OnDelete(DeleteBehavior.Cascade);
+        material.Property(item => item.QuestionKeys).HasColumnType("text");
+
+        // The texts of the questions a pool sent go with their section and with their pool, like the keys (#1106).
+        var question = modelBuilder.Entity<PoolQuestion>();
+        question.HasKey(item => new { item.TopicId, item.Key });
+        question.Property(item => item.Key).HasMaxLength(QuestionPool.KeyLength).IsFixedLength();
+        question.Property(item => item.Text).HasMaxLength(QuestionGeneration.TextMaxLength);
+        question.HasOne<QuestionPool>().WithMany().HasForeignKey(item => item.TopicId).OnDelete(DeleteBehavior.Cascade);
+        question.HasOne<Section>().WithMany().HasForeignKey(item => item.SectionId).OnDelete(DeleteBehavior.Cascade);
+        pool.HasIndex(item => new { item.Questions, item.NextTopUpAt });
 
         // No foreign key to the document: what an attempt cost stays when the document goes.
         var attempt = modelBuilder.Entity<AiAttempt>();
@@ -92,9 +134,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         charge.HasIndex(item => item.DocumentId).IsUnique();
         charge.HasIndex(item => new { item.OwnerId, item.StudyDay });
 
-        // One charge per topic, a retry takes nothing twice.
+        // One charge per topic and round, a retry takes nothing twice. The default keeps the code before #339 writing.
         var generation = modelBuilder.Entity<GenerationCharge>();
-        generation.HasIndex(item => item.TopicId).IsUnique();
+        generation.Property(item => item.Round).HasDefaultValue(0);
+        generation.HasIndex(item => new { item.TopicId, item.Round }).IsUnique();
         generation.HasIndex(item => new { item.OwnerId, item.StudyDay });
 
         // The answers go with the document that asked for them. One per request and user: of two workers storing the
@@ -123,11 +166,14 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         modelBuilder.Entity<StoredFile>().Property(item => item.Id).ValueGeneratedNever();
 
         // #344: one summary per topic and length. Its sections go with it, and with every document they come from.
+        modelBuilder.Entity<DemoGoal>().HasKey(item => item.OwnerId);
+
         var summary = modelBuilder.Entity<TopicSummary>();
         summary.Property(item => item.Id).ValueGeneratedNever();
         summary.Property(item => item.Length).HasConversion<string>().HasMaxLength(16);
         summary.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
         summary.Property(item => item.FailureCode).HasConversion<string>().HasMaxLength(32);
+        summary.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
         summary.Property(item => item.Text).HasMaxLength(TopicSummaryGeneration.TextMaxLength);
         summary.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
         summary.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
@@ -135,6 +181,27 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         summary.HasIndex(item => new { item.Status, item.NextAttemptAt });
         summary.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.SummaryId).OnDelete(DeleteBehavior.Cascade);
         summary.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var outline = modelBuilder.Entity<TopicOutline>();
+        outline.Property(item => item.Id).ValueGeneratedNever();
+        outline.Property(item => item.Subject).HasMaxLength(TopicOutline.SubjectMaxLength);
+        outline.Property(item => item.Goal).HasMaxLength(TopicOutline.GoalMaxLength);
+        outline.Property(item => item.Status).HasConversion<string>().HasMaxLength(16);
+        outline.Property(item => item.FailureCode).HasConversion<string>().HasMaxLength(32);
+        outline.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
+        outline.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
+        outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
+
+        // #340: the cards wait for Flashcards and go with their document.
+        var card = modelBuilder.Entity<Card>();
+        card.Property(item => item.Id).ValueGeneratedNever();
+        card.HasOne<Document>().WithMany().HasForeignKey(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        card.Property(item => item.ModelId).HasMaxLength(AiAttempt.ModelMaxLength);
+        card.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        card.Property(item => item.Front).HasMaxLength(QuestionGeneration.FrontMaxLength);
+        card.Property(item => item.Back).HasMaxLength(QuestionGeneration.BackMaxLength);
+        card.HasIndex(item => item.TopicId);
 
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();

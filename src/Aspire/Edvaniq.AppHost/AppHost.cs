@@ -107,11 +107,16 @@ var gateway = builder.AddProject<Projects.Edvaniq_Gateway>("gateway")
     .WithReference(analyticsApi)
     .WithReference(notificationsApi);
 
-// Frontend
-builder.AddProject<Projects.Edvaniq_Web>("web")
+// Frontend, over HTTPS like on the server, the Secure cookies need it
+var web = builder.AddProject<Projects.Edvaniq_Web>("web", launchProfileName: "https")
     .WithExternalHttpEndpoints()
     .WithReference(gateway)
     .WithEnvironment("BackendToken__ClientSecret", webClientSecret);
+
+// Identity's mails link to the web app. Locally they are only kept in memory (#248), no mail leaves the machine.
+identityApi
+    .WithEnvironment("Mail__Provider", "Recording")
+    .WithEnvironment("Mail__PublicBaseUrl", web.GetEndpoint("https"));
 
 builder.Build().Run();
 

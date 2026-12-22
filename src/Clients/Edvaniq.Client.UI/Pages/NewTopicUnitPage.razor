@@ -1,0 +1,27 @@
+@page "/themen/{TopicId:guid}/einheit"
+@attribute [Authorize]
+
+<PageTitle>Neues Thema – Edvaniq</PageTitle>
+
+@* The new topic unit alone for checks and tests, nothing links here. A reload starts a new unit *@
+<h1>Neues Thema</h1>
+
+@if (RendererInfo.IsInteractive)
+{
+    <NewTopicUnitView TopicId="TopicId">
+        <AfterDone>
+            <div class="unit-way">
+                <a href="">Zur Startseite</a>
+            </div>
+        </AfterDone>
+    </NewTopicUnitView>
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid TopicId { get; set; }
+}

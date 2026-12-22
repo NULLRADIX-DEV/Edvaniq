@@ -22,7 +22,7 @@ public sealed class HttpTodayPlanTests
             {"studyDay":"2026-11-11","learningGoalId":"00000000-0000-0000-0000-000000000000",
              "blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review"},{"topicId":"{{Learn}}","minutes":20,"kind":"learn"}],
              "emptyReason":null,"masteryAvailable":false,"shortenedTopicIds":["{{Shortened}}"],"questionPoolsAvailable":true,
-             "notReadyTopicIds":["{{NotReady}}"]}
+             "notReadyTopicIds":["{{NotReady}}"],"examDate":"2027-03-01","daysToExam":110}
             """));
 
         var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
@@ -40,6 +40,7 @@ public sealed class HttpTodayPlanTests
         Assert.False(plan.MasteryAvailable);
         Assert.Equal([Guid.Parse(Shortened)], plan.ShortenedTopicIds);
         Assert.Equal([Guid.Parse(NotReady)], plan.NotReadyTopicIds);
+        Assert.Equal((new DateOnly(2027, 3, 1), 110), (plan.ExamDate, plan.DaysToExam));
     }
 
     [Theory]
@@ -63,6 +64,60 @@ public sealed class HttpTodayPlanTests
         Assert.Empty(outcome.Value.Blocks);
     }
 
+    // #383: which blocks are done and the state of today's goal, an unknown state counts as none.
+    [Theory]
+    [InlineData("\"reached\"", DailyGoal.Reached)]
+    [InlineData("\"open\"", DailyGoal.Open)]
+    [InlineData("\"none\"", DailyGoal.None)]
+    [InlineData("\"somethingNew\"", DailyGoal.None)]
+    [InlineData("null", DailyGoal.None)]
+    public async Task Get_ReadsDoneBlocksAndTheDailyGoal(string goal, DailyGoal expected)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review","id":"{{NotReady}}","done":true},
+             {"topicId":"{{Learn}}","minutes":20,"kind":"learn","id":"{{Shortened}}","done":false}],
+             "masteryAvailable":true,"dailyGoal":{{goal}}}
+            """));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Ok, outcome.Result);
+        Assert.Equal([true, false], outcome.Value!.Blocks.Select(block => block.Done));
+        Assert.Equal(expected, outcome.Value.DailyGoal);
+    }
+
+    // #409: the block Jetzt lernen goes on with, only when it is one of the plan's blocks
+    [Theory]
+    [InlineData(Shortened, Shortened)]
+    [InlineData("0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f", null)]
+    [InlineData(null, null)]
+    public async Task Get_ReadsTheNextBlock(string? next, string? expected)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review","id":"{{NotReady}}","done":true},
+             {"topicId":"{{Learn}}","minutes":20,"kind":"learn","id":"{{Shortened}}","done":false}],
+             "masteryAvailable":true,"dailyGoal":"open","nextBlockId":{{(next is null ? "null" : $"\"{next}\"")}}}
+            """));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected is null ? null : Guid.Parse(expected), outcome.Value!.NextBlockId);
+    }
+
+    // #396: a session starts with the block's id, older hosts send none
+    [Fact]
+    public async Task Get_ReadsTheBlockIds()
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review","id":"{{NotReady}}"},
+             {"topicId":"{{Learn}}","minutes":20,"kind":"learn"}],"masteryAvailable":true}
+            """));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal<Guid?>([Guid.Parse(NotReady), null], outcome.Value!.Blocks.Select(block => block.Id));
+    }
+
     // Planning may add kinds and fields later, the plan still comes through.
     [Fact]
     public async Task Get_UnknownKindAndMissingLists_StillGetThrough()
@@ -78,6 +133,7 @@ public sealed class HttpTodayPlanTests
         Assert.Equal([new PlanBlock(Guid.Parse(Learn), 5, null)], outcome.Value!.Blocks);
         Assert.Empty(outcome.Value.ShortenedTopicIds);
         Assert.Empty(outcome.Value.NotReadyTopicIds);
+        Assert.Equal((null, null), (outcome.Value.ExamDate, outcome.Value.DaysToExam));
     }
 
     [Fact]

@@ -8,11 +8,11 @@ namespace Edvaniq.Services.Assessment.Infrastructure;
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them.
 internal sealed class Attempts(AssessmentDbContext db) : IAttempts
 {
-    public Task<bool> KnowsTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
-        db.KnownTopics.AnyAsync(topic => topic.TopicId == topicId, cancellationToken);
+    public Task<bool> AsksTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
+        db.KnownTopics.AnyAsync(topic => topic.TopicId == topicId && !topic.Hidden, cancellationToken);
 
     public async Task<IReadOnlyList<Question>> QuestionsOfAsync(Guid topicId, CancellationToken cancellationToken) =>
-        await db.Questions.AsNoTracking()
+        await db.DeliverableQuestions.AsNoTracking()
             .Where(question => question.TopicId == topicId)
             .ToListAsync(cancellationToken);
 
@@ -31,6 +31,57 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
 
     public Task<Attempt?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Attempts.FirstOrDefaultAsync(attempt => attempt.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<Attempt>> AnsweredInAsync(
+        Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
+    {
+        var quizId = blockId is { } block
+            ? await db.BlockQuizzes.AsNoTracking()
+                .Where(quiz => quiz.BlockId == block)
+                .Select(quiz => (Guid?)quiz.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
+        if (quizId is null && sessionIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Attempts.AsNoTracking()
+            .Where(attempt => attempt.Answered
+                && ((quizId != null && attempt.QuizId == quizId)
+                    || (attempt.SessionId != null && sessionIds.Contains(attempt.SessionId.Value))))
+            .OrderBy(attempt => attempt.AnsweredAt)
+            .ThenBy(attempt => attempt.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken)
+    {
+        var questions = db.DeliverableQuestions
+            .Where(question => db.KnownTopics.Any(topic => topic.TopicId == question.TopicId && topic.LearningGoalId == learningGoalId));
+        var answers = await db.Attempts.AsNoTracking()
+            .Where(attempt => attempt.Answered && attempt.AnsweredAt != null)
+            .Join(questions, attempt => attempt.QuestionId, question => question.Id, (attempt, question) => new
+            {
+                attempt.Id,
+                attempt.QuestionId,
+                attempt.TopicId,
+                attempt.Correct,
+                AnsweredAt = attempt.AnsweredAt!.Value,
+                question.SavedAsCardAt,
+            })
+            .ToListAsync(cancellationToken);
+
+        // Bounded by the retention: the last answer per question is picked here.
+        return [.. answers
+            .GroupBy(answer => answer.QuestionId)
+            .Select(group => group.OrderByDescending(answer => answer.AnsweredAt).ThenByDescending(answer => answer.Id).First())
+            .Where(last => last.Correct != true)
+            .OrderByDescending(last => last.AnsweredAt)
+            .ThenByDescending(last => last.Id)
+            .Take(limit)
+            .Select(last => new Mistake(last.QuestionId, last.TopicId, last.Id, last.AnsweredAt, last.SavedAsCardAt != null))];
+    }
 
     public void Add(Attempt attempt) => db.Attempts.Add(attempt);
 

@@ -40,7 +40,11 @@ internal sealed record PlanBody(
     bool MasteryAvailable,
     string? EmptyReason = null,
     IReadOnlyList<Guid>? ShortenedTopicIds = null,
-    IReadOnlyList<Guid>? NotReadyTopicIds = null)
+    IReadOnlyList<Guid>? NotReadyTopicIds = null,
+    DateOnly? ExamDate = null,
+    int? DaysToExam = null,
+    string? DailyGoal = null,
+    Guid? NextBlockId = null)
 {
     public TodayPlan ToPlan() => new(
         StudyDay,
@@ -48,7 +52,16 @@ internal sealed record PlanBody(
         Blocks.Count > 0 ? null : EmptyOf(EmptyReason),
         MasteryAvailable,
         ShortenedTopicIds ?? [],
-        NotReadyTopicIds ?? []);
+        NotReadyTopicIds ?? [],
+        ExamDate,
+        DaysToExam,
+        DailyGoal switch
+        {
+            "reached" => Core.DailyGoal.Reached,
+            "open" => Core.DailyGoal.Open,
+            _ => Core.DailyGoal.None,
+        },
+        Blocks.Any(block => block.Id is { } id && id == NextBlockId) ? NextBlockId : null);
 
     public static PlanEmpty? EmptyOf(string? reason) => reason switch
     {
@@ -59,14 +72,14 @@ internal sealed record PlanBody(
     };
 }
 
-internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null)
+internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null, bool Done = false, Guid? Id = null)
 {
     public PlanBlock ToBlock() => new(TopicId, Minutes, Kind switch
     {
         "learn" => BlockKind.Learn,
         "review" => BlockKind.Review,
         _ => null,
-    });
+    }, Done, Id);
 }
 
 // Source-generated for the trimmed browser app. A plan without its day, blocks or mastery flag fails.

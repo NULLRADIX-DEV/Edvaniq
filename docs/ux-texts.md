@@ -6,7 +6,7 @@ Viele, die mit Edvaniq lernen, sind Schüler, und wer nach einer Frage ein Urtei
 
 Alle Rückmeldungen stehen in `FeedbackTexts` in `Client.UI` (`src/Clients/Edvaniq.Client.UI/Feedback/FeedbackTexts.cs`). Eine Seite schreibt keinen eigenen Satz für eine Rückmeldung, sie holt ihn von dort. So lassen sich alle Texte auf einmal gegenlesen, und der Test unten sieht jeden.
 
-Für das Ende einer Session gibt es je Ergebniszustand einen Titel und einen Text, abrufbar mit `FeedbackTexts.For(SessionResult)`. Die Zustände sind sehr gut, gut, gemischt, viele Fehler, Abbruch und keine Fragen. Welche Zahl richtiger Antworten zu welchem Zustand führt, legen die Ergebnisdaten der Session fest, nicht die Texte. Ein Abbruch folgt den [Modusregeln](spec/modes.md#übung): Das Beantwortete zählt, und beim nächsten Start geht es mit dem Rest weiter.
+Für das Ende einer Session gibt es je Ergebniszustand einen Titel und einen Text, abrufbar mit `FeedbackTexts.For(SessionResult)`. Die Zustände sind alles richtig, sehr gut, gut, gemischt, viele Fehler, Abbruch und keine Fragen. Welche Zahl richtiger Antworten zu welchem Zustand führt, legen die Ergebnisdaten der Session fest, nicht die Texte. Die Schwellen dafür stehen an einer Stelle im Client, in `SessionResults.StateOf`, der Abschluss der Session nutzt sie für Web und App. Ein Abbruch folgt den [Modusregeln](spec/modes.md#übung): Das Beantwortete zählt, und beim nächsten Start geht es mit dem Rest weiter. Eine abgebrochene Bonus-Wiederholung beginnt dagegen neu, ihr Text sagt das.
 
 Text von der KI, also Fragen, Antwortoptionen und Erklärungen, läuft nicht über `FeedbackTexts` und wird von diesen Regeln nicht geprüft.
 
@@ -31,5 +31,6 @@ Höchstens ein Ausrufezeichen je Text, und nur für Lob. Ein Text vergleicht nic
 | Kleinreden | „Nur 3 von 10 richtig.“ | Macht ein Ergebnis klein, statt es zu nennen. |
 | mehr als ein Ausrufezeichen | „Super!!“ | Wirkt laut, Lob braucht keine Kette. |
 | Großbuchstaben | „NICHT richtig“ | Liest sich wie Anschreien. |
+| Pfeil statt Worten | „50 % → 62 %“ | Screenreader lesen den Pfeil nicht oder als Zeichen vor, „von 50 % auf 62 %“ sagt dasselbe. |
 
 Ein neuer Text kommt nach `FeedbackTexts` und wird vor dem Merge von zwei Teammitgliedern gegengelesen. Der Test fängt die groben Fälle, ob ein Satz freundlich klingt, entscheidet ein Mensch.

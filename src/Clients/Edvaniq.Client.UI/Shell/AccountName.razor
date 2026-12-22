@@ -1,0 +1,26 @@
+@inject IAccountProfile Profile
+
+@* Plain text only. Without a name there is nothing to show and no hint either. *@
+@if (name is not null)
+{
+    <li class="shell-nav-name"><span class="visually-hidden">@($"{FeedbackTexts.Login.SignedInAs} ")</span><span>@name</span></li>
+}
+
+@code {
+    private string? name;
+    private string? loadedFor;
+
+    [Parameter, EditorRequired]
+    public string? Account { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Account == loadedFor)
+        {
+            return;
+        }
+
+        loadedFor = Account;
+        name = Account is null ? null : await Profile.NameAsync(Account);
+    }
+}

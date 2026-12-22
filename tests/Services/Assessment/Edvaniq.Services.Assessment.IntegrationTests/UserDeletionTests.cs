@@ -29,7 +29,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var alice = NewUser("alice");
         var bob = NewUser("bob");
         await service.AddAttemptAsync(await service.AddQuestionAsync(alice));
-        await service.AddQuestionAsync(alice);
+        await service.AddQuestionAsync(alice, savedAsCard: true);
         await service.AddAttemptAsync(await service.AddQuestionAsync(bob));
 
         var messageId = await DeleteAsync(alice);

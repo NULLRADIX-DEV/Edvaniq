@@ -101,7 +101,8 @@ public sealed class AiSwitchTests(ServiceFactory service) : IClassFixture<Servic
         await SplitAsync(fresh);
         await Analyzer().AnalyzeAsync(fresh, Cancel);
 
-        Assert.Equal(1, asked);
+        // The check of the material (#298), the topics and the check of the topics.
+        Assert.Equal(3, asked);
         Assert.NotNull(Stored(fresh).AnalyzedAt);
     }
 
@@ -184,7 +185,7 @@ public sealed class AiSwitchTests(ServiceFactory service) : IClassFixture<Servic
 
     private static async Task<Guid> PasteAsync(HttpClient client)
     {
-        using var response = await client.PostAsJsonAsync("/documents", new { text = TestTexts.Lesson, confirmation = "material-1" }, Cancel);
+        using var response = await client.PostAsJsonAsync("/documents", new { text = TestTexts.Unique(TestTexts.Lesson), confirmation = "material-1" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DocumentDto>(Cancel))!.Id;
     }

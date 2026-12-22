@@ -2,30 +2,71 @@
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider Authentication
 @inject IJSRuntime JS
+@inject IAccountConfirmations Confirmations
 @using Microsoft.JSInterop
 
 <form class="login-form" @onsubmit="SignInAsync" novalidate>
     <div class="login-field">
-        <label for="login-name">Name</label>
+        <label for="login-name">E-Mail oder Name</label>
         <input id="login-name" name="username" type="text" autocomplete="username" autocapitalize="none"
-               spellcheck="false" required @bind="name" />
+               spellcheck="false" required @bind="name" aria-invalid="@Invalid(nameMissing)" aria-describedby="@DescribedBy(nameMissing)"
+               @ref="nameField" />
     </div>
     <div class="login-field">
         <label for="login-password">Passwort</label>
         <input id="login-password" name="password" type="password" autocomplete="current-password" required
-               @bind="password" />
+               @bind="password" aria-invalid="@Invalid(passwordMissing)" aria-describedby="@DescribedBy(passwordMissing)"
+               @ref="passwordField" />
     </div>
+
+    @* No live region: the field with the focus reads it out already. *@
+    @if (nameMissing || passwordMissing)
+    {
+        <div id="login-missing" class="login-hint"><p>@FeedbackTexts.Login.Missing</p></div>
+    }
 
     @* Always there, so a screen reader announces each hint. *@
     <div role="alert">
-        @if (hint is not null)
+        @switch (refusal)
         {
-            <div class="login-hint">
-                <p>@hint</p>
-                <RequestId Value="@traceId" />
-            </div>
+            case SignInResult.AwaitingApproval:
+                @* Not an error: the account is fine, it only waits. So it looks unlike the other hints. *@
+                <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Login.AwaitingApprovalTitle" class="login-approval">
+                    <p>@hint</p>
+                </Notice>
+                break;
+            case SignInResult.Unconfirmed:
+                <Notice Kind="NoticeKind.Warning" class="login-unconfirmed">
+                    <p>@hint</p>
+                </Notice>
+                break;
+            default:
+                @if (hint is not null)
+                {
+                    <div class="login-hint">
+                        <p>@hint</p>
+                        <RequestId Value="@traceId" />
+                    </div>
+                }
+                break;
         }
     </div>
+
+    <div role="status">
+        @if (resendNote is not null)
+        {
+            <p class="login-resend-note">@resendNote</p>
+        }
+    </div>
+    @if (resendTo is not null)
+    {
+        @* Stays enabled while it runs, for the same reason as the login button. *@
+        <p>
+            <button type="button" class="button button-secondary login-resend" @onclick="ResendAsync">
+                @(resending ? FeedbackTexts.Login.Resending : FeedbackTexts.Login.Resend)
+            </button>
+        </p>
+    }
 
     @* Stays enabled while a login runs: a disabled button would lose the keyboard focus. *@
     <button type="submit" class="button">@(signingIn ? "Anmeldung läuft …" : "Anmelden")</button>
@@ -44,7 +85,17 @@
     private string password = "";
     private string? hint;
     private string? traceId;
+    private SignInResult? refusal;
     private bool signingIn;
+    private bool nameMissing;
+    private bool passwordMissing;
+    private ElementReference nameField;
+    private ElementReference passwordField;
+
+    // Where a new confirmation link goes, only if an address was typed.
+    private string? resendTo;
+    private string? resendNote;
+    private bool resending;
 
     private async Task SignInAsync()
     {
@@ -55,14 +106,19 @@
 
         signingIn = true;
         await TakeWhatTheFieldsShowAsync();
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrEmpty(password))
+        nameMissing = string.IsNullOrWhiteSpace(name);
+        passwordMissing = string.IsNullOrEmpty(password);
+        if (nameMissing || passwordMissing)
         {
             signingIn = false;
-            Show("Gib deinen Namen und dein Passwort ein.");
+            Show(null);
+            StateHasChanged();
+            await (nameMissing ? nameField : passwordField).FocusAsync();
             return;
         }
 
-        var outcome = await Session.SignInAsync(name.Trim(), password);
+        var login = name.Trim();
+        var outcome = await Session.SignInAsync(login, password);
         signingIn = false;
 
         if (outcome.Result == SignInResult.SignedIn)
@@ -78,7 +134,26 @@
         }
 
         password = "";
-        Show(Hint(outcome), outcome.TraceId);
+        Show(Hint(outcome), outcome.TraceId, outcome.Result);
+
+        // A team name never waits for a confirmation, and a name must not go out as an address.
+        if (outcome.Result == SignInResult.Unconfirmed && login.Contains('@'))
+        {
+            resendTo = login;
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        if (resending || resendTo is null)
+        {
+            return;
+        }
+
+        resending = true;
+        var outcome = await Confirmations.ResendAsync(resendTo);
+        resending = false;
+        resendNote = ResendNote.For(outcome);
     }
 
     // Autofill and password managers may fill the fields without an event, so the binding can still be empty. What the
@@ -101,29 +176,27 @@
         }
     }
 
-    private void Show(string text, string? trace = null)
+    private static string? Invalid(bool missing) => missing ? "true" : null;
+
+    private static string? DescribedBy(bool missing) => missing ? "login-missing" : null;
+
+    private void Show(string? text, string? trace = null, SignInResult? result = null)
     {
         hint = text;
         traceId = trace;
+        refusal = result;
+        resendTo = null;
+        resendNote = null;
     }
 
-    // One hint for a wrong name and a wrong password: nobody learns whether an account exists.
+    // Never a wait as a number, it gives the limits away. A minor always gets our longer hint.
     private static string Hint(SignInOutcome outcome) => outcome.Result switch
     {
-        SignInResult.WrongCredentials => "Name oder Passwort stimmen nicht. Prüf beides und versuch es noch einmal.",
-        SignInResult.TooManyAttempts => $"Zu viele Versuche. Warte {Wait(outcome.RetryAfter)} und versuch es dann noch einmal.",
-        _ => "Die Anmeldung ist gerade nicht möglich. Versuch es in ein paar Minuten noch einmal.",
+        SignInResult.WrongCredentials => FeedbackTexts.Login.WrongCredentials,
+        SignInResult.TooManyAttempts => outcome.Title ?? FeedbackTexts.Login.TooManyAttempts,
+        SignInResult.Locked => FeedbackTexts.Login.Locked,
+        SignInResult.Unconfirmed => outcome.Title ?? FeedbackTexts.Login.Unconfirmed,
+        SignInResult.AwaitingApproval => FeedbackTexts.Login.AwaitingApproval,
+        _ => FeedbackTexts.Login.Unavailable,
     };
-
-    private static string Wait(TimeSpan? retryAfter)
-    {
-        var seconds = (int)Math.Ceiling((retryAfter ?? TimeSpan.FromMinutes(1)).TotalSeconds);
-        return seconds switch
-        {
-            <= 1 => "einen Moment",
-            < 60 => $"{seconds} Sekunden",
-            60 => "eine Minute",
-            _ => $"{(int)Math.Ceiling(seconds / 60.0)} Minuten",
-        };
-    }
 }

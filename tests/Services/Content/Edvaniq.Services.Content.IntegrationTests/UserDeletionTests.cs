@@ -76,10 +76,22 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.Sections.AddRange(sections);
         db.TopicSummaries.Add(TopicSummary.Request(
             user, Guid.NewGuid(), null, SummaryLength.Short, [(document.Id, sections[0].Id)], DateTime.UtcNow));
-        db.QuestionPools.Add(QuestionPool.For(document, Guid.NewGuid(), DateTime.UtcNow));
+        var pooled = Guid.NewGuid();
+        var pool = QuestionPool.For(document, pooled, DateTime.UtcNow, [QuestionGeneration.KeyOf("Was spaltet Licht?")]);
+        db.QuestionPools.Add(pool);
+        db.PoolMaterials.Add(PoolMaterial.Added(pool, sections[0].Id, [QuestionGeneration.KeyOf("Was spaltet Wasser?")]));
+        db.PoolQuestions.Add(PoolQuestion.Of(pool, QuestionGeneration.KeyOf("Was spaltet Licht?"), sections[0].Id, "Was spaltet Licht?"));
+        db.Cards.Add(Card.Of(pool, Guid.NewGuid(), sections[0].Id, "Simulated", QuestionGeneration.PromptVersion, "Was spaltet Licht?", "Wasser.", DateTime.UtcNow));
         db.PageCharges.Add(PageCharge.For(document, 1, DateTime.UtcNow));
-        db.GenerationCharges.Add(GenerationCharge.For(document, Guid.NewGuid(), DateTime.UtcNow));
+        db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow));
+        db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow, round: 1));
         db.AiAnswers.Add(AiAnswer.Of(document, new string('a', AiAnswer.KeyLength), AiAttempt.Topics, "topics-5", "Simulated", "{\"topics\":[]}", DateTime.UtcNow));
+        db.DemoGoals.Add(DemoGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
+        db.TopicOutlines.Add(outline);
+        db.AiAttempts.Add(AiAttempt.Of(
+            Guid.NewGuid(), 1, user, Guid.Empty, AiAttempt.Outline, "Simulated", TopicOutlineGeneration.PromptVersion, DateTime.UtcNow,
+            TimeSpan.FromSeconds(1), 100, 20, 0.1m, AiAttemptOutcome.Answered, AiReference.Outline(outline.Id)));
         var fromFile = Document.Upload(user, Guid.NewGuid(), "Notizen.txt", fileId, FileFormat.Text, DateTime.UtcNow);
         db.Documents.Add(fromFile);
         db.DocumentPages.AddRange(fromFile.TakeText(["Licht spaltet Wasser in der Lichtreaktion der grünen Pflanzen."], DateTime.UtcNow));

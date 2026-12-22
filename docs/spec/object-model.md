@@ -177,7 +177,7 @@ Die Antwort mit den gewählten Optionen und dem Bezug zur Frage bleibt bei Asses
 
 ### Eine Fehlerkarte ist eine neue Karte
 
-Aus einer falsch beantworteten Frage kann der Nutzer eine Karte machen. Flashcards fragt dafür einmal bei Assessment nach Frage und Lösung und legt eine neue Karte an. Sie gehört ab dann Flashcards und gleicht sich nicht mehr mit der Frage ab. Eine Kopie entsteht also nur durch diese Aktion des Nutzers und wird ein eigenes Objekt statt eines Read-Models.
+Aus einer falsch beantworteten Frage kann der Nutzer eine Karte machen. Flashcards fragt dafür einmal bei Assessment nach Frage und Lösung und legt eine neue Karte an. Sie gehört ab dann Flashcards und gleicht sich nicht mehr mit der Frage ab. Eine Kopie entsteht also nur durch diese Aktion des Nutzers und wird ein eigenes Objekt statt eines Read-Models. Assessment merkt sich dabei an der Frage, dass sie schon eine Karte ist, und zeigt das in der Liste der Fehler. Dafür braucht es kein Ereignis, die Abfrage selbst setzt die Markierung.
 
 ## Plus und Skelett
 

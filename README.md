@@ -25,6 +25,7 @@ Hängt der Start oder bricht er ab, hilft meist einer dieser Punkte:
   ```
 
 - Das Dashboard erreicht den Resource Service nicht. Dann stimmen die Dev-Zertifikate nicht. Führ `dotnet dev-certs https --clean` aus und danach `dotnet dev-certs https --trust`.
+- Der Browser warnt beim Öffnen der Web-App vor dem Zertifikat. Die Web-App läuft auch lokal über HTTPS, weil ihre Cookies nur so gelten. Vertrau dem Dev-Zertifikat einmal mit `dotnet dev-certs https --trust`.
 - Ein Build meldet gesperrte DLLs (MSB3027 oder MSB3021). Dann läuft noch ein AppHost. Beende ihn, bevor du baust.
 
 ## Doku

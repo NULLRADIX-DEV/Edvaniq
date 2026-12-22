@@ -1,0 +1,18 @@
+.block-quiz-done {
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border-left: 4px solid var(--color-accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.block-quiz-done > :last-child {
+    margin-bottom: 0;
+}
+
+/* As easy to hit as the button next to it (#388). */
+.block-quiz-summary-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}

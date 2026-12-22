@@ -1,0 +1,26 @@
+@page "/lernen/bonus"
+@attribute [Authorize]
+
+<PageTitle>@($"{FeedbackTexts.Runner.BonusTitle} – Edvaniq")</PageTitle>
+
+@* #409: a bonus review once today's plan is done, a reload brings back the running one *@
+<h1>@FeedbackTexts.Runner.BonusTitle</h1>
+
+@if (RendererInfo.IsInteractive)
+{
+    <SessionRunnerView Bonus="true" OtherSession="OtherSession" @key="After" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    // #405: set by the result of a bonus review, a new value starts the next one
+    [SupplyParameterFromQuery(Name = "nach")]
+    public Guid? After { get; set; }
+
+    // #397: sent here by the runner of another page, a running session goes first
+    [SupplyParameterFromQuery(Name = "andere")]
+    public bool OtherSession { get; set; }
+}

@@ -3,6 +3,7 @@ using System.Net;
 using Edvaniq.Testing;
 using Edvaniq.Web.IntegrationTests;
 
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +41,9 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/knowledge/topics", Material.Topics);
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
+        gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });
+        gateway.Answer("GET", "/planning/daily-budget", new { monday = 60, tuesday = 60, wednesday = 60, thursday = 60, friday = 60, saturday = 60, sunday = 60, isDefault = true });
+        gateway.Answer("GET", "/identity/accounts/me", new { name = "Lernfuchs" });
 
         (healthyHost, Address) = Start(gateway.Address);
         (downHost, AddressWithoutGateway) = Start("http://127.0.0.1:9");
@@ -79,9 +83,10 @@ public sealed class WebShell : IAsyncLifetime
     // page's own browser context, so the context keeps the session cookie for the page.
     // A prepare step runs before the page loads, to intercept what the page asks for.
     // A reloading step runs before a load that broke off gets another go.
-    public async Task<ShellPage> OpenSignedInAsync(string path, int width, Func<IPage, Task>? prepare = null, Action? reloading = null)
+    public async Task<ShellPage> OpenSignedInAsync(
+        string path, int width, Func<IPage, Task>? prepare = null, Action? reloading = null, string locale = "de-DE")
     {
-        var page = await NewPageAsync(width);
+        var page = await NewPageAsync(width, locale);
         page.Reloading += reloading;
         try
         {
@@ -117,6 +122,10 @@ public sealed class WebShell : IAsyncLifetime
         return page;
     }
 
+    // gateway answers GET on this path with the raw body
+    public void ServeAsIs(string gatewayPath, string contentType, string body) =>
+        gateway!.Fail("GET", gatewayPath, 200, contentType, body);
+
     public async ValueTask DisposeAsync()
     {
         if (browser is not null)
@@ -143,22 +152,30 @@ public sealed class WebShell : IAsyncLifetime
     }
 
     // Every page gets a context of its own, so no cookie or cache carries over from one test to the next.
-    private async Task<ShellPage> NewPageAsync(int width)
+    private async Task<ShellPage> NewPageAsync(int width, string locale = "de-DE")
     {
         var context = await browser!.NewContextAsync(new BrowserNewContextOptions
         {
             ViewportSize = new ViewportSize { Width = width, Height = 800 },
-            Locale = "de-DE",
+            Locale = locale,
+
+            // the proxy's header, the web host trusts it from loopback and sees HTTPS like on the server
+            ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },
         });
-        return new ShellPage(context, await context.NewPageAsync());
+        var page = new ShellPage(context, await context.NewPageAsync());
+        await page.WatchPolicyAsync();
+        return page;
     }
 
     // The host logs every retry against the missing gateway with a stack trace, which only buries the test results. All
     // signed-in pages log in from the same address within a minute, more than the login limit lets through.
+    // The host runs as on the server, so the pages load under the policy of Production (#352). Only the shell's files
+    // come from the build output, as in Development.
     private static (WebFactory Host, string Address) Start(string gatewayAddress)
     {
         var host = new WebFactory(gatewayAddress, configure: builder =>
         {
+            builder.UseEnvironment("Production").UseStaticWebAssets();
             builder.UseSetting("Logging:LogLevel:Default", "None");
             builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
             builder.UseSetting("Login:PerClientPerMinute", "1000");

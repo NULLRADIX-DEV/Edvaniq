@@ -42,6 +42,22 @@ public sealed class HttpLearningMaterialTests
         Assert.Equal("Grund.", Assert.Single(outcome.Value!).FailureReason);
     }
 
+    // #285: a file names its kind, a pasted text none.
+    [Fact]
+    public async Task Documents_NameTheKindOfFile()
+    {
+        var material = Material(Json($$"""
+            [{"id":"{{DocumentId}}","title":"Skript","status":"Ready","createdAt":"2026-11-11T09:00:00Z","source":"File","format":"Pdf"},
+             {{DocumentJson}}]
+            """));
+
+        var outcome = await material.ListDocumentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [(DocumentSource.File, DocumentFormats.Pdf), (DocumentSource.Text, null)],
+            outcome.Value!.Select(document => (document.Source, document.Format)));
+    }
+
     // The tree of Knowledge, both levels with the document they came from.
     [Fact]
     public async Task Topics_AreAskedFromKnowledge_AsATree()
@@ -118,6 +134,28 @@ public sealed class HttpLearningMaterialTests
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal(new Uri("https://edvaniq.test/api/content/documents/files?confirmation=material-1"), request.RequestUri);
         Assert.Equal(CallResult.Ok, outcome.Result);
+    }
+
+    // #319: a file goes up through its own client, so the short timeout of the other calls doesn't cut off 20 MB on a
+    // slow line.
+    [Fact]
+    public async Task Upload_GoesThroughTheClientForFiles()
+    {
+        var uploads = new List<HttpRequestMessage>();
+        var material = new HttpLearningMaterial(
+            Client(NeverAsync, timeout: TimeSpan.FromMilliseconds(100)),
+            Client((request, _) =>
+            {
+                uploads.Add(request);
+                return Task.FromResult(Created(DocumentJson));
+            }));
+
+        using var file = new MemoryStream([1, 2, 3]);
+        var outcome = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Ok, outcome.Result);
+        Assert.Equal(new Uri("https://edvaniq.test/api/content/documents/files?confirmation=material-1"), Assert.Single(uploads).RequestUri);
+        Assert.Equal(CallResult.Failed, (await material.ListDocumentsAsync(TestContext.Current.CancellationToken)).Result);
     }
 
     // Content refuses a missing or outdated confirmation: 400 for a text, 422 for a file, both with its message.
@@ -273,6 +311,52 @@ public sealed class HttpLearningMaterialTests
 
         Assert.Equal([longest], fits.Messages);
         Assert.Equal((CallResult.Limited, 0), (tooLong.Result, tooLong.Messages!.Count));
+    }
+
+    // #277/#307: a learning goal with 10 documents already refuses a new one with 409 and its sentence in the title. That
+    // is something the user can act on, so Rejected with the sentence, never a trace.
+    [Fact]
+    public async Task GoalFull_OnPasteAndUpload_IsRejectedWithContentsSentence()
+    {
+        const string sentence = "Dieses Lernziel hat schon 10 Dokumente. Lösche eines, das du nicht mehr brauchst, oder lege ein neues Lernziel an.";
+        var material = Material(
+            Problem(HttpStatusCode.Conflict, $$"""{"title":"{{sentence}}","status":409,"traceId":"{{TraceId}}"}"""),
+            Problem(HttpStatusCode.Conflict, $$"""{"title":"{{sentence}}","status":409,"traceId":"{{TraceId}}"}"""));
+
+        var paste = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        using var file = new MemoryStream([1, 2, 3]);
+        var upload = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+
+        Assert.Equal([CallResult.Rejected, CallResult.Rejected], [paste.Result, upload.Result]);
+        Assert.Equal([sentence], paste.Messages);
+        Assert.Equal([sentence], upload.Messages);
+        Assert.Null(paste.TraceId);
+    }
+
+    // Same checks as for a 429: without a sentence that passes them there is nothing to show.
+    [Theory]
+    [InlineData("application/problem+json", """{"status":409}""")]
+    [InlineData("application/problem+json", """{"title":"Conflict","status":409}""")]
+    [InlineData("application/problem+json", """{"title":"Zeile\neins","status":409}""")]
+    [InlineData("text/html", "<html>409 Conflict</html>")]
+    public async Task ConflictWithoutAUsableTitle_DidNotGetThrough(string type, string body)
+    {
+        var material = Material(new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent(body, Encoding.UTF8, type) });
+
+        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Failed, outcome.Result);
+    }
+
+    // A retry that isn't needed any more stays Failed, the page asks for the newest state then.
+    [Fact]
+    public async Task Retry_Conflict_StaysFailed()
+    {
+        var material = Material(Problem(HttpStatusCode.Conflict, """{"title":"Die Analyse dieses Textes läuft schon oder ist fertig.","status":409}"""));
+
+        var outcome = await material.RetryAsync(Guid.Parse(DocumentId), TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Failed, outcome.Result);
     }
 
     [Fact]

@@ -20,11 +20,20 @@ public enum SignInResult
     // Name or password wrong. Which of the two, nobody says.
     WrongCredentials,
 
-    // Too many attempts, RetryAfter says how long to wait.
+    // Too many logins from this client. Title is the host's detail, if it sent one.
     TooManyAttempts,
+
+    // Locked after failed logins, also for unknown names, tells nothing about an account.
+    Locked,
+
+    // Right password, address not confirmed yet. Title is the host's sentence if it sent one.
+    Unconfirmed,
+
+    // Right password, but a minor's account still waits for approval.
+    AwaitingApproval,
 
     Unavailable,
 }
 
-// A login that did not get through names the trace of the failed request when the host answered with a problem.
-public sealed record SignInOutcome(SignInResult Result, TimeSpan? RetryAfter = null, string? TraceId = null);
+// TraceId of a failed login if the host sent a problem. RetryAfter is never shown as a number.
+public sealed record SignInOutcome(SignInResult Result, TimeSpan? RetryAfter = null, string? TraceId = null, string? Title = null);

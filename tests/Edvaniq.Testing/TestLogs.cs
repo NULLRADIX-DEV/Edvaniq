@@ -9,9 +9,10 @@ namespace Edvaniq.Testing;
 // What a process logs in a test, each entry with the TraceId its console line would show. Text holds everything an
 // entry carries, the message with its values, the exception and the scopes, so a test can prove a value never gets
 // into the log, whatever the log on the server shows of an entry.
-public sealed class TestLogs : ILoggerProvider, ISupportExternalScope
+public sealed class TestLogs(LogLevel minimum = LogLevel.Information) : ILoggerProvider, ISupportExternalScope
 {
     private readonly ConcurrentQueue<TestLogEntry> entries = new();
+    private readonly LogLevel lowest = minimum;
     private IExternalScopeProvider scopes = new LoggerExternalScopeProvider();
 
     public IReadOnlyList<TestLogEntry> Entries => [.. entries];
@@ -19,6 +20,25 @@ public sealed class TestLogs : ILoggerProvider, ISupportExternalScope
     // The entries that contain one of the values anywhere.
     public IReadOnlyList<TestLogEntry> Containing(params string[] values) =>
         [.. entries.Where(entry => values.Any(value => entry.Text.Contains(value, StringComparison.Ordinal)))];
+
+    // #314: fails if any entry shows one of the values, case ignored, and names each value with the entry it got into.
+    public void AssertNone(params string[] values)
+    {
+        if (values.Any(string.IsNullOrEmpty))
+        {
+            throw new ArgumentException("An empty value is in every entry.", nameof(values));
+        }
+
+        var found = entries
+            .SelectMany(entry => values
+                .Where(value => entry.Text.Contains(value, StringComparison.OrdinalIgnoreCase))
+                .Select(value => $"\"{value}\" in {entry.Category}: {entry.Message}"))
+            .ToList();
+        if (found.Count > 0)
+        {
+            throw new InvalidOperationException($"The log shows what it must not:{Environment.NewLine}{string.Join(Environment.NewLine, found)}");
+        }
+    }
 
     public ILogger CreateLogger(string categoryName) => new Collector(this, categoryName);
 
@@ -32,7 +52,7 @@ public sealed class TestLogs : ILoggerProvider, ISupportExternalScope
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= owner.lowest && logLevel != LogLevel.None;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {

@@ -1,0 +1,849 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ISessions Sessions
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@* #396: review, new topic unit, quiz, result. Planning keeps the step, this view shows it *@
+
+@if (State is ViewState.Step or ViewState.Done)
+{
+    <ol class="runner-steps" aria-label="@FeedbackTexts.Runner.StepsLabel">
+        @foreach (var index in Shown)
+        {
+            var current = State == ViewState.Step && index == session!.CurrentStep;
+            <li @key="index" class="@(current ? "runner-step runner-step-current" : "runner-step")" aria-current="@(current ? "step" : null)">@NameOf(session!.Steps[index])</li>
+        }
+        <li @key="-1" class="@(State == ViewState.Done ? "runner-step runner-step-current" : "runner-step")"
+            aria-current="@(State == ViewState.Done ? "step" : null)">@FeedbackTexts.Runner.DoneStep</li>
+    </ol>
+}
+
+@* A new element for each step, read out as new. *@
+@if (HeadingText is { } headingText)
+{
+    <h2 id="runner-heading" class="runner-heading" tabindex="-1" @key="headingText" @ref="heading">@headingText</h2>
+}
+
+@* #397: back in the tab the runner looks once whether another device moved the session on *@
+<RefreshOnReturn OnReturn="ReturnedAsync" />
+
+<div class="runner-status" role="status">
+    @if (reconnected)
+    {
+        <Notice Kind="NoticeKind.Success" class="runner-back"><p>@FeedbackTexts.Connection.BackOnline</p></Notice>
+    }
+    @switch (hint)
+    {
+        case Hint.OtherSession:
+            <Notice Kind="NoticeKind.Info" class="runner-other-session"><p>@FeedbackTexts.Runner.OtherSession</p></Notice>
+            break;
+        case Hint.MovedOn:
+            <Notice Kind="NoticeKind.Info" class="runner-moved-on"><p>@FeedbackTexts.Runner.MovedOn</p></Notice>
+            break;
+    }
+    @switch (State)
+    {
+        case ViewState.Starting:
+        case ViewState.Skipping when busy:
+            <Loading Text="@FeedbackTexts.Runner.Starting" />
+            break;
+        case ViewState.Skipping when failedTitle is not null:
+            <ConnectionProblem Title="@failedTitle" TraceId="@trace">@AskingNote</ConnectionProblem>
+            break;
+        case ViewState.BlockGone:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.BlockGone" class="runner-block-gone">
+                <p>@FeedbackTexts.Runner.BlockGoneHint</p>
+            </Notice>
+            break;
+        case ViewState.BlockDone:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.BlockDone" class="runner-block-done">
+                <p>@FeedbackTexts.Runner.BlockDoneHint</p>
+            </Notice>
+            break;
+        case ViewState.NoBonusTopic:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.NoBonusTopic" class="runner-no-bonus">
+                <p>@FeedbackTexts.Runner.NoBonusTopicHint</p>
+            </Notice>
+            break;
+        case ViewState.StartFailed:
+            <ConnectionProblem Title="@FeedbackTexts.Runner.StartFailed" TraceId="@trace">@AskingNote</ConnectionProblem>
+            break;
+        case ViewState.Step when lookingUp:
+            <Loading />
+            break;
+        case ViewState.Step when busy:
+            <Loading Text="@FeedbackTexts.Runner.Saving" />
+            break;
+        case ViewState.Step when failedTitle is not null:
+            <ConnectionProblem Title="@failedTitle" TraceId="@trace">@AskingNote</ConnectionProblem>
+            break;
+    }
+</div>
+
+@switch (State)
+{
+    case ViewState.BlockGone or ViewState.BlockDone or ViewState.NoBonusTopic:
+        <div class="runner-way">
+            <a class="button runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+        </div>
+        break;
+    case ViewState.StartFailed:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => StartAsync(focus: true)">
+            <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+        </StateActions>
+        break;
+    case ViewState.Skipping when failedTitle is not null && retry is not null && !busy:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync">
+            <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+        </StateActions>
+        break;
+    case ViewState.Ended:
+        <p class="runner-ended-elsewhere">@FeedbackTexts.Runner.EndedElsewhere</p>
+        <p class="runner-ended">@FeedbackTexts.Runner.EndedHint</p>
+        <div class="runner-way">
+            <a class="button runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+        </div>
+        break;
+    case ViewState.Step:
+        <ActivityWatch OnActivity="ReportActivity" />
+        @if (failedTitle is not null && retry is not null && !busy)
+        {
+            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+        }
+
+        var step = session!.Steps[session.CurrentStep];
+        @* A new step is a new building block, the one before is done. *@
+        <div class="runner-content" @key="(session.CurrentStep, reloads)" hidden="@lookingUp">
+            @switch (step)
+            {
+                case { Kind: SessionStepKind.IntroductionUnit, Empty: false }:
+                    <NewTopicUnitView TopicId="session.TopicId" SessionId="session.Id" Draft="draft" OnTopicGone="TopicGoneAsync">
+                        <AfterDone>
+                            <div class="runner-way">
+                                <button type="button" class="button runner-go-on" @onclick="GoOnAsync">@GoOnText</button>
+                            </div>
+                        </AfterDone>
+                    </NewTopicUnitView>
+                    break;
+                case { Kind: SessionStepKind.Quiz, Empty: false }:
+                    <BlockQuizView TopicId="session.TopicId" BlockId="session.BlockId" Size="step.Questions ?? BlockQuizView.DefaultSize" Draft="draft"
+                                   OnTopicGone="TopicGoneAsync">
+                        <AfterDone>
+                            <div class="runner-way">
+                                <button type="button" class="button runner-go-on" @onclick="GoOnAsync">@GoOnText</button>
+                            </div>
+                        </AfterDone>
+                    </BlockQuizView>
+                    break;
+                default:
+                    @* A review with content or a later step says so and keeps the way on, an empty one says nothing *@
+                    @if (!step.Empty)
+                    {
+                        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.UnknownStep" class="runner-unknown">
+                            <p>@FeedbackTexts.Runner.UnknownStepHint</p>
+                        </Notice>
+                    }
+                    <div class="runner-way">
+                        <button type="button" class="button runner-go-on" @onclick="GoOnAsync">@GoOnText</button>
+                    </div>
+                    break;
+            }
+        </div>
+
+        @* Breaking off asks first in the page, no dialog. Going on learning leaves everything as it was *@
+        @if (confirming)
+        {
+            <section class="runner-confirm" aria-labelledby="runner-confirm-heading" @onkeydown="ConfirmKey">
+                <h3 id="runner-confirm-heading" tabindex="-1" @ref="confirmHeading">@FeedbackTexts.Runner.AbortQuestion</h3>
+                <p>@(session.Bonus ? FeedbackTexts.Runner.BonusAbortHint : FeedbackTexts.Runner.AbortHint)</p>
+                <div class="runner-way">
+                    <button type="button" class="button runner-abort-confirm" @onclick="AbortAsync">@FeedbackTexts.Runner.AbortConfirm</button>
+                    <button type="button" class="button-secondary runner-keep" @onclick="KeepLearning">@FeedbackTexts.Runner.KeepLearning</button>
+                </div>
+            </section>
+        }
+        else
+        {
+            <div class="runner-abort">
+                <button type="button" class="button-secondary runner-abort-button" @ref="abortButton" @onclick="AskAbort">@FeedbackTexts.Runner.Abort</button>
+            </div>
+        }
+        break;
+    case ViewState.Done:
+        @* #405: the next step is the result's main button, home only beside it *@
+        <section class="runner-done" aria-labelledby="runner-heading">
+            <SessionResultView SessionId="session!.Id" Aborted="session.Outcome == SessionOutcome.Aborted" Bonus="session.Bonus" />
+        </section>
+        <div class="runner-way">
+            <a class="runner-home" href="">@FeedbackTexts.Runner.ToHome</a>
+        </div>
+        break;
+}
+
+@code {
+    // #409: with Bonus a bonus review instead of the block's session
+    [Parameter]
+    public Guid BlockId { get; set; }
+
+    [Parameter]
+    public bool Bonus { get; set; }
+
+    // #397: sent here from another page because this session was already running
+    [Parameter]
+    public bool OtherSession { get; set; }
+
+    private readonly CancellationTokenSource life = new();
+    private (Guid, bool)? loaded;
+
+    private CallResult? startFailure;
+    private SessionInfo? session;
+    private string? trace;
+
+    // Ended: Planning said on a step the session is over. EndedHere: finished or broken off here
+    private bool ended;
+    private bool endedHere;
+
+    // One call at a time, a second click while one is on its way sends nothing.
+    private bool busy;
+    private string? failedTitle;
+    private Func<Task>? retry;
+
+    // #399: apart from busy, a signal never holds up the user's own calls
+    private bool reporting;
+
+    // #402: the step whose topic was gone once already, a reload of its content comes before giving up
+    private int? goneStep;
+    private int reloads;
+    private bool lookingUp;
+
+    // #398: what the current step keeps for the time after a new login
+    private StepDraft? draft;
+
+    private bool confirming;
+    private bool focusHeading;
+    private bool focusConfirm;
+    private bool focusAbort;
+    private ElementReference heading;
+    private ElementReference confirmHeading;
+    private ElementReference abortButton;
+
+    // #397: one round of asking again at a time, a click or a new step ends it
+    private CancellationTokenSource? asking;
+    private bool gaveUp;
+    private bool redirected;
+    private bool reconnected;
+    private Hint hint;
+    private RetryTiming timing = RetryTiming.Default;
+
+    // What a call ends if it gets through: nothing, the session here, or a session on a topic gone
+    private enum Ending
+    {
+        None,
+        Complete,
+        Abort,
+        Gone,
+    }
+
+    private enum Hint
+    {
+        None,
+        OtherSession,
+        MovedOn,
+    }
+
+    private enum ViewState
+    {
+        Starting,
+        SignedOut,
+        BlockGone,
+        BlockDone,
+        NoBonusTopic,
+        StartFailed,
+        Skipping,
+        Ended,
+        Step,
+        Done,
+    }
+
+    // Skipping: moving on from an empty step like the review until M4, still the start for the user
+    private ViewState State => this switch
+    {
+        { startFailure: CallResult.SignedOut } => ViewState.SignedOut,
+        { startFailure: CallResult.Rejected, Bonus: true } => ViewState.NoBonusTopic,
+        { startFailure: CallResult.NotFound } => ViewState.BlockGone,
+        { startFailure: CallResult.Rejected } => ViewState.BlockDone,
+        { startFailure: not null } => ViewState.StartFailed,
+        { session: null } => ViewState.Starting,
+        { ended: true } => ViewState.Ended,
+        { session.Running: true } when session!.Steps[session.CurrentStep].Empty && NextOf(session) is not null => ViewState.Skipping,
+        { session.Running: true } => ViewState.Step,
+        { endedHere: true } => ViewState.Done,
+        _ => ViewState.Ended,
+    };
+
+    // Steps the user sees: none empty, unless the user stands on it and it can't be left out
+    private List<int> Shown => session is null
+        ? []
+        : [.. Enumerable.Range(0, session.Steps.Count).Where(index => !session.Steps[index].Empty || index == session.CurrentStep)];
+
+    private string? HeadingText => State switch
+    {
+        ViewState.Step => FeedbackTexts.Runner.StepOf(Shown.IndexOf(session!.CurrentStep) + 1, Shown.Count + 1, NameOf(session.Steps[session.CurrentStep])),
+        ViewState.Done => FeedbackTexts.Runner.StepOf(Shown.Count + 1, Shown.Count + 1, FeedbackTexts.Runner.DoneStep),
+        ViewState.Ended => FeedbackTexts.Runner.Ended,
+        _ => null,
+    };
+
+    // The quiz is the last step, after it the session is through.
+    private string GoOnText => NextOf(session!) is { } next
+        ? session!.Steps[next].Kind == SessionStepKind.Quiz ? FeedbackTexts.Runner.ToQuiz : FeedbackTexts.Runner.ToNext
+        : FeedbackTexts.Runner.Complete;
+
+    private static string NameOf(SessionStep step) => step.Kind switch
+    {
+        SessionStepKind.Review => FeedbackTexts.Runner.ReviewStep,
+        SessionStepKind.IntroductionUnit => FeedbackTexts.Runner.IntroductionStep,
+        SessionStepKind.Quiz => FeedbackTexts.Runner.QuizStep,
+        _ => FeedbackTexts.Runner.OtherStep,
+    };
+
+    // The next step with something in it, null after the last one.
+    private static int? NextOf(SessionInfo of)
+    {
+        for (var index = of.CurrentStep + 1; index < of.Steps.Count; index++)
+        {
+            if (!of.Steps[index].Empty)
+            {
+                return index;
+            }
+        }
+
+        return null;
+    }
+
+    private RenderFragment? AskingNote => asking is not null
+        ? @<p class="runner-still-asking">@FeedbackTexts.Connection.StillAsking</p>
+        : gaveUp ? @<p class="runner-gave-up">@FeedbackTexts.Runner.StoppedAsking</p> : null;
+
+    protected override void OnInitialized() => timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == (BlockId, Bonus))
+        {
+            return;
+        }
+
+        // Another block is another session.
+        var (wanted, other) = ((BlockId, Bonus), OtherSession);
+        loaded = wanted;
+        StopAsking();
+        session = null;
+        startFailure = null;
+        ended = endedHere = confirming = reconnected = redirected = false;
+        goneStep = null;
+        hint = other ? Hint.OtherSession : Hint.None;
+        failedTitle = null;
+        retry = null;
+        await StartAsync(focus: other);
+
+        // The hint is for this visit, a reload or bookmark later must not repeat it
+        if (other && !redirected && loaded == wanted)
+        {
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("andere", (string?)null), replace: true);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusConfirm ? confirmHeading : focusAbort ? abortButton : focusHeading ? heading : (ElementReference?)null;
+        focusConfirm = focusAbort = focusHeading = false;
+        if (target is not { } element)
+        {
+            return;
+        }
+
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // Starts the block's session or brings back the running one at its step, only a retry moves focus
+    private async Task StartAsync(bool focus)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        StopAsking();
+        busy = true;
+        startFailure = null;
+        trace = null;
+        CallOutcome<SessionInfo> outcome;
+        try
+        {
+            outcome = await StartCallAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (await StartedAsync(outcome, focus))
+        {
+            return;
+        }
+
+        trace = outcome.TraceId;
+        StartAsking(StartCallAsync, next => StartedAsync(next, focus: true));
+    }
+
+    private Task<CallOutcome<SessionInfo>> StartCallAsync() =>
+        Bonus ? Sessions.StartBonusAsync(life.Token) : Sessions.StartAsync(BlockId, life.Token);
+
+    // False for a failure worth asking again
+    private async Task<bool> StartedAsync(CallOutcome<SessionInfo> outcome, bool focus)
+    {
+        if (outcome is { Result: CallResult.Ok, Value: { } started })
+        {
+            startFailure = null;
+            if (IsAnother(started))
+            {
+                // Only ids from Planning's answer go into the address
+                var path = started.Bonus ? "lernen/bonus?andere=true" : $"lernen/{started.BlockId:D}?andere=true";
+                redirected = true;
+                Navigation.NavigateTo(path, replace: true);
+                return true;
+            }
+
+            await ShowAsync(started, focus);
+            return true;
+        }
+
+        startFailure = outcome.Result is CallResult.SignedOut or CallResult.NotFound or CallResult.Rejected ? outcome.Result : CallResult.Failed;
+        if (startFailure is CallResult.NotFound or CallResult.Rejected)
+        {
+            CloseDraft();
+        }
+
+        return startFailure != CallResult.Failed;
+    }
+
+    // Planning brought back a running session of another block or kind than this page's
+    private bool IsAnother(SessionInfo started) =>
+        started.Existing && (Bonus ? !started.Bonus : started.Bonus || started.BlockId != BlockId);
+
+    // An empty step is not shown: Planning moves on to the next one with something in it.
+    private async Task ShowAsync(SessionInfo next, bool focus)
+    {
+        if (session is null || session.CurrentStep != next.CurrentStep || session.Outcome != next.Outcome)
+        {
+            confirming = false;
+        }
+
+        session = next;
+        KeepDraftFor(next);
+        focusHeading = focus;
+        if (next.Running && next.Steps[next.CurrentStep].Empty && NextOf(next) is { } target)
+        {
+            await CallAsync(() => Sessions.AdvanceAsync(next.Id, target, life.Token), FeedbackTexts.Runner.StartFailed, focus, Ending.None);
+        }
+    }
+
+    private Task GoOnAsync()
+    {
+        ClearNotes();
+        return NextOf(session!) is { } next
+            ? CallAsync(() => Sessions.AdvanceAsync(session!.Id, next, life.Token), FeedbackTexts.Runner.StepFailed, focus: true, Ending.None)
+            : CallAsync(() => Sessions.CompleteAsync(session!.Id, life.Token), FeedbackTexts.Runner.CompleteFailed, focus: true, Ending.Complete);
+    }
+
+    private Task AbortAsync()
+    {
+        ClearNotes();
+        return CallAsync(() => Sessions.AbortAsync(session!.Id, life.Token), FeedbackTexts.Runner.AbortFailed, focus: true, Ending.Abort);
+    }
+
+    // Hints stay until the user moves on, skipping an empty step keeps them
+    private void ClearNotes()
+    {
+        reconnected = false;
+        hint = Hint.None;
+    }
+
+    private Task RetryAsync() => retry?.Invoke() ?? Task.CompletedTask;
+
+    private void AskAbort()
+    {
+        confirming = true;
+        focusConfirm = true;
+    }
+
+    private void KeepLearning()
+    {
+        confirming = false;
+        focusAbort = true;
+    }
+
+    // Escape closes the question like any popup, the focus goes back where it came from
+    private void ConfirmKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            KeepLearning();
+        }
+    }
+
+    // A failed step stays with a retry and is asked again by itself, a lost login is the shell's
+    private async Task CallAsync(Func<Task<CallOutcome<SessionInfo>>> call, string failed, bool focus, Ending ending)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        StopAsking();
+        busy = true;
+        failedTitle = null;
+        trace = null;
+        retry = null;
+        CallOutcome<SessionInfo> outcome;
+        try
+        {
+            outcome = await call();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (await SettledAsync(outcome, focus, ending))
+        {
+            return;
+        }
+
+        failedTitle = failed;
+        trace = outcome.TraceId;
+        retry = () => CallAsync(call, failed, focus: true, ending);
+        StartAsking(call, next => SettledAsync(next, focus, ending));
+    }
+
+    // False for a failure worth asking again, Planning ending the session ends it here
+    private async Task<bool> SettledAsync(CallOutcome<SessionInfo> outcome, bool focus, Ending ending)
+    {
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok } when ending == Ending.Gone:
+                GoHome();
+                return true;
+            case { Result: CallResult.Ok, Value.Outcome: SessionOutcome.Aborted } when ending == Ending.Complete && await TopicRemovedAsync():
+                GoHome();
+                return true;
+            case { Result: CallResult.Ok, Value: { } next }:
+                endedHere |= ending != Ending.None;
+                await ShowAsync(next, focus);
+                return true;
+            case { Result: CallResult.Rejected or CallResult.NotFound }:
+                if (ending == Ending.Gone || await TopicRemovedAsync())
+                {
+                    GoHome();
+                    return true;
+                }
+
+                EndHere();
+                confirming = false;
+                focusHeading = focus;
+                return true;
+            case { Result: CallResult.SignedOut }:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // #402: Assessment may not know a new topic yet, only a second 404 breaks a session off
+    private async Task TopicGoneAsync()
+    {
+        if (lookingUp || session is not { Running: true } shown)
+        {
+            return;
+        }
+
+        var again = goneStep == shown.CurrentStep;
+        goneStep = shown.CurrentStep;
+        lookingUp = true;
+        CallOutcome<SessionInfo> outcome;
+        try
+        {
+            while (busy)
+            {
+                await Task.Delay(timing.Interval, life.Token);
+            }
+
+            StopAsking();
+            busy = true;
+            outcome = await Sessions.GetAsync(shown.Id, life.Token);
+            for (var waited = TimeSpan.Zero; !again && waited < timing.GoneFor && outcome is { Result: CallResult.Ok, Value.Running: true }; waited += timing.Interval)
+            {
+                await Task.Delay(timing.Interval, life.Token);
+                outcome = await Sessions.GetAsync(shown.Id, life.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            lookingUp = busy = false;
+        }
+
+        if (session?.Id != shown.Id)
+        {
+            return;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } }:
+                GoHome();
+                break;
+            case { Result: CallResult.Ok, Value.Running: false }:
+            case { Result: CallResult.NotFound }:
+                EndHere();
+                focusHeading = true;
+                break;
+            case { Result: CallResult.Ok, Value: { } next } when next.CurrentStep > shown.CurrentStep:
+                hint = Hint.MovedOn;
+                await ShowAsync(next, focus: true);
+                break;
+            case { Result: CallResult.Ok } when again:
+                await CallAsync(() => Sessions.AbortAsync(shown.Id, life.Token), FeedbackTexts.Runner.AbortFailed, focus: true, Ending.Gone);
+                break;
+            case { Result: CallResult.Ok }:
+                reloads++;
+                break;
+        }
+    }
+
+    // Not knowing counts as no, the runner then says the session ended as before
+    private async Task<bool> TopicRemovedAsync()
+    {
+        busy = true;
+        try
+        {
+            return await Sessions.GetAsync(session!.Id, life.Token) is { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } };
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void GoHome()
+    {
+        CloseDraft();
+        Navigation.NavigateTo(SessionEndedNote.Path, replace: true);
+    }
+
+    private void EndHere()
+    {
+        ended = true;
+        CloseDraft();
+    }
+
+    // Also without a step shown yet: a draft must not wait for a later session
+    private void CloseDraft()
+    {
+        draft?.Close();
+        draft = null;
+        if (Services.GetService<Drafts>() is { } drafts)
+        {
+            StepDraft.Forget(drafts);
+        }
+    }
+
+    // One per step, a new one drops what an earlier step or session left
+    private void KeepDraftFor(SessionInfo shown)
+    {
+        if (!shown.Running)
+        {
+            CloseDraft();
+            return;
+        }
+
+        if (draft?.IsFor(shown.Id, shown.CurrentStep) != true)
+        {
+            draft?.Close();
+            draft = Services.GetService<Drafts>() is { } drafts ? new StepDraft(drafts, shown.Id, shown.CurrentStep) : null;
+        }
+    }
+
+    // Same call again with growing waits, Planning takes each one once
+    private void StartAsking(Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle)
+    {
+        gaveUp = false;
+        asking = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        _ = AskAgainAsync(call, settle, asking);
+    }
+
+    private void StopAsking()
+    {
+        asking?.Cancel();
+        asking?.Dispose();
+        asking = null;
+    }
+
+    private async Task AskAgainAsync(
+        Func<Task<CallOutcome<SessionInfo>>> call, Func<CallOutcome<SessionInfo>, Task<bool>> settle, CancellationTokenSource own)
+    {
+        var cancellationToken = own.Token;
+        var waited = TimeSpan.Zero;
+        var wait = TimeSpan.Zero;
+        try
+        {
+            while (waited < timing.GiveUpAfter)
+            {
+                wait = timing.Retry(wait);
+                await Task.Delay(wait, cancellationToken);
+                waited += wait;
+                if (busy)
+                {
+                    continue;
+                }
+
+                busy = true;
+                CallOutcome<SessionInfo> outcome;
+                try
+                {
+                    outcome = await call();
+                }
+                finally
+                {
+                    busy = false;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                var (title, again, first) = (failedTitle, retry, trace);
+                (failedTitle, retry, trace) = (null, null, null);
+                if (!await settle(outcome))
+                {
+                    // Still down: the same hint stays, nothing new to announce
+                    (failedTitle, retry, trace) = (title, again, first);
+                    continue;
+                }
+
+                Finish(own);
+                reconnected = outcome.Result == CallResult.Ok && failedTitle is null && startFailure is null;
+                StateHasChanged();
+                return;
+            }
+
+            Finish(own);
+            gaveUp = true;
+            StateHasChanged();
+        }
+        catch (OperationCanceledException)
+        {
+            Finish(own);
+        }
+    }
+
+    // A settled call may have started its own round, keep it
+    private void Finish(CancellationTokenSource own)
+    {
+        if (asking == own)
+        {
+            asking = null;
+        }
+
+        own.Dispose();
+    }
+
+    // Once per return: a session moved on or ended elsewhere shows here, a failure stays quiet
+    private async Task ReturnedAsync()
+    {
+        if (session is not { Running: true } shown || busy || asking is not null || failedTitle is not null || confirming)
+        {
+            return;
+        }
+
+        busy = true;
+        CallOutcome<SessionInfo> outcome;
+        try
+        {
+            outcome = await Sessions.GetAsync(shown.Id, life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } }:
+                GoHome();
+                break;
+            case { Result: CallResult.Ok, Value.Running: false }:
+            case { Result: CallResult.NotFound }:
+                EndHere();
+                focusHeading = true;
+                break;
+            case { Result: CallResult.Ok, Value: { } next } when next.CurrentStep > shown.CurrentStep:
+                hint = Hint.MovedOn;
+                await ShowAsync(next, focus: true);
+                break;
+        }
+    }
+
+    private void ReportActivity() => _ = ReportActivityAsync();
+
+    private async Task ReportActivityAsync()
+    {
+        if (reporting || session is not { Running: true } shown)
+        {
+            return;
+        }
+
+        reporting = true;
+        try
+        {
+            await Sessions.ReportActivityAsync(shown.Id, life.Token);
+        }
+        finally
+        {
+            reporting = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        StopAsking();
+        life.Cancel();
+        life.Dispose();
+    }
+}

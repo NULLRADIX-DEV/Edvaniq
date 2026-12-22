@@ -1,0 +1,165 @@
+using Edvaniq.Services.Identity.Application;
+using Edvaniq.Services.Identity.Domain;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Edvaniq.Services.Identity.Infrastructure.Mail;
+
+internal sealed class MailOutbox(IdentityDbContext db) : IMailOutbox
+{
+    public void Add(OutgoingMail mail) => db.OutgoingMails.Add(mail);
+
+    public Task<bool> AnyWaitingForAsync(Guid accountId, MailKind kind, CancellationToken cancellationToken) =>
+        db.OutgoingMails.AnyAsync(mail => mail.AccountId == accountId && mail.Kind == kind && mail.SentAt == null, cancellationToken);
+
+    public Task<bool> AnyWaitingSinceAsync(DateTime before, CancellationToken cancellationToken) =>
+        db.OutgoingMails.AnyAsync(mail => mail.SentAt == null && mail.CreatedAt <= before, cancellationToken);
+
+    public async Task<IReadOnlyList<DateTime>> AskedSinceAsync(Guid accountId, DateTime since, CancellationToken cancellationToken) =>
+        await db.OutgoingMails
+            .Where(mail => mail.AccountId == accountId && mail.CreatedAt >= since)
+            .OrderByDescending(mail => mail.CreatedAt)
+            .Select(mail => mail.CreatedAt)
+            .ToListAsync(cancellationToken);
+}
+
+// Sends the outbox (#248), text and token made only at sending, see docs/tokens.md "System-Mails"
+public sealed partial class MailDispatcher(
+    IServiceScopeFactory scopes, IOptions<MailOptions> options, MailLinks links, TimeProvider time, ILogger<MailDispatcher> logger,
+    IMailSender? sender = null) : BackgroundService
+{
+    public const int Batch = 20;
+
+    private static readonly TimeSpan WaitingReport = TimeSpan.FromHours(1);
+
+    private DateTime? reportedWaitingAt;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!options.Value.Dispatch)
+        {
+            return;
+        }
+
+        try
+        {
+            while (true)
+            {
+                try
+                {
+                    await SendDueAsync(stoppingToken);
+                }
+                catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    LogRoundFailed(logger, exception.GetType().Name, options.Value.Interval);
+                }
+
+                await Task.Delay(options.Value.Interval, time, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // One round: drops what is too old, then sends what is due. Returns how many were sent. The database calls are
+    // synchronous on purpose, MySql.Data's OpenAsync can hang forever (like the OutboxDispatcher).
+    public async Task<int> SendDueAsync(CancellationToken cancellationToken)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var now = time.GetUtcNow().UtcDateTime;
+
+        var expired = db.OutgoingMails.Where(mail => mail.SentAt == null && mail.CreatedAt <= now - OutgoingMail.MaxAge).ExecuteDelete();
+        db.OutgoingMails.Where(mail => mail.SentAt != null && mail.CreatedAt <= now - OutgoingMail.MaxAge).ExecuteDelete();
+        if (expired > 0)
+        {
+            LogExpired(logger, expired, OutgoingMail.MaxAge);
+        }
+
+        if (sender is null)
+        {
+            var waiting = db.OutgoingMails.Count(mail => mail.SentAt == null);
+            if (waiting > 0 && (reportedWaitingAt is null || now - reportedWaitingAt >= WaitingReport))
+            {
+                LogNoMailService(logger, waiting);
+                reportedWaitingAt = now;
+            }
+
+            return 0;
+        }
+
+        var due = db.OutgoingMails.Where(mail => mail.SentAt == null && mail.DueAt <= now).OrderBy(mail => mail.DueAt).Take(Batch).ToList();
+        var sent = 0;
+        foreach (var mail in due)
+        {
+            if (await SendAsync(db, mail, cancellationToken))
+            {
+                sent++;
+            }
+
+            db.SaveChanges();
+        }
+
+        return sent;
+    }
+
+    private async Task<bool> SendAsync(IdentityDbContext db, OutgoingMail mail, CancellationToken cancellationToken)
+    {
+        var account = db.Accounts.Single(item => item.Id == mail.AccountId);
+        var now = time.GetUtcNow().UtcDateTime;
+        AccountToken? token = null;
+        string? value = null;
+        if (SystemMails.TokenOf(mail.Kind) is { } purpose)
+        {
+            (token, value) = AccountToken.Create(account, purpose, now);
+        }
+
+        var content = SystemMails.Write(mail.Kind, links, value);
+        try
+        {
+            await sender!.SendAsync(new MailMessage(account.Email!, content.Subject, content.Body), cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            mail.Postpone(now);
+            LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, exception.GetType().Name, mail.DueAt);
+            return false;
+        }
+
+        if (token is not null)
+        {
+            // The newest link holds, every older one of the same purpose is replaced.
+            foreach (var older in db.AccountTokens.Where(item => item.AccountId == account.Id && item.Purpose == token.Purpose && item.UsedAt == null))
+            {
+                older.Use(now);
+            }
+
+            db.AccountTokens.Add(token);
+        }
+
+        mail.Sent(now);
+        LogSent(logger, mail.Id, mail.Kind, mail.Attempts);
+        return true;
+    }
+
+    [LoggerMessage(EventId = 34100, Level = LogLevel.Information, Message = "Mail {MailId} ({Kind}) is sent after {Attempts} attempts")]
+    private static partial void LogSent(ILogger logger, Guid mailId, MailKind kind, int attempts);
+
+    // The type only: a message could quote the address.
+    [LoggerMessage(EventId = 34101, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) failed {Attempts} times ({Error}), next attempt at {DueAt:o}")]
+    private static partial void LogFailed(ILogger logger, Guid mailId, MailKind kind, int attempts, string error, DateTime dueAt);
+
+    [LoggerMessage(EventId = 34102, Level = LogLevel.Warning, Message = "{Count} mails were older than {MaxAge} and are dropped unsent")]
+    private static partial void LogExpired(ILogger logger, int count, TimeSpan maxAge);
+
+    [LoggerMessage(EventId = 34103, Level = LogLevel.Warning, Message = "No mail service is set up, {Count} mails wait")]
+    private static partial void LogNoMailService(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 34104, Level = LogLevel.Error, Message = "A round of mails failed ({Error}), the next starts in {Interval}")]
+    private static partial void LogRoundFailed(ILogger logger, string error, TimeSpan interval);
+}

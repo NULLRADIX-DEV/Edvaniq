@@ -7,7 +7,7 @@ public interface IBlockQuizzes
 {
     Task<BlockQuiz?> FindAsync(Guid blockId, CancellationToken cancellationToken);
 
-    // The quiz's attempts with their questions, always in the same order.
+    // The quiz's attempts with their questions in a fixed order, flagged ones only if answered
     Task<IReadOnlyList<(Attempt Attempt, Question Question)>> QuestionsOfAsync(Guid quizId, CancellationToken cancellationToken);
 
     // Quiz and attempts in one save. False when the user has a quiz for the block already, the database lets only one

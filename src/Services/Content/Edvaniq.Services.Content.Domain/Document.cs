@@ -110,9 +110,15 @@ public sealed class Document : IOwnedByUser
     // The uploaded file the document comes from, null for a pasted text.
     public Guid? FileId { get; private set; }
 
+    // #530: a goal refuses the same material twice. Null for the demo and older documents.
+    public string? ContentHash { get; private set; }
+
     public FileFormat? FileFormat { get; private set; }
 
     public bool IsFromFile => FileId is not null;
+
+    // Every document is material until synthetic ones come with M5.
+    public DocumentOrigin Origin { get; private set; } = DocumentOrigin.Material;
 
     // When the worker read the text out of the file, UTC. Null for a pasted text and while the file waits for it.
     public DateTime? TextExtractedAt { get; private set; }
@@ -157,6 +163,16 @@ public sealed class Document : IOwnedByUser
     public DateTime? MaterialConfirmedAt { get; private set; }
 
     public string? MaterialConfirmationVersion { get; private set; }
+
+    public void IdentifyBy(string contentHash)
+    {
+        if (contentHash.Length != MaterialHash.Length)
+        {
+            throw new ArgumentException($"A content hash has {MaterialHash.Length} characters.", nameof(contentHash));
+        }
+
+        ContentHash = contentHash;
+    }
 
     public void ConfirmMaterial(string version, DateTime confirmedAt)
     {
@@ -222,10 +238,12 @@ public sealed class Document : IOwnedByUser
         string? title,
         string text,
         DateTime createdAt,
-        bool usesTestDouble = false) =>
+        bool usesTestDouble = false,
+        DocumentOrigin origin = DocumentOrigin.Material) =>
         new(ownerId, learningGoalId, string.IsNullOrWhiteSpace(title) ? FirstLine(text) : title.Trim(), text, createdAt)
         {
             UsesTestDouble = usesTestDouble,
+            Origin = origin,
         };
 
     // A new document in status Uploaded from a stored file whose content passed FileCheck. The file's name only gives the
@@ -439,6 +457,8 @@ public sealed class Document : IOwnedByUser
     // Puts a ready document back to waiting for its questions, for the operator (#1018). Before #989 a document could get
     // ready while some of its topics had no material yet, those never got questions. The worker takes it like any waiting
     // one: topics with a pool stay as they are, the topics stay as Knowledge has them, DocumentAnalyzed doesn't go again.
+    // A document that got ready before #214 has no AnalyzedAt, its topics went out all the same. It gets one now, or the
+    // analyzer would take it for one still waiting for its topics and report them a second time.
     public void ReopenForQuestions(DateTime reopenedAt)
     {
         if (Status != DocumentStatus.Ready)
@@ -447,6 +467,7 @@ public sealed class Document : IOwnedByUser
         }
 
         Status = DocumentStatus.Analyzing;
+        AnalyzedAt ??= reopenedAt;
         RetriedAt = reopenedAt;
         ClearOutages();
     }

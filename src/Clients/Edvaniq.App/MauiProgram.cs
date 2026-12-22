@@ -10,12 +10,7 @@ public static class MauiProgram
 	public static MauiApp CreateMauiApp()
 	{
 		var builder = MauiApp.CreateBuilder();
-		builder
-			.UseMauiApp<App>()
-			.ConfigureFonts(fonts =>
-			{
-				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-			});
+		builder.UseMauiApp<App>();
 
 		builder.Services.AddMauiBlazorWebView();
 
@@ -46,15 +41,32 @@ public static class MauiProgram
 			BaseAddress = host,
 			Timeout = TimeSpan.FromSeconds(20),
 		}));
-		builder.Services.AddScoped<ILearningMaterial>(services => new HttpLearningMaterial(Watched(services)));
+		builder.Services.AddScoped<ILearningMaterial>(services =>
+		{
+			var files = Watched(services);
+			files.Timeout = HttpLearningMaterial.FileTimeout;
+			return new HttpLearningMaterial(Watched(services), files);
+		});
+		builder.Services.AddScoped<IMaterialQuota>(services => new HttpMaterialQuota(Watched(services)));
 		builder.Services.AddScoped<ITopicDirectory>(services => new HttpTopicDirectory(Watched(services)));
 		builder.Services.AddScoped<IQuiz>(services => new HttpQuiz(Watched(services)));
+		builder.Services.AddScoped<IBlockQuiz>(services => new HttpQuiz(Watched(services)));
+		builder.Services.AddScoped<ICheckQuestions>(services => new HttpQuiz(Watched(services)));
+		builder.Services.AddScoped<ISources>(services => new HttpSources(Watched(services)));
+		builder.Services.AddScoped<ITopicSummaries>(services => new HttpTopicSummaries(Watched(services)));
 		builder.Services.AddScoped<ITodayPlan>(services => new HttpTodayPlan(Watched(services)));
 		builder.Services.AddScoped<IWeekPlan>(services => new HttpWeekPlan(Watched(services)));
 		builder.Services.AddScoped<ILearningGoals>(services => new HttpLearningGoals(Watched(services)));
 		builder.Services.AddScoped<ITopicEntries>(services => new HttpTopicEntries(Watched(services)));
 		builder.Services.AddScoped<IDailyBudget>(services => new HttpDailyBudget(Watched(services)));
+		builder.Services.AddScoped<IPasswordChange>(services => new HttpPasswordChange(Watched(services)));
+		builder.Services.AddScoped<IAccountProfile>(services => new HttpAccountProfile(Watched(services)));
 		builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgress(Watched(services)));
+		builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
+		builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
+		builder.Services.AddScoped<IAccountConfirmations>(services => new HttpAccountConfirmations(Watched(services)));
+		builder.Services.AddScoped<IRegistration>(services => new HttpRegistration(Watched(services)));
+		builder.Services.AddScoped<IPasswordReset>(services => new HttpPasswordReset(Watched(services)));
 
 		builder.Services.AddSingleton<WindowReturnSignal>();
 		builder.Services.AddSingleton<IReturnSignal>(services => services.GetRequiredService<WindowReturnSignal>());

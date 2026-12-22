@@ -216,7 +216,7 @@ Die Adresse von NATS kommt nur von außen, als `ConnectionStrings:nats`. Lokal s
 
 ## Nutzer löschen
 
-Wird ein Konto gelöscht, müssen die Daten des Nutzers aus jedem Service verschwinden, nicht nur aus Identity. Identity sendet dafür `UserDeleted` aus `Identity.Contracts` mit der `UserId`, also dem `sub` seiner Tokens und damit der `OwnerId` seiner Zeilen. Heute löscht der Betreiber ein Teamkonto mit `account delete` ([Teamkonto löschen](tokens.md#teamkonto-löschen)), Identity schickt das Ereignis im selben Speichern über seine Outbox.
+Wird ein Konto gelöscht, müssen die Daten des Nutzers aus jedem Service verschwinden, nicht nur aus Identity. Identity sendet dafür `UserDeleted` aus `Identity.Contracts` mit der `UserId`, also dem `sub` seiner Tokens und damit der `OwnerId` seiner Zeilen. Heute löscht der Betreiber ein Konto mit `account delete` ([Konto löschen](tokens.md#konto-löschen)), Identity schickt das Ereignis im selben Speichern über seine Outbox.
 
 Jeder Service aus der Vorlage hört mit dem `UserDeletedHandler` darauf, der `IUserDataRemover` aufruft. Der Handler ist zugleich die `IUserDeletion` des Service, also alles, was beim Löschen eines Nutzers passiert. Braucht ein Service mehr als den Remover, etwa Content für die Dateien, gehört das in dessen `DeleteAsync`. `AddInfrastructure` registriert beides:
 
@@ -247,7 +247,7 @@ Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein
 dotnet Edvaniq.Services.Content.Api.dll document delete <id>
 ```
 
-Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte und Fragenpools gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
+Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte, Karten und die Fragenpools, die nur auf ihm beruhen, samt den Texten ihrer Fragen gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
 ## Fehlende Fragen nachholen (Betreiber)
 
@@ -257,7 +257,7 @@ Vor #989 konnte ein Dokument fertig werden, obwohl einzelne Themen ihre Abschnit
 dotnet Edvaniq.Services.Content.Api.dll document reopen <id>
 ```
 
-Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
+Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Das gilt auch für ein Dokument, das schon vor den Fragenpools fertig war und deshalb keinen Zeitpunkt der Analyse hat: Den bekommt es beim Öffnen, damit der Worker es nicht für eines hält, dessen Themen noch fehlen. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
 ## KI pausieren (Betreiber)
 
@@ -297,13 +297,19 @@ Der erste KI-Aufruf eines Monats, der 80 % des Budgets verbraucht findet, schrei
 
 Schalter und Budget sitzen vor dem `IChatClient` des Content-Workers (`AiGate`), den jeder KI-Aufruf passiert. Die Content-Api fragt mit derselben Summe (`IAiBudget`). Ruft später ein anderer Service eine KI, muss er beides beachten.
 
+## Logzeilen des Workers
+
+Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
+
+Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline` mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
+
 ## Zeitgrenzen der Analyse
 
 Kein Dokument bleibt für immer „in Analyse“. Die Grenzen des Content-Workers stehen im Abschnitt `Content:Analysis` der Konfiguration, ohne gültige Werte startet der Worker nicht:
 
 | Schlüssel | Standard | Wofür |
 |---|---|---|
-| `AiTimeout` | 2 min | ein Aufruf der KI, danach gilt er als Ausfall |
+| `AiTimeout` | 4 min | ein Aufruf der KI, danach gilt er als Ausfall |
 | `TopicsTimeout` | 10 min | Warten auf die Themen von Knowledge, danach scheitert das Dokument |
 | `TopicBatchCharacters` | 40.000 | Material je Aufruf für die Themen, ein längeres Dokument geht in Teilen zur KI ([Architektur](architecture.md)) |
 | `Timeout` | 60 min | ein ganzer Lauf, gezählt ab Einfügen, Upload oder Neustart, muss größer als `TopicsTimeout` sein |
@@ -321,17 +327,23 @@ Die Content-Api lehnt früher ab, wo sie kann, mit 429, der Meldung in `title` u
 
 ## Tageskontingent an Generierungen
 
-Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas. Später zählen Karten, Zusammenfassungen und das Nachfüllen eines Pools dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
+Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
 
-Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
+Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema und Runde, der Pool ist Runde 0). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
 
 Ein Dokument kann bis zu 30 Themen haben, mehr als ein ganzer Tag erlaubt. Damit es nicht für immer scheitert, darf ein Dokument mit mehr Themen als dem Tageskontingent an einem Tag starten, an dem noch nichts verbraucht ist. Es bucht dann alle seine Themen, und der Tag ist aufgebraucht. `generationsLeftToday` zeigt dann 0, nie weniger.
 
 Einfügen, Upload und Neustart lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
 
+## Demo-Lernziel
+
+Das Demo-Lernziel zeigt den Kernfluss ohne eigenes Material und ohne KI. Der Client fragt `GET /demo`. Kommt 404, legt er in Planning ein Lernziel an (`POST /planning/learning-goals`) und gibt dessen ID an `POST /demo` mit `learningGoalId`. Content prüft bei Planning, ob das Ziel dem Nutzer gehört, und legt die drei Texte aus `DemoMaterial` als Dokumente mit der Herkunft `demo` an. Jeder Nutzer hat höchstens ein Demo, festgehalten in `DemoGoals`. Die Zeile entsteht im selben Speichern wie die Dokumente, von zwei gleichzeitigen Anfragen scheitert die zweite an ihrem Schlüssel und bekommt das vorhandene Demo. Ein zweiter `POST /demo` gibt es ebenso zurück, `DELETE /demo` löscht die Demo-Dokumente samt allem, was daraus entstand, und die Zeile. Ein neues Demo danach bekommt neue Dokumente, auch im selben Lernziel. Das Lernziel bleibt in Planning, bis es Lernziele löschen kann. Vor einer Präsentation setzt `POST /demo/reset` das Demo zurück: Es löscht die Demo-Dokumente wie `DELETE /demo` und legt das Material neu im selben Lernziel an. Das Ziel bleibt dasselbe, damit es das erste Lernziel des Nutzers bleibt. Was die anderen Services aus den alten Dokumenten hatten, räumen sie über deren `DocumentDeleted` auf.
+
+Der Worker analysiert die Demo-Dokumente wie alle anderen, beantwortet ihre KI-Aufrufe aber aus `Demo/answers.json` (`DemoAi`, `DemoReplay`). Themen, Fragen und Zusammenfassungen sind dort für das Material geschrieben. Jeder Demo-Pool hat so viele Fragen, wie sein Material verlangt, und hält sich an die Regeln des Prompts, so wie `DemoReplayTests` sie prüft: alle drei Arten, alle Schwierigkeiten und keine zwei Fragen zur selben Aussage. Es fragt keinen Anbieter, nichts landet im Kostenlog, kein Tageskontingent wird verbraucht, und das Demo funktioniert auch, wenn der Anbieter ausfällt, die KI pausiert oder das Monatsbudget aufgebraucht ist. Auch eine neue Zusammenfassung eines Themas, dessen Material ganz aus dem Demo stammt, nimmt die Content-Api dann an. Umschalten muss dafür niemand, das Demo kennt nur diesen Weg. Erkannt wird ein Prompt an Aufgabe und Abschnitten, nicht am genauen Text. Ändert sich eine Promptversion, werden `DemoReplayTests` rot, bis die Antworten angepasst sind. Anlegen und Zurücksetzen dürfen nur Testkonten und die Konten unter `Demo:Accounts`, alle anderen bekommen 403.
+
 ## Aufbewahrung gestellter Fragen in Assessment
 
-Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen, sieht nur diese 30 Tage.
+Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
 
 ## Tests
 

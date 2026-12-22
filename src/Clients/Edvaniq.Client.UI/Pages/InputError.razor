@@ -1,0 +1,13 @@
+@* The message under an input, read out with it. *@
+@if (Text is not null)
+{
+    <p id="@Id" class="input-error"><StatusSymbol Kind="NoticeKind.Error" />@Text</p>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter]
+    public string? Text { get; set; }
+}

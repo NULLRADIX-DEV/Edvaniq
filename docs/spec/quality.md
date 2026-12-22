@@ -75,6 +75,8 @@ Jede Datenart hat eine Frist, nach der sie verschwindet. Löscht ein Nutzer Doku
 | Q28 | Löschen von Dokument, Lernziel oder Konto entfernt die Daten in jedem aktiven Service. | 24 Stunden bis zur Bestätigung aller Services (Vorschlag) | Integrationstests je Service (#240), später ein Test über alle Services mit den Daten von zwei Nutzern (#544). Der Löschstatus wird bis zur Bestätigung nachverfolgt (#535). | M1 |
 | Q29 | Auskunft und Export gehen auf Anfrage raus. | 1 Monat | Der Prozess ist dokumentiert (#537) und mit einem Testkonto einmal durchlaufen, die Bearbeitungsdauer ist festgehalten (#574). | M5 |
 
+Die Kosten jedes KI-Aufrufs hält Content 14 UTC-Tage lang mit Nutzer und Dokument fest, danach nur noch als Tagessumme ohne beides (#916). Begründung und Ablauf stehen in der [Architektur](../architecture.md#kosten).
+
 ## Sicherheit
 
 Diese drei Werte prüft die CI heute schon bei jedem Pull Request. Sie stehen hier, damit sie Teil jeder Abnahme bleiben.

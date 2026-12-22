@@ -26,6 +26,7 @@ public sealed class QuestionPools(
     TestDoubleAi testDouble,
     IOptions<AnalysisOptions> options,
     AiAnswers answers,
+    IModeration moderation,
     TimeProvider time,
     ILogger<QuestionPools> logger) : BackgroundService
 {
@@ -60,7 +61,7 @@ public sealed class QuestionPools(
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
                 {
-                    ContentLog.PoolRoundFailed(logger, exception, Interval);
+                    ContentLog.PoolRoundFailed(logger, ContentLog.Describe(exception), Interval);
                 }
 
                 await Task.Delay(Interval, time, stoppingToken);
@@ -123,12 +124,17 @@ public sealed class QuestionPools(
             return false;
         }
 
+        var started = time.GetTimestamp();
         var topics = await TopicsAsync(scope.ServiceProvider.GetRequiredService<IKnowledgeTopics>(), documentId, cancellationToken);
         var ids = topics.Select(topic => topic.Id).ToList();
-        var pooled = await db.QuestionPools.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+        var pools = await db.QuestionPools.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(pool => ids.Contains(pool.TopicId))
-            .Select(pool => pool.TopicId)
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(pool => pool.TopicId, cancellationToken);
+        var asked = (await db.PoolMaterials.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                .Where(material => ids.Contains(material.TopicId))
+                .Select(material => new { material.TopicId, material.SectionId })
+                .ToListAsync(cancellationToken))
+            .ToLookup(material => material.TopicId, material => material.SectionId);
         var sections = await db.Sections.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(section => section.DocumentId == documentId)
             .ToListAsync(cancellationToken);
@@ -137,7 +143,7 @@ public sealed class QuestionPools(
         // No topic yet, or topics none of which has material of this document and none a pool: Knowledge hasn't got them
         // as they will be. Ready with nothing would leave the document without a single question, so it waits like for
         // missing topics, and fails as such after the limit.
-        if (topics.Count == 0 || (pooled.Count == 0 && topics.All(topic => SectionsOf(topics, topic, texts).Count == 0)))
+        if (topics.Count == 0 || (pools.Count == 0 && topics.All(topic => QuestionRequests.SectionsOf(topics, topic, texts).Count == 0)))
         {
             if (time.GetUtcNow().UtcDateTime - document.WaitsForTopicsSince < TopicsTimeout)
             {
@@ -150,24 +156,54 @@ public sealed class QuestionPools(
             return true;
         }
 
-        // Every AI call comes before the one save, nothing holds the database meanwhile. A topic without questions fails
-        // the document and nothing of the others goes out. An outage postpones it, then all its topics are asked again.
-        var needed = new List<(KnowledgeTopic Topic, List<Guid> Material)>();
-        foreach (var topic in topics.Where(topic => !pooled.Contains(topic.Id)))
+        // A topic without a pool gets one from its material here. A topic with a pool gets questions on the sections of
+        // this document it wasn't asked about yet (#915), none if there are none.
+        var needed = new List<Job>();
+        foreach (var topic in topics)
         {
-            var material = SectionsOf(topics, topic, texts);
-            if (material.Count == 0)
+            var material = QuestionRequests.SectionsOf(topics, topic, texts);
+            if (!pools.TryGetValue(topic.Id, out var pool))
             {
-                ContentLog.TopicWithoutMaterial(logger, topic.Id, documentId);
+                if (material.Count == 0)
+                {
+                    ContentLog.TopicWithoutMaterial(logger, topic.Id, documentId);
+                    continue;
+                }
+
+                needed.Add(new Job(topic, material, null, new HashSet<string>(), [], QuestionGeneration.TargetFor(material.Select(id => texts[id]))));
                 continue;
             }
 
-            needed.Add((topic, material));
+            // The demo answers know only whole pools (#411), demo material adds nothing to a pool that has one.
+            if (document.Origin == DocumentOrigin.Demo)
+            {
+                continue;
+            }
+
+            // A pool from before #915 has no material rows: its own document counts as asked, every other as new.
+            var before = asked[topic.Id].ToHashSet();
+            List<Guid> fresh = before.Count == 0 && pool.DocumentId == documentId ? [] : [.. material.Where(section => !before.Contains(section))];
+            if (fresh.Count == 0)
+            {
+                continue;
+            }
+
+            var known = await QuestionRequests.KeysOfAsync(db, pool, cancellationToken);
+            if (known.Count >= QuestionPool.MaxAll)
+            {
+                ContentLog.PoolFull(logger, topic.Id, documentId, known.Count);
+                continue;
+            }
+
+            needed.Add(new Job(
+                topic, fresh, pool, known, await QuestionRequests.KnownTextsAsync(db, pool, cancellationToken),
+                QuestionGeneration.CountForNewMaterial(fresh.Select(id => texts[id]))));
         }
 
-        // The daily quota before the first AI call: every topic that gets a pool is one generation, all or none.
+        // The daily quota before the first AI call: every topic that gets a pool or new material is one generation, all
+        // or none. The demo costs none (#411).
         var quota = scope.ServiceProvider.GetRequiredService<IGenerationQuota>();
-        if (needed.Count > 0 && await quota.StateOfAsync(document.OwnerId, cancellationToken) is var state && !state.Allows(needed.Count))
+        if (needed.Count > 0 && document.Origin != DocumentOrigin.Demo && await quota.StateOfAsync(document.OwnerId, cancellationToken) is var state && !state.Allows(needed.Count))
         {
             ContentLog.GenerationQuotaExceeded(logger, documentId, needed.Count, state.Left);
             document.Fail(DocumentFailures.GenerationsOverQuota(needed.Count, state.Left, time.GetUtcNow().UtcDateTime));
@@ -175,9 +211,11 @@ public sealed class QuestionPools(
             return true;
         }
 
-        var made = new List<(KnowledgeTopic Topic, List<GeneratedItem> Items)>();
+        // Every AI call comes before the one save, nothing holds the database meanwhile. A topic without questions fails
+        // the document and nothing of the others goes out. An outage postpones it, then all its topics are asked again.
+        var made = new List<(Job Job, List<GeneratedItem> Items, List<GeneratedItem> Cards)>();
         LearnerProfile? profile = null;
-        foreach (var (topic, material) in needed)
+        foreach (var job in needed)
         {
             // Asked once per round, only when a topic really needs the AI.
             profile ??= await GoalContext.ProfileOfAsync(document, scope.ServiceProvider.GetRequiredService<IGoalProfiles>(), logger, cancellationToken);
@@ -187,15 +225,24 @@ public sealed class QuestionPools(
                 return true;
             }
 
-            var (items, failure) = await PoolAsync(document, profile, material, texts, cancellationToken);
+            var system = job.Pool is null
+                ? QuestionGeneration.System(profile, 0, job.Wanted)
+                : QuestionGeneration.ForNewMaterial(profile, job.Room);
+            var (items, cards, failure, attempts, flagged) = await QuestionRequests.AskAsync(
+                document, system, job.Material, texts, job.KnownTexts, AiAttempt.Questions, job.Topic.Id, ai, testDouble, answers, moderation, AiTimeout, cancellationToken);
             if (items is null)
             {
                 if (failure is not null)
                 {
                     AiOutage.Handle(document, AiAttempt.Questions, failure, time.GetUtcNow().UtcDateTime, OutageDelays, logger);
                 }
+                else if (flagged)
+                {
+                    document.Fail(DocumentFailures.Inappropriate);
+                }
                 else
                 {
+                    ContentLog.QuestionsAnswerUnusable(logger, document.Id, attempts);
                     document.Fail(DocumentFailures.QuestionsFailed);
                 }
 
@@ -203,21 +250,72 @@ public sealed class QuestionPools(
                 return true;
             }
 
-            made.Add((topic, items));
+            if (job.Pool is null && cards.Count == 0)
+            {
+                ContentLog.PoolWithoutCards(logger, job.Topic.Id, documentId);
+            }
+
+            // More than the target would just repeat themselves.
+            made.Add((job, job.Pool is null ? [.. items.Take(job.Wanted)] : items, cards));
         }
 
         var outbox = scope.ServiceProvider.GetRequiredService<IEventOutbox>();
         var now = time.GetUtcNow().UtcDateTime;
-        foreach (var (topic, items) in made)
+        foreach (var (job, items, cards) in made)
         {
-            db.QuestionPools.Add(QuestionPool.For(document, topic.Id, now));
-            quota.Charge(document, topic.Id);
-            outbox.Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, items, topic.Id));
+            var topic = job.Topic;
+            if (job.Pool is not { } pool)
+            {
+                pool = QuestionPool.For(document, topic.Id, now, QuestionRequests.KeysOf(items), job.Wanted);
+                db.QuestionPools.Add(pool);
+                db.PoolMaterials.AddRange(job.Material.Select(section => PoolMaterial.Of(pool, section)));
+                db.PoolQuestions.AddRange(QuestionRequests.TextsOf(pool, items));
+                if (document.Origin != DocumentOrigin.Demo)
+                {
+                    quota.Charge(document, topic.Id);
+                }
+
+                // The cards go out with the questions and stay here for Flashcards (#340).
+                db.Cards.AddRange(cards.Select(card => Card.Of(
+                    pool, card.ItemId, card.SectionId, card.ModelId, card.PromptVersion, card.Card!.Front, card.Card.Back, now)));
+                outbox.Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, [.. items, .. cards], topic.Id));
+                continue;
+            }
+
+            // Only what the topic doesn't ask yet, each section with the keys of the questions it brought.
+            var fresh = QuestionRequests.Fresh(items, job.Known, job.Room);
+            db.PoolMaterials.AddRange(job.Material.Select(section => PoolMaterial.Added(
+                pool, section, QuestionRequests.KeysOf(fresh.Where(item => item.SectionId == section)))));
+            db.PoolQuestions.AddRange(QuestionRequests.TextsOf(pool, fresh));
+            var round = pool.NextRound();
+            if (document.Origin != DocumentOrigin.Demo)
+            {
+                quota.Charge(document, topic.Id, round);
+            }
+
+            ContentLog.PoolGotNewMaterial(logger, topic.Id, documentId, job.Material.Count, fresh.Count);
+            if (fresh.Count > 0)
+            {
+                outbox.Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, fresh, topic.Id));
+            }
         }
 
         document.FinishAnalysis();
-        await WorkerSave.SaveAsync(db, documentId, "questions", logger, cancellationToken);
+        if (await WorkerSave.SaveAsync(db, documentId, "questions", logger, cancellationToken))
+        {
+            ContentLog.PoolsMade(
+                logger, documentId, made.Count, made.Sum(pool => pool.Items.Count), (long)time.GetElapsedTime(started).TotalMilliseconds);
+        }
+
         return true;
+    }
+
+    // What the AI is asked for one topic: a new pool from its material (Pool null), or questions on material of this
+    // document that a topic with a pool wasn't asked about yet, at most Room of them, none it Knows.
+    private sealed record Job(
+        KnowledgeTopic Topic, List<Guid> Material, QuestionPool? Pool, IReadOnlySet<string> Known, IReadOnlyList<string> KnownTexts, int Wanted)
+    {
+        public int Room => Math.Min(Wanted, QuestionPool.MaxAll - Known.Count);
     }
 
     // Empty while Knowledge has none, and when it can't be asked: the next round asks again, until TopicsTimeout.
@@ -234,53 +332,5 @@ public sealed class QuestionPools(
             ContentLog.KnowledgeUnavailable(logger, documentId, exception.GetType().Name);
             return [];
         }
-    }
-
-    // A topic's own sections of this document. One without any, like the roof of its subtopics, gets theirs. Knowledge
-    // merges topics of the same name across documents (#208), so a topic may have sections only in another document:
-    // filtering before the fallback keeps it from asking the AI about nothing, it simply has no material here.
-    private static List<Guid> SectionsOf(IReadOnlyList<KnowledgeTopic> topics, KnowledgeTopic topic, Dictionary<Guid, string> texts)
-    {
-        List<Guid> own = [.. topic.SectionIds.Where(texts.ContainsKey)];
-        return own.Count > 0
-            ? own
-            : [.. topics.Where(other => other.ParentId == topic.Id).SelectMany(other => other.SectionIds).Where(texts.ContainsKey)];
-    }
-
-    // The questions of one topic, or null if it got none, then with the failure of the provider if that was why. An
-    // answer without a valid question gets asked again, up to StructuredOutput.DefaultAttempts, since a real model may
-    // just have had a bad moment. A provider that fails or takes too long ends at once. Every attempt goes into the cost
-    // log.
-    private async Task<(List<GeneratedItem>? Items, Exception? Failure)> PoolAsync(
-        Document document, LearnerProfile profile, IReadOnlyList<Guid> sectionIds, Dictionary<Guid, string> texts, CancellationToken cancellationToken)
-    {
-        var chat = ContentAi.For(document, ai, testDouble);
-        var answer = await answers.AskAsync(
-            document,
-            AiAttempt.Questions,
-            QuestionGeneration.PromptVersion,
-            chat,
-            [
-                new ChatMessage(ChatRole.System, QuestionGeneration.System(profile)),
-                new ChatMessage(ChatRole.User, QuestionGeneration.User(sectionIds.Select(id => texts[id]))),
-            ],
-            text => QuestionGeneration.Read(text, sectionIds) is { Count: > 0 } drafts ? drafts : null,
-            new StructuredRequest(AiTimeout, ContentAi.QuestionsFormat),
-            cancellationToken);
-        if (answer.Failure is { } failure)
-        {
-            return (null, failure);
-        }
-
-        if (answer.Value is not { } drafts)
-        {
-            ContentLog.QuestionsAnswerUnusable(logger, document.Id, answer.Attempts);
-            return (null, null);
-        }
-
-        var model = ContentAi.ModelOf(chat, answer.ModelId);
-        return ([.. drafts.Select(draft => new GeneratedItem(
-            Guid.NewGuid(), ItemKind.Question, document.Id, draft.SectionId, model, QuestionGeneration.PromptVersion,
-            new GeneratedQuestion(draft.Text, draft.Options, draft.Answer, draft.Explanation, draft.Difficulty)))], null);
     }
 }

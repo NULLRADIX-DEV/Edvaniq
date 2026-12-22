@@ -43,6 +43,23 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal((true, 1, question.Explanation), (graded.Correct, graded.Answer, graded.Explanation));
     }
 
+    // #349: every question names its source, Content's document and section, with the model and prompt version that
+    // made it. Title, pages and origin come from Content.
+    [Fact]
+    public async Task Question_NamesItsSource()
+    {
+        var alice = User.New("alice");
+        var (topicId, question) = await AddTopicAsync(alice);
+
+        using var asked = await AskAsync(alice, topicId);
+
+        var source = (await asked.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("source");
+        Assert.Equal(["documentId", "model", "promptVersion", "sectionId"], source.EnumerateObject().Select(property => property.Name).Order());
+        Assert.Equal(
+            (question.DocumentId, question.SectionId, "simulated", "questions-1"),
+            (source.GetProperty("documentId").GetGuid(), source.GetProperty("sectionId").GetGuid(), source.GetProperty("model").GetString(), source.GetProperty("promptVersion").GetString()));
+    }
+
     [Fact]
     public async Task WrongOption_IsGradedWrong_AndShowsTheRightOne()
     {
@@ -124,7 +141,8 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
     }
 
     // Before the answer no response carries the solution: asking leaves it out (a block's quiz too, BlockQuizTests), and
-    // asking and answering are the only ways to a question at all.
+    // asking and answering are the only ways to a question at all. /answers names only answered attempts and only whether
+    // they were right, never a question or its solution (AnswerTests.Answer_NamesOnlyItsFields, OpenQuestions_AreNotAnswers).
     [Fact]
     public async Task Solution_IsNowhere_BeforeTheAnswer()
     {
@@ -135,7 +153,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         var attempt = await asked.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["difficulty", "id", "options", "questionId", "repeated", "text", "topicId", "type"],
+            ["difficulty", "id", "options", "questionId", "repeated", "source", "text", "topicId", "type"],
             attempt.EnumerateObject().Select(property => property.Name).Order());
         var routes = service.Services.GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
@@ -143,7 +161,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
             .Select(endpoint => endpoint.RoutePattern.RawText!.TrimEnd('/'))
             .Where(route => route is not ("/health" or "/alive" or "/me"))
             .Order();
-        Assert.Equal(["/attempts", "/attempts/{id:guid}/answer", "/check-questions", "/question-pools", "/question-pools/{topicId:guid}", "/quizzes", "/quizzes/weaknesses"], routes);
+        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/check-questions", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/weaknesses"], routes);
     }
 
     // A double click, a retry and a second answer to the same question all get the first answer back.
@@ -175,6 +193,36 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         Assert.All(answers, answer => Assert.Equivalent(answers[0], answer, strict: true));
         var record = Assert.Single(Records(attemptId));
         Assert.Equal(answers[0].Correct, record.Correct);
+    }
+
+    // #392: the answer is stored with its learning record before the response goes out, so it is there right away. A
+    // client cut off from the response sends it again, even to a restarted service, and gets the same answer, counted once.
+    [Fact]
+    public async Task Answer_IsStoredAtOnce_AndSendingItAgainAfterARestart_CountsOnce()
+    {
+        var alice = User.New("alice");
+        var (topicId, _) = await AddTopicAsync(alice);
+        var attemptId = await AskIdAsync(alice, topicId);
+
+        var first = await AnswerAsync(alice, attemptId, option: 1, responseTimeMs: 0);
+
+        var stored = Stored(attemptId);
+        Assert.Equal((true, (int?)1, first.Correct), (stored.Answered, stored.Option, stored.Correct));
+        Assert.NotNull(stored.AnsweredAt);
+        var record = Assert.Single(Records(attemptId));
+        Assert.Equal((attemptId, first.Correct), (record.AnswerId, record.Correct));
+
+        await using var restarted = service.WithWebHostBuilder(_ => { });
+        using var client = restarted.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", alice.Token);
+        using var response = await client.PostAsJsonAsync(
+            $"/attempts/{attemptId}/answer", new { option = 1, responseTimeMs = 0 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var again = await response.Content.ReadFromJsonAsync<GradedDto>(TestContext.Current.CancellationToken);
+
+        Assert.Equivalent(first, again, strict: true);
+        Assert.Single(Records(attemptId));
+        Assert.Equal(stored.AnsweredAt, Stored(attemptId).AnsweredAt);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.Application;
-using Edvaniq.Services.Planning.Contracts;
 using Edvaniq.Services.Planning.Domain;
+
+using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Planning.Application;
 
@@ -8,7 +9,8 @@ namespace Edvaniq.Services.Planning.Application;
 // so far are with Assessment and LearningEngine already, so breaking off only ends the session here: the block stays
 // open and counts as started (#407). Finishing marks the block done. Every change is a signal for the active learning
 // time, its moment comes from the server's clock.
-public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, IEventOutbox outbox, TimeProvider time)
+public sealed class SessionChanges(
+    ISessions sessions, IDoneBlocks doneBlocks, IEventOutbox outbox, TimeProvider time, ILogger<SessionChanges> logger)
 {
     // Two signals at once are normal (a heartbeat while the user moves on). The one stored second goes again on the
     // session as stored, a few times at most.
@@ -18,7 +20,9 @@ public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, I
     // nothing is sent again.
     public async Task<Session?> AbortAsync(Guid id, CancellationToken cancellationToken)
     {
-        var (_, session) = await ChangeAsync(id, session => Ended(session, session.Abort(Now())), cancellationToken);
+        var unitStartedAt = await UnitStartedAtAsync(id, cancellationToken);
+        var (ended, session) = await ChangeAsync(id, session => Ended(session, session.Abort(Now()), unitStartedAt), cancellationToken);
+        LogEnd(ended, session);
         return session;
     }
 
@@ -26,7 +30,8 @@ public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, I
     // at once only one gets through (LastActivityAt, the block's key) and the event goes out exactly once.
     public async Task<Session?> CompleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        var (_, session) = await ChangeAsync(
+        var unitStartedAt = await UnitStartedAtAsync(id, cancellationToken);
+        var (ended, session) = await ChangeAsync(
             id,
             session =>
             {
@@ -35,10 +40,16 @@ public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, I
                     return false;
                 }
 
-                doneBlocks.Add(session.ToDoneBlock());
-                return Ended(session, true);
+                // A bonus review makes no block done, so the daily goal stays as it is (#408).
+                if (!session.IsBonus)
+                {
+                    doneBlocks.Add(session.ToDoneBlock());
+                }
+
+                return Ended(session, true, unitStartedAt);
             },
             cancellationToken);
+        LogEnd(ended, session);
         return session;
     }
 
@@ -52,21 +63,24 @@ public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, I
         return session is null ? null : recorded;
     }
 
-    // A session that just ended tells LearningEngine which topic it introduced, also when broken off past the unit.
-    private bool Ended(Session session, bool ended)
+    // A session that just ended tells LearningEngine which topic it introduced, also when broken off past the unit, and
+    // when the unit started (#1040).
+    private bool Ended(Session session, bool ended, DateTime? unitStartedAt)
     {
         if (ended)
         {
-            outbox.Add(new SessionCompleted(
-                session.OwnerId,
-                session.Id,
-                session.EndedAt!.Value,
-                session.Outcome == SessionOutcome.Completed,
-                session.IntroducedTopicIds()));
+            outbox.Add(SessionEnds.EventOf(session, unitStartedAt));
         }
 
         return ended;
     }
+
+    // The start of the first session on the block (Session.UnitStartedAt). Read before the change: the sessions on a
+    // block only grow by a start, which can't happen while this one runs.
+    private async Task<DateTime?> UnitStartedAtAsync(Guid id, CancellationToken cancellationToken) =>
+        await sessions.FindAsync(id, cancellationToken) is { } session
+            ? session.UnitStartedAt(await sessions.OnBlockAsync(session.BlockId, cancellationToken))
+            : null;
 
     private async Task<(T? Result, Session? Session)> ChangeAsync<T>(Guid id, Func<Session, T> change, CancellationToken cancellationToken)
     {
@@ -85,8 +99,31 @@ public sealed class SessionChanges(ISessions sessions, IDoneBlocks doneBlocks, I
 
             if (attempt == Attempts)
             {
+                PlanningLog.ChangeGaveUp(logger, id, Attempts);
                 throw new InvalidOperationException($"Session {id} kept changing under {Attempts} attempts to store a signal.");
             }
+
+            PlanningLog.ChangeConflict(logger, id, attempt);
+        }
+    }
+
+    // Only once the end is stored. One that ended before (a second finish, or a finish after breaking off) says so.
+    private void LogEnd(bool ended, Session? session)
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        var outcome = session.Outcome == SessionOutcome.Completed ? "completed" : "aborted";
+        if (ended)
+        {
+            var duration = (long)(session.EndedAt!.Value - session.StartedAt).TotalSeconds;
+            PlanningLog.SessionEnded(logger, session.Id, outcome, duration, session.ActiveSeconds);
+        }
+        else if (!session.IsActive)
+        {
+            PlanningLog.SessionEndedAlready(logger, session.Id, outcome);
         }
     }
 

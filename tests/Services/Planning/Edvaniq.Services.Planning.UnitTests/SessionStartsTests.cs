@@ -1,0 +1,233 @@
+using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Contracts;
+using Edvaniq.Services.Planning.Application;
+using Edvaniq.Services.Planning.Contracts;
+using Edvaniq.Services.Planning.Domain;
+
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Edvaniq.Services.Planning.UnitTests;
+
+// #402: a session left on a deleted topic never blocks a start, not even after a lost insert
+public sealed class SessionStartsTests
+{
+    private const string Alice = "alice";
+
+    private static readonly Guid Topic = new("00000000-0000-0000-0000-00000000000a");
+    private static readonly Guid Removed = new("00000000-0000-0000-0000-00000000000b");
+    private static readonly DateTime Now = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
+
+    private readonly FakeSessions sessions = new();
+    private readonly Outbox outbox = new();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LeftOnARemovedTopic_IsEndedOnce_AndTheNewOneStarts(bool bonus)
+    {
+        var left = SessionOn(Removed);
+        sessions.Active = left;
+
+        var start = await StartAsync(bonus);
+
+        Assert.Equal((SessionStartResult.Started, Topic), (start.Result, start.Session!.TopicId));
+        Assert.Equal(SessionOutcome.Aborted, left.Outcome);
+        Assert.Equal(left.Id, Assert.IsType<SessionCompleted>(Assert.Single(outbox.Events)).SessionId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LostAgainstOneOnARemovedTopic_TriesOnceMore(bool bonus)
+    {
+        var winner = SessionOn(Removed);
+        sessions.Winners.Enqueue(winner);
+
+        var start = await StartAsync(bonus);
+
+        Assert.Equal((SessionStartResult.Started, Topic), (start.Result, start.Session!.TopicId));
+        Assert.Equal(SessionOutcome.Aborted, winner.Outcome);
+        Assert.Equal(2, sessions.Adds);
+    }
+
+    [Fact]
+    public async Task LostTwice_GivesUp()
+    {
+        sessions.Winners.Enqueue(SessionOn(Removed));
+        sessions.Winners.Enqueue(SessionOn(Removed));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(bonus: false));
+
+        Assert.Equal(2, sessions.Adds);
+    }
+
+    // Hidden is still known, its session comes back like any other
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnAKnownTopic_ComesBack(bool hidden)
+    {
+        var running = SessionOn(Topic);
+        sessions.Active = running;
+
+        var start = await StartAsync(bonus: false, hidden);
+
+        Assert.Equal((SessionStartResult.Existing, running.Id), (start.Result, start.Session!.Id));
+        Assert.True(running.IsActive);
+        Assert.Empty(outbox.Events);
+    }
+
+    private static Session SessionOn(Guid topic) =>
+        Session.StartBonus(Guid.NewGuid(), Alice, LearningGoal.DefaultIdFor(Alice), Guid.NewGuid(), new DateOnly(2026, 11, 16), topic, Now.AddMinutes(-5));
+
+    private async Task<SessionStart> StartAsync(bool bonus, bool hidden = false)
+    {
+        var time = new FixedTime();
+        var topics = new FakeTopics(hidden);
+        var doneBlocks = new NoDoneBlocks();
+        var plans = new TodayPlans(
+            topics, new FakeMastery(), new FakePools(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
+        var changes = new SessionChanges(sessions, doneBlocks, outbox, time, NullLogger<SessionChanges>.Instance);
+        var starts = new SessionStarts(sessions, changes, topics, plans, new FakeGoals(), new FakeUser(), time, NullLogger<SessionStarts>.Instance);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        if (bonus)
+        {
+            return await starts.StartBonusAsync(cancellationToken);
+        }
+
+        var today = await plans.TodayAsync(cancellationToken);
+        return await starts.StartAsync(today.Blocks.FirstOrDefault()?.Id ?? Guid.NewGuid(), cancellationToken);
+    }
+
+    // A queued winner gets in right before the insert, as another start would
+    private sealed class FakeSessions : ISessions
+    {
+        public Session? Active { get; set; }
+
+        public Queue<Session> Winners { get; } = new();
+
+        public int Adds { get; private set; }
+
+        public Task<Session?> ActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Active is { IsActive: true } ? Active : null);
+
+        public Task<Session?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Active?.Id == id ? Active : null);
+
+        public Task<Session?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => FindAsync(id, cancellationToken);
+
+        public Task<Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) => Task.FromResult<Session?>(null);
+
+        public Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Session>>(Active is null ? [] : [Active]);
+
+        public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<bool> TryAddAsync(Session session, CancellationToken cancellationToken)
+        {
+            Adds++;
+            if (Winners.TryDequeue(out var winner))
+            {
+                Active = winner;
+                return Task.FromResult(false);
+            }
+
+            Active = session;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class FakeTopics(bool hidden) : IKnownTopics
+    {
+        public Task<IReadOnlyList<Guid>> ActiveAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>(hidden ? [] : [Topic]);
+
+        public Task<IReadOnlyDictionary<Guid, int>> SizesAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
+
+        public Task<IReadOnlySet<Guid>> FoundationsAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+
+        public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<KnownTopic>> ListAsync(
+            string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<KnownTopic>>([KnownTopic.Create(ownerId, Topic, learningGoalId, hidden, false, null, 0)]);
+
+        public void Add(TopicsSnapshot snapshot) => throw new NotSupportedException();
+
+        public void Add(KnownTopic topic) => throw new NotSupportedException();
+
+        public void Remove(KnownTopic topic) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeMastery : IMasterySource
+    {
+        public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfLearningGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, TopicStanding>?>(new Dictionary<Guid, TopicStanding> { [Topic] = new(30, TopicState.Building) });
+    }
+
+    private sealed class FakePools : IQuestionPoolSource
+    {
+        public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<Guid>?>(new HashSet<Guid> { Topic });
+    }
+
+    private sealed class FakeGoals : ILearningGoals
+    {
+        public Task<LearningGoal> DefaultAsync(CancellationToken cancellationToken) => Task.FromResult(LearningGoal.CreateDefault(Alice, Now));
+
+        public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class NoDoneBlocks : IDoneBlocks
+    {
+        public Task<IReadOnlyList<DoneBlock>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DoneBlock>>([]);
+
+        public void Add(DoneBlock block) => throw new NotSupportedException();
+    }
+
+    private sealed class NoStartedBlocks : IStartedBlocks
+    {
+        public Task<IReadOnlySet<Guid>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+    }
+
+    private sealed class FakeBudgets : IDailyBudgets
+    {
+        public DailyBudget Default { get; } = DailyBudget.Uniform(30);
+
+        public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken) => Task.FromResult(Default);
+
+        public Task<DailyBudget?> StoredAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SetAsync(DailyBudget budget, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeUser : ICurrentUser
+    {
+        public string Id => Alice;
+    }
+
+    private sealed class Outbox : IEventOutbox
+    {
+        public List<IIntegrationEvent> Events { get; } = [];
+
+        public void Add(IIntegrationEvent integrationEvent) => Events.Add(integrationEvent);
+    }
+
+    private sealed class FixedTime : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}

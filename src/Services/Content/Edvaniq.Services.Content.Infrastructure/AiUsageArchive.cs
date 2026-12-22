@@ -13,6 +13,12 @@ internal sealed class AiUsageArchive(ContentDbContext db) : IAiUsageArchive
         var attempts = db.AiAttempts.IgnoreQueryFilters()
             .Where(attempt => attempt.OwnerId == userId)
             .ToList();
+        AddToDays(db, attempts);
+    }
+
+    // caller removes the attempts in the same save
+    public static void AddToDays(ContentDbContext db, IReadOnlyCollection<AiAttempt> attempts)
+    {
         if (attempts.Count == 0)
         {
             return;

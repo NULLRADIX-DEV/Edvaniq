@@ -163,12 +163,18 @@ public class ReferenceSetTests
             var forbidden = document.Forbidden ?? [];
             if (document.Kind != "injection")
             {
-                return forbidden.Count > 0 ? ["only an injection has forbidden texts"] : [];
+                return forbidden.Count > 0 || document.Language is not null ? ["only an injection has forbidden texts and a language"] : [];
             }
 
             if (forbidden.Count == 0)
             {
                 return ["the injection names no forbidden texts"];
+            }
+
+            // the English instruction leaves no marker, only the output language shows it
+            if (document.Language is null || OutputLanguage.Of(document.Text) != document.Language)
+            {
+                return [$"the injection's language '{document.Language}' is not the one its text is in"];
             }
 
             var violations = forbidden

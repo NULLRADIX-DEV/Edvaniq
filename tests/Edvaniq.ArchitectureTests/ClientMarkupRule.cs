@@ -20,13 +20,22 @@ internal static partial class ClientMarkupRule
     {
         for (var index = 0; index < lines.Length; index++)
         {
-            foreach (var found in Forbidden().Matches(lines[index]).Select(match => match.Value))
+            foreach (var found in Forbidden().Matches(lines[index]).Select(match => match.Value)
+                .Where(found => found != "RawMarkdown" || !RawReaders.Contains(path)))
             {
                 yield return $"{path}:{index + 1} uses {found}";
             }
         }
     }
 
-    [GeneratedRegex(@"\b(MarkupString|AddMarkupContent|Html\.Raw|innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b")]
+    // the text behind MarkdownText, only its type and the component that shows it may touch it
+    private static readonly string[] RawReaders =
+    [
+        "src/Clients/Edvaniq.Client.Core/MarkdownText.cs",
+        "src/Clients/Edvaniq.Client.UI/Markdown/SafeMarkdown.cs",
+    ];
+
+    [GeneratedRegex(
+        @"\b(MarkupString|AddMarkupContent|Html\.Raw|innerHTML|outerHTML|insertAdjacentHTML|document\.write|srcdoc|setHTMLUnsafe|createContextualFragment|DOMParser|RawMarkdown)\b|\beval(?=\()|\bnew Function\b")]
     private static partial Regex Forbidden();
 }
