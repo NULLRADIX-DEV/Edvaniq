@@ -90,12 +90,8 @@ else
         <StateActions Href="themen" LinkText="@FeedbackTexts.Summary.AddMaterial" />
         break;
     case ViewState.Ready:
-        @* AI text, so only text: each line a paragraph, never markup. *@
         <article class="summary-text" aria-label="@($"Zusammenfassung, {LabelOf(selected)}")">
-            @foreach (var paragraph in Paragraphs(Current!.Text!))
-            {
-                <p>@paragraph</p>
-            }
+            <SafeMarkdown Text="@(Current!.Text ?? default)" HeadingOffset="@(Embedded ? 2 : 1)" />
         </article>
         @* Label, hint and the documents the summary rests on (#351). *@
         <div class="summary-meta">
@@ -248,10 +244,6 @@ else
     }
 
     private static string LabelOf(SummaryLength length) => Lengths.First(entry => entry.Length == length).Label;
-
-    // Lines of the text as paragraphs, empty ones dropped.
-    private static IEnumerable<string> Paragraphs(string text) =>
-        text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0);
 
     private async Task SelectAsync(SummaryLength length)
     {

@@ -32,7 +32,7 @@ public sealed record TopicSummary(
     Guid TopicId,
     SummaryLength Length,
     SummaryStatus Status,
-    string? Text,
+    MarkdownText? Text,
     string? FailureReason,
     bool AiGenerated,
     IReadOnlyList<SummarySource> Sources);

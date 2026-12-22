@@ -116,8 +116,8 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
         _ => true,
     };
 
-    private static bool Shows(string? text, IReadOnlyList<string?>? options) =>
-        !string.IsNullOrWhiteSpace(text) && options is { Count: >= 2 } && options.All(option => !string.IsNullOrWhiteSpace(option));
+    private static bool Shows(MarkdownText text, IReadOnlyList<MarkdownText>? options) =>
+        !text.IsBlank && options is { Count: >= 2 } && options.All(option => !option.IsBlank);
 }
 
 internal sealed record AskBody(Guid TopicId);

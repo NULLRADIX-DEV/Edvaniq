@@ -226,10 +226,10 @@
 
     private bool Unchecked => graded is null && (selected is not null || ticked.Count > 0);
 
-    private string RightOption =>
-        graded!.Answer < Question.Options.Count ? Question.Options[graded.Answer] : "";
+    private MarkdownText RightOption =>
+        graded!.Answer < Question.Options.Count ? Question.Options[graded.Answer] : default;
 
-    private IReadOnlyList<string> RightOptions =>
+    private IReadOnlyList<MarkdownText> RightOptions =>
         [.. graded!.RightOptions.Where(option => option < Question.Options.Count).Select(option => Question.Options[option])];
 
     protected override void OnInitialized() => time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
