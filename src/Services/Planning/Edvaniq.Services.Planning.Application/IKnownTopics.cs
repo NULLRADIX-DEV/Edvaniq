@@ -27,3 +27,11 @@ public interface IKnownTopics
 
     void Remove(KnownTopic topic);
 }
+
+public static class KnownTopicsOfSessions
+{
+    // #402: false once the session's topic left its goal, a hidden one is still known
+    public static async Task<bool> KnowsTopicOfAsync(this IKnownTopics topics, Session session, CancellationToken cancellationToken) =>
+        (await topics.ListAsync(session.OwnerId, session.LearningGoalId, [session.TopicId], cancellationToken))
+            .Any(topic => topic.TopicId == session.TopicId);
+}

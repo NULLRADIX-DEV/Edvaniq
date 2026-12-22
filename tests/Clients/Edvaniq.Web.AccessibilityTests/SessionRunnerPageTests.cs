@@ -100,7 +100,7 @@ public sealed class SessionRunnerPageTests(WebShell shell)
 
         await AssertStepAsync(page.Page, "Schritt 3 von 3: Abschluss", "Abschluss");
         await Assertions.Expect(heading).ToBeFocusedAsync();
-        await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Stark, fast alles richtig.");
+        await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Stark, alles richtig.");
         await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("3 von 3 richtig");
         await Assertions.Expect(page.Page.Locator(".session-result-goal")).ToHaveTextAsync("Dein Tagesziel für heute ist noch offen.");
         await Assertions.Expect(page.Page.Locator(".session-result-topic")).ToHaveCountAsync(1);

@@ -31,8 +31,7 @@ public sealed class SessionResults(
 
         // Gone from the goal since (#389, #406): LearningEngine won't name it any more, so no mastery would ever come. A
         // hidden topic is still known and gives a normal result, it tells what was.
-        var topicRemoved = !(await knownTopics.ListAsync(session.OwnerId, session.LearningGoalId, [session.TopicId], cancellationToken))
-            .Any(topic => topic.TopicId == session.TopicId);
+        var topicRemoved = !await knownTopics.KnowsTopicOfAsync(session, cancellationToken);
 
         // The two queries touch no database, so they run while the plan reads this service's own. Both are awaited
         // together, so neither is left unobserved when the other fails.

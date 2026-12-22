@@ -173,7 +173,7 @@ public sealed class SessionResumeTests : BunitContext
 
         view.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Runner.Ended, view.Find("#runner-heading").TextContent), Wait);
         Assert.Equal(FeedbackTexts.Runner.EndedElsewhere, view.Find(".runner-ended-elsewhere").TextContent);
-        Assert.Equal([StartCall, "advance 2", "advance 2"], sessions.Calls);
+        Assert.Equal([StartCall, "advance 2", "advance 2", "get"], sessions.Calls);
     }
 
     // A88: another block's running session goes first, its address only from Planning's answer

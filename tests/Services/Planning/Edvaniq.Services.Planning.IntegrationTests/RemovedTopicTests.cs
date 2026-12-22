@@ -119,6 +119,60 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
         Assert.Empty(EventsOf(running));
     }
 
+    // #402: goals can't be deleted before #519, one losing all its topics stands in for it
+    [Fact]
+    public async Task GoalWithoutTopics_EndsTheSession_AndSaysWhy_ToItsOwnerOnly()
+    {
+        var (alice, token) = NewUser("alice");
+        var (_, bobToken) = NewUser("bob");
+        var goal = LearningGoal.DefaultIdFor(alice);
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        Answer(token, (first, 10), (second, 40));
+        await DeliverAsync(new TopicsChanged(alice, goal, First, [first, second], []));
+        var plan = await PlanAsync(token);
+        var topic = plan.Blocks[0].TopicId;
+        var running = await StartAsync(token, plan.Blocks[0].Id);
+        Assert.Equal((HttpStatusCode.OK, "running", false), await LookAsync(token, running));
+
+        await DeliverAsync(new TopicsChanged(alice, goal, First.AddSeconds(1), [], [topic]));
+        Assert.Equal((HttpStatusCode.OK, "running", false), await LookAsync(token, running));
+
+        await DeliverAsync(new TopicsChanged(alice, goal, First.AddSeconds(2), [], []));
+        Assert.Equal((HttpStatusCode.OK, "aborted", true), await LookAsync(token, running));
+        Assert.Equal(HttpStatusCode.NotFound, (await LookAsync(bobToken, running)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, await ActiveStatusAsync(token));
+        Assert.Single(EventsOf(running));
+    }
+
+    // #402: left running by a start crossing the removal, the next start ends it and goes through
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SessionLeftOnARemovedTopic_BlocksNoStart(bool bonus)
+    {
+        var (alice, token) = NewUser("alice");
+        var goal = LearningGoal.DefaultIdFor(alice);
+        var (gone, kept) = (Guid.NewGuid(), Guid.NewGuid());
+        Answer(token, (gone, 10), (kept, 40));
+        await DeliverAsync(new TopicsChanged(alice, goal, First, [gone, kept], []));
+        var left = await StartAsync(token, (await PlanAsync(token)).Blocks.First(block => block.TopicId == gone).Id);
+        Query(db => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == alice && topic.TopicId == gone).ExecuteDelete());
+
+        if (bonus)
+        {
+            using var client = Client(token);
+            using var response = await client.PostAsync("/sessions/bonus", null, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        else
+        {
+            await StartAsync(token, (await PlanAsync(token)).Blocks[0].Id);
+        }
+
+        Assert.Equal(SessionOutcome.Aborted, SessionOf(left).Outcome);
+        Assert.Single(EventsOf(left));
+    }
+
     private static (string User, string Token) NewUser(string name)
     {
         var user = $"{name}-{Guid.NewGuid():N}";
@@ -202,6 +256,14 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
         return response.StatusCode;
     }
 
+    private async Task<(HttpStatusCode Status, string? Outcome, bool? TopicRemoved)> LookAsync(string token, Guid session)
+    {
+        using var client = Client(token);
+        using var response = await client.GetAsync($"/sessions/{session}", TestContext.Current.CancellationToken);
+        var look = response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Look>(TestContext.Current.CancellationToken) : null;
+        return (response.StatusCode, look?.Outcome, look?.TopicRemoved);
+    }
+
     private async Task<(HttpStatusCode Status, Result? Result)> ResultAsync(string token, Guid session)
     {
         using var client = Client(token);
@@ -216,6 +278,8 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
     private sealed record PlannedBlock(Guid Id, Guid TopicId, string Kind, int Minutes, bool Done);
 
     private sealed record Started(Guid Id);
+
+    private sealed record Look(string Outcome, bool? TopicRemoved);
 
     private sealed record Result(Guid SessionId, bool TopicRemoved);
 }

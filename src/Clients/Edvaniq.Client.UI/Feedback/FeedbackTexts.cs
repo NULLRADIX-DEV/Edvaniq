@@ -6,11 +6,12 @@ namespace Edvaniq.Client.UI.Feedback;
 // Text from the AI (questions, options, explanations) never goes through here.
 public static class FeedbackTexts
 {
+    private const string InGrip = "Du hast dieses Thema gut im Griff. Die Wiederholung sorgt dafür, dass es so bleibt.";
+
     public static FeedbackText For(SessionResult result) => result switch
     {
-        SessionResult.VeryGood => new(
-            "Stark, fast alles richtig.",
-            "Du hast dieses Thema gut im Griff. Die Wiederholung sorgt dafür, dass es so bleibt."),
+        SessionResult.AllRight => new("Stark, alles richtig.", InGrip),
+        SessionResult.VeryGood => new("Stark, fast alles richtig.", InGrip),
         SessionResult.Good => new(
             "Gut gelaufen.",
             "Das meiste sitzt schon. Was noch offen ist, kommt in der Wiederholung wieder dran."),
@@ -366,6 +367,9 @@ public static class FeedbackTexts
 
         public const string AbortHint = "Deine Antworten bis hierhin zählen. Der Block bleibt offen, du kannst ihn später weiterlernen.";
 
+        // #402: also below the title once it's broken off, a bonus review never goes on with its rest
+        public const string BonusAbortHint = "Deine Antworten bis hierhin zählen. Eine neue Bonus-Wiederholung kannst du später starten.";
+
         public const string AbortConfirm = "Ja, abbrechen";
 
         public const string KeepLearning = "Weiterlernen";
@@ -410,6 +414,11 @@ public static class FeedbackTexts
         public const string CompleteFailed = "Die Session ließ sich gerade nicht abschließen.";
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
+
+        // #402: on Home, sent there because the session's topic or its questions are gone
+        public const string TopicGone = "Deine Session ist beendet.";
+
+        public const string TopicGoneHint = "Zu diesem Thema wurde etwas gelöscht, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
 
         public const string ToHome = "Zur Startseite";
 
@@ -1317,6 +1326,7 @@ public sealed record FeedbackText(string Title, string Body);
 // How a session ended. Which numbers lead to which state is up to the result data, not to the texts.
 public enum SessionResult
 {
+    AllRight,
     VeryGood,
     Good,
     Mixed,

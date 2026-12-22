@@ -94,6 +94,9 @@
     [Parameter]
     public bool Aborted { get; set; }
 
+    [Parameter]
+    public bool Bonus { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private Guid? loaded;
     private Dictionary<Guid, string> names = [];
@@ -127,8 +130,12 @@
         _ => ViewState.Slow,
     };
 
-    private FeedbackText Closing => Aborted
-        ? FeedbackTexts.For(SessionResult.Cancelled)
+    private FeedbackText Paused => Bonus || report is { Bonus: true }
+        ? FeedbackTexts.For(SessionResult.Cancelled) with { Body = FeedbackTexts.Runner.BonusAbortHint }
+        : FeedbackTexts.For(SessionResult.Cancelled);
+
+    private FeedbackText Closing => Aborted || report is { Completed: false }
+        ? Paused
         : report is { } shown
             ? FeedbackTexts.For(SessionResults.StateOf(shown))
             : new(FeedbackTexts.Runner.Completed, FeedbackTexts.Runner.CompletedHint);

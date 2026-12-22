@@ -118,6 +118,43 @@ public sealed class SessionResumePageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".runner-other-session")).ToHaveCountAsync(0);
     }
 
+    // #402: material deleted during the quiz, the answer finds nothing and the page leads home
+    [Theory]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task MaterialDeleted_LeadsHome_WithAHint_Once(int width)
+    {
+        List<string> calls = [];
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Plan());
+            await Material.AnswerSessionAsync(browser, calls, []);
+            await browser.RouteAsync("**/api/assessment/check-questions", route => route.FulfillAsync(new() { Status = 404 }));
+            await browser.RouteAsync($"**/api/planning/sessions/{Material.SessionId}", route => route.FulfillAsync(new()
+            {
+                Status = 200,
+                ContentType = "application/json",
+                Body = RunningElsewhere().Replace("\"running\"", "\"aborted\",\"topicRemoved\":true", StringComparison.Ordinal),
+            }));
+        });
+        await Assertions.Expect(page.Page.Locator("#runner-heading")).ToHaveTextAsync("Schritt 1 von 3: Neues Thema");
+
+        await page.Page.Locator(".unit-actions button").ClickAsync();
+
+        var note = page.Page.Locator(".session-ended-status");
+        await Assertions.Expect(note).ToContainTextAsync("Deine Session ist beendet.");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex("^https?://[^/]+/$"));
+        await Assertions.Expect(page.Page.Locator("#plan-heading")).ToBeVisibleAsync();
+        await AssertCleanAsync(page.Page, "sent home", width);
+
+        await page.Page.ReloadAsync();
+
+        await Assertions.Expect(page.Page.Locator(".learn-now-button")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".session-ended-note")).ToHaveCountAsync(0);
+    }
+
     private static string RunningElsewhere() => JsonSerializer.Serialize(new
     {
         id = Material.SessionId,
