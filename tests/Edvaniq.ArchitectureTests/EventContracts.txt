@@ -60,6 +60,26 @@ Content.TopicSuggestion.Name: string
 Content.TopicSuggestion.Parent: int?
 Content.TopicSuggestion.SectionIds: IReadOnlyList<Guid>
 Content.TopicSuggestion.Terms: IReadOnlyList<KeyTermSuggestion>?
+Flashcards.CardRating.Again: = 1
+Flashcards.CardRating.Easy: = 4
+Flashcards.CardRating.Good: = 3
+Flashcards.CardRating.Hard: = 2
+Flashcards.CardReviewed.AnswerId: Guid
+Flashcards.CardReviewed.AnsweredAt: DateTime
+Flashcards.CardReviewed.Confidence: int?
+Flashcards.CardReviewed.Correct: bool
+Flashcards.CardReviewed.Difficulty: int?
+Flashcards.CardReviewed.ItemId: Guid
+Flashcards.CardReviewed.Rating: CardRating
+Flashcards.CardReviewed.ResponseTimeMs: int
+Flashcards.CardReviewed.SessionId: Guid?
+Flashcards.CardReviewed.Source: Mode
+Flashcards.CardReviewed.TopicId: Guid
+Flashcards.CardReviewed.UserId: string
+Flashcards.CardReviewed.Version: int
+Flashcards.Mode.MockExam: = 2
+Flashcards.Mode.Placement: = 1
+Flashcards.Mode.Practice: = 0
 Identity.UserDeleted.UserId: string
 Knowledge.TopicFacts.Rank: int
 Knowledge.TopicFacts.Sections: int

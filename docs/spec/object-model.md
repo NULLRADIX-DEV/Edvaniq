@@ -137,7 +137,7 @@ Flashcards besitzt die Karten und ihren Wiederholungsverlauf. Es übernimmt erze
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
 | [Karte](glossary.md#karte) (`Card`) | `itemId` | Flashcards speichert zu jeder Karte die `topicId` als Verweis, dazu `sectionId` und `documentId`, wenn die Karte aus Material entstand. Legt der Nutzer eine Karte in beide Richtungen an, entstehen zwei Karten mit eigenem Verlauf und einer gemeinsamen `pairId`. Die Karte trägt ihren Wiederholungsverlauf und den Lerntag, ab dem sie wieder fällig ist. Ist ihr Thema ausgeblendet oder verschwunden, pausiert sie. Planning fragt die fälligen Karten je Thema ab (Abfrage). Meldet ein Nutzer eine Karte, pausiert Flashcards sie und sendet `ItemFlagged`. |
-| [Antwort](glossary.md#antwort) (`Answer`) auf eine Karte | `answerId` | Flashcards speichert die Bewertung sofort und sendet `CardReviewed`. LearningEngine macht daraus einen Lern-Nachweis (Ereignis). |
+| [Antwort](glossary.md#antwort) (`Answer`) auf eine Karte | `answerId` | Flashcards speichert die Bewertung sofort, je Karte und laufender Nummer nur einmal, und sendet `CardReviewed`. LearningEngine macht daraus einen Lern-Nachweis (Ereignis). |
 
 ### LearningEngine
 

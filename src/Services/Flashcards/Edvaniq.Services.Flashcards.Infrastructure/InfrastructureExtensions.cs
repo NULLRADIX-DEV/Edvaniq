@@ -22,6 +22,15 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<FlashcardsDbContext>(DatabaseName);
         builder.Services.AddScoped<ICards, Cards>();
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
+        builder.Services.AddScoped<IAnswers, Answers>();
+        builder.Services.AddScoped<CardReviews>();
+
+        builder.Services.AddOptions<AnswerRetentionOptions>()
+            .BindConfiguration(AnswerRetentionOptions.Section)
+            .Validate(options => options.Days >= 1 && options.BatchSize >= 1, "AnswerRetention needs Days and BatchSize of 1 or more.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<AnswerRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<AnswerRetention>());
 
         // Outbox, dispatcher and consumers. They only run when a broker is configured (ConnectionStrings:nats).
         builder.Services.AddMessaging<FlashcardsDbContext>(ServiceKey);

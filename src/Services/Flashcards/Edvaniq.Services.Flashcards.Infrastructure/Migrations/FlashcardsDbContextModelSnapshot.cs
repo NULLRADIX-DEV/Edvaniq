@@ -103,6 +103,53 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.Answer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("AnsweredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("CardId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ResponseTimeMs")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnsweredAt");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("CardId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Answers");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.Card", b =>
                 {
                     b.Property<Guid>("Id")
@@ -138,6 +185,10 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
 
                     b.Property<Guid?>("PairId")
                         .HasColumnType("char(36)");
+
+                    b.Property<int>("ReviewCount")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
 
                     b.Property<double?>("Stability")
                         .HasColumnType("double");
@@ -205,6 +256,15 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("TopicsSnapshots");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.Answer", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Flashcards.Domain.Card", null)
+                        .WithMany()
+                        .HasForeignKey("CardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

@@ -59,6 +59,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
     private async Task SeedEveryTableAsync(string user)
     {
         await service.AddCardAsync(user);
+        await service.AddAnswerAsync(user);
         await service.AddKnownTopicAsync(user);
     }
 

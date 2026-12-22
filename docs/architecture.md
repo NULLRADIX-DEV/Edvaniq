@@ -393,6 +393,18 @@ Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im sel
 
 Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
 
+## Karten bewerten
+
+Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rating` (`again`, `hard`, `good` oder `easy`), die Antwortzeit `responseTimeMs` und in einer Session die `sessionId`. Die Nummer hat er mit der Karte als `nextReviewNumber` bekommen. Flashcards terminiert die Karte neu und speichert dabei die Bewertung (`Answer`) und `CardReviewed` im selben Speichern. Die Antwort nennt die Bewertung, den neuen Termin `dueOn` und die nächste Nummer.
+
+Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür ist der Zähler der Karte (`ReviewCount`) ein Concurrency-Token: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
+
+| Antwort | Wann |
+|---|---|
+| 400 | Bewertung oder Antwortzeit fehlt oder ist ungültig, oder die Nummer ist noch nicht dran. |
+| 404 | Die Karte gibt es nicht, sie gehört jemand anderem, oder sie pausiert und die Nummer ist neu. |
+| 409 mit `code` `reviewExpired` | Die Bewertung ist längst gespeichert, ihr Ergebnis aber schon gelöscht ([Aufbewahrung](service-internals.md#aufbewahrung-der-bewertungen-in-flashcards)). |
+
 ## Fragen in Assessment
 
 Assessment übernimmt die Fragen aus `ItemsGenerated` und besitzt sie ab dann (`ItemsGeneratedHandler`). Eine `Question` gehört dem Nutzer aus dem Ereignis und hat als Schlüssel die `itemId`, die Content vergeben hat. Kommt dieselbe Nachricht noch einmal, verwirft sie die Inbox. Kommen dieselben Items unter einer neuen Nachrichten-ID, findet der Handler sie schon in der Tabelle und legt nur fehlende an. Karten überspringt er, die gehören Flashcards. Ein Item, das den Vertrag verletzt, etwa mit einer Lösung außerhalb der Optionen, lässt er mit einer Logzeile weg, die nur die IDs nennt. Die übrigen Fragen des Themas kommen trotzdem an.

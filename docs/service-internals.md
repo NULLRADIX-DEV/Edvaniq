@@ -347,6 +347,10 @@ Der Worker analysiert die Demo-Dokumente wie alle anderen, beantwortet ihre KI-A
 
 Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
 
+## Aufbewahrung der Bewertungen in Flashcards
+
+Flashcards hält jede Bewertung einer Karte als `Answer`, damit ein Client sie noch einmal schicken kann. Wann die Karte wieder fällig ist, steht an der Karte selbst, den Lern-Nachweis hält nach `CardReviewed` LearningEngine. Deshalb löscht `AnswerRetention` eine Bewertung nach 30 Tagen (`AnswerRetention:Days`), stündlich und in Portionen. Der Zähler der Karte bleibt. Kommt eine gelöschte Bewertung danach noch einmal, lehnt Flashcards sie ab und terminiert nicht neu.
+
 ## Tests
 
 `ServiceFactory` ist der Prüfstand: Er startet den echten Service, so wie er läuft, mit einer frischen MySQL-Datenbank, auf die alle Migrationen angewendet sind, und vertraut den Tokens aus `Edvaniq.Testing/TestTokens`. Den Broker tauscht er gegen einen im Prozess aus. Eine Testklasse holt ihn sich per `IClassFixture<ServiceFactory>`.

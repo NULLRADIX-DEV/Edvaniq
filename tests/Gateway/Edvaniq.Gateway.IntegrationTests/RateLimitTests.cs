@@ -64,6 +64,7 @@ public sealed partial class RateLimitTests
         { "knowledge", "DELETE", $"/knowledge/topics/{Guid.Empty}/hidden", "changes" },
 
         { "flashcards", "POST", "/flashcards/cards", "changes" },
+        { "flashcards", "POST", $"/flashcards/cards/{Guid.Empty}/reviews", "answers" },
 
         // Both check the current password.
         { "identity", "POST", "/identity/accounts/password", "password" },

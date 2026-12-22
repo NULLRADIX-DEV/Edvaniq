@@ -13,6 +13,8 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 {
     public DbSet<Card> Cards => Set<Card>();
 
+    public DbSet<Answer> Answers => Set<Answer>();
+
     public DbSet<KnownTopic> KnownTopics => Set<KnownTopic>();
 
     public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
@@ -33,6 +35,15 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         card.Property(entry => entry.Back).HasMaxLength(Card.BackMaxLength);
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
         card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
+
+        // Two reviews at once: the later one updates no row and gets the stored answer.
+        card.Property(entry => entry.ReviewCount).IsConcurrencyToken();
+
+        var answer = modelBuilder.Entity<Answer>();
+        answer.Property(entry => entry.Id).ValueGeneratedNever();
+        answer.HasIndex(entry => new { entry.CardId, entry.Number }).IsUnique();
+        answer.HasIndex(entry => entry.AnsweredAt);
+        answer.HasOne<Card>().WithMany().HasForeignKey(entry => entry.CardId).OnDelete(DeleteBehavior.Cascade);
 
         var topic = modelBuilder.Entity<KnownTopic>();
         topic.HasKey(entry => entry.TopicId);
