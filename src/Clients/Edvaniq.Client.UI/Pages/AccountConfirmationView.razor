@@ -15,7 +15,6 @@
                 <p>@FeedbackTexts.Confirmation.Confirmed</p>
                 <p>@FeedbackTexts.Confirmation.Minors</p>
             </Notice>
-            <p><a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
             break;
         case ConfirmResult.Limited:
             <Notice Kind="NoticeKind.Warning" class="confirmation-limited">
@@ -27,10 +26,6 @@
                 <p>@FeedbackTexts.Confirmation.Unavailable</p>
                 <RequestId Value="@outcome.TraceId" />
             </Notice>
-            @if (token is not null)
-            {
-                <button type="button" class="button button-secondary" @onclick="ConfirmAsync">@FeedbackTexts.Confirmation.Retry</button>
-            }
             break;
         default:
             <Notice Kind="NoticeKind.Warning" class="confirmation-refused">
@@ -39,6 +34,15 @@
             break;
     }
 </div>
+
+@if (outcome?.Result == ConfirmResult.Confirmed)
+{
+    <p><a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
+}
+else if (retrying || (outcome?.Result == ConfirmResult.Unavailable && token is not null))
+{
+    <StateActions ActionText="@FeedbackTexts.Confirmation.Retry" OnAction="RetryAsync" />
+}
 
 @if (outcome?.Result is ConfirmResult.Expired or ConfirmResult.Used or ConfirmResult.Invalid)
 {
@@ -74,6 +78,7 @@
     private string? resendNote;
     private bool resending;
     private bool confirming;
+    private bool retrying;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -93,6 +98,14 @@
 
         await ConfirmAsync();
         StateHasChanged();
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await ConfirmAsync();
+        retrying = false;
     }
 
     private async Task ConfirmAsync()

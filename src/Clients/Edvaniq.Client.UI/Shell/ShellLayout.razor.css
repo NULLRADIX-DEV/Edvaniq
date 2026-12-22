@@ -27,6 +27,7 @@
 
 .shell-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
@@ -136,7 +137,7 @@
 @media (min-width: 48rem) {
     .shell {
         display: grid;
-        grid-template-columns: var(--shell-nav-width) 1fr;
+        grid-template-columns: var(--shell-nav-width) minmax(0, 1fr);
         grid-template-rows: auto 1fr auto;
     }
 
@@ -191,14 +192,11 @@
     text-align: left;
 }
 
-/* Long names end in an ellipsis instead of widening the menu on a small screen. */
+/* Long names wrap, even without a space. */
 .shell-nav ::deep .shell-nav-name {
     padding: var(--space-3) var(--space-2) 0;
     color: var(--color-ink-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 .shell-nav ::deep .shell-nav-action:hover {

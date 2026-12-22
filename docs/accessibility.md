@@ -1,6 +1,6 @@
 # Barrierefreiheit
 
-Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check).
+Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check). Was an den Ansichten aus M2 geprüft ist und was noch offen ist, hält das [Prüfprotokoll](accessibility-audit-m2.md) fest.
 
 ## Definition of Done
 
@@ -29,7 +29,7 @@ Zu jedem Punkt steht, woran du ihn erkennst, was automatisch geprüft wird und w
 
 Jedes Bedienelement ist mit Tab erreichbar, in der Reihenfolge, in der man die Seite liest, und lässt sich mit Enter oder Leertaste auslösen. Was sich öffnet, schließt Escape, und der Fokus kehrt dorthin zurück, wo er herkam. Das Element mit dem Fokus zeigt immer einen sichtbaren Rahmen, die Stile setzen dafür `--focus-ring`.
 
-Automatisch prüft `KeyboardTests` die Shell: Der Skip-Link ist der erste Stopp und setzt den Fokus auf den Inhalt, das Menü öffnet und schließt sich mit Enter, Leertaste und Escape, und jeder Stopp der Startseite zeigt einen Fokusrahmen von mindestens 2 px. Ein neues Bedienelement prüfst du manuell: Geh die geänderte Ansicht einmal ganz ohne Maus durch, vorwärts mit Tab und zurück mit Umschalt und Tab.
+Automatisch prüft `KeyboardTests` die Shell: Der Skip-Link ist der erste Stopp und setzt den Fokus auf den Inhalt, das Menü öffnet und schließt sich mit Enter, Leertaste und Escape, und jeder Stopp der Startseite zeigt einen Fokusrahmen von mindestens 2 px. `ReflowTests` geht die Ansichten aus M2 mit Tab durch, `FocusTests` prüft, wohin der Fokus geht, wenn sich ihr Inhalt ändert. Ein neues Bedienelement prüfst du manuell: Geh die geänderte Ansicht einmal ganz ohne Maus durch, vorwärts mit Tab und zurück mit Umschalt und Tab.
 
 ### Kontrast
 

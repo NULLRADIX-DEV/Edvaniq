@@ -54,6 +54,8 @@ body {
     font-family: var(--font-body);
     font-size: 1rem;
     line-height: 1.6;
+    /* long words break before they push the page wide */
+    overflow-wrap: break-word;
 }
 
 h1,

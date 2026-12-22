@@ -30,6 +30,7 @@ public sealed class TodayPlanTests : BunitContext
     public TodayPlanTests()
     {
         Services.AddQuietAnswerSync();
+        JSInterop.AllowFocusRescue();
         Services.AddSingleton<IReturnSignal>(signal);
     }
 

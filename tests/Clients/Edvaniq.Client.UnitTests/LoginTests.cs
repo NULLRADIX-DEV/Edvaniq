@@ -77,7 +77,18 @@ public sealed class LoginTests : BunitContext
         form.Find("form").Submit();
 
         Assert.Empty(session.Logins);
-        Assert.Equal(FeedbackTexts.Login.Missing, form.Find("[role=alert] p").TextContent);
+        AssertMissing(form);
+    }
+
+    // A live region would read the hint a second time.
+    private void AssertMissing(IRenderedComponent<LoginForm> form)
+    {
+        Assert.Equal(FeedbackTexts.Login.Missing, form.Find("#login-missing").TextContent);
+        Assert.Null(form.Find("#login-missing").Closest("[role=alert], [role=status]"));
+        var marked = form.FindAll("input[aria-invalid=true]");
+        Assert.NotEmpty(marked);
+        Assert.All(marked, field => Assert.Equal("login-missing", field.GetAttribute("aria-describedby")));
+        JSInterop.VerifyFocusAsyncInvoke();
     }
 
     // Without the script the binding still works.
@@ -199,7 +210,7 @@ public sealed class LoginTests : BunitContext
         SignIn(form, name, password);
 
         Assert.Empty(session.Logins);
-        Assert.Equal(FeedbackTexts.Login.Missing, form.Find("[role=alert] p").TextContent);
+        AssertMissing(form);
     }
 
     // A second press while a login runs sends nothing, the button says what is going on.
@@ -268,8 +279,8 @@ public sealed class LoginTests : BunitContext
 
         var notice = form.Find("[role=alert] .login-unconfirmed");
         Assert.Equal("Bestätige zuerst deine Adresse.", notice.QuerySelector("p")!.TextContent);
-        Assert.Equal(FeedbackTexts.Login.Resend, notice.QuerySelector("button")!.TextContent.Trim());
-        Assert.Equal("button", notice.QuerySelector("button")!.GetAttribute("type"));
+        Assert.Equal(FeedbackTexts.Login.Resend, form.Find(".login-resend").TextContent.Trim());
+        Assert.Equal("button", form.Find(".login-resend").GetAttribute("type"));
         Assert.Empty(form.FindAll(".login-hint"));
     }
 
@@ -291,7 +302,7 @@ public sealed class LoginTests : BunitContext
 
         SignIn(form, "ben");
 
-        Assert.Empty(form.FindAll(".login-unconfirmed button"));
+        Assert.Empty(form.FindAll(".login-resend"));
     }
 
     [Theory]
@@ -304,11 +315,11 @@ public sealed class LoginTests : BunitContext
         SignIn(form, " kim@example.org ");
         form.Find("#login-name").Change("jemand@anders.org");
 
-        form.Find(".login-unconfirmed button").Click();
+        form.Find(".login-resend").Click();
 
         Assert.Equal("kim@example.org", Assert.Single(fake.Resent));
         Assert.Equal(note, form.Find(".login-resend-note").TextContent);
-        Assert.NotNull(form.Find("[role=alert] .login-resend-note"));
+        Assert.NotNull(form.Find("[role=status] .login-resend-note"));
     }
 
     // The host's fixed sentence goes first, whether or not the address has an account.
@@ -319,7 +330,7 @@ public sealed class LoginTests : BunitContext
         var form = RenderForm(new FakeWebSession(new SignInOutcome(SignInResult.Unconfirmed)), confirmationsFake: fake);
         SignIn(form, "kim@example.org");
 
-        form.Find(".login-unconfirmed button").Click();
+        form.Find(".login-resend").Click();
 
         Assert.Equal(
             "Wenn es ein Konto gibt, ist eine Mail unterwegs. " + FeedbackTexts.Login.MailDelayed,
@@ -335,7 +346,7 @@ public sealed class LoginTests : BunitContext
         var form = RenderForm(new FakeWebSession(new SignInOutcome(SignInResult.Unconfirmed)), confirmationsFake: fake);
         SignIn(form, "kim@example.org");
 
-        form.Find(".login-unconfirmed button").Click();
+        form.Find(".login-resend").Click();
 
         Assert.Equal(note, form.Find(".login-resend-note").TextContent);
         Assert.DoesNotMatch("[0-9]", note);
@@ -348,7 +359,7 @@ public sealed class LoginTests : BunitContext
         var form = RenderForm(new FakeWebSession(new SignInOutcome(SignInResult.Unconfirmed)), confirmationsFake: fake);
         SignIn(form, "kim@example.org");
 
-        form.Find(".login-unconfirmed button").Click();
+        form.Find(".login-resend").Click();
 
         Assert.Equal(FeedbackTexts.Login.ResendUnavailable, form.Find(".login-resend-note").TextContent);
     }
@@ -359,7 +370,7 @@ public sealed class LoginTests : BunitContext
     {
         var form = RenderForm(new FakeWebSession(new SignInOutcome(SignInResult.Unconfirmed)));
         SignIn(form, "kim@example.org");
-        form.Find(".login-unconfirmed button").Click();
+        form.Find(".login-resend").Click();
 
         SignIn(form, "kim@example.org");
 

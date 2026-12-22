@@ -221,7 +221,7 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains(hint, page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-text", hint);
     }
 
     // The limit counts like Content and the browser count: UTF-16 units.
@@ -236,7 +236,7 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains("höchstens 200.000 Zeichen", page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-text", "höchstens 200.000 Zeichen");
 
         page.Find("#paste-text").Change(new string('a', HttpLearningMaterial.TextMaxLength));
         page.Find("form").Submit();
@@ -255,7 +255,14 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains("höchstens 80 Zeichen", page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-title", "höchstens 80 Zeichen");
+    }
+
+    private static void AssertError(IRenderedComponent<Topics> page, string field, string text)
+    {
+        Assert.Contains(text, page.Find($"#{field}-error").TextContent);
+        Assert.Equal("true", page.Find($"#{field}").GetAttribute("aria-invalid"));
+        Assert.Contains($"{field}-error", page.Find($"#{field}").GetAttribute("aria-describedby"));
     }
 
     // Content's own words, as they are.

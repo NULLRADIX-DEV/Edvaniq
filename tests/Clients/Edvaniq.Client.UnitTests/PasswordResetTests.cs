@@ -23,6 +23,7 @@ public sealed class PasswordResetTests : BunitContext
         Services.AddSingleton<IPasswordReset>(resets);
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.AllowFocusRescue();
         taken = JSInterop.SetupModule(AccountConfirmationView.LinkTokenModule).Setup<string?>("take");
     }
 

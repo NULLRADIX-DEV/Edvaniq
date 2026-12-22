@@ -11,7 +11,7 @@ public sealed class ShellScanTests(WebShell shell)
 
     public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", NotFound]);
 
-    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/lernziele", "/systemstatus", "/themen", "/themen/verzeichnis"]);
+    public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen"]);
 
     public static TheoryData<string, int> Login { get; } = Combine(["/login"]);
 
@@ -46,16 +46,18 @@ public sealed class ShellScanTests(WebShell shell)
     }
 
     // #255: longest pseudonym in the open menu on the narrowest phone, page stays as wide
-    [Fact]
-    public async Task LongNameInTheOpenMenu_HasNoViolations_At320Pixels()
+    [Theory]
+    [InlineData("Lernfuchs aus Lauingen 7")]
+    [InlineData("LernfuchsWWWWWWWWWWWWWWW")]
+    public async Task LongNameInTheOpenMenu_HasNoViolations_At320Pixels(string name)
     {
-        const string name = "Lernfuchs aus Lauingen 7";
         await using var page = await shell.OpenSignedInAsync("/", 320, prepare: browser => browser.RouteAsync(
             "**/api/identity/accounts/me",
             route => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = $$"""{"name":"{{name}}"}""" })));
 
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Menü" }).ClickAsync();
-        await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync(name);
+        await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync($"Angemeldet als {name}");
+        Assert.True(await page.Page.Locator("#shell-nav .shell-nav-name").EvaluateAsync<bool>("name => name.scrollWidth <= name.clientWidth"), "The name is cut off.");
 
         var overflow = await page.Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(overflow <= 0, $"The page is {overflow} px wider than the screen.");
@@ -80,7 +82,7 @@ public sealed class ShellScanTests(WebShell shell)
     }
 
     // The status page shows the ping only once it has come back, the topics page its topics.
-    private static async Task WaitForContentAsync(IPage page, string path)
+    internal static async Task WaitForContentAsync(IPage page, string path)
     {
         if (path == "/systemstatus")
         {
@@ -97,9 +99,19 @@ public sealed class ShellScanTests(WebShell shell)
             await Assertions.Expect(page.Locator(".goal-card")).ToHaveCountAsync(2);
         }
 
+        if (path == "/lernziele/neu")
+        {
+            await Assertions.Expect(page.Locator("main form")).ToBeVisibleAsync();
+        }
+
+        if (path == "/einstellungen")
+        {
+            await Assertions.Expect(page.Locator("#budget-minutes")).ToHaveValueAsync("60");
+        }
+
         if (path == "/themen/verzeichnis")
         {
-            await Assertions.Expect(page.Locator(".directory-list")).ToContainTextAsync("Photosynthese");
+            await Assertions.Expect(page.Locator(".directory-list").First).ToContainTextAsync("Photosynthese");
         }
 
         if (path == "/themen")

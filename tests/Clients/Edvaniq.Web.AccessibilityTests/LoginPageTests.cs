@@ -73,11 +73,11 @@ public sealed class LoginPageTests(WebShell shell)
         await SignInWithTheKeyboardAsync(page.Page, Address, "irgendein-passwort");
         var resend = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Link neu senden" });
         await Assertions.Expect(resend).ToBeVisibleAsync();
-        await TabToAsync(page.Page, ".login-unconfirmed button");
+        await TabToAsync(page.Page, ".login-resend");
         await Assertions.Expect(resend).ToBeFocusedAsync();
         await page.Page.Keyboard.PressAsync("Enter");
 
-        await Assertions.Expect(page.Page.Locator("[role=alert] .login-resend-note")).ToContainTextAsync("Die Mail kann sich verspäten.");
+        await Assertions.Expect(page.Page.Locator("[role=status] .login-resend-note")).ToContainTextAsync("Die Mail kann sich verspäten.");
         Assert.Equal(Address, JsonDocument.Parse(sent!).RootElement.GetProperty("email").GetString());
         Assert.Empty(page.PolicyViolations);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/login with a new link at {WebShell.PhoneWidth} px");

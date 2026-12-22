@@ -516,6 +516,9 @@ public static class FeedbackTexts
     // One hint for a wrong address, name or password: nobody learns whether an account exists.
     public static class Login
     {
+        // In front of the name in the menu, only for screen readers.
+        public const string SignedInAs = "Angemeldet als";
+
         public const string Missing = "Gib deine E-Mail-Adresse oder deinen Namen und dein Passwort ein.";
 
         public const string WrongCredentials = "E-Mail, Name oder Passwort stimmen nicht. Prüf alles und versuch es noch einmal.";
@@ -1282,6 +1285,8 @@ public static class FeedbackTexts
     // When a call or the app itself didn't get through. Never the user's fault.
     public static class Connection
     {
+        public const string Retrying = "Wird geladen …";
+
         // #325: a page keeps asking by itself after a failure
         public const string StillAsking = "Die Seite fragt von selbst weiter nach.";
 

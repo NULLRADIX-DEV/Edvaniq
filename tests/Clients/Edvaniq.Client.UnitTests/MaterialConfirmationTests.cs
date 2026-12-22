@@ -141,5 +141,5 @@ public sealed class MaterialConfirmationTests : BunitContext
     }
 
     private static string Message(IRenderedComponent<Topics> page) =>
-        page.Find("#material-confirm-message[role=alert] .confirm-message").TextContent;
+        page.Find("#material-confirm-message .confirm-message").TextContent;
 }
