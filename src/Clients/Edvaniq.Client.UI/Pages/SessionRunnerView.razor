@@ -761,8 +761,9 @@
                 (failedTitle, retry, trace) = (null, null, null);
                 if (!await settle(outcome))
                 {
-                    // Still down: the same hint stays, nothing new to announce
-                    (failedTitle, retry, trace) = (title, again, outcome.Result == CallResult.Limited ? outcome.Problem : first);
+                    // Still down: the same hint stays, only another reason is new
+                    (failedTitle, retry, trace) = (title, again, CallProblem.Keep(first, outcome.Problem));
+                    StateHasChanged();
                     pause = outcome.RetryAfter;
                     continue;
                 }

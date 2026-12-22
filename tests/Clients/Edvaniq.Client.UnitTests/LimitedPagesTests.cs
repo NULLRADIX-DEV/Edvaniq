@@ -23,6 +23,10 @@ public sealed class LimitedPagesTests : BunitContext
     private static readonly TopicInfo Photosynthesis = new(Topic, "Photosynthese", []);
     private static readonly DateOnly Today = new(2026, 12, 22);
 
+    // long enough to see each state
+    private static readonly RetryTiming Slow = new(
+        TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+
     private readonly FakeReturnSignal signal = new();
 
     public LimitedPagesTests()
@@ -97,18 +101,8 @@ public sealed class LimitedPagesTests : BunitContext
     public void Runner_SaysWhy_AndStartsByItself()
     {
         var sessions = new FakeSessions(FakeSessions.Of(new SessionStep(SessionStepKind.IntroductionUnit, Empty: false, null)))
-            .Answer("start", Limited<SessionInfo>(TimeSpan.FromMilliseconds(500)));
-        Services.AddQuietAnswerSync();
-        Services.AddSingleton<TimeProvider>(new ManualTime());
-        Services.AddSingleton<ISessions>(sessions);
-        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(Photosynthesis));
-        Services.AddSingleton(new SummaryPolling(TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(30)));
-        Services.AddSingleton<ITopicSummaries>(new FakeTopicSummaries().OnRequest(
-            new TopicSummary(Topic, SummaryLength.Standard, SummaryStatus.Ready, "Standardtext.", null, true, [])));
-        Services.AddSingleton<ICheckQuestions>(new FakeCheckQuestions().Start(new CheckQuestions(Topic, false, [])));
-        Services.AddSingleton<IBlockQuiz>(new FakeBlockQuiz());
-        Services.AddSingleton<IQuiz>(new FakeQuiz());
-        Services.AddSingleton<ISessionResults>(new FakeSessionResults());
+            .Answer("start", Limited<SessionInfo>(TimeSpan.FromSeconds(2)));
+        AddRunner(sessions);
 
         var view = Show<SessionRunnerView>(parameters => parameters.Add(p => p.BlockId, sessions.Session.BlockId));
 
@@ -116,6 +110,85 @@ public sealed class LimitedPagesTests : BunitContext
         view.WaitForAssertion(() => Assert.NotEmpty(view.FindAll("#runner-heading")), Wait);
         Assert.Equal(2, sessions.Calls.Count);
         Assert.DoesNotContain(FeedbackTexts.Connection.BackOnline, view.Markup);
+    }
+
+    // The hint names the reason of the last call, and only a lost connection comes back.
+    [Fact]
+    public void Runner_LimitThenLostConnection_SaysWhatIsWrongNow()
+    {
+        var sessions = new FakeSessions(FakeSessions.Of(new SessionStep(SessionStepKind.IntroductionUnit, Empty: false, null)))
+            .Answer("start", Limited<SessionInfo>(TimeSpan.FromSeconds(1)))
+            .Answer("start", CallOutcome<SessionInfo>.Failed());
+        AddRunner(sessions);
+        Services.AddSingleton(Slow);
+
+        var view = Show<SessionRunnerView>(parameters => parameters.Add(p => p.BlockId, sessions.Session.BlockId));
+
+        AssertExplained(view.Find(".connection-problem").TextContent, FeedbackTexts.Runner.StartFailed);
+        view.WaitForAssertion(() => AssertLost(view.Find(".connection-problem").TextContent), Wait);
+        view.WaitForAssertion(() => Assert.NotEmpty(view.FindAll("#runner-heading")), Wait);
+        Assert.Contains(FeedbackTexts.Connection.BackOnline, view.Markup);
+    }
+
+    [Fact]
+    public void Material_LimitThenLostConnection_SaysWhatIsWrongNow()
+    {
+        var time = new ManualTime();
+        Services.AddSingleton<TimeProvider>(time);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial()
+            .Documents(Limited<IReadOnlyList<DocumentInfo>>(Pause))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed())
+            .Documents(Document(DocumentStatus.Ready))
+            .Topics(Photosynthesis));
+        var page = Show<Topics>();
+        AssertExplained(page.Find(".connection-problem").TextContent, FeedbackTexts.Material.LoadFailed);
+
+        signal.Return();
+        page.WaitForAssertion(() => AssertLost(page.Find(".connection-problem").TextContent), Wait);
+
+        time.Advance(RefreshOnReturn.Quiet);
+        signal.Return();
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".topic-list")), Wait);
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void Material_LostConnectionThenLimit_SaysWhatIsWrongNow()
+    {
+        Services.AddSingleton(Slow);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Analyzing))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed())
+            .Documents(Limited<IReadOnlyList<DocumentInfo>>(TimeSpan.FromSeconds(1)))
+            .Documents(Document(DocumentStatus.Ready))
+            .Topics(Photosynthesis));
+        var page = Show<Topics>();
+
+        page.WaitForAssertion(() => AssertLost(page.Find(".connection-problem").TextContent), Wait);
+        page.WaitForAssertion(() => AssertExplained(page.Find(".connection-problem").TextContent, FeedbackTexts.Material.LoadFailed), Wait);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".topic-list")), Wait);
+        Assert.DoesNotContain(FeedbackTexts.Connection.BackOnline, page.Markup);
+    }
+
+    // The limit on return came with a long wait, a new analysis doesn't inherit it.
+    [Fact]
+    public void Material_NewAnalysis_DoesNotWaitForAnOldLimit()
+    {
+        var material = new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Failed))
+            .Documents(Limited<IReadOnlyList<DocumentInfo>>(TimeSpan.FromMinutes(1)))
+            .Documents(Document(DocumentStatus.Ready))
+            .Topics()
+            .Topics(Photosynthesis)
+            .Retry(CallOutcome<DocumentInfo>.Ok(Document(DocumentStatus.Analyzing)));
+        Services.AddSingleton<ILearningMaterial>(material);
+        var page = Show<Topics>();
+        signal.Return();
+        page.WaitForAssertion(() => Assert.Equal(2, material.DocumentCalls), Wait);
+
+        page.FindAll("button").First(button => button.TextContent.Contains(FeedbackTexts.Retry.Button, StringComparison.Ordinal)).Click();
+
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".topic-list")), Wait);
     }
 
     // The choice stays, and sent again it goes to the same attempt.
@@ -185,6 +258,21 @@ public sealed class LimitedPagesTests : BunitContext
         Assert.Equal(2, progress.Calls);
     }
 
+    private void AddRunner(FakeSessions sessions)
+    {
+        Services.AddQuietAnswerSync();
+        Services.AddSingleton<TimeProvider>(new ManualTime());
+        Services.AddSingleton<ISessions>(sessions);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(Photosynthesis));
+        Services.AddSingleton(new SummaryPolling(TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(30)));
+        Services.AddSingleton<ITopicSummaries>(new FakeTopicSummaries().OnRequest(
+            new TopicSummary(Topic, SummaryLength.Standard, SummaryStatus.Ready, "Standardtext.", null, true, [])));
+        Services.AddSingleton<ICheckQuestions>(new FakeCheckQuestions().Start(new CheckQuestions(Topic, false, [])));
+        Services.AddSingleton<IBlockQuiz>(new FakeBlockQuiz());
+        Services.AddSingleton<IQuiz>(new FakeQuiz());
+        Services.AddSingleton<ISessionResults>(new FakeSessionResults());
+    }
+
     private IRenderedComponent<T> Show<T>(Action<ComponentParameterCollectionBuilder<T>>? parameters = null)
         where T : IComponent
     {
@@ -197,6 +285,12 @@ public sealed class LimitedPagesTests : BunitContext
         Assert.Contains(title, text);
         Assert.Contains(Sentence, text);
         Assert.DoesNotContain(FeedbackTexts.Connection.Advice, text);
+    }
+
+    private static void AssertLost(string text)
+    {
+        Assert.Contains(FeedbackTexts.Connection.Advice, text);
+        Assert.DoesNotContain(Sentence, text);
     }
 
     private static CallOutcome<T> Limited<T>(TimeSpan pause) => new(CallResult.Limited, Messages: [Sentence], RetryAfter: pause);

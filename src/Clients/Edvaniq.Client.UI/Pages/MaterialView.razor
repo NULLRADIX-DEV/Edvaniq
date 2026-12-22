@@ -465,6 +465,7 @@
     // Documents always, topics when asked or once an analysis is over. False when it didn't get through
     private async Task<bool> RefreshAsync(bool topicsAnyway, CancellationToken cancellationToken)
     {
+        pause = null;
         var running = documents.Where(Running).Select(document => document.Id).ToHashSet();
         var list = await Material.ListDocumentsAsync(cancellationToken);
         if (!Accept(list))
@@ -504,13 +505,11 @@
             case CallResult.Limited when !loading:
                 // what is shown stays, FollowAsync asks again
                 pause = outcome.RetryAfter;
+                loadTrace = CallProblem.Keep(loadTrace, outcome.Problem);
                 return false;
             default:
                 // keep the first trace of a failure run, a new one would re-announce the hint
-                if (!loadFailed)
-                {
-                    loadTrace = outcome.Problem;
-                }
+                loadTrace = loadFailed ? CallProblem.Keep(loadTrace, outcome.Problem) : outcome.Problem;
 
                 loadFailed = true;
                 return false;
@@ -590,7 +589,7 @@
                 await Task.Delay(wait, cancellationToken);
                 waited += wait;
 
-                var failedBefore = loadFailed;
+                var failedBefore = loadFailed && loadTrace?.Limit is null;
                 var through = await RefreshAsync(topicsAnyway: false, cancellationToken);
                 if (through)
                 {
@@ -706,6 +705,7 @@
     // A new or changed document from Content, without asking for the whole list again.
     private void Keep(DocumentInfo document)
     {
+        pause = null;
         documents = documents.Any(known => known.Id == document.Id)
             ? [.. documents.Select(known => known.Id == document.Id ? document : known)]
             : [document, .. documents];

@@ -131,4 +131,7 @@ public sealed record CallProblem(string? TraceId = null, string? Limit = null)
 {
     // Same words as the gateway, for an answer without its sentence.
     public const string TooMany = "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuch es dann noch einmal.";
+
+    // The hint shown stays until the reason changes, a new trace alone would announce it again.
+    public static CallProblem? Keep(CallProblem? shown, CallProblem? next) => shown?.Limit is null == next?.Limit is null ? shown : next;
 }
