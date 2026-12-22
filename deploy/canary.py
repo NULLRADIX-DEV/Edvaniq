@@ -40,7 +40,7 @@ def settings_of(file, broken):
     if file == "identity-tokens.env":
         found = {"Tokens__SigningKey": signing_key(), "Tokens__PreviousSigningKey": signing_key(),
                  "Tokens__Clients__web__Secret": word, "Tokens__Clients__content__Secret": secrets.token_hex(24)}
-        return found, dict(found)
+        return {**found, "Mail__PublicBaseUrl": "https://edvaniq.example.org/"}, found
     if file == "web.env":
         return {"BackendToken__ClientSecret": word}, {"BackendToken__ClientSecret": word}
     if file == "content-worker.env":
@@ -145,10 +145,12 @@ def main(arguments):
                 log = logs.stdout + logs.stderr
                 if not log.strip():
                     problems.append(f"{name} logged nothing, so there was nothing to look at")
+                shown = {f"{name} shows {key} in {place}" for key, value in hidden.items()
+                         for place, text in (("its log", log), ("an answer", "\n".join(answers.get(name, [])))) if traceable(value) in text}
+                leaks |= shown
                 if name not in once and state(name) != "running":
-                    problems.append(f"{name} stopped, it has to run without its neighbours")
-                for key, value in hidden.items():
-                    leaks |= {f"{name} shows {key} in {place}" for place, text in (("its log", log), ("an answer", "\n".join(answers.get(name, [])))) if traceable(value) in text}
+                    reason = "" if shown else next((line for line in log.splitlines() if line.startswith("Unhandled exception")), "")
+                    problems.append(f"{name} stopped, it has to run without its neighbours. {reason}".strip())
             if "loud shows BackendToken__ClientSecret in its log" not in leaks:
                 problems.append("the search missed a secret that was logged on purpose")
             problems += sorted(leak for leak in leaks if not leak.startswith("loud "))
