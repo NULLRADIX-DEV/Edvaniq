@@ -203,6 +203,32 @@ Was sich seit dem 26.10. geändert hat: Ein Service mit Fachcode, Datenbank und 
 
 Auf einem Server mit 4 GB blieben neben den 10 MVP-Prozessen etwa 2,3 GB für Betriebssystem, Docker und Dateicache, ohne dass Swap gebraucht wird. Die Grenzen zusammen liegen mit 4352 MB über 4 GB. Sie sind Deckel, keine Reservierung, und kein Prozess kommt im Betrieb auch nur in die Nähe. Die vier Gerüste ohne MVP-Aufgabe würden dort nicht mitlaufen. Ein neuer Service bekommt die Grenze von 256 MB, bis eine Messung mehr verlangt.
 
+### Verbrauch unter Last mit großen Dateien und mehreren Sessions
+
+Gemessen am 22.12.2026 mit Commit `cc57dc4d`, zweimal nacheinander mit simulierter KI. Erst Dokumente an der Obergrenze (#321): ein PDF mit 100 Seiten und 20 MB allein, dann zwei und drei große Dokumente gleichzeitig. Danach eine bis fünf Sessions gleichzeitig, zuletzt fünf Sessions neben laufenden Analysen (#415). Die Tabelle nennt je Container den höchsten Wert, ohne den Dateicache, den der Kernel bei Bedarf freigibt.
+
+| Container | Grenze | Große Dokumente | Sessions und Analysen | Anteil |
+|---|---:|---:|---:|---:|
+| `content-worker` | 256 MB | 192 MB | 202 MB | 79 % |
+| `content-api` | 256 MB | 147 MB | 157 MB | 61 % |
+| `planning-api` | 256 MB | 143 MB | 156 MB | 61 % |
+| `assessment-api` | 256 MB | 140 MB | 153 MB | 60 % |
+| `knowledge-api` | 256 MB | 125 MB | 136 MB | 53 % |
+| `learningengine-api` | 256 MB | 110 MB | 132 MB | 52 % |
+| `identity-api` | 256 MB | 103 MB | 113 MB | 44 % |
+| `db` | 1536 MB | 635 MB | 661 MB | 43 % |
+| `web` | 256 MB | 86 MB | 93 MB | 36 % |
+| `gateway` | 256 MB | 55 MB | 64 MB | 25 % |
+| `flashcards-api` | 256 MB | 29 MB | 29 MB | 11 % |
+| `nats` | 256 MB | 13 MB | 17 MB | 7 % |
+| Summe aller Container | 4992 MB | 1918 MB | 2067 MB | 41 % |
+
+Die Summe enthält auch die fünf Gerüst-Prozesse und zählt alle Spitzen zusammen, auch wenn sie nicht gleichzeitig auftraten. Kein Container wurde wegen Speichermangels beendet. Der Content-Worker liegt knapp unter den 80 % aus Q15, mehr gleichzeitige Analysen brauchen also eine höhere Grenze.
+
+Das PDF mit 100 Seiten war nach 9,7 s fertig, drei große Dokumente gleichzeitig nach höchstens 14,8 s. Das ist nur die Zeit ohne KI: Wie lange ein Dokument mit der echten KI braucht (Q5), zeigt erst der Referenzlauf (#309).
+
+Neben den Analysen beantwortete die App 271 Aktionen aus fünf Sessions ohne Fehler, die Hälfte in 80 ms, 95 % in 144 ms, die langsamste in 234 ms.
+
 ## Health
 
 Jeder Prozess mit HTTP meldet `/alive` (der Prozess lebt) und `/health` (er ist bereit). Services aus der Vorlage sind erst bereit, wenn sie ihre eigene Datenbank erreichen ([Aufbau eines Service](service-internals.md#health)). Außerhalb von Development antworten beide nur auf dem internen Port 8081, den nur der Container selbst und das Netz der App erreichen. Auf dem App-Port 8080 gibt es für beide Pfade 404, bei Services mit Token-Prüfung ohne Token 401. Das gilt auch mit einem gefälschten Header `Host: …:8081`, denn es zählt der Port, auf dem die Verbindung ankommt. Die Antwort ist nur `Healthy`, `Degraded` oder `Unhealthy`, ohne Namen der Checks und ohne Fehlermeldungen.

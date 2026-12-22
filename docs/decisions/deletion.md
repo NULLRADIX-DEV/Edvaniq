@@ -72,7 +72,7 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 | gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, bei Planning auch die Wahl zu eigenen Karten und der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
 | gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
 
-Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch die Frist, nach der Sicherungen verschwinden (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
+Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
 
 ## Bestätigung
 
@@ -86,7 +86,7 @@ Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identit
 
 ## Sicherungen
 
-Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eingespielt, sind Daten wieder da, die danach gelöscht wurden. Deshalb gilt: Nach einem Restore werden alle Löschungen seit der Sicherung wiederholt, bevor die App wieder für Nutzer erreichbar ist. Das gilt für Konten, Lernziele und Dokumente gleich. Endgültig weg ist etwas Gelöschtes, wenn die letzte Sicherung damit abgelaufen ist, also spätestens nach 30 Tagen (Q26).
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eingespielt, sind Daten wieder da, die danach gelöscht wurden. Deshalb gilt: Nach einem Restore werden alle Löschungen seit der Sicherung wiederholt, bevor die App wieder für Nutzer erreichbar ist. Das gilt für Konten, Lernziele und Dokumente gleich. Endgültig weg ist etwas Gelöschtes erst, wenn die letzte Sicherung damit abgelaufen ist. Ziel sind höchstens 30 Tage (Q26). Heute dauert es länger, vor echten Nutzern muss die Frist stimmen (#227, #545).
 
 ## Umsetzung
 
