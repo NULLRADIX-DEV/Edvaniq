@@ -19,6 +19,9 @@ public interface ISessions
     Task<CallOutcome<SessionInfo>> CompleteAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default);
+
+    // #399: the user is working on it, a lost signal stays lost and never throws
+    Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default);
 }
 
 // Existing: brought back a running one. CurrentStep indexes Steps, Bonus marks a bonus review

@@ -34,6 +34,18 @@ public sealed class HttpSessions(HttpClient http) : ISessions
     public Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         PostAsync(PathOf(sessionId, "abort"), null, cancellationToken);
 
+    public async Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await http.PostAsync(PathOf(sessionId, "activity"), null, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
+        {
+            // sent later it would count time nobody was learning
+        }
+    }
+
     private Task<CallOutcome<SessionInfo>> PostAsync(string path, HttpContent? content, CancellationToken cancellationToken) =>
         SendAsync(token => http.PostAsync(path, content, token), cancellationToken);
 

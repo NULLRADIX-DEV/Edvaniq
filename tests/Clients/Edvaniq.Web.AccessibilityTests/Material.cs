@@ -439,6 +439,7 @@ internal static class Material
         });
         await page.RouteAsync("**/api/planning/sessions/*/complete", route => Call(route, "complete", () => outcome = "completed"));
         await page.RouteAsync("**/api/planning/sessions/*/abort", route => Call(route, "abort", () => outcome = "aborted"));
+        await page.RouteAsync("**/api/planning/sessions/*/activity", route => route.FulfillAsync(new() { Status = 204 }));
         await page.RouteAsync("**/api/planning/sessions/*/result", route =>
         {
             lock (calls)

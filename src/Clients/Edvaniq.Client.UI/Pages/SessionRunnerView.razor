@@ -104,6 +104,7 @@
         </div>
         break;
     case ViewState.Step:
+        <ActivityWatch OnActivity="ReportActivity" />
         @if (failedTitle is not null && retry is not null && !busy)
         {
             <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
@@ -204,6 +205,9 @@
     private bool busy;
     private string? failedTitle;
     private Func<Task>? retry;
+
+    // #399: apart from busy, a signal never holds up the user's own calls
+    private bool reporting;
 
     private bool confirming;
     private bool focusHeading;
@@ -648,6 +652,26 @@
                 hint = Hint.MovedOn;
                 await ShowAsync(next, focus: true);
                 break;
+        }
+    }
+
+    private void ReportActivity() => _ = ReportActivityAsync();
+
+    private async Task ReportActivityAsync()
+    {
+        if (reporting || session is not { Running: true } shown)
+        {
+            return;
+        }
+
+        reporting = true;
+        try
+        {
+            await Sessions.ReportActivityAsync(shown.Id, life.Token);
+        }
+        finally
+        {
+            reporting = false;
         }
     }
 

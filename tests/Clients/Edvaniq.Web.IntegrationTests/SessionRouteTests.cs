@@ -18,6 +18,7 @@ public sealed class SessionRouteTests
         { "POST", $"/api/planning/sessions/{Id}/advance" },
         { "POST", $"/api/planning/sessions/{Id}/complete" },
         { "POST", $"/api/planning/sessions/{Id}/abort" },
+        { "POST", $"/api/planning/sessions/{Id}/activity" },
     };
 
     [Theory]
@@ -57,7 +58,7 @@ public sealed class SessionRouteTests
         Assert.Equal(0, gateway.Requests);
     }
 
-    // No active session or activity yet, no other step and no malformed id
+    // No active session yet, no other step and no malformed id
     [Theory]
     [InlineData("GET", "/api/planning/sessions")]
     [InlineData("GET", "/api/planning/sessions/bonus")]
@@ -68,7 +69,7 @@ public sealed class SessionRouteTests
     [InlineData("DELETE", $"/api/planning/sessions/{Id}/abort")]
     [InlineData("POST", "/api/planning/sessions/active")]
     [InlineData("POST", $"/api/planning/sessions/{Id}")]
-    [InlineData("POST", $"/api/planning/sessions/{Id}/activity")]
+    [InlineData("GET", $"/api/planning/sessions/{Id}/activity")]
     [InlineData("POST", $"/api/planning/sessions/{Id}/advanced")]
     [InlineData("POST", $"/api/planning/sessions/{Id}/abort/more")]
     [InlineData("POST", "/api/planning/sessions/not-a-guid/complete")]
