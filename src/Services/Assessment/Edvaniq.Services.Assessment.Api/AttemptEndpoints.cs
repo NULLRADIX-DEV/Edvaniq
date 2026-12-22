@@ -60,9 +60,7 @@ internal static class AttemptEndpoints
             };
         });
 
-        // Two or three questions for a new topic, each an attempt answered at /attempts/{id}/answer. A pool that isn't
-        // there yet is a status, not an error: the unit can go on without it. SessionId is the session of the unit, taken
-        // as it comes (see Attempt.SessionId).
+        // Two or three questions for a new topic. With a session every call brings the same ones (#1164).
         app.MapPost("/check-questions", async (CheckRequest request, Quiz quiz, CancellationToken cancellationToken) =>
         {
             if (request.TopicId is not { } topicId)
@@ -70,14 +68,19 @@ internal static class AttemptEndpoints
                 return Invalid(nameof(request.TopicId), "Es fehlt das Thema.");
             }
 
-            var check = await quiz.CheckAsync(topicId, request.SessionId, cancellationToken);
+            var check = await quiz.CheckAsync(topicId, request.SessionId, request.StartedOnly == true, cancellationToken);
             return check.Outcome switch
             {
                 CheckOutcome.UnknownTopic => Results.NotFound(),
                 _ => Results.Ok(new CheckResponse(
                     topicId,
-                    check.Outcome == CheckOutcome.Ready ? "ready" : "notReady",
-                    [.. check.Asked.Select(asked => AskedResponse.From(asked.Attempt, asked.Question))])),
+                    check.Outcome switch
+                    {
+                        CheckOutcome.Ready => "ready",
+                        CheckOutcome.NotStarted => "notStarted",
+                        _ => "notReady",
+                    },
+                    [.. check.Asked.Select(asked => QuizQuestionResponse.From(AskedResponse.From(asked.Attempt, asked.Question), asked.Attempt.Correct))])),
             };
         });
 
@@ -92,7 +95,8 @@ internal static class AttemptEndpoints
 
 internal sealed record AskRequest(Guid? TopicId);
 
-internal sealed record CheckRequest(Guid? TopicId, Guid? SessionId);
+// StartedOnly: only the questions the session already has, none are made.
+internal sealed record CheckRequest(Guid? TopicId, Guid? SessionId, bool? StartedOnly);
 
 // Without the solution, that comes with the grade. Type is singleChoice, multipleChoice or trueFalse. Repeated only on
 // POST /attempts: true when the user answered the question recently and the topic has no other left (#387).
@@ -119,8 +123,8 @@ internal sealed record QuestionSource(Guid DocumentId, Guid SectionId, string Mo
     public static QuestionSource Of(Question question) => new(question.DocumentId, question.SectionId, question.ModelId, question.PromptVersion);
 }
 
-// Status is ready with two or three questions, or notReady with none.
-internal sealed record CheckResponse(Guid TopicId, string Status, IReadOnlyList<AskedResponse> Questions);
+// Status is ready with questions, notReady or notStarted without.
+internal sealed record CheckResponse(Guid TopicId, string Status, IReadOnlyList<QuizQuestionResponse> Questions);
 
 // Exactly one of Option (single choice, true/false), Options (multiple choice, order doesn't matter) or ShowSolution.
 // ResponseTimeMs: the time the client measured from showing the question to the answer, in milliseconds.

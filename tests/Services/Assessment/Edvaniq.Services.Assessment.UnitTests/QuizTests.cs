@@ -115,6 +115,96 @@ public sealed class QuizTests
     }
 
     [Fact]
+    public async Task Check_InASession_BringsTheSameSet()
+    {
+        var (topicId, session) = (AddCheckTopic(1, 1, 2, 3), Guid.NewGuid());
+        var first = await CheckAsync(topicId, session);
+        await Quiz.AnswerAsync(first.Asked[0].Attempt.Id, 1, 1_000, TestContext.Current.CancellationToken);
+
+        var again = await CheckAsync(topicId, session);
+
+        Assert.Equal(CheckOutcome.Ready, again.Outcome);
+        Assert.Equal(first.Asked.Select(asked => asked.Attempt), again.Asked.Select(asked => asked.Attempt));
+        Assert.Equal([true, false, false], again.Asked.Select(asked => asked.Attempt.Answered));
+        Assert.Equal([0, 1, 2], first.Asked.Select(asked => asked.Attempt.CheckPosition!.Value));
+        Assert.Equal(3, attempts.Stored.Count);
+    }
+
+    // EF inserts by id, the ids have to follow the positions
+    [Fact]
+    public async Task Check_InASession_HasAscendingIds()
+    {
+        var topicId = AddCheckTopic(1, 1, 1);
+        for (var i = 0; i < 20; i++)
+        {
+            var ids = (await CheckAsync(topicId, Guid.NewGuid())).Asked.Select(asked => asked.Attempt.Id).ToList();
+            Assert.Equal(ids.Order(), ids);
+        }
+    }
+
+    [Fact]
+    public async Task Check_InAnotherSession_IsANewSet()
+    {
+        var topicId = AddCheckTopic(1, 1);
+
+        var first = await CheckAsync(topicId, Guid.NewGuid());
+        var second = await CheckAsync(topicId, Guid.NewGuid());
+
+        Assert.Empty(first.Asked.Select(asked => asked.Attempt.Id).Intersect(second.Asked.Select(asked => asked.Attempt.Id)));
+    }
+
+    [Fact]
+    public async Task Check_WithoutASession_StaysANewSetEachTime()
+    {
+        var topicId = AddCheckTopic(1, 1);
+
+        await CheckAsync(topicId, null);
+        await CheckAsync(topicId, null);
+
+        Assert.Equal(4, attempts.Stored.Count);
+        Assert.All(attempts.Stored, attempt => Assert.Null(attempt.CheckPosition));
+    }
+
+    [Fact]
+    public async Task Check_StartedOnly_MakesNothing_AndFindsWhatIsThere()
+    {
+        var (topicId, session) = (AddCheckTopic(1, 1), Guid.NewGuid());
+
+        var before = await Quiz.CheckAsync(topicId, session, true, TestContext.Current.CancellationToken);
+        Assert.Equal(CheckOutcome.NotStarted, before.Outcome);
+        Assert.Empty(attempts.Stored);
+
+        var made = await CheckAsync(topicId, session);
+        var after = await Quiz.CheckAsync(topicId, session, true, TestContext.Current.CancellationToken);
+        Assert.Equal(CheckOutcome.Ready, after.Outcome);
+        Assert.Equal(made.Asked.Select(asked => asked.Attempt), after.Asked.Select(asked => asked.Attempt));
+    }
+
+    [Fact]
+    public async Task Check_LostToAnotherCall_BringsTheWinner()
+    {
+        var (topicId, session) = (AddCheckTopic(1, 1), Guid.NewGuid());
+        var winner = Attempt.AskChecks([.. attempts.Questions], topicId, Now, session);
+        attempts.LoseNextChecksTo(winner);
+
+        var check = await CheckAsync(topicId, session);
+
+        Assert.Equal(CheckOutcome.Ready, check.Outcome);
+        Assert.Equal(winner, check.Asked.Select(asked => asked.Attempt));
+        Assert.Equal(winner, attempts.Stored);
+    }
+
+    private Task<Checked> CheckAsync(Guid topicId, Guid? sessionId) =>
+        Quiz.CheckAsync(topicId, sessionId, false, TestContext.Current.CancellationToken);
+
+    private Guid AddCheckTopic(params int[] difficulties)
+    {
+        attempts.KnownTopics.Add(CheckQuestionsTests.TopicId);
+        attempts.Questions.AddRange(CheckQuestionsTests.Pool(difficulties));
+        return CheckQuestionsTests.TopicId;
+    }
+
+    [Fact]
     public async Task Answer_IsGradedAndRecordedOnce()
     {
         var topicId = Guid.NewGuid();
@@ -380,6 +470,27 @@ public sealed class QuizTests
 
         public Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        private IReadOnlyList<Attempt>? winningChecks;
+
+        public void LoseNextChecksTo(IReadOnlyList<Attempt> checks) => winningChecks = checks;
+
+        public Task<IReadOnlyList<(Attempt Attempt, Question Question)>?> ChecksOfAsync(Guid sessionId, Guid topicId, CancellationToken cancellationToken)
+        {
+            var checks = Stored.Where(attempt => (attempt.SessionId, attempt.TopicId) == (sessionId, topicId) && attempt.CheckPosition is not null)
+                .OrderBy(attempt => attempt.CheckPosition)
+                .Select(attempt => (attempt, Questions.Single(question => question.Id == attempt.QuestionId)))
+                .ToList();
+            return Task.FromResult<IReadOnlyList<(Attempt, Question)>?>(checks.Count > 0 ? checks : null);
+        }
+
+        public Task<bool> TryAddChecksAsync(IReadOnlyList<Attempt> checks, CancellationToken cancellationToken)
+        {
+            var added = winningChecks is null;
+            Stored.AddRange(winningChecks ?? checks);
+            winningChecks = null;
+            return Task.FromResult(added);
+        }
 
         public void Add(Attempt attempt) => Stored.Add(attempt);
 

@@ -25,6 +25,12 @@ public interface IAttempts
     // #456: deliverable questions of the goal with a wrong last answer, the newest first.
     Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken);
 
+    // In their order, flagged ones only if answered. Null when the session has none on the topic.
+    Task<IReadOnlyList<(Attempt Attempt, Question Question)>?> ChecksOfAsync(Guid sessionId, Guid topicId, CancellationToken cancellationToken);
+
+    // All or none. False when the session has a set on the topic already.
+    Task<bool> TryAddChecksAsync(IReadOnlyList<Attempt> checks, CancellationToken cancellationToken);
+
     void Add(Attempt attempt);
 
     // False if another request answered the attempt first. Nothing of this one is stored then.

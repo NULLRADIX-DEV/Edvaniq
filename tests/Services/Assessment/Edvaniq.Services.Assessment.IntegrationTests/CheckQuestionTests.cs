@@ -33,7 +33,7 @@ public sealed class CheckQuestionTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal([1, 1, 2], questions.Select(question => question.GetProperty("difficulty").GetInt32()));
         Assert.Equal(3, questions.Select(question => question.GetProperty("questionId").GetGuid()).Distinct().Count());
         Assert.All(questions, question => Assert.Equal(
-            ["difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
+            ["answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order()));
         Assert.All(questions, question => Assert.False(Stored(question.GetProperty("id").GetGuid()).Answered));
         Assert.All(questions, question => Assert.Equal(
@@ -172,6 +172,218 @@ public sealed class CheckQuestionTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // #1164: a reload in the same session goes on with the same questions, the answered ones marked
+    [Fact]
+    public async Task SameSession_BringsTheSameQuestions_WithTheAnsweredOnesMarked()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 2, 3, 3);
+        var session = Guid.NewGuid();
+        var first = await CheckAsync(alice, topicId, session);
+        await AnswerAsync(alice, Ids(first)[0], option: 1);
+        await AnswerAsync(alice, Ids(first)[1], option: 0);
+
+        var again = await CheckAsync(alice, topicId, session);
+
+        Assert.Equal("ready", Status(again));
+        Assert.Equal(Shown(first), Shown(again));
+        Assert.Equal([(true, true), (true, false), (false, null)], Marks(again));
+        Assert.Equal(3, AttemptsOf(alice));
+    }
+
+    [Fact]
+    public async Task AnsweredBeforeTheReload_IsRecordedOnce_WhenSentAgain()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1);
+        var session = Guid.NewGuid();
+        await AnswerAllAsync(alice, await CheckAsync(alice, topicId, session));
+
+        var again = await CheckAsync(alice, topicId, session);
+        var ids = await AnswerAllAsync(alice, again);
+
+        Assert.Equal([(true, true), (true, true)], Marks(again));
+        Assert.All(ids, id => Assert.Single(Records(id)));
+        Assert.Equal(2, Records().Count(record => record.UserId == alice.Id));
+    }
+
+    [Fact]
+    public async Task AnotherSession_GetsItsOwnQuestions()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 1);
+        var first = await CheckAsync(alice, topicId, Guid.NewGuid());
+        await AnswerAllAsync(alice, first);
+
+        var second = await CheckAsync(alice, topicId, Guid.NewGuid());
+
+        Assert.Empty(Ids(first).Intersect(Ids(second)));
+        Assert.All(Marks(second), mark => Assert.Equal((false, null), mark));
+    }
+
+    // Alice's session id brings Bob nothing of hers, not on his topic and not on hers
+    [Fact]
+    public async Task SomeoneElsesSession_BringsNoneOfTheirQuestions()
+    {
+        var (alice, bob) = (User.New("alice"), User.New("bob"));
+        var aliceTopic = await AddTopicAsync(alice, 1, 1);
+        var bobTopic = await AddTopicAsync(bob, 1, 1);
+        var session = Guid.NewGuid();
+        var alices = await CheckAsync(alice, aliceTopic, session);
+
+        using var client = ClientFor(bob);
+        using var foreign = await client.PostAsJsonAsync(
+            "/check-questions", new { topicId = aliceTopic, sessionId = session, startedOnly = true }, TestContext.Current.CancellationToken);
+        var looked = await CheckAsync(bob, bobTopic, session, startedOnly: true);
+        var bobs = await CheckAsync(bob, bobTopic, session);
+
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        Assert.Equal("notStarted", Status(looked));
+        Assert.Empty(Ids(alices).Intersect(Ids(bobs)));
+        Assert.All(Ids(bobs), id => Assert.Equal(bob.Id, Stored(id).OwnerId));
+    }
+
+    // Every answer is compared whole: one set, the same questions in the same order for all
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    public async Task CallsAtTheSameTime_LeaveOneSet(int calls)
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 1, 1, 1, 1, 1, 1);
+        for (var round = 0; round < 10; round++)
+        {
+            var session = Guid.NewGuid();
+
+            var checks = await Task.WhenAll(Enumerable.Range(0, calls).Select(_ => CheckAsync(alice, topicId, session)));
+
+            Assert.All(checks, check => Assert.Equal("ready", Status(check)));
+            Assert.All(checks, check => Assert.Equal(Shown(checks[0]), Shown(check)));
+            Assert.Equal(3, Query(db => db.Attempts.IgnoreQueryFilters().Count(attempt => attempt.SessionId == session)));
+        }
+    }
+
+    [Fact]
+    public async Task StartedOnly_MakesNothing_AndFindsWhatIsThere()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 1);
+        var session = Guid.NewGuid();
+
+        var before = await CheckAsync(alice, topicId, session, startedOnly: true);
+        Assert.Equal("notStarted", Status(before));
+        Assert.Empty(Ids(before));
+        Assert.Equal(0, AttemptsOf(alice));
+
+        var made = await CheckAsync(alice, topicId, session);
+        Assert.Equal(Shown(made), Shown(await CheckAsync(alice, topicId, session, startedOnly: true)));
+    }
+
+    // A client from before #1164 sends neither field
+    [Fact]
+    public async Task WithoutSessionAndStartedOnly_EachCallIsANewSet()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1);
+        using var client = ClientFor(alice);
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await client.PostAsJsonAsync("/check-questions", new { topicId }, TestContext.Current.CancellationToken);
+            Assert.Equal("ready", Status(await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)));
+        }
+
+        Assert.Equal(4, AttemptsOf(alice));
+    }
+
+    // Rows from before the migration have no position and never come back as a set
+    [Fact]
+    public async Task AttemptsWithoutAPosition_AreNoSet()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1);
+        var session = Guid.NewGuid();
+        await ChangeAsync(db =>
+        {
+            foreach (var question in db.Questions.IgnoreQueryFilters().Where(question => question.TopicId == topicId).ToList())
+            {
+                db.Attempts.Add(Attempt.Ask(question, topicId, Seed.Now, session));
+            }
+        });
+
+        Assert.Equal("notStarted", Status(await CheckAsync(alice, topicId, session, startedOnly: true)));
+        Assert.Equal("ready", Status(await CheckAsync(alice, topicId, session)));
+        Assert.Equal(4, AttemptsOf(alice));
+    }
+
+    [Fact]
+    public async Task FlaggedMeanwhile_AnOpenOneGoes_AnAnsweredOneStays()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 1, 1);
+        var session = Guid.NewGuid();
+        var first = await CheckAsync(alice, topicId, session);
+        await AnswerAsync(alice, Ids(first)[0], option: 1);
+        await FlagAsync(QuestionIds(first)[0], QuestionIds(first)[1]);
+
+        var again = await CheckAsync(alice, topicId, session);
+
+        Assert.Equal([Ids(first)[0], Ids(first)[2]], Ids(again));
+        Assert.Equal([(true, true), (false, null)], Marks(again));
+    }
+
+    [Fact]
+    public async Task AllFlaggedWhileOpen_IsNotReady_AndMakesNoNewSet()
+    {
+        var alice = User.New("alice");
+        var topicId = await AddTopicAsync(alice, 1, 1, 1, 1, 1, 1);
+        var session = Guid.NewGuid();
+        await FlagAsync([.. QuestionIds(await CheckAsync(alice, topicId, session))]);
+
+        var again = await CheckAsync(alice, topicId, session);
+
+        Assert.Equal("notReady", Status(again));
+        Assert.Empty(Ids(again));
+        Assert.Equal(3, AttemptsOf(alice));
+    }
+
+    private async Task FlagAsync(params Guid[] questionIds) =>
+        await ChangeAsync(db =>
+        {
+            foreach (var question in db.Questions.IgnoreQueryFilters().Where(question => questionIds.Contains(question.Id)).ToList())
+            {
+                question.Flag(Seed.Now);
+            }
+        });
+
+    private async Task ChangeAsync(Action<AssessmentDbContext> change)
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
+        change(db);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private int AttemptsOf(User user) => Query(db => db.Attempts.IgnoreQueryFilters().Count(attempt => attempt.OwnerId == user.Id));
+
+    private static string? Status(JsonElement check) => check.GetProperty("status").GetString();
+
+    private static List<Guid> Ids(JsonElement check) => [.. check.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("id").GetGuid())];
+
+    private static List<Guid> QuestionIds(JsonElement check) =>
+        [.. check.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("questionId").GetGuid())];
+
+    private static List<(bool, bool?)> Marks(JsonElement check) =>
+        [.. check.GetProperty("questions").EnumerateArray().Select(question => (
+            question.GetProperty("answered").GetBoolean(),
+            question.GetProperty("correct") is { ValueKind: not JsonValueKind.Null } correct ? correct.GetBoolean() : (bool?)null))];
+
+    // Everything but the marks, in order
+    private static List<string> Shown(JsonElement check) =>
+        [.. check.GetProperty("questions").EnumerateArray().Select(question => string.Join('|', question.EnumerateObject()
+            .Where(property => property.Name is not ("answered" or "correct"))
+            .Select(property => property.Value.GetRawText())))];
+
     private sealed record User(string Id, string Token)
     {
         public static User New(string name)
@@ -211,10 +423,10 @@ public sealed class CheckQuestionTests(ServiceFactory service) : IClassFixture<S
         return client;
     }
 
-    private async Task<JsonElement> CheckAsync(User user, Guid topicId, Guid? sessionId = null)
+    private async Task<JsonElement> CheckAsync(User user, Guid topicId, Guid? sessionId = null, bool startedOnly = false)
     {
         using var client = ClientFor(user);
-        using var response = await client.PostAsJsonAsync("/check-questions", new { topicId, sessionId }, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsJsonAsync("/check-questions", new { topicId, sessionId, startedOnly }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
     }
@@ -230,6 +442,13 @@ public sealed class CheckQuestionTests(ServiceFactory service) : IClassFixture<S
         }
 
         return ids;
+    }
+
+    private async Task AnswerAsync(User user, Guid id, int option)
+    {
+        using var client = ClientFor(user);
+        using var response = await client.PostAsJsonAsync($"/attempts/{id}/answer", new { option, responseTimeMs = 0 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private Attempt Stored(Guid attemptId) =>

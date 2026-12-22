@@ -118,6 +118,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<DateTime>("AskedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CheckPosition")
+                        .HasColumnType("int");
+
                     b.Property<bool?>("Correct")
                         .HasColumnType("tinyint(1)");
 
@@ -158,6 +161,10 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.HasIndex("OwnerId");
 
                     b.HasIndex("QuizId");
+
+                    b.HasIndex("OwnerId", "SessionId", "TopicId", "CheckPosition")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Attempts_CheckPosition");
 
                     b.ToTable("Attempts");
                 });

@@ -30,6 +30,9 @@ public enum CheckOutcome
 
     // Fewer questions than a check needs, most likely because the pool comes some time after the topic.
     NotReady,
+
+    // Only looked for: the session has none on this topic yet.
+    NotStarted,
 }
 
 public sealed record Checked(CheckOutcome Outcome, IReadOnlyList<(Attempt Attempt, Question Question)> Asked);
