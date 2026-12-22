@@ -55,7 +55,8 @@
                       Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.Question:
-        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow="retried" OnMoved="MovedAsync" OnGone="Gone" />
+        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow="retried"
+                       Resume="resume" Draft="Draft" OnMoved="MovedAsync" OnGone="Gone" />
         break;
     case ViewState.Done:
         <section class="block-quiz-done" aria-labelledby="block-quiz-done-heading">
@@ -94,6 +95,10 @@
     [Parameter]
     public EventCallback OnTopicGone { get; set; }
 
+    // #398: keeps the open question when the login runs out
+    [Parameter]
+    public StepDraft? Draft { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private DocumentLookup documents = default!;
     private (Guid Topic, Guid Block)? loaded;
@@ -102,6 +107,7 @@
     private CallResult? openFailure;
     private string? loadTrace;
     private QuestionRun? run;
+    private QuestionDraft? resume;
     private bool poolTooSmall;
 
     // Opened again after a failure: the user did something, so the first question takes the focus. Never on the first load.
@@ -195,9 +201,14 @@
             run = new QuestionRun(opened.Questions.Select(question => new RunQuestion(question.Asked, question.Answered, question.Correct)));
             if (run.IsDone)
             {
+                Draft?.Take();
                 await FinishAsync(focus: retry);
+                return;
             }
 
+            // Only for the question still open, a sent one counts already
+            resume = Draft?.Take()?.Question is { } open && open.Asked.Id == run.Current.Id ? open with { Asked = run.Current } : null;
+            retried |= resume is not null;
             return;
         }
 
