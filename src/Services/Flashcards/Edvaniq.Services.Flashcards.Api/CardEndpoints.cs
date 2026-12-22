@@ -69,7 +69,8 @@ internal sealed record NewCard(Guid? TopicId, string? Front, string? Back, bool 
 
 internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
-internal sealed record CardResponse(Guid Id, Guid TopicId, string Front, string Back, Guid? PairId)
+internal sealed record CardResponse(Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber)
 {
-    public static CardResponse From(Card card) => new(card.Id, card.TopicId, card.Front, card.Back, card.PairId);
+    public static CardResponse From(Card card) =>
+        new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber);
 }

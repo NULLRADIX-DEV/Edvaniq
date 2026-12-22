@@ -20,6 +20,16 @@ internal static class Seed
         return card;
     }
 
+    public static async Task AddAnswerAsync(this ServiceFactory service, string owner)
+    {
+        var card = Card.Create(Guid.NewGuid(), owner, Guid.NewGuid(), "Was spaltet Licht?", "Wasser", Now);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.Cards.Add(card);
+        db.Answers.Add(Answer.Give(card, CardRating.Good, 1200, null, Now));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     public static async Task AddKnownTopicAsync(this ServiceFactory service, string owner)
     {
         var goal = Guid.NewGuid();
