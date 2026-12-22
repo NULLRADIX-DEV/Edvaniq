@@ -14,6 +14,10 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
     private static readonly Guid Subtopic = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
+    private static readonly Guid HiddenId = Guid.Parse("8c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+
+    private static readonly Guid OtherHiddenId = Guid.Parse("9d4e5f6a-7b8c-4d9e-8f0a-2b3c4d5e6f7a");
+
     private static readonly Guid Section = Guid.Parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
 
     [Fact]
@@ -111,6 +115,65 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} added at {WebShell.PhoneWidth} px");
     }
 
+    // #470: with others still hidden and as the last one
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HiddenTopic_ComesBack_ByKeyboard_OnAPhone(bool othersStayHidden)
+    {
+        var shown = false;
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser =>
+            AnswerShowAsync(browser, HiddenId, () => shown = true, () =>
+            [
+                .. Material.Topics,
+                Topic(HiddenId, "Zellatmung", hidden: !shown),
+                .. othersStayHidden ? [Topic(OtherHiddenId, "Zellteilung", hidden: true)] : Array.Empty<object>(),
+            ]));
+
+        await ShowByKeyboardAsync(page.Page, "Zellatmung");
+
+        await Assertions.Expect(page.Page.Locator(".directory-edit-status[role=status]")).ToContainTextAsync("„Zellatmung“ ist wieder eingeblendet.");
+        await Assertions.Expect(page.Page.Locator(".directory-list > li > .topic-entry > h2")).ToHaveTextAsync(["Photosynthese", "Zellatmung"]);
+        var topic = Toggle(page.Page, "Zellatmung");
+        await Assertions.Expect(topic).ToBeFocusedAsync();
+        var hidden = page.Page.Locator(".directory-hidden > h2 button");
+        if (othersStayHidden)
+        {
+            await Assertions.Expect(hidden).ToHaveTextAsync("Ausgeblendete Themen (1)");
+            await Assertions.Expect(hidden).ToHaveAttributeAsync("aria-expanded", "true");
+        }
+        else
+        {
+            await Assertions.Expect(hidden).ToHaveCountAsync(0);
+        }
+
+        await Assertions.Expect(topic).ToHaveAccessibleDescriptionAsync("85 %, sicher");
+        await Assertions.Expect(topic).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator(".standings-status")).ToBeEmptyAsync();
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} shown again at {WebShell.PhoneWidth} px");
+    }
+
+    // #470: a subtopic has no button while its topic is closed
+    [Fact]
+    public async Task HiddenSubtopic_ComesBack_AndTheFocusGoesToItsClosedTopic()
+    {
+        var shown = false;
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser =>
+            AnswerShowAsync(browser, HiddenId, () => shown = true, () =>
+            [
+                Topic(Material.TopicId, "Photosynthese", hidden: false, Topic(HiddenId, "Dunkelreaktion", hidden: !shown)),
+            ]));
+
+        await ShowByKeyboardAsync(page.Page, "Dunkelreaktion");
+
+        await Assertions.Expect(page.Page.Locator(".directory-edit-status[role=status]")).ToContainTextAsync("„Dunkelreaktion“ ist wieder eingeblendet.");
+        await Assertions.Expect(Toggle(page.Page, "Photosynthese")).ToBeFocusedAsync();
+        await page.Page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(Toggle(page.Page, "Dunkelreaktion")).ToHaveAccessibleDescriptionAsync("85 %, sicher");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} subtopic shown again at {WebShell.PhoneWidth} px");
+    }
+
     // #468: the state is text, at 320 px, with large text and in forced colors
     [Fact]
     public async Task Standing_IsReadWithTheTopic_AndSeenInForcedColors()
@@ -185,6 +248,46 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
     private static ILocator Toggle(IPage page, string name) =>
         page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = name, Exact = true });
+
+    private static object Topic(Guid id, string name, bool hidden, params object[] subtopics) =>
+        new { id, learningGoalId = Guid.Empty, name, documentId = (Guid?)null, position = 3, hidden, subtopics };
+
+    private static async Task ShowByKeyboardAsync(IPage page, string name)
+    {
+        await page.Locator(".directory-hidden > h2 button").FocusAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(Toggle(page, name)).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        var show = page.Locator("#hidden-topics .topic-show");
+        await AssertLargeEnoughAsync(show);
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(show).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+    }
+
+    // LearningEngine names the topic only from the second call after it came back
+    private static async Task AnswerShowAsync(IPage page, Guid id, Action show, Func<object[]> topics)
+    {
+        await AnswerAsync(page);
+        var (shown, calls) = (false, 0);
+        await page.RouteAsync("**/api/knowledge/topics?includeHidden=true", route => FulfillAsync(route, topics()));
+        await page.RouteAsync($"**/api/knowledge/topics/{id}/hidden", route =>
+        {
+            Assert.Equal("DELETE", route.Request.Method);
+            show();
+            shown = true;
+            return FulfillAsync(route, new { id, learningGoalId = Guid.Empty, name = "", position = 3, hidden = false });
+        });
+        await page.RouteAsync(Mastery, route => FulfillAsync(route, new
+        {
+            ruleVersion = 2,
+            topics = shown && ++calls > 1
+                ? new[] { new { topicId = id, mastery = 85, state = "secure", lastAnswerId = (Guid?)Material.AttemptId } }
+                : [],
+        }));
+    }
 
     // The visible topics of Material plus a hidden one, a key term, and one section on pages 3 to 4 of the document.
     internal static async Task AnswerAsync(IPage page)

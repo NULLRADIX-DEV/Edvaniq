@@ -1,8 +1,10 @@
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.JSInterop
 @implements IDisposable
 @inject ITopicDirectory Directory
 @inject ITopicEntries Entries
 @inject ILearningGoals Goals
+@inject IServiceProvider Services
 @inject IJSRuntime JS
 
 @* All topics on two levels, each opens to its key terms, its sources and what the user can do with it (#295). Hidden ones
@@ -116,7 +118,7 @@
 
     @if (topics.Count > 0 || hidden.Count > 0)
     {
-        <TopicStandings OnLoaded="TakeStandings" />
+        <TopicStandings @ref="standingsLoader" OnLoaded="TakeStandings" />
     }
 
     @if (topics.Count > 0)
@@ -218,7 +220,14 @@
     private IReadOnlyList<HiddenEntry> hidden = [];
 
     // From LearningEngine by topic, kept over a hide, the undo needs it again.
-    private IReadOnlyDictionary<Guid, TopicProgress> standings = new Dictionary<Guid, TopicProgress>();
+    private readonly Dictionary<Guid, TopicProgress> standings = [];
+    private TopicStandings? standingsLoader;
+
+    // shown again, still without a standing
+    private const int StandingTries = 3;
+    private readonly HashSet<Guid> awaited = [];
+    private int triesLeft;
+    private bool catchingUp;
 
     private IReadOnlyList<DocumentInfo> documents = [];
     private IReadOnlyList<LearningGoalInfo> goals = [];
@@ -254,7 +263,53 @@
 
     protected override Task OnInitializedAsync() => LoadAsync(quiet: false);
 
-    private void TakeStandings(IReadOnlyList<TopicProgress> loaded) => standings = loaded.ToDictionary(topic => topic.TopicId);
+    // LearningEngine may still leave out a topic already back
+    private void TakeStandings(IReadOnlyList<TopicProgress> loaded)
+    {
+        foreach (var topic in loaded)
+        {
+            standings[topic.TopicId] = topic;
+        }
+    }
+
+    // LearningEngine hears of it a moment later, another topic joins the running loop
+    private async Task CatchUpStandingAsync(Guid id)
+    {
+        awaited.Add(id);
+        triesLeft = StandingTries;
+        if (catchingUp)
+        {
+            return;
+        }
+
+        catchingUp = true;
+        var token = life.Token;
+        var timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
+        var wait = TimeSpan.Zero;
+        try
+        {
+            while (!awaited.All(standings.ContainsKey))
+            {
+                triesLeft--;
+                var pause = standingsLoader is null ? null : await standingsLoader.ReloadQuietlyAsync();
+                if (triesLeft == 0 || awaited.All(standings.ContainsKey))
+                {
+                    break;
+                }
+
+                wait = timing.Retry(wait);
+                await Task.Delay(pause ?? wait, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            awaited.Clear();
+            catchingUp = false;
+        }
+    }
 
     // The button has the focus and stays while it runs.
     private async Task RetryLoadAsync()
@@ -412,7 +467,11 @@
             {
                 editMessage = TopicEditTexts.With(FeedbackTexts.TopicEditing.Shown, name);
                 await LoadAsync(quiet: true);
-                FocusTopic(id);
+
+                // the button of a subtopic is only there while its topic is open
+                var upper = topics.FirstOrDefault(topic => topic.Subtopics.Any(subtopic => subtopic.Id == id));
+                FocusTopic(upper is not null && entries.GetValueOrDefault(upper.Id) is not { IsOpen: true } ? upper.Id : id);
+                _ = CatchUpStandingAsync(id);
             },
             () => ShowAsync(id, name));
 

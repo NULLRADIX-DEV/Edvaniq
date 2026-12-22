@@ -120,6 +120,8 @@
 
     private ElementReference toggle;
 
+    public bool IsOpen => open;
+
     // Back to the topic after a change somewhere else, undoing a hide for instance.
     public ValueTask FocusAsync() => toggle.FocusAsync();
 

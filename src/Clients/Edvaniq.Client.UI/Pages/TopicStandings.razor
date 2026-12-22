@@ -43,6 +43,31 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // changes nothing if it fails, returns the pause a limit asks for
+    public async Task<TimeSpan?> ReloadQuietlyAsync()
+    {
+        if (life.IsCancellationRequested || state != LoadState.Done)
+        {
+            // a hint on screen has its own button
+            return null;
+        }
+
+        try
+        {
+            var outcome = await Learning.ListAsync(life.Token);
+            if (outcome.Result == CallResult.Ok && !life.IsCancellationRequested)
+            {
+                await OnLoaded.InvokeAsync(outcome.Value!);
+            }
+
+            return outcome.RetryAfter;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     private async Task RetryAsync()
     {
         await LoadAsync();

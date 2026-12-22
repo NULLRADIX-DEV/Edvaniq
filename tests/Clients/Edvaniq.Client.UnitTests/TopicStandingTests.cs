@@ -21,6 +21,8 @@ public sealed class TopicStandingTests : BunitContext
     private static readonly AnswerSyncTiming Patient = new(TimeSpan.FromMilliseconds(5), TimeSpan.FromSeconds(30));
     private static readonly AnswerSyncTiming Fast = new(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(50));
 
+    private static readonly RetryTiming Quick = RetryTiming.Default with { Interval = TimeSpan.FromMilliseconds(20) };
+
     private static readonly Guid Upper = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
     private static readonly Guid Lower = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     private static readonly Guid HiddenTopic = Guid.Parse("8c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
@@ -36,6 +38,7 @@ public sealed class TopicStandingTests : BunitContext
     };
 
     private readonly FakeLearningProgress progress = new();
+    private readonly FakeTopicEntries entries = new();
 
     // The state is LearningEngine's even where the number alone would say something else.
     [Theory]
@@ -182,6 +185,105 @@ public sealed class TopicStandingTests : BunitContext
         Assert.Equal(calls, gate.Calls);
     }
 
+    // #470: LearningEngine hears of the change a moment later
+    [Fact]
+    public void ShownAgain_GetsItsStanding_OnTheSecondTry_AndTheOthersStay()
+    {
+        progress
+            .Answer(new TopicProgress(Upper, 62, TopicState.Building, Answer))
+            .Answer()
+            .Answer(new TopicProgress(HiddenTopic, 85, TopicState.Secure, Answer));
+        var page = RenderPage(progress, timing: Quick);
+
+        ShowAgain(page, "Zellatmung");
+
+        page.WaitForAssertion(() => Assert.Equal("85 %, sicher", Standing(page, "Zellatmung")), Wait);
+        Assert.Equal("62 %, im Aufbau", Standing(page, "Photosynthese"));
+        Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
+        Assert.Equal(3, progress.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShownAgain_WithoutAStanding_StopsAfterThreeTries_AndSaysNothing(bool reachable)
+    {
+        progress
+            .Answer(new TopicProgress(Upper, 62, TopicState.Building, Answer))
+            .Answer(reachable ? CallOutcome<IReadOnlyList<TopicProgress>>.Ok([]) : CallOutcome<IReadOnlyList<TopicProgress>>.Failed(TraceId));
+        var page = RenderPage(progress, timing: Quick);
+
+        ShowAgain(page, "Zellatmung");
+
+        Assert.True(SpinWait.SpinUntil(() => progress.Calls == 4, Wait));
+        Thread.Sleep(200);
+        Assert.Equal(4, progress.Calls);
+        Assert.False(Toggle(page, "Zellatmung").HasAttribute("aria-describedby"));
+        Assert.Equal("62 %, im Aufbau", Standing(page, "Photosynthese"));
+        Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
+    }
+
+    [Fact]
+    public void ShownAgain_AtALimit_WaitsAsLongAsItSays()
+    {
+        progress
+            .Answer()
+            .Answer(new CallOutcome<IReadOnlyList<TopicProgress>>(CallResult.Limited, RetryAfter: TimeSpan.FromSeconds(1)))
+            .Answer(new TopicProgress(HiddenTopic, 85, TopicState.Secure, Answer));
+        var page = RenderPage(progress, timing: Quick);
+
+        ShowAgain(page, "Zellatmung");
+        Thread.Sleep(300);
+
+        Assert.Equal(2, progress.Calls);
+        Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
+        page.WaitForAssertion(() => Assert.Equal("85 %, sicher", Standing(page, "Zellatmung")), Wait);
+    }
+
+    [Fact]
+    public void SubtopicShownAgain_HasItsStanding_OnceItsTopicOpens()
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([new(Upper, "Photosynthese", [new(Lower, "Lichtreaktion", Hidden: true)])]);
+        progress.Answer().Answer().Answer(new TopicProgress(Lower, 30, TopicState.Weakness, Answer));
+        var page = RenderPage(progress, timing: Quick);
+
+        ShowAgain(page, "Lichtreaktion");
+        Assert.True(SpinWait.SpinUntil(() => progress.Calls == 3, Wait));
+        Toggle(page, "Photosynthese").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("30 %, Schwäche", Standing(page, "Lichtreaktion")), Wait);
+    }
+
+    // One call for the first, then three more for both
+    [Fact]
+    public void TwoShownAgain_ShareOneLoop()
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+            [new(HiddenTopic, "Zellatmung", [], Hidden: true), new(Upper, "Photosynthese", [], Hidden: true)]);
+        var page = RenderPage(progress, timing: Quick with { Interval = TimeSpan.FromMilliseconds(500) });
+
+        ShowAgain(page, "Zellatmung");
+        ShowAgain(page, "Photosynthese");
+
+        Assert.Equal(2, progress.Calls);
+        Assert.True(SpinWait.SpinUntil(() => progress.Calls == 5, Wait));
+        Thread.Sleep(1500);
+        Assert.Equal(5, progress.Calls);
+    }
+
+    [Fact]
+    public async Task LeavingThePage_StopsAskingForTheOneShownAgain()
+    {
+        var page = RenderPage(progress, timing: Quick with { Interval = TimeSpan.FromMilliseconds(300) });
+        ShowAgain(page, "Zellatmung");
+        Assert.Equal(2, progress.Calls);
+
+        await DisposeComponentsAsync();
+        await Task.Delay(600, Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, progress.Calls);
+    }
+
     private static AnswerSync Pending(ILearningProgress progress, AnswerSyncTiming timing)
     {
         var sync = new AnswerSync(progress, timing: timing);
@@ -189,16 +291,37 @@ public sealed class TopicStandingTests : BunitContext
         return sync;
     }
 
-    private IRenderedComponent<TopicDirectory> RenderPage(ILearningProgress learning, AnswerSync? sync = null)
+    private IRenderedComponent<TopicDirectory> RenderPage(ILearningProgress learning, AnswerSync? sync = null, RetryTiming? timing = null)
     {
+        entries.OnChange = (_, id) => directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+        [
+            .. directory.Topics.Value!.Select(topic => topic with
+            {
+                Hidden = topic.Hidden && topic.Id != id,
+                Subtopics = [.. topic.Subtopics.Select(subtopic => subtopic with { Hidden = subtopic.Hidden && subtopic.Id != id })],
+            }),
+        ]);
+        Services.AddSingleton(timing ?? RetryTiming.Default);
         Services.AddSingleton<ITopicDirectory>(directory);
-        Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        Services.AddSingleton<ITopicEntries>(entries);
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(learning);
         Services.AddSingleton(sync ?? new AnswerSync(learning));
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<TopicDirectory>();
+    }
+
+    private static void ShowAgain(IRenderedComponent<TopicDirectory> page, string name)
+    {
+        var hidden = page.Find(".directory-hidden h2 button");
+        if (hidden.GetAttribute("aria-expanded") == "false")
+        {
+            hidden.Click();
+        }
+
+        Toggle(page, name).Click();
+        page.Find($"#{Toggle(page, name).GetAttribute("aria-controls")} .topic-show").Click();
     }
 
     // Through the description of the button, the way a screen reader gets it.
