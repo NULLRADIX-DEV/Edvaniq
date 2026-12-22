@@ -1,6 +1,6 @@
 """Starts every process of compose.yml with made-up secrets and nothing it could reach, then looks for them.
 
-canary.py <docker compose config as json, without resolved env files>
+canary.py <docker compose config as json, each env file resolved to ENV_FILE_...=its name>
 
 Fails if a secret shows up in a log or an answer. Prints the name of the setting, never its value.
 """
@@ -20,7 +20,10 @@ DEADLINE = 90
 
 
 def docker(*arguments, check=True):
-    return subprocess.run(["docker", *arguments], capture_output=True, text=True, encoding="utf8", errors="replace", check=check)
+    done = subprocess.run(["docker", *arguments], capture_output=True, text=True, encoding="utf8", errors="replace", check=False)
+    if check and done.returncode:
+        raise RuntimeError(f"docker {arguments[0]} failed: {done.stderr.strip()}")
+    return done
 
 
 def signing_key():
@@ -53,9 +56,13 @@ def settings_of(file, broken):
 
 
 def start(name, service, folder, command=None, broken=False):
-    settings, hidden = {key: value or "" for key, value in service.get("environment", {}).items()}, {}
-    for entry in service["env_file"]:
-        more, secret = settings_of(os.path.basename(entry["path"]), broken)
+    settings, hidden = {}, {}
+    files = [value for key, value in service["environment"].items() if key.startswith("ENV_FILE_")]
+    if not files:
+        raise ValueError(f"{name} names no env file")
+    settings.update((key, value or "") for key, value in service["environment"].items() if not key.startswith("ENV_FILE_"))
+    for file in files:
+        more, secret = settings_of(file, broken)
         settings.update(more)
         hidden.update(secret)
     path = os.path.join(folder, f"{name}.env")
