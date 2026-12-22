@@ -57,10 +57,13 @@ internal static class SessionEndpoints
                 ? Results.Ok(SessionResponse.From(active, existing: true))
                 : Results.NoContent());
 
-        // Another user's session is a 404 like one that isn't there.
-        group.MapGet("/{id:guid}", async (Guid id, ISessions sessions, CancellationToken cancellationToken) =>
+        // Another user's session is a 404 like a missing one, only here TopicRemoved is filled
+        group.MapGet("/{id:guid}", async (Guid id, ISessions sessions, IKnownTopics knownTopics, CancellationToken cancellationToken) =>
             await sessions.FindAsync(id, cancellationToken) is { } session
-                ? Results.Ok(SessionResponse.From(session, existing: true))
+                ? Results.Ok(SessionResponse.From(session, existing: true) with
+                {
+                    TopicRemoved = !await knownTopics.KnowsTopicOfAsync(session, cancellationToken),
+                })
                 : Results.NotFound());
 
         // What an ended session brought (#403), finished or broken off, counted for its block up to it. 409 while it
@@ -152,7 +155,8 @@ internal sealed record SessionResponse(
     int CurrentStep,
     string Outcome,
     int ActiveSeconds,
-    bool Bonus)
+    bool Bonus,
+    bool? TopicRemoved = null)
 {
     public static SessionResponse From(Session session, bool existing) =>
         new(

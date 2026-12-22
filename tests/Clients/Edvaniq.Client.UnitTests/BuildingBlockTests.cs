@@ -47,6 +47,26 @@ public sealed class TextFieldTests : BunitContext
         Assert.Equal("true", field.Find("#mail-error svg").GetAttribute("aria-hidden"));
     }
 
+    // #315: a note outside the field is read with it, after hint and error
+    [Fact]
+    public void AlsoDescribedBy_IsReadWithTheField()
+    {
+        var field = Render<TextField>(parameters => parameters
+            .Add(p => p.Id, "goal").Add(p => p.Label, "Ziel")
+            .Add(p => p.Hint, "Freiwillig.").Add(p => p.Error, "Zu lang.").Add(p => p.AlsoDescribedBy, "goal-note"));
+
+        Assert.Equal("goal-hint goal-error goal-note", field.Find("input").GetAttribute("aria-describedby"));
+    }
+
+    [Fact]
+    public void FieldNote_IsPlainTextWithItsId()
+    {
+        var note = Render<FieldNote>(parameters => parameters.Add(p => p.Id, "goal-note").Add(p => p.Text, "<b>Kein</b> Name."));
+
+        Assert.Equal("<b>Kein</b> Name.", note.Find("p#goal-note").TextContent);
+        Assert.Empty(note.FindAll("b"));
+    }
+
     [Fact]
     public void Value_BindsOnChange_AndOtherAttributesReachTheInput()
     {

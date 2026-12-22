@@ -48,6 +48,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Microsoft.AspNetCore.Components.WebAssembly.Server` | MIT | Web-Host |
 | `Microsoft.AspNetCore.Components.WebView.Maui` | MIT | MAUI-App |
 | `Microsoft.AspNetCore.Mvc.Testing` | MIT | Integrationstests |
+| `Microsoft.Bcl.Cryptography` | MIT | über die Token-Prüfung. Fest auf eine Version ab 10.0.16 gesetzt wegen GHSA-jhxf-6qff-p2jg. |
 | `Microsoft.EntityFrameworkCore` | MIT | EF Core, Version zentral festgelegt |
 | `Microsoft.EntityFrameworkCore.Design` | MIT | Migrationen |
 | `Microsoft.EntityFrameworkCore.Relational` | MIT | EF Core, Version zentral festgelegt |
@@ -59,6 +60,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Microsoft.Extensions.Logging.Debug` | MIT | MAUI-App |
 | `Microsoft.Extensions.ServiceDiscovery` | MIT | ServiceDefaults |
 | `Microsoft.Extensions.ServiceDiscovery.Yarp` | MIT | Gateway, Web-Host |
+| `Microsoft.Extensions.Validation` | MIT | über die Formulare der UI-Bibliothek. Fest auf eine Version ab 10.0.16 gesetzt wegen GHSA-rqwp-67g9-2w53. |
 | `Microsoft.IdentityModel.JsonWebTokens` | MIT | Tokens in Tests |
 | `Microsoft.Maui.Controls` | MIT | MAUI-App |
 | `Microsoft.Playwright` | MIT | Steuert den Browser der Barrierefreiheits-Tests, nur Tests. Bringt Playwright (Apache-2.0) und Node.js (MIT) mit. |
@@ -76,6 +78,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Testcontainers.Nats` | MIT | NATS in den Integrationstests |
 | `xunit.v3.extensibility.core` | Apache-2.0 | Tests |
 | `xunit.v3.mtp-v2` | Apache-2.0 | Tests |
+| `YamlDotNet` | MIT | über Aspire, nur im AppHost und in Tests. Fest auf eine Version ab 18.1.2 gesetzt wegen GHSA-r5w3-c3gf-w53h. |
 | `Yarp.ReverseProxy` | MIT | Gateway, Web-Host |
 
 ### Indirekte NuGet-Pakete

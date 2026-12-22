@@ -9,6 +9,7 @@
         @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
         @if (RendererInfo.IsInteractive)
         {
+            <SessionEndedNote Reason="@Ended" />
             <TodayPlanView />
             <p><a href="plan">@FeedbackTexts.Plan.WeekLink</a></p>
         }
@@ -21,3 +22,9 @@
         <p>Edvaniq ist noch im Aufbau. Bald planst du hier deine Lernziele und siehst, was heute dran ist.</p>
     </NotAuthorized>
 </AuthorizeView>
+
+@code {
+    // #402: only SessionEndedNote reads it, and only its one fixed value
+    [SupplyParameterFromQuery(Name = SessionEndedNote.Query)]
+    public string? Ended { get; set; }
+}

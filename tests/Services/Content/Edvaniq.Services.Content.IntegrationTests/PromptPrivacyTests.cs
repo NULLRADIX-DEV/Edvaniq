@@ -108,8 +108,7 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
             .Select(type => (type, type.GetField("Task", BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() as string
                 ?? throw new InvalidOperationException($"{type.Name} has a PromptVersion but no Task its system prompt starts with.")))];
 
-    // Splits the document as the worker does, analyzes it, lets Knowledge take the topics over and fills the pools. Then
-    // asks for the summary of the first topic (#344) and lets the worker write it.
+    // Runs every prompt once like the worker: analysis, pools, a summary and an outline.
     private async Task AnalyzeWithQuestionsAsync(HttpClient client, string user, Guid id)
     {
         var chat = ai.Services.GetRequiredService<IChatClient>();
@@ -126,6 +125,11 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
         await ActivatorUtilities.CreateInstance<SummaryWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
         var summary = await client.GetFromJsonAsync<JsonElement>($"/topics/{topic.Id}/summaries/short", TestContext.Current.CancellationToken);
         Assert.Equal("ready", summary.GetProperty("status").GetString());
+
+        using var outline = await client.PostAsJsonAsync(
+            "/outlines", new { learningGoalId = service.Planning.GoalOf(user), subject = "Biologie", weeks = 2 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Accepted, outline.StatusCode);
+        await ActivatorUtilities.CreateInstance<OutlineWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<List<T>> OutboxAsync<T>(Guid documentId)

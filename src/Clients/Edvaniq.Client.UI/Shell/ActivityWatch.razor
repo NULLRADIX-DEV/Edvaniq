@@ -1,0 +1,86 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* #399: renders nothing, tells now and then that the user is doing something *@
+
+@code {
+    public const string Module = "./_content/Edvaniq.Client.UI/activity-watch.js";
+
+    public static readonly TimeSpan Quiet = TimeSpan.FromSeconds(30);
+
+    // No EventCallback, a signal must not render the page anew
+    [Parameter]
+    public Action? OnActivity { get; set; }
+
+    private DotNetObjectReference<ActivityWatch>? self;
+    private IJSObjectReference? module;
+    private IJSObjectReference? watch;
+    private bool disposed;
+
+    // Prerendered there is no script to listen with yet
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        self = DotNetObjectReference.Create(this);
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+            watch = await module.InvokeAsync<IJSObjectReference>("watch", self, Quiet.TotalMilliseconds);
+        }
+        catch (JSException)
+        {
+            // Without the watch only starting, moving on and ending count.
+        }
+
+        if (disposed)
+        {
+            await StopAsync();
+        }
+    }
+
+    [JSInvokable]
+    public void Active()
+    {
+        if (!disposed)
+        {
+            OnActivity?.Invoke();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await StopAsync();
+    }
+
+    private async ValueTask StopAsync()
+    {
+        try
+        {
+            if (watch is not null)
+            {
+                await watch.InvokeVoidAsync("stop");
+                await watch.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone, and its listener with it.
+        }
+
+        watch = null;
+        module = null;
+        self?.Dispose();
+        self = null;
+    }
+}

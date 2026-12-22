@@ -28,7 +28,9 @@
     {
         <form class="topic-form" @onsubmit="SubmitAsync" @onkeydown="KeyAsync" novalidate>
             <TextField @ref="field" Id="@FieldId" Label="@(form == Form.Rename ? FeedbackTexts.TopicEditing.NewNameLabel : FeedbackTexts.TopicEditing.SubtopicNameLabel)"
-                       Value="@name" ValueChanged="value => name = value" Error="@fieldError" Required="true" Immediate="true" autocomplete="off" />
+                       Value="@name" ValueChanged="value => name = value" Error="@fieldError" Required="true" Immediate="true"
+                       AlsoDescribedBy="@NoteId" autocomplete="off" />
+            <FieldNote Id="@NoteId" Text="@FeedbackTexts.PersonalData.Note" />
             <div class="topic-form-actions">
                 @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
                 <button type="submit" class="button">@(form == Form.Rename ? FeedbackTexts.TopicEditing.Save : FeedbackTexts.TopicEditing.Add)</button>
@@ -96,6 +98,8 @@
     public EventCallback OnReload { get; set; }
 
     private string FieldId => $"{(form == Form.Rename ? "rename" : "subtopic")}-{TopicId:N}";
+
+    private string NoteId => $"{FieldId}-note";
 
     private void Open(Form which)
     {

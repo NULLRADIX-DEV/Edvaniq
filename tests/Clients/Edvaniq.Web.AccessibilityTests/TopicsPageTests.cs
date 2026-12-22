@@ -111,10 +111,59 @@ public sealed class TopicsPageTests(WebShell shell)
                 documents: [new[] { Material.Document("Failed", "Die Analyse ist gerade nicht möglich. Versuch es gleich noch einmal.") }],
                 topics: [Array.Empty<object>()]));
         await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("hat nicht geklappt");
-        await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Erneut analysieren" })).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Erneut analysieren", Exact = true })).ToBeVisibleAsync();
 
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with a failed analysis at {width} px");
+    }
+
+    // #285 AC1, AC2, AC5: the list reads on a phone, its retry is big enough and works by keyboard
+    [Fact]
+    public async Task MaterialList_OnAPhone_RetriesAnOlderDocument_ByKeyboard()
+    {
+        var olderId = Guid.Parse("7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e02");
+        object Older(string status, string? reason = null) => new
+        {
+            id = olderId,
+            title = $"Mitschrift {Material.LongWord}",
+            status,
+            failureReason = reason,
+            createdAt = new DateTime(2026, 11, 10, 9, 0, 0, DateTimeKind.Utc),
+            source = "File",
+            format = "Docx",
+        };
+        var retried = new List<string>();
+        await using var page = await shell.OpenSignedInAsync("/themen", WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await Material.AnswerAsync(
+                browser,
+                documents:
+                [
+                    new[] { Material.Document("Ready"), Older("Failed", "Die KI war gerade nicht erreichbar.") },
+                    new[] { Material.Document("Ready"), Older("Analyzing") },
+                    new[] { Material.Document("Ready"), Older("Ready") },
+                ],
+                topics: [Material.Topics]);
+            await Material.AnswerRetryAsync(browser, Older("Uploaded"), retried);
+        });
+        var items = page.Page.Locator(".material-list > li");
+        await Assertions.Expect(items).ToHaveCountAsync(2);
+        await Assertions.Expect(items.Nth(0)).ToContainTextAsync("Eingefügter Text");
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Word-Dokument");
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Fehlgeschlagen");
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Die KI war gerade nicht erreichbar.");
+        var retry = items.Nth(1).Locator("button.material-retry");
+        await Assertions.Expect(retry).ToHaveAccessibleNameAsync($"Erneut analysieren: Mitschrift {Material.LongWord}");
+        await AssertLargeEnoughAsync(retry);
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, "/themen with a list of material");
+
+        await retry.FocusAsync();
+        await page.Page.Keyboard.PressAsync("Enter");
+
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Bereit", new LocatorAssertionsToContainTextOptions { Timeout = 15_000 });
+        await Assertions.Expect(items.Nth(1).GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        Assert.Equal([olderId.ToString()], retried);
     }
 
     // #307: Content's 429 says why in its title. The alert of the form shows the sentence, the text stays for later.

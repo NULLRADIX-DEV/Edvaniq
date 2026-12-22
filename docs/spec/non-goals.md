@@ -184,7 +184,7 @@ Ein Quiz stellt Fragen aus dem Fragenpool als Single Choice, Multiple Choice und
 
 ### MVP12 Quizgenerierung
 
-Je Thema entsteht im Hintergrund ein Fragenpool mit 15 bis 20 Fragen der Schwierigkeit 1 bis 3, geprüft auf Schema, eindeutige Lösung und Duplikate. Bei knappem Bestand wird nachgeneriert (M3).
+Je Thema entsteht im Hintergrund ein Fragenpool mit 5 bis 20 Fragen der Schwierigkeit 1 bis 3, je nach Menge des Materials, geprüft auf Schema, eindeutige Lösung und Duplikate. Bei knappem Bestand wird nachgeneriert (M3).
 
 | Nicht im MVP | Wohin |
 |---|---|

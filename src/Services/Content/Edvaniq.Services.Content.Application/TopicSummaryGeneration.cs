@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using Edvaniq.Services.Content.Domain;
 
@@ -9,7 +11,7 @@ namespace Edvaniq.Services.Content.Application;
 // rests on, those become the sources. The prompt names the frame of words the check holds it to, worked out from the
 // material, so a model that does what it is told passes. A text well outside that frame, or without a source from the
 // material, doesn't hold up.
-public static class TopicSummaryGeneration
+public static partial class TopicSummaryGeneration
 {
     // The first line of the system message. The simulated provider tells the task by it.
     public const string Task = "edvaniq:summary";
@@ -139,12 +141,67 @@ public static class TopicSummaryGeneration
 
     public static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    // Paragraphs stay, everything else in a paragraph goes on one line.
-    private static string Clean(string text) =>
-        string.Join("\n\n", text.Replace("\r", "", StringComparison.Ordinal)
+    // Paragraphs stay, each on one line. Code between fences keeps its lines.
+    private static string Clean(string text)
+    {
+        var lines = text.Replace("\r", "", StringComparison.Ordinal).Split('\n');
+        var parts = new List<string>();
+        var before = 0;
+        var openEnded = int.MaxValue;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            // a fence as long as one that never closed doesn't close either, no need to look again
+            if (Fence().Match(lines[index]) is not { Success: true } fence || fence.Groups["ticks"].Length >= openEnded)
+            {
+                continue;
+            }
+
+            var ticks = fence.Groups["ticks"].Value;
+            var end = Array.FindIndex(lines, index + 1, line => Closes(line, ticks.Length));
+            if (end < 0)
+            {
+                openEnded = ticks.Length;
+                continue;
+            }
+
+            parts.AddRange(Paragraphs(lines[before..index]));
+            var indent = fence.Groups["indent"].Length;
+            var code = lines[(index + 1)..end].Select(line => WebUtility.HtmlDecode(Outdented(line, indent)).TrimEnd());
+            parts.Add(string.Join('\n', [ticks + PromptMaterial.Line(fence.Groups["info"].Value), .. code, ticks]));
+            index = end;
+            before = end + 1;
+        }
+
+        parts.AddRange(Paragraphs(lines[before..]));
+        return string.Join("\n\n", parts);
+    }
+
+    private static IEnumerable<string> Paragraphs(string[] lines) =>
+        string.Join('\n', lines)
             .Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
             .Select(PromptMaterial.Line)
-            .Where(paragraph => paragraph.Length > 0));
+            .Where(paragraph => paragraph.Length > 0);
+
+    private static bool Closes(string line, int ticks)
+    {
+        var fence = line.Trim();
+        return fence.Length >= ticks && fence.All(character => character == '`') && line.Length - line.TrimStart(' ').Length <= 3;
+    }
+
+    // the indentation of the fence is not part of the code
+    private static string Outdented(string line, int indent)
+    {
+        var spaces = 0;
+        while (spaces < indent && spaces < line.Length && line[spaces] == ' ')
+        {
+            spaces++;
+        }
+
+        return line[spaces..];
+    }
+
+    [GeneratedRegex("^(?<indent> {0,3})(?<ticks>`{3,})(?<info>[^`]*)$")]
+    private static partial Regex Fence();
 }
 
 // A summary that passed the check. Used are the sections it rests on, from 0.

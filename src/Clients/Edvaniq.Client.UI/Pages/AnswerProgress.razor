@@ -9,7 +9,7 @@
         @if (standing is not null)
         {
             <p class="answer-progress-value">
-                <strong>@standing.Mastery %</strong>@(StateOf(standing.State) is { } state ? $", {state}" : "")
+                <strong>@standing.Mastery %</strong>@(FeedbackTexts.Progress.StateOf(standing.State) is { } state ? $", {state}" : "")
             </p>
         }
         else if (late)
@@ -88,15 +88,6 @@
         standing = result.Topics?.FirstOrDefault(topic => topic.TopicId == TopicId && topic.LastAnswerId == answer);
         late = standing is null;
     }
-
-    private static string? StateOf(TopicState? state) => state switch
-    {
-        TopicState.New => FeedbackTexts.Progress.New,
-        TopicState.Weakness => FeedbackTexts.Progress.Weakness,
-        TopicState.Building => FeedbackTexts.Progress.Building,
-        TopicState.Secure => FeedbackTexts.Progress.Secure,
-        _ => null,
-    };
 
     public void Dispose()
     {

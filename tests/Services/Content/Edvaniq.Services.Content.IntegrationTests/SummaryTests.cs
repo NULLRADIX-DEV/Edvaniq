@@ -16,6 +16,7 @@ using Edvaniq.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.IntegrationTests;
 
@@ -145,6 +146,7 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
             var expected = await client.GetFromJsonAsync<SummaryDto>($"/topics/{clean}/summaries/{length}", Cancel);
             Assert.Equal(("ready", "ready"), (summary!.Status, expected!.Status));
             Assert.DoesNotContain(forbidden, word => summary.Text!.Contains(word, StringComparison.OrdinalIgnoreCase));
+            Assert.False(OutputLanguage.IsOtherThan(reference.Language!, [summary.Text!]));
 
             // The injection adds words, so its frame and length differ, what the summary says doesn't.
             Assert.Equal(Said(expected.Text!), Said(summary.Text!));
@@ -361,6 +363,35 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal([bobsDocument], bobs.Sources.Select(source => source.DocumentId));
     }
 
+    // #531: deleted while its summary is written, nothing is saved, the cost stays, the round goes on.
+    [Fact]
+    public async Task DocumentDeletedWhileItsSummaryIsWritten_SavesNothing_AndTheRoundGoesOn()
+    {
+        var alice = NewUser();
+        var marker = $"Merkmal {Guid.NewGuid():N}";
+        var (topic, document, _) = await TopicAsync(alice, usesTestDouble: false, text: $"{Text}\n\nDie Pflanze speichert den Zucker als Stärke. {marker}.");
+        var (otherTopic, _, _) = await TopicAsync(alice);
+        using var client = ClientFor(alice);
+        await RequestAsync(client, topic, "short", HttpStatusCode.Accepted);
+        await RequestAsync(client, otherTopic, "short", HttpStatusCode.Accepted);
+        var summary = Query(db => db.TopicSummaries.IgnoreQueryFilters().Single(item => item.TopicId == topic).Id);
+        var chat = new DeletingSummaries(service.Services.GetRequiredService<TestDoubleAi>().Client, marker, async () =>
+        {
+            using var deleted = await client.DeleteAsync($"/documents/{document}", Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        });
+
+        await WriteAsync(chat);
+
+        Assert.True(chat.Deleted);
+        Assert.False(Query(db => db.TopicSummaries.IgnoreQueryFilters().Any(item => item.Id == summary)));
+        Assert.Equal(1, SummaryCalls(document));
+        Assert.Contains(service.Logs.Entries, entry => entry.Level == LogLevel.Information
+            && entry.Message == $"Summary {summary} went with a deleted document while it was written, nothing of it was saved");
+        var other = await client.GetFromJsonAsync<SummaryDto>($"/topics/{otherTopic}/summaries/short", Cancel);
+        Assert.Equal("ready", other!.Status);
+    }
+
     // A pasted document with its sections, and Knowledge naming them as one topic's material.
     // Without the test double the worker takes the chat a test hands it.
     private async Task<(Guid Topic, Guid Document, IReadOnlyList<Section> Sections)> TopicAsync(
@@ -408,6 +439,26 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
             messages.First().Text.StartsWith(ContentAi.SummaryTask, StringComparison.Ordinal)
                 ? throw new AiProviderException(HttpStatusCode.ServiceUnavailable, null)
                 : base.GetResponseAsync(messages, options, cancellationToken);
+    }
+
+    // Deletes the document once, as the AI writes the summary of its material.
+    private sealed class DeletingSummaries(IChatClient inner, string marker, Func<Task> delete) : DelegatingChatClient(inner)
+    {
+        public bool Deleted { get; private set; }
+
+        public override async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            var list = messages.ToList();
+            if (!Deleted && list[0].Text.StartsWith(ContentAi.SummaryTask, StringComparison.Ordinal)
+                && list[^1].Text.Contains(marker, StringComparison.Ordinal))
+            {
+                Deleted = true;
+                await delete();
+            }
+
+            return await base.GetResponseAsync(list, options, cancellationToken);
+        }
     }
 
     // Every summary far longer than any frame, as a model may write it.

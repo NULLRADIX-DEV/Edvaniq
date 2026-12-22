@@ -37,6 +37,25 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
         Assert.Equal(token.Hash, AccountToken.HashOf(TokenIn(sent.Body)));
         Assert.Equal(TokenPurpose.Confirmation, token.Purpose);
         Assert.Empty(Mails(identity, account));
+        var kept = Query(identity, db => db.OutgoingMails.AsNoTracking().Single(mail => mail.AccountId == account.Id));
+        Assert.NotNull(kept.SentAt);
+    }
+
+    // #267: a sent mail stays a day for the limits per account, then goes
+    [Fact]
+    public async Task SentMail_StaysForADay_ThenGoes()
+    {
+        var time = new TestTime();
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString, time: time);
+        var account = await UserAsync(identity);
+        await QueueAsync(identity, mails => mails.Confirmation(account));
+        await Dispatcher(identity).SendDueAsync(Cancel);
+
+        time.Advance(OutgoingMail.MaxAge);
+        await Dispatcher(identity).SendDueAsync(Cancel);
+
+        Assert.False(Query(identity, db => db.OutgoingMails.Any(mail => mail.AccountId == account.Id)));
+        Assert.Single(Sender(identity).Sent, mail => mail.To == account.Email);
     }
 
     // A new link replaces the older ones of the same purpose.
@@ -137,7 +156,7 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
 
         await StoreAsync(identity, db => db.Accounts.Remove(db.Accounts.Single(item => item.Id == account.Id)));
 
-        Assert.Empty(Mails(identity, account));
+        Assert.False(Query(identity, db => db.OutgoingMails.Any(mail => mail.AccountId == account.Id)));
         Assert.Empty(Tokens(identity, account));
     }
 
@@ -195,7 +214,7 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
     private static RecordingMailSender Sender(IdentityFactory identity) => identity.Services.GetRequiredService<RecordingMailSender>();
 
     private static List<OutgoingMail> Mails(IdentityFactory identity, Account account) =>
-        Query(identity, db => db.OutgoingMails.AsNoTracking().Where(mail => mail.AccountId == account.Id).ToList());
+        Query(identity, db => db.OutgoingMails.AsNoTracking().Where(mail => mail.AccountId == account.Id && mail.SentAt == null).ToList());
 
     private static List<AccountToken> Tokens(IdentityFactory identity, Account account) =>
         Query(identity, db => db.AccountTokens.AsNoTracking().Where(token => token.AccountId == account.Id).ToList());

@@ -14,7 +14,7 @@ internal sealed class QuestionPools(AssessmentDbContext db) : IQuestionPools
             return null;
         }
 
-        var questions = await db.Questions.CountAsync(question => question.TopicId == topicId, cancellationToken);
+        var questions = await db.PlayableQuestions.CountAsync(question => question.TopicId == topicId, cancellationToken);
         return new TopicPool(topicId, questions);
     }
 
@@ -33,7 +33,7 @@ internal sealed class QuestionPools(AssessmentDbContext db) : IQuestionPools
             return [];
         }
 
-        var counts = await db.Questions
+        var counts = await db.PlayableQuestions
             .Where(question => question.TopicId != null && topicIds.Contains(question.TopicId.Value))
             .GroupBy(question => question.TopicId!.Value)
             .Select(group => new { TopicId = group.Key, Questions = group.Count() })

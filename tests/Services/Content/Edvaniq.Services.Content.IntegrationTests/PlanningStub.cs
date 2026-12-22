@@ -14,19 +14,31 @@ namespace Edvaniq.Services.Content.IntegrationTests;
 public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
 {
     private readonly ConcurrentDictionary<string, Guid> goals = new();
+    private readonly ConcurrentDictionary<Guid, string> moreGoals = new();
     private readonly ConcurrentDictionary<string, HttpStatusCode> down = new();
     private readonly ConcurrentDictionary<string, bool> hanging = new();
     private readonly ConcurrentDictionary<Guid, bool> forgotten = new();
     private readonly ConcurrentDictionary<string, (string? Level, string? OutputLanguage)> profiles = new();
     private readonly ConcurrentDictionary<string, string> names = new();
+    private readonly ConcurrentDictionary<string, DateOnly> exams = new();
 
     // Every request that came in, as it arrived.
     public ConcurrentQueue<Received> Requests { get; } = new();
 
     public Guid GoalOf(string userId) => goals.GetOrAdd(userId, _ => Guid.NewGuid());
 
+    // A second goal of the user, besides the default one.
+    public Guid AnotherGoalOf(string userId)
+    {
+        var goal = Guid.NewGuid();
+        moreGoals[goal] = userId;
+        return goal;
+    }
+
     // The user's goal has this level and output language. Without it both are null, as on a default goal nobody took over.
     public void Profile(string userId, string? level, string? outputLanguage) => profiles[userId] = (level, outputLanguage);
+
+    public void ExamDate(string userId, DateOnly date) => exams[userId] = date;
 
     // Planning names the goal in its answers too, which Content has no use for (#312).
     public void Name(string userId, string name) => names[userId] = name;
@@ -72,9 +84,18 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
         return request.Method == HttpMethod.Get
             && request.RequestUri.AbsolutePath.Split('/') is ["", "learning-goals", var id, "profile"]
             && Guid.TryParse(id, out var goal)
-            && goals.TryGetValue(user, out var own)
-            && own == goal
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = goal, name = names.GetValueOrDefault(user), level, outputLanguage }) }
+            && ((goals.TryGetValue(user, out var own) && own == goal) || (moreGoals.TryGetValue(goal, out var owner) && owner == user))
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    id = goal,
+                    name = names.GetValueOrDefault(user),
+                    level,
+                    outputLanguage,
+                    examDate = exams.TryGetValue(user, out var exam) ? exam : (DateOnly?)null,
+                }),
+            }
             : new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 
@@ -83,7 +104,7 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
     public Task<LearnerProfile?> OfAsync(Guid learningGoalId, CancellationToken cancellationToken)
     {
         WorkerAsked.Enqueue(learningGoalId);
-        var owner = goals.FirstOrDefault(goal => goal.Value == learningGoalId).Key;
+        var owner = goals.FirstOrDefault(goal => goal.Value == learningGoalId).Key ?? moreGoals.GetValueOrDefault(learningGoalId);
         if (owner is not null && down.ContainsKey(owner))
         {
             throw new LearningGoalUnavailableException(new HttpRequestException("Planning is down."));

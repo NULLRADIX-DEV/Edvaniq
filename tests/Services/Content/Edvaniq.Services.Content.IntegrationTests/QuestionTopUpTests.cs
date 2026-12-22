@@ -20,6 +20,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.IntegrationTests;
 
@@ -77,6 +78,44 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.Contains(script.Prompts, prompt => prompt.Contains("Zu diesem Thema gibt es schon 7 Fragen. Schreib 13 weitere", StringComparison.Ordinal));
         Assert.Equal(DocumentStatus.Ready, Stored(document).Status);
         Assert.False(await DueAsync(topic));
+    }
+
+    // #1106: short material gets the smallest pool, complete, no top-up.
+    [Fact]
+    public async Task ShortMaterial_GetsASmallPool_ThatIsComplete()
+    {
+        script.Answers.Enqueue(Questions("Erste", 8));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client, words: 12);
+
+        var sent = Assert.Single(await GeneratedAsync(document));
+        Assert.Equal(["Erste 1", "Erste 2", "Erste 3", "Erste 4", "Erste 5"], sent.Items.Select(item => item.Question!.Text));
+        var pool = Pool(topic);
+        Assert.Equal((5, QuestionGeneration.MinTarget, 0, false), (pool.Questions, pool.Goal, pool.Missing, pool.WantsTopUp));
+        Assert.Contains(script.Prompts, prompt => prompt.Contains($"Schreib {QuestionGeneration.MinTarget} Fragen,", StringComparison.Ordinal));
+        Assert.False(await DueAsync(topic));
+    }
+
+    // #1106: a top-up names the known questions, only those of the pool's owner.
+    [Fact]
+    public async Task TopUp_NamesTheKnownQuestions_OfItsOwnerOnly()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        using var client = ClientFor(NewUser());
+        var (_, topic) = await PooledAsync(client);
+        await using (var scope = service.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().PoolQuestions.IgnoreQueryFilters()
+                .Where(question => question.TopicId == topic && question.Text == "Erste 5")
+                .ExecuteUpdateAsync(question => question.SetProperty(item => item.OwnerId, NewUser()), Cancel);
+        }
+
+        Assert.True(await TopUpAsync(topic));
+
+        var known = Assert.Single(script.Users, user => user.Contains("<known>", StringComparison.Ordinal));
+        Assert.Equal(
+            Enumerable.Range(1, 4).Select(number => $"Erste {number}"),
+            known.Split("<known>\n")[1].Split("\n</known>")[0].Split('\n').Order());
     }
 
     // #427: a top-up from an AI that repeats its questions sends each new one once and still fills the pool.
@@ -215,6 +254,30 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
     }
 
+    // #531: deleted during a top-up, nothing goes out, nothing is charged and the pool is gone.
+    [Fact]
+    public async Task DocumentDeletedDuringATopUp_SendsNothing_AndChargesNothing()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client);
+        script.DuringTopUp = async () =>
+        {
+            using var deleted = await client.DeleteAsync($"/documents/{document}", Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        };
+
+        Assert.True(await TopUpAsync(topic));
+
+        Assert.Null(script.DuringTopUp);
+        Assert.Single(await GeneratedAsync(document));
+        Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
+        Assert.Equal(0, Query(db => db.PoolQuestions.IgnoreQueryFilters().Count(question => question.TopicId == topic)));
+        Assert.Equal([0], Query(db => db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.TopicId == topic).Select(charge => charge.Round).ToList()));
+        Assert.Contains(service.Logs.Entries, entry => entry.Level == LogLevel.Information
+            && entry.Message == $"Document {document} was deleted during its top-up, nothing of it was saved");
+    }
+
     // A pool from before #339 doesn't know how many it has and is left as it is.
     [Fact]
     public async Task PoolFromBefore_IsNotToppedUp()
@@ -234,10 +297,10 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
 
     private static string NewUser() => $"alice-{Guid.NewGuid():N}";
 
-    // A ready document with one topic and its first pool.
-    private async Task<(Guid Document, Guid Topic)> PooledAsync(HttpClient client)
+    // A ready document with one topic and its first pool, by default big enough for 20.
+    private async Task<(Guid Document, Guid Topic)> PooledAsync(HttpClient client, int words = 1_400)
     {
-        var id = await PasteAsync(client, $"# Licht\n{TestTexts.Lesson}");
+        var id = await PasteAsync(client, $"# Licht\n{TestTexts.Lessons(words)}");
         await ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services).SplitAsync(id, Cancel);
         var analyzer = ActivatorUtilities.CreateInstance<DocumentAnalyzer>(service.Services, Chat());
         analyzer.OutageDelays = [];
@@ -365,8 +428,7 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         return query(scope.ServiceProvider.GetRequiredService<ContentDbContext>());
     }
 
-    // Answers the question prompts from the queue while it lasts, the first Outages of them with an outage instead, and
-    // leaves everything else to the simulated AI. Keeps every system prompt for questions.
+    // Outages first, then scripted question answers, the simulated AI for the rest.
     private sealed class Script : IChatClient
     {
         public IChatClient InnerClient { get; set; } = null!;
@@ -375,7 +437,12 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
 
         public List<string> Prompts { get; } = [];
 
+        public List<string> Users { get; } = [];
+
         public int Outages { get; set; }
+
+        // Runs once in the next top-up, before the AI answers.
+        public Func<Task>? DuringTopUp { get; set; }
 
         private int calls;
 
@@ -391,6 +458,13 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
             lock (Prompts)
             {
                 Prompts.Add(list[0].Text);
+                Users.Add(list[1].Text);
+            }
+
+            if (calls > 0 && DuringTopUp is { } during)
+            {
+                DuringTopUp = null;
+                await during();
             }
 
             // The first question prompt is the new pool, the outages come with the top-ups.

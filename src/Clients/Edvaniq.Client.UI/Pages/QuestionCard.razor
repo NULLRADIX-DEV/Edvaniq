@@ -179,6 +179,10 @@
     [Parameter]
     public string? DraftKey { get; set; }
 
+    // #398: the same inside a session, there the session's step keeps it
+    [Parameter]
+    public StepDraft? Draft { get; set; }
+
     [Parameter]
     public EventCallback<GradedAnswer> OnGraded { get; set; }
 
@@ -200,6 +204,9 @@
     private AskedQuestion? shown;
     private int shownRound;
     private long shownAt;
+
+    // The time on the question before the login ran out.
+    private int spentMs;
     private int? selected;
 
     // The ticks of a multiple choice question.
@@ -226,10 +233,10 @@
 
     private bool Unchecked => graded is null && (selected is not null || ticked.Count > 0);
 
-    private string RightOption =>
-        graded!.Answer < Question.Options.Count ? Question.Options[graded.Answer] : "";
+    private MarkdownText RightOption =>
+        graded!.Answer < Question.Options.Count ? Question.Options[graded.Answer] : default;
 
-    private IReadOnlyList<string> RightOptions =>
+    private IReadOnlyList<MarkdownText> RightOptions =>
         [.. graded!.RightOptions.Where(option => option < Question.Options.Count).Select(option => Question.Options[option])];
 
     protected override void OnInitialized() => time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
@@ -253,17 +260,15 @@
         graded = null;
         signedOut = false;
         sourceOrigin = null;
+        spentMs = 0;
+        shownAt = time.GetTimestamp();
         if (Resume is { } draft && ReferenceEquals(draft.Asked, Question))
         {
-            shownAt = draft.ShownAt;
+            spentMs = draft.SpentMs;
             selected = draft.Selected;
-            ticked.UnionWith(draft.Ticked ?? []);
+            ticked.UnionWith(draft.Ticked);
             responseTimeMs = draft.ResponseTimeMs;
-            answerMessage = FeedbackTexts.Session.AnswerBack;
-        }
-        else
-        {
-            shownAt = time.GetTimestamp();
+            answerMessage = draft.HasChoice || responseTimeMs is not null ? FeedbackTexts.Session.AnswerBack : null;
         }
 
         focusQuestion = FocusOnShow;
@@ -392,7 +397,7 @@
 
     private async Task SendAsync(Func<Guid, int, Task<CallOutcome<GradedAnswer>>> send, bool reveal)
     {
-        responseTimeMs ??= (int)Math.Min(time.GetElapsedTime(shownAt).TotalMilliseconds, int.MaxValue);
+        responseTimeMs ??= SpentMs();
         answering = true;
         revealing = reveal;
         answerMessage = null;
@@ -434,6 +439,8 @@
         }
     }
 
+    private int SpentMs() => (int)Math.Min(spentMs + time.GetElapsedTime(shownAt).TotalMilliseconds, int.MaxValue);
+
     private string? OptionClass(int option) => graded switch
     {
         null => null,
@@ -446,9 +453,14 @@
     // the user checks it once more.
     public void Dispose()
     {
-        if (signedOut && graded is null && DraftKey is not null)
+        if (graded is null && (signedOut || Services.GetService<SessionWatch>() is { Ended: true }))
         {
-            Services.GetService<Drafts>()?.Keep(DraftKey, new QuestionDraft(Question, shownAt, selected, responseTimeMs, [.. ticked]));
+            var draft = new QuestionDraft(Question, SpentMs(), selected, responseTimeMs, [.. ticked]);
+            Draft?.Keep(draft);
+            if (DraftKey is not null)
+            {
+                Services.GetService<Drafts>()?.Keep(DraftKey, draft);
+            }
         }
 
         life.Cancel();

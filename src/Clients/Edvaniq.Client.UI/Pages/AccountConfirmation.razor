@@ -1,0 +1,15 @@
+@page "/konto/bestaetigen"
+
+<PageTitle>Adresse bestätigen – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.Confirmation.Heading</h1>
+
+@* The token sits in the fragment, only the browser sees it. *@
+@if (RendererInfo.IsInteractive)
+{
+    <AccountConfirmationView />
+}
+else
+{
+    <PageLoading />
+}

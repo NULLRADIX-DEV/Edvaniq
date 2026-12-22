@@ -1,10 +1,14 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
 @* The next step under a view's live region: a button that tries again or goes on, a link somewhere else, or both. Kept
    outside the region, a region that changes would take the focus along. A link alone is the step, so it looks like a
    button; next to a button it stays a plain link. *@
 <div class="state-actions">
     @if (OnAction.HasDelegate && !string.IsNullOrEmpty(ActionText))
     {
-        <button type="button" class="button" @onclick="OnAction">@ActionText</button>
+        <button type="button" class="button" @onclick="RunAsync">@ButtonText</button>
     }
     @if (!string.IsNullOrEmpty(Href) && !string.IsNullOrEmpty(LinkText))
     {
@@ -14,6 +18,13 @@
 </div>
 
 @code {
+    // The button's text when it was pressed, null while nothing runs.
+    private string? pressed;
+    private bool disposed;
+
+    // A caller with its own words for the wait changes ActionText itself.
+    private string? ButtonText => pressed is not null && pressed == ActionText ? FeedbackTexts.Connection.Retrying : ActionText;
+
     [Parameter]
     public string? ActionText { get; set; }
 
@@ -29,4 +40,41 @@
     // More plain links after the step, other places to go from here.
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    // Stays enabled while it runs: a disabled button would lose the keyboard focus.
+    private async Task RunAsync()
+    {
+        if (pressed is not null)
+        {
+            return;
+        }
+
+        pressed = ActionText;
+        try
+        {
+            await OnAction.InvokeAsync();
+        }
+        finally
+        {
+            pressed = null;
+        }
+
+        if (!disposed)
+        {
+            StateHasChanged();
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    // Gone while its action runs, the focus went with it.
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (pressed is not null)
+        {
+            await LostFocus.RescueAsync(JS);
+        }
+
+        GC.SuppressFinalize(this);
+    }
 }

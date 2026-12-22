@@ -22,6 +22,7 @@ public sealed partial class RateLimitTests
         { "content", "POST", "/content/documents/files", "ai" },
         { "content", "POST", $"/content/documents/{Guid.Empty}/retry", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
+        { "content", "POST", "/content/outlines", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", null },
 
         // The demo asks no AI, and a user has one (#411).
@@ -35,6 +36,9 @@ public sealed partial class RateLimitTests
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
+
+        // A flag counts once per question, a repeat changes nothing.
+        { "assessment", "POST", $"/assessment/questions/{Guid.Empty}/flag", null },
         { "planning", "POST", "/planning/sessions", "sessions" },
         { "planning", "POST", "/planning/sessions/bonus", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/abort", "sessions" },
@@ -133,6 +137,30 @@ public sealed partial class RateLimitTests
             using var response = await SendAsync(client, method, path);
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{method} {path}: {response.StatusCode}");
         }
+    }
+
+    // #254: ten changes of the password a minute per account, the next one is turned away without reaching Identity.
+    [Fact]
+    public async Task PasswordChange_IsLimitedPerAccount_ByAppsettings()
+    {
+        await using var identity = await StubService.StartAsync("identity-stub");
+        await using var gateway = new GatewayFactory("http://127.0.0.1:9", identityAddress: identity.Address);
+        using var alice = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+        using var bob = ClientFor(gateway, $"bob-{Guid.NewGuid():N}");
+
+        for (var call = 0; call < 10; call++)
+        {
+            using var allowed = await SendAsync(alice, "POST", "/identity/accounts/password");
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var refused = await SendAsync(alice, "POST", "/identity/accounts/password");
+        using var other = await SendAsync(bob, "POST", "/identity/accounts/password");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.InRange(refused.Headers.RetryAfter?.Delta ?? TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Assert.Equal(11, identity.Requests);
     }
 
     [Theory]

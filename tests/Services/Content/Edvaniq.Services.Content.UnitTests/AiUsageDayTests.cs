@@ -2,7 +2,7 @@ using Edvaniq.Services.Content.Domain;
 
 namespace Edvaniq.Services.Content.UnitTests;
 
-// The sums of deleted users: per UTC day, purpose, model and prompt version, a call counts on the day it started.
+// daily sums per UTC day, purpose, model and prompt version, a call counts on its start day
 public class AiUsageDayTests
 {
     private static readonly Document Material = Document.Paste("alice", Guid.NewGuid(), null, "Licht spaltet Wasser.", new DateTime(2026, 11, 11, 0, 0, 0, DateTimeKind.Utc));

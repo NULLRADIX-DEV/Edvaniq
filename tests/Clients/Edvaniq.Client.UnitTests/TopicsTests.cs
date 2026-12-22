@@ -29,7 +29,7 @@ public sealed class TopicsTests : BunitContext
 
     public TopicsTests()
     {
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),
             SlowAfter: TimeSpan.FromMilliseconds(20),
@@ -86,7 +86,7 @@ public sealed class TopicsTests : BunitContext
         page.Find(".material-review button").Click();
 
         Assert.Contains(FeedbackTexts.Material.ReviewSkipped, Status(page));
-        Assert.Contains($"„Themen“ → „{FeedbackTexts.TopicDirectory.Link}“", FeedbackTexts.Material.ReviewSkipped);
+        Assert.Contains($"„Themen“ im „{FeedbackTexts.TopicDirectory.Link}“", FeedbackTexts.Material.ReviewSkipped);
         Assert.Empty(page.FindAll(".material-review"));
         Assert.Equal(["Photosynthese", "Lichtreaktion"], page.FindAll(".topic-list li").Select(Name));
         Assert.NotEmpty(page.FindAll(".topic-list a"));
@@ -221,7 +221,7 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains(hint, page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-text", hint);
     }
 
     // The limit counts like Content and the browser count: UTF-16 units.
@@ -236,7 +236,7 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains("höchstens 200.000 Zeichen", page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-text", "höchstens 200.000 Zeichen");
 
         page.Find("#paste-text").Change(new string('a', HttpLearningMaterial.TextMaxLength));
         page.Find("form").Submit();
@@ -255,7 +255,14 @@ public sealed class TopicsTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Empty(material.Pasted);
-        Assert.Contains("höchstens 80 Zeichen", page.Find("form [role=alert]").TextContent);
+        AssertError(page, "paste-title", "höchstens 80 Zeichen");
+    }
+
+    private static void AssertError(IRenderedComponent<Topics> page, string field, string text)
+    {
+        Assert.Contains(text, page.Find($"#{field}-error").TextContent);
+        Assert.Equal("true", page.Find($"#{field}").GetAttribute("aria-invalid"));
+        Assert.Contains($"{field}-error", page.Find($"#{field}").GetAttribute("aria-describedby"));
     }
 
     // Content's own words, as they are.
@@ -446,6 +453,103 @@ public sealed class TopicsTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("sind da", Status(page)), Wait);
     }
 
+    // #325: connection back mid-analysis, the state returns without a click
+    [Fact]
+    public void PollNotThrough_SaysSo_AndGoesOnByItself_WhenTheConnectionIsBack()
+    {
+        UsePolling(TimeSpan.FromMinutes(1));
+        var material = new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Analyzing))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId))
+            .Documents(Document(DocumentStatus.Ready))
+            .Topics(NewTopic);
+        var page = RenderPage(material);
+
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Connection.BackOnline, Status(page)), Wait);
+        Assert.Contains("sind da", Status(page));
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void PollNotThrough_ShowsTheHint_WithARetry_AndKeepsItsFirstTrace()
+    {
+        UsePolling(TimeSpan.FromMinutes(1));
+        var material = new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Analyzing))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed("0af7651916cd43dd8448eb211c80319c"));
+        var page = RenderPage(material);
+
+        page.WaitForAssertion(() => Assert.True(material.DocumentCalls >= 4), Wait);
+
+        var status = Status(page);
+        Assert.Contains(FeedbackTexts.Material.LoadFailed, status);
+        Assert.Contains(FeedbackTexts.Connection.StillAsking, status);
+        Assert.Contains(FeedbackTexts.Connection.Advice, status);
+        Assert.Equal(TraceId, page.Find("[role=status] .request-id code").TextContent);
+        Assert.Equal(FeedbackTexts.Connection.Retry, page.Find(".state-actions button").TextContent.Trim());
+        // form and list stay, nothing typed gets lost
+        Assert.Single(page.FindAll("form"));
+        Assert.Single(page.FindAll(".material-list"));
+    }
+
+    // the analysis limit ends the asking even while offline
+    [Fact]
+    public async Task PollNotThrough_StopsAtTheLimit()
+    {
+        UsePolling(TimeSpan.FromMilliseconds(100));
+        var material = new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Analyzing))
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId));
+        var page = RenderPage(material);
+
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Material.LoadFailed, Status(page)), Wait);
+        page.WaitForAssertion(() => Assert.DoesNotContain(FeedbackTexts.Connection.StillAsking, Status(page)), Wait);
+        Assert.True(material.DocumentCalls > 2);
+        var calls = material.DocumentCalls;
+        await Task.Delay(300, Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(calls, material.DocumentCalls);
+        Assert.Contains(FeedbackTexts.Material.LoadFailed, Status(page));
+    }
+
+    // a retry after the first load keeps the form and the chosen file on screen
+    [Fact]
+    public void Retry_KeepsTheForm_WhileItLoads()
+    {
+        var material = new FakeLearningMaterial()
+            .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId))
+            .Documents(Document(DocumentStatus.Ready))
+            .Topics(NewTopic);
+        var page = RenderPage(material);
+        page.Find("#paste-title").Input("Kapitel 3");
+        page.Find("#paste-text").Change("Mein Text");
+
+        material.ListGate = new TaskCompletionSource();
+        page.Find(".state-actions button").Click();
+
+        Assert.Contains("Wird geladen", Status(page));
+        Assert.Single(page.FindAll("#upload-file"));
+        Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
+
+        material.ListGate.SetResult();
+
+        page.WaitForAssertion(() => Assert.Contains("sind da", Status(page)), Wait);
+        Assert.Equal("Kapitel 3", page.Find("#paste-title").GetAttribute("value"));
+        Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
+    }
+
+    private void UsePolling(TimeSpan limit) =>
+        Services.AddSingleton(new RetryTiming(
+            Interval: TimeSpan.FromMilliseconds(10),
+            SlowInterval: TimeSpan.FromMilliseconds(10),
+            SlowAfter: TimeSpan.FromMinutes(1),
+            AnalysisLimit: limit)
+        {
+            RetryCap = TimeSpan.FromMilliseconds(20),
+        });
+
     // The login ran out. The shell says it and leads to the login (SessionExpiryTests), the page adds no second hint.
     [Fact]
     public void SignedOut_LeavesTheHintToTheShell()
@@ -462,7 +566,7 @@ public sealed class TopicsTests : BunitContext
     [Fact]
     public async Task LeavingThePage_StopsAsking()
     {
-        Services.AddSingleton(new MaterialPolling(
+        Services.AddSingleton(new RetryTiming(
             TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1)));
         var material = new FakeLearningMaterial().Documents(Document(DocumentStatus.Analyzing));
         var page = RenderPage(material);

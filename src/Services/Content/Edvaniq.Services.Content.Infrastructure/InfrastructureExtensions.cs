@@ -29,6 +29,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDocuments, Documents>();
         builder.Services.AddScoped<IDemo, Demo>();
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
+        builder.Services.AddScoped<ITopicOutlines, TopicOutlines>();
         builder.Services.AddFileStore();
         builder.Services.AddScoped<StoredFiles>();
         builder.Services.AddScoped<IFiles>(services => services.GetRequiredService<StoredFiles>());
@@ -81,8 +82,11 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<QuestionPools>();
         builder.Services.AddHostedService<QuestionTopUps>();
         builder.Services.AddHostedService<SummaryWriter>();
+        builder.Services.AddHostedService<OutlineWriter>();
         AnalysisOptions.AddTo(builder.Services);
         builder.Services.AddHostedService<StuckAnalysisSweep>();
+        builder.Services.AddSingleton<AiUsageRollup>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<AiUsageRollup>());
 
         return builder;
     }

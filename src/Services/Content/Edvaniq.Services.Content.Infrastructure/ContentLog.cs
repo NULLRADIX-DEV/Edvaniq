@@ -72,6 +72,15 @@ internal static partial class ContentLog
     public static partial void AiUsageReused(
         ILogger logger, string task, Guid documentId, Guid? topicId, Guid? summaryId, string promptVersion, string model);
 
+    // Like AiUsage for a call of an outline, it has no document.
+    [LoggerMessage(EventId = 33948, Level = LogLevel.Information, Message = "AI usage for outline {OutlineId}: call {CallId}, {Attempts} attempts, {InputTokens} input tokens, {OutputTokens} output tokens, cost {Cost} ({UnpricedAttempts} without price), {DurationMs} ms, prompt {PromptVersion}, model {Model}")]
+    public static partial void AiUsageOfOutline(
+        ILogger logger, Guid outlineId, Guid callId, int attempts, long inputTokens, long outputTokens, decimal cost,
+        int unpricedAttempts, long durationMs, string promptVersion, string model);
+
+    [LoggerMessage(EventId = 33949, Level = LogLevel.Warning, Message = "The AI usage for outline {OutlineId} could not be stored")]
+    public static partial void AiUsageOfOutlineNotStored(ILogger logger, Exception exception, Guid outlineId);
+
     [LoggerMessage(EventId = 33917, Level = LogLevel.Warning, Message = "A stored AI answer for document {DocumentId} could not be read, the AI is asked")]
     public static partial void AiAnswerNotRead(ILogger logger, Exception exception, Guid documentId);
 
@@ -134,10 +143,11 @@ internal static partial class ContentLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Read {Pages} pages and {Characters} characters from the file of document {DocumentId} in {DurationMs} ms")]
     public static partial void FileRead(ILogger logger, Guid documentId, int pages, int characters, long durationMs);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Document {DocumentId} was still {Status} after {Timeout}, it is marked as failed")]
+    // The platform alerts on 33938 and 33939, keep the ids.
+    [LoggerMessage(EventId = 33938, Level = LogLevel.Warning, Message = "Document {DocumentId} was still {Status} after {Timeout}, it is marked as failed")]
     public static partial void StuckDocumentFailed(ILogger logger, Guid documentId, DocumentStatus status, TimeSpan timeout);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The sweep marked {Count} documents as failed that took longer than {Timeout}")]
+    [LoggerMessage(EventId = 33939, Level = LogLevel.Warning, Message = "The sweep marked {Count} documents as failed that took longer than {Timeout}")]
     public static partial void StuckDocumentsSwept(ILogger logger, int count, TimeSpan timeout);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Looking for stuck documents failed, trying again in {Delay}")]
@@ -187,4 +197,13 @@ internal static partial class ContentLog
 
     [LoggerMessage(EventId = 33971, Level = LogLevel.Warning, Message = "Moderation gave no readable answer for document {DocumentId} after {Attempts} attempts, nothing goes on")]
     public static partial void ModerationUnreadable(ILogger logger, Guid documentId, int attempts);
+
+    [LoggerMessage(EventId = 33980, Level = LogLevel.Information, Message = "AI usage of {Day:yyyy-MM-dd} folded into daily sums, {Attempts} attempts removed")]
+    public static partial void AiUsageFolded(ILogger logger, DateTime day, int attempts);
+
+    [LoggerMessage(EventId = 33981, Level = LogLevel.Information, Message = "AI usage of {Day:yyyy-MM-dd} changed while folding it, trying again next round")]
+    public static partial void AiUsageFoldRaced(ILogger logger, DateTime day);
+
+    [LoggerMessage(EventId = 33982, Level = LogLevel.Warning, Message = "Folding AI usage into daily sums failed, trying again in {Delay}")]
+    public static partial void AiUsageFoldFailed(ILogger logger, Exception exception, TimeSpan delay);
 }

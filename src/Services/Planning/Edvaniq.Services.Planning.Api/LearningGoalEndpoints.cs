@@ -101,9 +101,10 @@ internal static class LearningGoalEndpoints
 }
 
 // Content reads this (PlanningLearningGoals), keep the fields.
-internal sealed record LearningGoalProfileResponse(Guid Id, string? Level, string? OutputLanguage)
+internal sealed record LearningGoalProfileResponse(Guid Id, string? Level, string? OutputLanguage, DateOnly? ExamDate)
 {
-    public static LearningGoalProfileResponse From(LearningGoal goal) => new(goal.Id, goal.Level?.ToString(), goal.OutputLanguage);
+    public static LearningGoalProfileResponse From(LearningGoal goal) =>
+        new(goal.Id, goal.Level?.ToString(), goal.OutputLanguage, goal.ExamDate);
 }
 
 // Content's worker reads this (PlanningGoalProfiles), keep the fields.

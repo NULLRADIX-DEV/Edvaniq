@@ -75,7 +75,7 @@ public sealed partial class SummaryPageTests(WebShell shell)
             var length = LengthOf(route.Request.Url);
             var text = length == "short"
                 ? "Kurz gesagt: Licht wird zu Zucker."
-                : "Die Photosynthese wandelt Licht in chemische Energie um.\nSie läuft in den Chloroplasten ab.";
+                : "Die Photosynthese wandelt Licht in chemische Energie um.\n\nSie läuft in den Chloroplasten ab.";
             return route.Request.Method == "POST" && length == "standard"
                 ? FulfillAsync(route, Summary(length, "pending", null), 202)
                 : FulfillAsync(route, Summary(length, "ready", text));

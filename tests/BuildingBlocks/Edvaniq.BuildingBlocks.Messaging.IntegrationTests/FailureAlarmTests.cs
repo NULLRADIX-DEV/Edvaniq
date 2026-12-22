@@ -54,7 +54,12 @@ public sealed class FailureAlarmTests(MySqlTestServer mysql) : IAsyncLifetime
         behavior.Broken = null;
 
         await Wait.UntilAsync(() => Inbox(messageId), "The event was not handled after the fix.", () => receiver!.Logs);
-        Assert.Equal(HealthStatus.Healthy, (await HealthAsync()).Status);
+
+        // The inbox row is committed a moment before the failure is settled, so wait for that too.
+        await Wait.UntilAsync(
+            () => HealthAsync().GetAwaiter().GetResult().Status == HealthStatus.Healthy,
+            "The check did not heal after the fix.",
+            () => receiver!.Logs);
     }
 
     [Fact]

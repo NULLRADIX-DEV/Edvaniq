@@ -16,6 +16,11 @@ public class ClientMarkupTests
             "<p>@((MarkupString)topic.Name)</p>",
             "builder.AddMarkupContent(0, text);",
             "element.innerHTML = text; document.write(text);",
+            "<iframe srcdoc=\"@text\"></iframe>",
+            "eval(text); new Function(text); evaluate(text);",
+            "element.setHTMLUnsafe(text); range.createContextualFragment(text); new DOMParser();",
+            "<p>@question.Text.RawMarkdown</p>",
+            "<SafeMarkdown Text=\"@question.Text\" Inline />",
         ];
 
         Assert.Equal(
@@ -24,6 +29,13 @@ public class ClientMarkupTests
                 "Pages/View.razor:3 uses AddMarkupContent",
                 "Pages/View.razor:4 uses innerHTML",
                 "Pages/View.razor:4 uses document.write",
+                "Pages/View.razor:5 uses srcdoc",
+                "Pages/View.razor:6 uses eval",
+                "Pages/View.razor:6 uses new Function",
+                "Pages/View.razor:7 uses setHTMLUnsafe",
+                "Pages/View.razor:7 uses createContextualFragment",
+                "Pages/View.razor:7 uses DOMParser",
+                "Pages/View.razor:8 uses RawMarkdown",
             ],
             ClientMarkupRule.Check("Pages/View.razor", lines));
     }

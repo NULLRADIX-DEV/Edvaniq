@@ -90,3 +90,43 @@
 .material-review .button {
     min-height: 2.75rem;
 }
+
+.material-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.material-item {
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-ink-muted);
+}
+
+.material-item-title {
+    margin: 0;
+    font-weight: 600;
+}
+
+/* Kind and status side by side, below each other on a narrow phone. */
+.material-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-1) 0 0;
+    color: var(--color-ink-muted);
+}
+
+.material-item-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.material-item-reason {
+    margin: var(--space-2) 0;
+}
+
+.material-retry {
+    min-height: 2.75rem;
+}

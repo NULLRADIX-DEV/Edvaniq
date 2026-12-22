@@ -14,7 +14,6 @@
     <Project Path="src/BuildingBlocks/Edvaniq.BuildingBlocks.Web/Edvaniq.BuildingBlocks.Web.csproj" />
   </Folder>
   <Folder Name="/src/Clients/">
-    <Project Path="src/Clients/Edvaniq.App/Edvaniq.App.csproj" />
     <Project Path="src/Clients/Edvaniq.Client.Core/Edvaniq.Client.Core.csproj" />
     <Project Path="src/Clients/Edvaniq.Client.DesignSystem/Edvaniq.Client.DesignSystem.csproj" />
     <Project Path="src/Clients/Edvaniq.Client.UI/Edvaniq.Client.UI.csproj" />

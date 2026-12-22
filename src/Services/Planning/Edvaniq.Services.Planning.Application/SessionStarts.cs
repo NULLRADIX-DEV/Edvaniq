@@ -9,11 +9,18 @@ namespace Edvaniq.Services.Planning.Application;
 // caller. A user with an active session gets that one back, whichever block they asked for (docs/spec/acceptance.md
 // A88), also when two starts come at once.
 public sealed class SessionStarts(
-    ISessions sessions, TodayPlans plans, ILearningGoals goals, ICurrentUser currentUser, TimeProvider time, ILogger<SessionStarts> logger)
+    ISessions sessions,
+    SessionChanges changes,
+    IKnownTopics knownTopics,
+    TodayPlans plans,
+    ILearningGoals goals,
+    ICurrentUser currentUser,
+    TimeProvider time,
+    ILogger<SessionStarts> logger)
 {
     public async Task<SessionStart> StartAsync(Guid blockId, CancellationToken cancellationToken)
     {
-        var start = await TryStartAsync(blockId, cancellationToken);
+        var start = await TwiceAtMostAsync(() => TryStartAsync(blockId, cancellationToken));
         switch (start.Result)
         {
             case SessionStartResult.Started:
@@ -38,7 +45,7 @@ public sealed class SessionStarts(
     // (nextStep "bonusReview"). Like a block, a user with an active session gets that one back.
     public async Task<SessionStart> StartBonusAsync(CancellationToken cancellationToken)
     {
-        var start = await TryStartBonusAsync(cancellationToken);
+        var start = await TwiceAtMostAsync(() => TryStartBonusAsync(cancellationToken));
         switch (start.Result)
         {
             case SessionStartResult.Started:
@@ -58,9 +65,28 @@ public sealed class SessionStarts(
         return start;
     }
 
-    private async Task<SessionStart> TryStartBonusAsync(CancellationToken cancellationToken)
+    // Null: lost against a session that has ended since, one more try is free
+    private static async Task<SessionStart> TwiceAtMostAsync(Func<Task<SessionStart?>> start) =>
+        await start() ?? await start()
+            ?? throw new InvalidOperationException("A session start lost twice against an active session that is gone.");
+
+    // #402: a start can cross the removal of its topic, such a session ends here and blocks nothing
+    private async Task<Session?> RunningAsync(CancellationToken cancellationToken)
     {
-        if (await sessions.ActiveAsync(cancellationToken) is { } active)
+        var active = await sessions.ActiveAsync(cancellationToken);
+        if (active is null || await knownTopics.KnowsTopicOfAsync(active, cancellationToken))
+        {
+            return active;
+        }
+
+        await changes.AbortAsync(active.Id, cancellationToken);
+        PlanningLog.SessionAbortedTopicRemoved(logger, active.Id, active.TopicId, active.LearningGoalId);
+        return null;
+    }
+
+    private async Task<SessionStart?> TryStartBonusAsync(CancellationToken cancellationToken)
+    {
+        if (await RunningAsync(cancellationToken) is { } active)
         {
             return new SessionStart(SessionStartResult.Existing, active);
         }
@@ -93,14 +119,12 @@ public sealed class SessionStarts(
             return new SessionStart(SessionStartResult.Started, session);
         }
 
-        return await sessions.ActiveAsync(cancellationToken) is { } winner
-            ? new SessionStart(SessionStartResult.Existing, winner)
-            : throw new InvalidOperationException("A session start lost against an active session that is gone.");
+        return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
     }
 
-    private async Task<SessionStart> TryStartAsync(Guid blockId, CancellationToken cancellationToken)
+    private async Task<SessionStart?> TryStartAsync(Guid blockId, CancellationToken cancellationToken)
     {
-        if (await sessions.ActiveAsync(cancellationToken) is { } active)
+        if (await RunningAsync(cancellationToken) is { } active)
         {
             return new SessionStart(SessionStartResult.Existing, active);
         }
@@ -133,9 +157,7 @@ public sealed class SessionStarts(
             return new SessionStart(SessionStartResult.Started, session);
         }
 
-        return await sessions.ActiveAsync(cancellationToken) is { } winner
-            ? new SessionStart(SessionStartResult.Existing, winner)
-            : throw new InvalidOperationException("A session start lost against an active session that is gone.");
+        return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
     }
 }
 

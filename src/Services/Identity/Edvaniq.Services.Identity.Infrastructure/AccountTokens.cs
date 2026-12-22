@@ -28,4 +28,15 @@ internal sealed class AccountTokens(IdentityDbContext db) : IAccountTokens
             .Where(token => token.AccountId == accountId && token.Purpose == purpose && token.CreatedAt >= since)
             .OrderByDescending(token => token.CreatedAt)
             .ToListAsync(cancellationToken);
+
+    public async Task RevokeAsync(Guid accountId, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken)
+    {
+        var open = await db.AccountTokens
+            .Where(token => token.AccountId == accountId && token.Purpose == purpose && token.UsedAt == null && token.ExpiresAt > now)
+            .ToListAsync(cancellationToken);
+        foreach (var token in open)
+        {
+            token.Use(now);
+        }
+    }
 }

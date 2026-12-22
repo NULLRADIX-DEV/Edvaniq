@@ -1,10 +1,11 @@
+using System.Globalization;
+
+using Edvaniq.Services.Identity.Api.Tokens;
 using Edvaniq.Services.Identity.Application;
 
 namespace Edvaniq.Services.Identity.Api.Accounts;
 
-// What a user does with their account without being logged in (docs/tokens.md, "Registrierung"). Open to anyone by
-// design: the gateway passes them without a token, the web host limits them per client address. A refusal is a problem
-// with the sentence for the user as title and a code the client tells apart.
+// Open to anyone and limited by the web host, only password change and profile need a user's token
 internal static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
@@ -12,6 +13,14 @@ internal static class AccountEndpoints
         app.MapPost("/accounts", RegisterAsync).AllowAnonymous();
         app.MapPost("/accounts/confirmations", ConfirmAsync).AllowAnonymous();
         app.MapPost("/accounts/confirmations/resend", ResendAsync).AllowAnonymous();
+        app.MapPost("/accounts/password-resets", RequestResetAsync).AllowAnonymous();
+        app.MapPost("/accounts/password-resets/complete", CompleteResetAsync).AllowAnonymous();
+
+        // With a user's token the account comes from its subject, never from the request.
+        app.MapPost("/accounts/password", ChangePasswordAsync).RequireAuthorization(UserTokenCheck.Policy);
+
+        // Only the name the app shows its own user, nothing else about the account.
+        app.MapGet("/accounts/me", ProfileAsync).RequireAuthorization(UserTokenCheck.Policy);
 
         // The versions a registration has to agree to (#261). The same for everyone and rarely new, so caches may keep
         // it a few minutes.
@@ -35,6 +44,45 @@ internal static class AccountEndpoints
             : Refused(result.Refusal!, result.Detail!);
     }
 
+    private static async Task<IResult> ChangePasswordAsync(
+        PasswordBody? body, HttpContext context, PasswordChange change, CancellationToken cancellationToken)
+    {
+        var accountId = UserTokenCheck.AccountOf(context.User)!.Value;
+        var result = await change.ChangeAsync(accountId, body?.CurrentPassword, body?.NewPassword, cancellationToken);
+        switch (result.Outcome)
+        {
+            case PasswordChangeOutcome.Changed:
+                return TypedResults.NoContent();
+            case PasswordChangeOutcome.CurrentInvalid:
+                return Refused(PasswordChange.CurrentInvalidCode, result.Detail ?? PasswordChange.CurrentInvalidTitle);
+            case PasswordChangeOutcome.RulesViolated:
+                return Refused(PasswordPolicy.Code, result.Detail!);
+            case PasswordChangeOutcome.Locked:
+                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(result.RetryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status429TooManyRequests,
+                    title: "Zu viele falsche Passwörter. Warte ein paar Minuten und versuch es dann noch einmal.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "locked" });
+            default:
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Dieses Konto gibt es nicht mehr.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "account_not_found" });
+        }
+    }
+
+    private static async Task<IResult> ProfileAsync(HttpContext context, IAccounts accounts, CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var account = await accounts.FindByIdAsync(UserTokenCheck.AccountOf(context.User)!.Value, cancellationToken);
+        return account is null
+            ? TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Dieses Konto gibt es nicht mehr.",
+                extensions: new Dictionary<string, object?> { ["code"] = "account_not_found" })
+            : TypedResults.Ok(new Profile(account.Pseudonym ?? account.Name ?? ""));
+    }
+
     public static IResult Refused(string code, string title) =>
         TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 
@@ -48,9 +96,39 @@ internal static class AccountEndpoints
         };
 
     private static async Task<IResult> ResendAsync(EmailBody? body, Confirmation confirmation, CancellationToken cancellationToken) =>
-        TypedResults.Accepted((string?)null, new Accepted(await confirmation.ResendAsync(body?.Email, cancellationToken)));
+        TypedResults.Accepted((string?)null, new MailRequested(await confirmation.ResendAsync(body?.Email, cancellationToken)));
+
+    private static async Task<IResult> RequestResetAsync(EmailBody? body, PasswordReset reset, CancellationToken cancellationToken) =>
+        TypedResults.Accepted((string?)null, new MailRequested(await reset.RequestAsync(body?.Email, cancellationToken)));
+
+    // A new password also lifts the lock after failed logins (#252).
+    private static async Task<IResult> CompleteResetAsync(
+        ResetBody? body, PasswordReset reset, LoginLock loginLock, CancellationToken cancellationToken)
+    {
+        var outcome = await reset.CompleteAsync(body?.Token, body?.Password, cancellationToken);
+        if (outcome.Account is not null)
+        {
+            loginLock.Clear(outcome.Account.Email);
+        }
+
+        return outcome.Result switch
+        {
+            ResetResult.Done => TypedResults.NoContent(),
+            ResetResult.PasswordRules => Refused(PasswordPolicy.Code, outcome.Detail!),
+            ResetResult.Expired => Refused("token_expired", "Dieser Link ist abgelaufen. Fordere einen neuen an."),
+            ResetResult.Used => Refused("token_used", "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt."),
+            _ => Refused("token_invalid", "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an."),
+        };
+    }
+
+    // A team account has no pseudonym and shows its name.
+    private sealed record Profile(string Name);
+
+    private sealed record ResetBody(string? Token, string? Password);
 
     private sealed record LegalVersionsAnswer(string TermsVersion, string PrivacyVersion);
+
+    private sealed record PasswordBody(string? CurrentPassword, string? NewPassword);
 
     private sealed record TokenBody(string? Token);
 
@@ -61,4 +139,13 @@ internal static class AccountEndpoints
 
     // Whether the mail may come late (SystemMails.DelayedAsync), the same for a new address and a known one.
     private sealed record Accepted(bool MailDelayed);
+
+    // Same notice for every address, also over the limits per account (#267).
+    private sealed record MailRequested(bool MailDelayed)
+    {
+        public const string Text =
+            "Wenn es ein Konto mit dieser Adresse gibt, ist eine Mail unterwegs. Kommt keine, prüf den Spam-Ordner und versuch es später noch einmal.";
+
+        public string Notice => Text;
+    }
 }

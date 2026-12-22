@@ -22,10 +22,11 @@ public sealed record TodayPlan(
     IReadOnlyList<Guid> NotReadyTopicIds,
     DateOnly? ExamDate = null,
     int? DaysToExam = null,
-    DailyGoal DailyGoal = DailyGoal.None);
+    DailyGoal DailyGoal = DailyGoal.None,
+    Guid? NextBlockId = null);
 
-// Kind is null for a kind this client doesn't know yet. Done: its session was finished today (#375).
-public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false);
+// Kind null when unknown, Done once its session ended today, Id starts a session
+public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null);
 
 // None on a day without blocks, and for a state this client doesn't know yet.
 public enum DailyGoal

@@ -41,6 +41,9 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/knowledge/topics", Material.Topics);
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
+        gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });
+        gateway.Answer("GET", "/planning/daily-budget", new { monday = 60, tuesday = 60, wednesday = 60, thursday = 60, friday = 60, saturday = 60, sunday = 60, isDefault = true });
+        gateway.Answer("GET", "/identity/accounts/me", new { name = "Lernfuchs" });
 
         (healthyHost, Address) = Start(gateway.Address);
         (downHost, AddressWithoutGateway) = Start("http://127.0.0.1:9");
@@ -119,6 +122,10 @@ public sealed class WebShell : IAsyncLifetime
         return page;
     }
 
+    // gateway answers GET on this path with the raw body
+    public void ServeAsIs(string gatewayPath, string contentType, string body) =>
+        gateway!.Fail("GET", gatewayPath, 200, contentType, body);
+
     public async ValueTask DisposeAsync()
     {
         if (browser is not null)
@@ -151,6 +158,9 @@ public sealed class WebShell : IAsyncLifetime
         {
             ViewportSize = new ViewportSize { Width = width, Height = 800 },
             Locale = locale,
+
+            // the proxy's header, the web host trusts it from loopback and sees HTTPS like on the server
+            ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },
         });
         var page = new ShellPage(context, await context.NewPageAsync());
         await page.WatchPolicyAsync();

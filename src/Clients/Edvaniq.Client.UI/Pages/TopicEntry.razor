@@ -3,9 +3,13 @@
    Razor writes them as text. *@
 <div class="topic-entry">
     @Heading(Level, "topic-heading",
-        @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" @onclick="ToggleAsync" @ref="toggle">
+        @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@(Standing is null ? null : standingId)" @onclick="ToggleAsync" @ref="toggle">
             <span class="disclosure-mark" aria-hidden="true"></span>@Name
         </button>)
+    @if (Standing is not null)
+    {
+        <TopicStanding Id="@standingId" Progress="Standing" />
+    }
     @if (Note is not null)
     {
         <p class="topic-note">@Note</p>
@@ -77,6 +81,7 @@
 
 @code {
     private readonly string panelId = $"topic-{Guid.NewGuid():N}";
+    private readonly string standingId = $"standing-{Guid.NewGuid():N}";
     private bool open;
     private bool loading;
     private TopicDetails? details;
@@ -94,6 +99,10 @@
     // A line under the name, for a hidden subtopic the topic it belongs to.
     [Parameter]
     public string? Note { get; set; }
+
+    // Null while it loads and for a topic LearningEngine doesn't list.
+    [Parameter]
+    public TopicProgress? Standing { get; set; }
 
     [Parameter, EditorRequired]
     public TopicDetailsLoader Loader { get; set; } = default!;

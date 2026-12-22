@@ -3,6 +3,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -49,6 +50,29 @@ public sealed class TopicEditingTests : BunitContext
         Assert.Contains(string.Format(FeedbackTexts.TopicEditing.Renamed, "Fotosynthese"), EditStatus(page));
         Assert.NotNull(Toggle(page, "Fotosynthese"));
         Assert.Empty(page.FindAll(".topic-form"));
+    }
+
+    // #315: every field for a topic name carries the note on personal data
+    [Fact]
+    public void TopicNameFields_SayToLeaveOutPersonalData()
+    {
+        var page = RenderPage();
+        AssertNote(page, "#topic-add-name");
+
+        Open(page, "Photosynthese");
+        Tool(page, "Photosynthese", FeedbackTexts.TopicEditing.Rename).Click();
+        AssertNote(page, $"#rename-{Photosynthese:N}");
+        page.Find(".topic-form").Submit();
+
+        Open(page, "Zellatmung");
+        Tool(page, "Zellatmung", FeedbackTexts.TopicEditing.AddSubtopic).Click();
+        AssertNote(page, $"#subtopic-{Zellatmung:N}");
+    }
+
+    private static void AssertNote(IRenderedComponent<TopicDirectory> page, string field)
+    {
+        var note = page.Find(field).GetAttribute("aria-describedby")!.Split(' ').Single(id => id.EndsWith("-note", StringComparison.Ordinal));
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find($"#{note}").TextContent);
     }
 
     // Same name as before: nothing to send, the form just closes. Another spelling is a change.
@@ -343,6 +367,8 @@ public sealed class TopicEditingTests : BunitContext
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(entries);
         Services.AddSingleton<ILearningGoals>(goals);
+        Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
+        Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<TopicDirectory>();

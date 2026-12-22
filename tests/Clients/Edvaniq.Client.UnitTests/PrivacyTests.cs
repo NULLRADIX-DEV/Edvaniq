@@ -42,7 +42,17 @@ public sealed class PrivacyTests : BunitContext
     {
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("Edvaniq speichert zu jedem Text und jeder Datei, wann es das bestätigt hat und in welcher Fassung dieser Bestätigung.", text);
+        Assert.Contains("Edvaniq speichert zu jedem Text und jeder Datei, wann du das bestätigt hast und in welcher Fassung dieser Bestätigung.", text);
+    }
+
+    // #399: the time in a session and the signal it comes from
+    [Fact]
+    public void Notice_SaysTheLearningTimeIsKept()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("wann du sie beginnst und beendest und wie lange du darin aktiv lernst.", text);
+        Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
     }
 
     // The retention of learning records (Q27, #365).

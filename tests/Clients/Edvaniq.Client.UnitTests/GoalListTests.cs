@@ -74,6 +74,30 @@ public sealed class GoalListTests : BunitContext
         Assert.Null(cards[1].QuerySelector(".goal-not-in-plan"));
     }
 
+    // #280 AC3: skipping the material ends here with a hint how to catch up
+    [Fact]
+    public void BackFromTheAssistantWithoutMaterial_SaysHowToCatchUp()
+    {
+        goals.List(Bio);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(GoalList.MaterialLaterHref);
+
+        var page = Render<GoalList>();
+
+        Assert.Equal(FeedbackTexts.GoalList.MaterialLater, page.Find(".goal-material-later p").TextContent);
+        Assert.Equal("themen", page.Find(".goal-card a.goal-material").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void OpenedAnyOtherWay_GivesNoMaterialHint()
+    {
+        goals.List(Bio);
+
+        var page = Render<GoalList>();
+
+        Assert.NotEmpty(page.FindAll(".goal-card"));
+        Assert.Empty(page.FindAll(".goal-material-later"));
+    }
+
     // #294: the topic directory is there from the goal at any time.
     [Fact]
     public void TheGoalInThePlan_LeadsToItsTopicDirectory()

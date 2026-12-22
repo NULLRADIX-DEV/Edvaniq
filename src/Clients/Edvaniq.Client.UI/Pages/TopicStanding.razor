@@ -1,0 +1,25 @@
+@* How well the user knows a topic. The text says it all, the bar is only a picture of it. *@
+<div class="topic-standing">
+    @if (ShowsValue)
+    {
+        <svg class="topic-standing-bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <rect class="topic-standing-fill" width="@Progress.Mastery" height="1" />
+        </svg>
+    }
+    <p class="topic-standing-text" id="@Id">@Text</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public TopicProgress Progress { get; set; } = default!;
+
+    // A new topic stands at a start value, half a bar would look like half learned.
+    private bool ShowsValue => Progress.State != TopicState.New;
+
+    private string? State => FeedbackTexts.Progress.StateOf(Progress.State);
+
+    private string? Text => !ShowsValue ? State : State is null ? $"{Progress.Mastery} %" : $"{Progress.Mastery} %, {State}";
+}

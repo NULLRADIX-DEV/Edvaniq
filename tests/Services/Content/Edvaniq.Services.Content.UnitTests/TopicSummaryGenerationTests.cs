@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 
@@ -127,6 +129,33 @@ public sealed class TopicSummaryGenerationTests
             Assert.True(shortMax < standardMin && standardMax < detailedMin, $"{materialWords} words");
         }
     }
+
+    // #353: code between fences keeps its lines, everything around it is cleaned as ever
+    [Theory]
+    [InlineData("A  b\nc\n\n\n\nd &lt;e&gt;\r\n\r\nf", "A b c\n\nd <e>\n\nf")]
+    [InlineData("Vorher\n```python\nif x:\n    y = 1\n\n    z = 2\n```\nNach\nher", "Vorher\n\n```python\nif x:\n    y = 1\n\n    z = 2\n```\n\nNach her")]
+    [InlineData("```\r\na\r\n  b\r\n```", "```\na\n  b\n```")]
+    [InlineData("```cs\na &lt; b &amp;&amp; c\n&amp;lt;\n```", "```cs\na < b && c\n&lt;\n```")]
+    [InlineData("  ```\n  a\n    b\n  ```", "```\na\n  b\n```")]
+    [InlineData("````\n```\n````", "````\n```\n````")]
+    [InlineData("```a\nb\n```\n```c\nd\n```", "```a\nb\n```\n\n```c\nd\n```")]
+    [InlineData("Offen\n```python\nif x:\n    y\n\nz", "Offen ```python if x: y\n\nz")]
+    [InlineData("Mitten ``` im Satz\n  weiter\n```", "Mitten ``` im Satz weiter ```")]
+    [InlineData("    ```\n  a\n    ```", "``` a ```")]
+    public void Code_KeepsItsLines(string written, string kept) =>
+        Assert.Equal($"{kept}\n\n{Words(60)}", Cleaned($"{written}\n\n{Words(60)}"));
+
+    [Fact]
+    public void Code_CountsAsWordsAndLength()
+    {
+        Assert.Equal(63, TopicSummaryGeneration.WordCount(Cleaned($"```\na\n```\n\n{Words(60)}")));
+
+        var answer = JsonSerializer.Serialize(new { summary = $"```\n{new string('a', TopicSummaryGeneration.TextMaxLength)}\n```\n\n{Words(60)}", sections = new[] { 1 } });
+        Assert.Equal(SummaryRefusal.TextTooLong, TopicSummaryGeneration.Check(answer, 1, SummaryLength.Short, 1_000).Refusal);
+    }
+
+    private static string Cleaned(string text) =>
+        TopicSummaryGeneration.Read(JsonSerializer.Serialize(new { summary = text, sections = new[] { 1 } }), 1, SummaryLength.Short, 1_000)!.Text;
 
     private static string Words(int count) => string.Join(' ', Enumerable.Repeat("Wort", count));
 

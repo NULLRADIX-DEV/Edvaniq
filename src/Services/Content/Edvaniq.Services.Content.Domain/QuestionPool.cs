@@ -37,7 +37,7 @@ public sealed class QuestionPool : IOwnedByUser
 
     public Guid TopicId { get; private set; }
 
-    // The document whose analysis brought the topic.
+    // The document whose analysis brought the topic, or the one taking over its pool.
     public Guid DocumentId { get; private set; }
 
     public string OwnerId { get; private set; }
@@ -76,11 +76,34 @@ public sealed class QuestionPool : IOwnedByUser
     // Short below three quarters of its goal, under 15 of 20. QuestionTopUps.WaitingAsync asks the database the same.
     public bool WantsTopUp => Questions * 4 < Goal * 3 && !TopUpStopped;
 
-    public static QuestionPool For(Document document, Guid topicId, DateTime createdAt, IReadOnlyCollection<string> keys)
+    // Target follows the size of the material, null means MaxQuestions.
+    public static QuestionPool For(Document document, Guid topicId, DateTime createdAt, IReadOnlyCollection<string> keys, int? target = null)
     {
-        var pool = new QuestionPool(topicId, document.Id, document.OwnerId, createdAt) { Questions = 0 };
+        if (target is < 1 or > MaxQuestions)
+        {
+            throw new ArgumentOutOfRangeException(nameof(target), target, $"A pool is meant to have 1 to {MaxQuestions} questions.");
+        }
+
+        var pool = new QuestionPool(topicId, document.Id, document.OwnerId, createdAt) { Questions = 0, Target = target };
         pool.Note(keys);
         return pool;
+    }
+
+    // #531: another document of the owner keeps the pool, with only the keys of its own material.
+    public void HandOver(Document holder, IReadOnlyCollection<string> keys)
+    {
+        if (holder.OwnerId != OwnerId)
+        {
+            throw new InvalidOperationException("A pool goes only to a document of its owner.");
+        }
+
+        DocumentId = holder.Id;
+        QuestionKeys = null;
+        Note([.. keys.Distinct(StringComparer.Ordinal).Take(MaxQuestions)]);
+        TopUps = 0;
+        TopUpOutages = 0;
+        NextTopUpAt = null;
+        TopUpStopped = false;
     }
 
     public bool Knows(string key) => QuestionKeys is { } keys && keys.Split(' ').Contains(key, StringComparer.Ordinal);

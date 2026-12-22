@@ -16,6 +16,15 @@
         <TodaySummary Plan="plan!" />
     }
 
+    @* #409: main step as a link, block on top, bonus after the goal, wizard after the hint *@
+    @if (state == ViewState.Shown && Next is { Kind: LearnNowKind.Block, BlockId: { } nextBlock })
+    {
+        var nextName = NameOf(plan!.Blocks.First(block => block.Id == nextBlock).TopicId);
+        <div class="learn-now">
+            <a class="button learn-now-button" href="lernen/@nextBlock.ToString("D")">@FeedbackTexts.Plan.LearnNow<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(nextName)}")</span></a>
+        </div>
+    }
+
     @* What the plan is about to say lives in one live region. Topic names come from the analysis, Razor writes them as
        text. *@
     <div class="plan-status" role="status">
@@ -64,9 +73,15 @@
         }
     </div>
 
-    @if (state == ViewState.LoadFailed)
+    @if (state == ViewState.LoadFailed || retrying)
     {
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+    }
+    else if (state == ViewState.Shown && Next.Kind == LearnNowKind.Wizard)
+    {
+        <div class="state-actions learn-now">
+            <a class="button learn-now-button" href="lernziele/neu">@FeedbackTexts.Plan.NoGoalLink</a>
+        </div>
     }
     else if (state == ViewState.Shown && plan!.Blocks.Count == 0)
     {
@@ -79,6 +94,13 @@
             <p>@FeedbackTexts.Plan.GoalReachedHint</p>
             <p class="plan-bonus">@FeedbackTexts.Plan.Bonus</p>
         </Notice>
+    }
+
+    @if (state == ViewState.Shown && Next.Kind == LearnNowKind.Bonus)
+    {
+        <div class="learn-now">
+            <a class="button learn-now-button" href="lernen/bonus">@FeedbackTexts.Plan.StartBonus</a>
+        </div>
     }
 
     @if (state == ViewState.Shown && syncLate && !syncing)
@@ -105,6 +127,11 @@
                         }
                         <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
                     </span>
+                    @* #396: into the block's session while it is open *@
+                    @if (!block.Done && block.Id is { } blockId)
+                    {
+                        <LearnLink BlockId="blockId" Name="@name" />
+                    }
                     <PracticeLink TopicId="block.TopicId" Name="@name" />
                 </li>
             }
@@ -151,6 +178,7 @@
 
 @code {
     private ViewState state = ViewState.Loading;
+    private bool retrying;
     private TodayPlan? plan;
     private Dictionary<Guid, string> names = [];
     private string? trace;
@@ -162,6 +190,15 @@
     private bool announceGoal;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    // The old error goes at once, the button has the focus and stays.
+    private async Task RetryAsync()
+    {
+        state = ViewState.Loading;
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
 
     // The plan as it is now, and while answers are still on their way to LearningEngine, the plan again once they
     // have arrived (#222). Until then the plan stays with a hint, after the limit the hint offers a reload.
@@ -309,6 +346,8 @@
         PlanEmpty.AllMastered => (FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredHint, FeedbackTexts.Plan.AllMasteredLink, "themen"),
         _ => (FeedbackTexts.Plan.Nothing, null, FeedbackTexts.Plan.NothingLink, "themen"),
     };
+
+    private LearnNowStep Next => plan is null ? LearnNowStep.None : LearnNowStep.Of(plan, noGoal);
 
     private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
 

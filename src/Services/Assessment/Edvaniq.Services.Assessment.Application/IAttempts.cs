@@ -22,8 +22,14 @@ public interface IAttempts
     // else's block or session gives none.
     Task<IReadOnlyList<Attempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
 
+    // #456: deliverable questions of the goal with a wrong last answer, the newest first.
+    Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken);
+
     void Add(Attempt attempt);
 
     // False if another request answered the attempt first. Nothing of this one is stored then.
     Task<bool> SaveAsync(CancellationToken cancellationToken);
 }
+
+// AnswerId is the last wrong attempt, the answerId of its learning record.
+public sealed record Mistake(Guid QuestionId, Guid TopicId, Guid AnswerId, DateTime AnsweredAt, bool SavedAsCard);

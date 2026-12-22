@@ -2,9 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Edvaniq.ArchitectureTests;
 
-// #235: a consumer that keeps failing turns /health unhealthy, and the server alarms on an unhealthy container. A worker
-// has no health check (healthcheck disable in deploy/compose.yml), so a consumer there would fail without an alarm.
-// Every consumer runs in its service's Api, a worker registers no handler. One that does needs a health check first.
+// #235: a worker has no /health, so a consumer there would fail without an alarm
 internal static partial class WorkerConsumerRule
 {
     // The worker's own code and the AddWorker... methods of its service's Infrastructure, which only the worker calls.

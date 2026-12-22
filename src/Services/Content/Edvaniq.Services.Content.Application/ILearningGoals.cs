@@ -14,8 +14,8 @@ public interface ILearningGoals
     Task<LearningGoalInfo?> FindAsync(Guid id, CancellationToken cancellationToken);
 }
 
-// Only that the goal is the user's. Level and output language stay with Planning, the worker asks for them (IGoalProfiles).
-public sealed record LearningGoalInfo(Guid Id);
+// The user's goal and its exam date, level and language stay with Planning.
+public sealed record LearningGoalInfo(Guid Id, DateOnly? ExamDate = null);
 
 public sealed class LearningGoalUnavailableException(Exception innerException)
     : Exception("Planning could not be asked for the learning goal.", innerException);

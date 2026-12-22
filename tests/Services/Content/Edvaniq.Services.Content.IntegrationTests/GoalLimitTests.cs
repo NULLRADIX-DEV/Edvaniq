@@ -112,7 +112,7 @@ public sealed class GoalLimitTests(ServiceFactory service) : IClassFixture<Servi
     }
 
     private static Task<HttpResponseMessage> PasteAsync(HttpClient client) =>
-        client.PostAsJsonAsync("/documents", new { text = Text, confirmation = "material-1" }, Cancel);
+        client.PostAsJsonAsync("/documents", new { text = TestTexts.Unique(Text), confirmation = "material-1" }, Cancel);
 
     private int Count(string user) => Query(db => db.Documents.IgnoreQueryFilters().Count(document => document.OwnerId == user));
 

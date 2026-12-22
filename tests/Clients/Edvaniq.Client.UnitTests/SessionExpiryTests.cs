@@ -37,6 +37,7 @@ public sealed class SessionExpiryTests : BunitContext
         Services.AddSingleton(watch);
         Services.AddSingleton(drafts);
         Services.AddSingleton<IWebSession>(session);
+        Services.AddSingleton<IAccountConfirmations>(new FakeAccountConfirmations());
         Services.AddSingleton<TimeProvider>(new ManualTime());
         Services.AddSingleton<ILearningMaterial>(material);
         Services.AddSingleton<IQuiz>(quiz);
@@ -200,6 +201,30 @@ public sealed class SessionExpiryTests : BunitContext
         Assert.Equal([Attempt, Attempt], quiz.Answered.Select(answer => answer.AttemptId));
         Assert.Equal(quiz.Answered[0].ResponseTimeMs, quiz.Answered[1].ResponseTimeMs);
         Assert.NotNull(after.Find("#feedback-heading"));
+    }
+
+    // #398: another call met the ended login first, the time at the login doesn't count
+    [Fact]
+    public async Task TickedAnswer_NeverSent_ComesBack()
+    {
+        await state.GetAuthenticationStateAsync();
+        quiz.Ask(Question).Answer(new GradedAnswer(Attempt, 1, true, 1, "Erklärung", 1500));
+        var time = (ManualTime)Services.GetRequiredService<TimeProvider>();
+        var before = Render<QuizView>(parameters => parameters.Add(p => p.TopicId, Topic));
+        time.Advance(TimeSpan.FromSeconds(3));
+        before.Find("#option-1").Change("1");
+        watch.Report();
+
+        await LeaveForTheLoginAsync(FakeWebSession.DefaultAccount);
+        time.Advance(TimeSpan.FromMinutes(5));
+        var after = Render<QuizView>(parameters => parameters.Add(p => p.TopicId, Topic));
+
+        Assert.True(after.Find("#option-1").HasAttribute("checked"));
+        time.Advance(TimeSpan.FromSeconds(1));
+        after.Find("form").Submit();
+
+        Assert.Equal((Attempt, 1, 4000), Assert.Single(quiz.Answered));
+        Assert.Single(quiz.Asked);
     }
 
     // #357: the ticks of a multiple choice question come back too, and go to the same attempt.

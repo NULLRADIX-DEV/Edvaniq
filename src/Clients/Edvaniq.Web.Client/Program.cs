@@ -47,8 +47,14 @@ builder.Services.AddScoped<IWeekPlan>(services => new HttpWeekPlan(Watched(servi
 builder.Services.AddScoped<ILearningGoals>(services => new HttpLearningGoals(Watched(services)));
 builder.Services.AddScoped<ITopicEntries>(services => new HttpTopicEntries(Watched(services)));
 builder.Services.AddScoped<IDailyBudget>(services => new HttpDailyBudget(Watched(services)));
+builder.Services.AddScoped<IPasswordChange>(services => new HttpPasswordChange(Watched(services)));
+builder.Services.AddScoped<IAccountProfile>(services => new HttpAccountProfile(Watched(services)));
 builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgress(Watched(services)));
 builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
+builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
+builder.Services.AddScoped<IAccountConfirmations>(services => new HttpAccountConfirmations(Watched(services)));
+builder.Services.AddScoped<IRegistration>(services => new HttpRegistration(Watched(services)));
+builder.Services.AddScoped<IPasswordReset>(services => new HttpPasswordReset(Watched(services)));
 builder.Services.AddSingleton<IWebSession>(new HttpWebSession(new HttpClient
 {
     BaseAddress = host,
