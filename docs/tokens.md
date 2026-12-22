@@ -30,14 +30,21 @@ Zwischen dem Löschen und der Ablehnung liegt höchstens eine Minute, solange Br
 
 ## Schlüssel tauschen
 
-Der Signierschlüssel liegt nur in der Betriebsumgebung (`Tokens__SigningKey`), nie im Repo oder Image, und steht nie im Log. Solange er gleich bleibt, gelten ausgestellte Tokens über Neustarts und Deploys weiter, auch der `kid` bleibt gleich. Muss er wechseln, etwa weil er bekannt geworden sein könnte, geht das ohne Abmeldung aller Nutzer:
+Der Signierschlüssel liegt nur in der Betriebsumgebung (`Tokens__SigningKey`), nie im Repo oder Image, und steht nie im Log. Solange er gleich bleibt, gelten ausgestellte Tokens über Neustarts und Deploys weiter, auch der `kid` bleibt gleich.
 
-1. Einen neuen Schlüssel erzeugen, P-256 als PKCS#8 in Base64, z. B. `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0`.
-2. Den bisherigen Wert nach `Tokens__PreviousSigningKey` verschieben, den neuen als `Tokens__SigningKey` eintragen und Identity neu starten.
-3. Ab jetzt signiert Identity nur noch mit dem neuen Schlüssel, das Key-Set nennt beide. Ein Service, der ein Token mit dem neuen `kid` sieht, holt das Key-Set neu, spätestens nach fünf Minuten. Tokens mit dem alten Schlüssel gelten weiter, bis sie ablaufen.
-4. Frühestens nach der Lebensdauer eines Nutzer-Tokens (eine Stunde) `Tokens__PreviousSigningKey` entfernen und Identity noch einmal neu starten. Danach ist jedes Token mit dem alten Schlüssel ungültig.
+Neben dem Signierschlüssel kann Identity einen zweiten Schlüssel veröffentlichen (`Tokens__PreviousSigningKey`). Damit signiert es nie, aber Services nehmen Tokens beider Schlüssel an. Services halten das Key-Set im Speicher. Damit ein Wechsel überall sicher ankommt, starten deshalb alle neu, die Tokens prüfen:
 
-Ist der alte Schlüssel kompromittiert, fällt Schritt 4 sofort an: Dann sind alle Nutzer abgemeldet und melden sich neu an. Identity startet nicht, wenn `Tokens__PreviousSigningKey` kein gültiger Schlüssel oder derselbe wie `Tokens__SigningKey` ist. Geht der Schlüssel verloren, ist das wie ein Tausch ohne Schritt 2: Mit einem neuen Schlüssel läuft alles weiter, nur die ausgestellten Tokens verfallen. Belegt ist der Ablauf mit `KeyChange_KeepsTokensOfThePreviousKey_UntilItIsTakenOut` in den Tests von Identity.
+`gateway`, `planning-api`, `content-api`, `knowledge-api`, `assessment-api`, `learningengine-api` und `flashcards-api` prüfen Tokens.
+
+Ein geplanter Wechsel meldet niemanden ab:
+
+1. Einen neuen P-256-Schlüssel als PKCS#8 in Base64 erzeugen und als `Tokens__PreviousSigningKey` eintragen, der bisherige bleibt `Tokens__SigningKey`. Erst Identity neu starten, dann die Prozesse aus der Liste. Jetzt kennen alle den neuen Schlüssel, signiert wird noch mit dem alten.
+2. Die beiden Werte tauschen und Identity neu starten. Ab jetzt signiert der neue Schlüssel, Tokens des alten gelten weiter.
+3. Frühestens nach 65 Minuten `Tokens__PreviousSigningKey` entfernen und Identity neu starten. So lange kann ein Nutzer-Token noch gelten: eine Stunde und fünf Minuten Toleranz für abweichende Uhren.
+
+Muss der alte Schlüssel sofort ungültig werden, gibt es keinen Übergang. Der neue Schlüssel wird `Tokens__SigningKey`, `Tokens__PreviousSigningKey` bleibt leer. Identity startet neu, direkt danach die Prozesse aus der Liste und zusätzlich `web` und `content-worker`. Diese beiden prüfen nichts, halten aber ein eigenes Token bis zu vier Minuten im Speicher. Abgeschlossen ist der Wechsel erst, wenn alle neu gestartet sind. Danach melden sich alle Nutzer neu an. Genauso geht es, wenn der Schlüssel verloren ist.
+
+Identity startet nicht, wenn einer der beiden Schlüssel ungültig ist oder beide gleich sind. Den Ablauf belegen die `KeyChangeTests` von Identity, und `KeyChangeListTests` hält die Liste der Prozesse aktuell.
 
 ## Token holen
 
