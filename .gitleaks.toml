@@ -1,4 +1,4 @@
-# gitleaks: the default rules plus a ban on public IPv4 addresses.
+# gitleaks: the default rules plus public IPv4 addresses, bare private keys and connection passwords.
 # This repo is public. Server IPs and other operations details never belong here.
 # Old findings in the history are listed by fingerprint in .gitleaksignore.
 
@@ -24,3 +24,25 @@ regexes = [
   '''^(?:1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9)$''',
   '''^255\.255\.255\.255$''',
 ]
+
+# Identity gets its signing key like this, the default rules only know the PEM header.
+[[rules]]
+id = "private-key-base64"
+description = "Private key as bare base64 (PKCS#8, PKCS#1 or SEC 1)"
+regex = '''(?:MI[GH][A-Za-z0-9+/]AgEAM[A-Z]{2}GByqGSM49|MII[A-Za-z0-9+/]{3}IBADANBgkqhkiG9w0BAQEF|MII[A-Za-z0-9+/]{3}IBAAKC|MHcCAQEEI|MIGkAgEBBD|MC4CAQAwBQYDK2VwBCIEI)[A-Za-z0-9+/]{20,}'''
+keywords = ["agea", "ibad", "ibaakc", "mhccaqee", "migkageb", "mc4caqaw"]
+
+# From 8 characters on, however weak: the default rules want randomness.
+[[rules]]
+id = "connection-string-password"
+description = "Connection string with a password"
+regex = '''(?i)\b(?:server|host|data source|uid|user(?: ?id|name)?)\s*=[^;"'\r\n]*;(?:[^"'\r\n]*;)?\s*(?:password|pwd)\s*=\s*([^;"'\s\\{}<>$]{8,})'''
+secretGroup = 1
+keywords = ["password", "pwd"]
+
+[[rules]]
+id = "url-password"
+description = "Address with user and password"
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@"'<>]{1,60}:([^\s:/@"'<>{}]{4,})@[a-z0-9]'''
+secretGroup = 1
+keywords = ["://"]
