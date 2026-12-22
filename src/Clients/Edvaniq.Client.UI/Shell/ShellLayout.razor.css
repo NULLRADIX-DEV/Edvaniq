@@ -120,6 +120,7 @@
     list-style: none;
     margin: 0;
     padding: 0;
+    overflow-wrap: anywhere;
 }
 
 /* Small print, but still a target a finger can hit. */

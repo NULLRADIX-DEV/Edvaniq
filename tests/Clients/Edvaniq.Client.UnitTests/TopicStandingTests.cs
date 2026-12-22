@@ -110,10 +110,13 @@ public sealed class TopicStandingTests : BunitContext
         Assert.Equal(2, progress.Calls);
     }
 
-    [Fact]
-    public void SignedOut_LeavesItToTheShell()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SignedOut_LeavesItToTheShell(bool answerOnItsWay)
     {
-        var page = RenderPage(progress.Answer(CallOutcome<IReadOnlyList<TopicProgress>>.SignedOut));
+        progress.Answer(CallOutcome<IReadOnlyList<TopicProgress>>.SignedOut);
+        var page = RenderPage(progress, answerOnItsWay ? Pending(progress, Patient) : null);
 
         Assert.Equal("", page.Find(".standings-status").TextContent.Trim());
         Assert.Empty(page.FindAll(".state-actions"));

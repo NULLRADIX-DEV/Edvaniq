@@ -273,6 +273,22 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
     private static async Task AssertNoSidewaysScrollAsync(IPage page)
     {
         var overflow = await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
-        Assert.True(overflow <= 0, $"The page scrolls {overflow} px sideways.");
+        // text can run out of a box that fits
+        var outside = await page.EvaluateAsync<string[]>("""
+            () => {
+                const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                const found = [];
+                while (texts.nextNode()) {
+                    const range = document.createRange();
+                    range.selectNodeContents(texts.currentNode);
+                    const right = Math.round(range.getBoundingClientRect().right);
+                    if (right > document.documentElement.clientWidth && !texts.currentNode.parentElement.closest(".visually-hidden")) {
+                        found.push(`${texts.currentNode.parentElement.tagName.toLowerCase()} to ${right} px: ${texts.currentNode.data.trim()}`);
+                    }
+                }
+                return found;
+            }
+            """);
+        Assert.True(overflow <= 0, $"The page scrolls {overflow} px sideways, too wide: {string.Join(" | ", outside)}.");
     }
 }

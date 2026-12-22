@@ -63,7 +63,7 @@
                 state = LoadState.Updating;
                 var synced = await Sync.WaitAsync(life.Token);
                 topics = synced.Topics;
-                state = synced.Arrived ? LoadState.Done : topics is null ? LoadState.Failed : LoadState.Late;
+                state = synced.Arrived || synced.SignedOut ? LoadState.Done : topics is null ? LoadState.Failed : LoadState.Late;
             }
             else
             {
