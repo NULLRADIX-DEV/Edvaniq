@@ -26,11 +26,30 @@ Im Code liest ein Service ein Secret nur aus der Konfiguration, zum Beispiel `Co
 
 Ein committetes Secret ist verbrannt. Wechsle den Wert sofort beim Anbieter oder in der Datenbank. Es nur aus der History zu löschen reicht nicht, denn Forks, Caches und Klone haben es längst.
 
+### Wenn der Secret-Scan rot ist
+
+Das Log der CI nennt nur die Zahl der Funde. Wo sie liegen, zeigt derselbe Scan auf deinem Rechner:
+
+```
+git fetch
+gitleaks git --redact --verbose --log-opts="--all --full-history -m" .
+```
+
+Zu jedem Fund stehen dort die Regel, der Commit, die Datei und die Zeile, der Wert ist geschwärzt. Kennst du den Commit nicht, liegt er in einem anderen Branch, denn der Scan liest alle.
+
+1. Ist der Wert echt, wechsle ihn zuerst. Eine Server-Adresse lässt sich nicht wechseln, die meldest du im Team.
+2. Nimm den Wert aus dem Commit, der ihn eingebracht hat: beim letzten Commit mit `git commit --amend`, bei einem älteren mit `git rebase -i <commit>^`. Ein weiterer Commit, der ihn nur löscht, reicht nicht, weil der Scan die ganze History liest.
+3. Lade den Branch mit `git push --force-with-lease` neu hoch. Der Scan ist dann wieder grün.
+
+Ein Commit auf `main` wird nicht umgeschrieben. Wechsle den Wert und melde den Fund gleich im Team, denn der Scan ist ab da in jedem Branch rot.
+
+War es ein Fehlalarm, etwa ein Platzhalter, passt du die Regel in `.gitleaks.toml` an und nimmst den Fall als Beispiel in `deploy/check_secret_scan.py` auf. So fällt auf, wenn die Regel ihn später doch wieder meldet oder echte Secrets nicht mehr findet.
+
 ## Wie geprüft wird
 
 Bei jedem Pull Request und jedem Push auf `main` durchsucht der CI-Job `secret-scan` die ganze Git-History, Merge-Commits eingeschlossen, mit [gitleaks](https://github.com/gitleaks/gitleaks), und ein Fund macht die CI rot. Die `.gitleaks.toml` nimmt die Standardregeln und findet zusätzlich private Schlüssel als blankes Base64, Connection Strings mit Passwort und Adressen mit Benutzer und Passwort. Sie verbietet auch öffentliche IPv4-Adressen, weil Server-Adressen nicht ins Repo gehören. Private Netze, Loopback und die Adressen für Doku-Beispiele sind erlaubt. Vor jedem Scan prüft der Job mit erfundenen Secrets, dass die Regeln noch anschlagen.
 
-Funde aus der Zeit vor dem Scan stehen mit ihrem Fingerprint in `.gitleaksignore`. Ein neuer Fund kommt dort nie hinein. Entferne stattdessen den Wert, und wechsle ihn, wenn es ein Secret war.
+Funde aus der Zeit vor dem Scan stehen mit ihrem Fingerprint in `.gitleaksignore`. Ein neuer Fund kommt dort nie hinein, für ihn gilt der [Abschnitt oben](#wenn-der-secret-scan-rot-ist).
 
 GitHub prüft zusätzlich selbst. Secret Scanning mit Push Protection lehnt einen Push mit einem erkannten Secret schon beim Hochladen ab.
 
@@ -42,6 +61,8 @@ dotnet publish src/Clients/Edvaniq.Web -c Release -o out           # alles, was 
 gitleaks dir --redact out                                          # … durchsuchen
 ```
 
-Bevor die CI Images veröffentlicht, sucht sie auch in ihnen: in jeder Schicht, in der Konfiguration und in den Texten der Assemblies, auch in denen für den Browser. Danach startet sie jeden Prozess aus `deploy/compose.yml` mit erfundenen Secrets und ohne erreichbare Nachbarn. Taucht einer der Werte in einem Log oder einer Antwort auf, ist der Lauf rot. Er nennt dann die Einstellung, nie den Wert. Ein neues Secret trägst du dafür in `deploy/canary.py` ein.
+Bevor die CI Images veröffentlicht, sucht sie auch in ihnen: in jeder Schicht, in der Konfiguration und in den Texten der Assemblies, auch in denen für den Browser. Danach startet sie jeden Prozess aus `deploy/compose.yml` mit erfundenen Secrets und ohne erreichbare Nachbarn. Taucht einer der Werte in einem Log oder einer Antwort auf, ist der Lauf rot. Er nennt dann die Einstellung, nie den Wert.
+
+Was in den env-Dateien steht, weiß der Test nur aus `deploy/canary.py`. Bekommt ein Dienst in `deploy/compose.yml` eine neue env-Datei, ein neues Secret oder eine neue Pflichteinstellung, trägst du sie dort ein. Fehlt dort die Datei oder die Pflichteinstellung, ist „Container images“ rot.
 
 Mit der KI spricht nur das Backend. Ein Architekturtest wird rot, sobald ein Projekt unter `src/Clients` eine KI-Bibliothek oder einen Service erreicht oder einen KI-Anbieter nennt.
