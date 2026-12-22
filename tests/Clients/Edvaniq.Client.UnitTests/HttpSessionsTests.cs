@@ -66,7 +66,7 @@ public sealed class HttpSessionsTests
     [Theory]
     [InlineData(HttpStatusCode.Conflict, CallResult.Rejected)]
     [InlineData(HttpStatusCode.ServiceUnavailable, CallResult.Failed)]
-    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Failed)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Limited)]
     [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
     public async Task StartBonus_Errors_ComeBackAsResults(HttpStatusCode status, CallResult expected)
     {

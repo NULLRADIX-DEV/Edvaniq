@@ -10,9 +10,9 @@ public sealed record TopicDetails(
     CallResult Result,
     IReadOnlyList<KeyTermInfo> Terms,
     IReadOnlyList<SourceGroup> Sources,
-    string? TraceId = null)
+    CallProblem? Problem = null)
 {
-    public static TopicDetails Failed(string? traceId) => new(CallResult.Failed, [], [], traceId);
+    public static TopicDetails Failed(CallProblem? problem) => new(CallResult.Failed, [], [], problem);
 
     public static readonly TopicDetails SignedOut = new(CallResult.SignedOut, [], []);
 }
@@ -40,12 +40,12 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
 
         if (terms.Result != CallResult.Ok)
         {
-            return TopicDetails.Failed(terms.TraceId);
+            return TopicDetails.Failed(terms.Problem);
         }
 
         if (topicSections.Result != CallResult.Ok)
         {
-            return TopicDetails.Failed(topicSections.TraceId);
+            return TopicDetails.Failed(topicSections.Problem);
         }
 
         var groups = new List<SourceGroup>();
@@ -77,7 +77,7 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
                 case CallResult.SignedOut:
                     return TopicDetails.SignedOut;
                 default:
-                    return TopicDetails.Failed(where.TraceId);
+                    return TopicDetails.Failed(where.Problem);
             }
         }
 

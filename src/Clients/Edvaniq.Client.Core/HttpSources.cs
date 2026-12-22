@@ -26,6 +26,8 @@ public sealed class HttpSources(HttpClient http) : ISources
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<SectionSource>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<SectionSource>(response, cancellationToken);
                     case HttpStatusCode.NotFound:
                         return new CallOutcome<SectionSource>(CallResult.NotFound);
                     case var _ when !response.IsSuccessStatusCode:

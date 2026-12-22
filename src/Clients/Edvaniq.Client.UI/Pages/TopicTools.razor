@@ -43,7 +43,7 @@
         @switch (problem)
         {
             case CallResult.Failed:
-                <ConnectionProblem Title="@FeedbackTexts.TopicEditing.NotThrough" TraceId="@problemTrace" />
+                <ConnectionProblem Title="@FeedbackTexts.TopicEditing.NotThrough" Problem="@problemTrace" />
                 break;
             case CallResult.NotFound:
                 <Notice Kind="NoticeKind.Error"><p>@FeedbackTexts.TopicEditing.Gone</p></Notice>
@@ -65,7 +65,7 @@
     private string? fieldError;
     private CallResult? problem;
     private string? problemText;
-    private string? problemTrace;
+    private CallProblem? problemTrace;
     private bool saving;
     private TextField? field;
     private ElementReference renameButton;
@@ -183,7 +183,7 @@
                 break;
             default:
                 problem = CallResult.Failed;
-                problemTrace = outcome.TraceId;
+                problemTrace = outcome.Problem;
                 break;
         }
     }

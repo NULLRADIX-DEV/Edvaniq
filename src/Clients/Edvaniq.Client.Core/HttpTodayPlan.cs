@@ -21,6 +21,11 @@ public sealed class HttpTodayPlan(HttpClient http) : ITodayPlan
                     return CallOutcome<TodayPlan>.SignedOut;
                 }
 
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return await LimitAnswer.ReadAsync<TodayPlan>(response, cancellationToken);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return CallOutcome<TodayPlan>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));

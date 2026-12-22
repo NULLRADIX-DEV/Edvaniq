@@ -88,7 +88,7 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
                     case HttpStatusCode.TooManyRequests:
                         // Content puts the sentence for the user into the 429 problem's title (#303/#305): why, and
                         // when it goes on. Without one that passes ProblemTitle the page words it itself.
-                        return new CallOutcome<T>(CallResult.Limited, Messages: await ProblemTitle.ReadAsync(response, cancellationToken) is { } title ? [title] : []);
+                        return await LimitAnswer.ReadAsync<T>(response, cancellationToken);
                     case HttpStatusCode.Conflict when titledConflict:
                         // A new document that doesn't fit, a learning goal with 10 documents already (#277).
                         return await ProblemTitle.ReadAsync(response, cancellationToken) is { } conflict

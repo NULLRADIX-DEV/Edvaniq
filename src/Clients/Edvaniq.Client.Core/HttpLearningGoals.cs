@@ -21,6 +21,11 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
                     return CallOutcome<IReadOnlyList<LearningGoalInfo>>.SignedOut;
                 }
 
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return await LimitAnswer.ReadAsync<IReadOnlyList<LearningGoalInfo>>(response, cancellationToken);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return CallOutcome<IReadOnlyList<LearningGoalInfo>>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));
@@ -41,6 +46,8 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<LearningGoalInfo>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<LearningGoalInfo>(response, cancellationToken);
                     case HttpStatusCode.BadRequest:
                         var (fields, traceId) = await FieldErrorsAsync(response, cancellationToken);
                         return fields.Count > 0

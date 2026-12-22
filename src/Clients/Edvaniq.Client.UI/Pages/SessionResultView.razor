@@ -33,7 +33,7 @@
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.SessionReport.Running" class="session-result-running" />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.SessionReport.LoadFailed" TraceId="@failure?.TraceId" />
+            <ConnectionProblem Title="@FeedbackTexts.SessionReport.LoadFailed" Problem="@failure?.Problem" />
             break;
     }
 </div>

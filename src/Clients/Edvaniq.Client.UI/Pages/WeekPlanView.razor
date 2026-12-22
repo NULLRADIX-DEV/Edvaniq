@@ -11,7 +11,7 @@
             <Loading />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Week.LoadFailed" TraceId="@trace" />
+            <ConnectionProblem Title="@FeedbackTexts.Week.LoadFailed" Problem="@trace" />
             break;
         case ViewState.Shown when IsEmpty:
             <EmptyState Title="@Empty.Title" Hint="@Empty.Hint" />
@@ -107,7 +107,7 @@ else if (state == ViewState.Shown && IsEmpty)
     private ViewState state = ViewState.Loading;
     private WeekPlan? plan;
     private Dictionary<Guid, string> names = [];
-    private string? trace;
+    private CallProblem? trace;
     private int loads;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -132,9 +132,13 @@ else if (state == ViewState.Shown && IsEmpty)
                 state = ViewState.SignedOut;
             }
         }
+        else if (state == ViewState.Shown && (planned.Result == CallResult.Limited || topics.Result == CallResult.Limited))
+        {
+            // The shown plan stays, the next return asks again.
+        }
         else if (planned.Result != CallResult.Ok || topics.Result != CallResult.Ok)
         {
-            trace = planned.TraceId ?? topics.TraceId;
+            trace = planned.Problem ?? topics.Problem;
             state = ViewState.LoadFailed;
         }
         else

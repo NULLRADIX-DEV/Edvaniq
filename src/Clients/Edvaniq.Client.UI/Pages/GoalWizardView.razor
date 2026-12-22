@@ -35,7 +35,7 @@
         }
         else if (pendingTopics.Count > 0 && topicsDone)
         {
-            <ConnectionProblem Title="@FeedbackTexts.Goal.TopicsFailed" TraceId="@topicsTrace">
+            <ConnectionProblem Title="@FeedbackTexts.Goal.TopicsFailed" Problem="@topicsTrace">
                 <ul class="goal-topics-missing">@foreach (var topic in pendingTopics)
                     {
                         <li>@topic</li>
@@ -60,7 +60,7 @@
     }
     else if (saveFailed)
     {
-        <ConnectionProblem Title="@FeedbackTexts.Goal.SaveFailed" TraceId="@saveTrace" />
+        <ConnectionProblem Title="@FeedbackTexts.Goal.SaveFailed" Problem="@saveTrace" />
     }
     else if (draftBack)
     {
@@ -245,7 +245,7 @@ else
 
     private bool saving;
     private bool saveFailed;
-    private string? saveTrace;
+    private CallProblem? saveTrace;
     private bool signedOut;
     private bool draftBack;
     private LearningGoalInfo? saved;
@@ -260,7 +260,7 @@ else
     private int addedTopics;
     private bool topicsDone;
     private bool topicsSignedOut;
-    private string? topicsTrace;
+    private CallProblem? topicsTrace;
 
     private ElementReference stepHeading;
     private readonly Dictionary<int, TextField> topicFields = [];
@@ -540,7 +540,7 @@ else
                 }
 
                 topicsSignedOut = outcome.Result == CallResult.SignedOut;
-                topicsTrace = outcome.TraceId;
+                topicsTrace = outcome.Problem;
                 break;
             }
         }
@@ -602,7 +602,7 @@ else
                 break;
             default:
                 saveFailed = true;
-                saveTrace = outcome.TraceId;
+                saveTrace = outcome.Problem;
                 break;
         }
     }

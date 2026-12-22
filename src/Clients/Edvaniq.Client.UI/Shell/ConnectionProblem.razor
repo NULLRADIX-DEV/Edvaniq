@@ -2,9 +2,9 @@
    so the hint covers both and names nothing technical, only the trace id for the support. Put it into a live region,
    the retry button belongs outside it. *@
 <Notice Kind="NoticeKind.Error" Title="@Title" class="connection-problem">
-    <p>@Advice</p>
+    <p>@(Problem?.Limit ?? Advice)</p>
     @ChildContent
-    <RequestId Value="@TraceId" />
+    <RequestId Value="@Problem?.TraceId" />
 </Notice>
 
 @code {
@@ -15,7 +15,7 @@
     public string Title { get; set; } = "";
 
     [Parameter]
-    public string? TraceId { get; set; }
+    public CallProblem? Problem { get; set; }
 
     // Anything the place adds, after the advice.
     [Parameter]

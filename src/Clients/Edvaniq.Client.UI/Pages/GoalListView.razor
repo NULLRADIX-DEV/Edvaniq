@@ -13,7 +13,7 @@
             <Loading />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.GoalList.LoadFailed" TraceId="@trace" />
+            <ConnectionProblem Title="@FeedbackTexts.GoalList.LoadFailed" Problem="@trace" />
             break;
         case ViewState.Shown when goals.Count == 0:
             <EmptyState Title="@FeedbackTexts.GoalList.Empty" Hint="@FeedbackTexts.GoalList.EmptyHint" />
@@ -75,7 +75,7 @@
     private readonly CancellationTokenSource life = new();
     private ViewState state = ViewState.Loading;
     private IReadOnlyList<LearningGoalInfo> goals = [];
-    private string? trace;
+    private CallProblem? trace;
     private int loads;
     private bool retrying;
 
@@ -132,7 +132,7 @@
             default:
                 if (state != ViewState.Shown)
                 {
-                    trace = outcome.TraceId;
+                    trace = outcome.Problem;
                     state = ViewState.LoadFailed;
                 }
 

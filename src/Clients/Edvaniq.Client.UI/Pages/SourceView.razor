@@ -8,7 +8,7 @@
     <div role="@(Quiet && !retriedDocument ? null : "status")">
         @if (DocumentFailed)
         {
-            <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" TraceId="@documentOutcome!.TraceId" />
+            <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" Problem="@documentOutcome!.Problem" />
         }
     </div>
     @switch (documentOutcome?.Result)
@@ -45,7 +45,7 @@
                             case CallResult.Ok or CallResult.SignedOut or null:
                                 break;
                             default:
-                                <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" TraceId="@section.TraceId" />
+                                <ConnectionProblem Title="@FeedbackTexts.Sources.LoadFailed" Problem="@section.Problem" />
                                 break;
                         }
                     </div>

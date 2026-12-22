@@ -14,7 +14,7 @@
             <Loading />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.TopicDirectory.LoadFailed" TraceId="@trace" />
+            <ConnectionProblem Title="@FeedbackTexts.TopicDirectory.LoadFailed" Problem="@trace" />
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && Analyzing:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.Analyzing" Hint="@FeedbackTexts.TopicDirectory.AnalyzingHint" />
@@ -86,7 +86,7 @@
         @switch (editProblem)
         {
             case CallResult.Failed:
-                <ConnectionProblem Title="@FeedbackTexts.TopicEditing.NotThrough" TraceId="@editTrace" />
+                <ConnectionProblem Title="@FeedbackTexts.TopicEditing.NotThrough" Problem="@editTrace" />
                 break;
             case CallResult.NotFound:
                 <Notice Kind="NoticeKind.Error" class="directory-edit-problem"><p>@FeedbackTexts.TopicEditing.Gone</p></Notice>
@@ -209,7 +209,7 @@
     private readonly CancellationTokenSource life = new();
     private readonly Dictionary<Guid, TopicEntry> entries = [];
     private ViewState state = ViewState.Loading;
-    private string? trace;
+    private CallProblem? trace;
 
     // Visible topics with their visible subtopics.
     private IReadOnlyList<TopicInfo> topics = [];
@@ -239,7 +239,7 @@
     private (Guid Id, string Name)? undo;
     private CallResult? editProblem;
     private string? editProblemText;
-    private string? editTrace;
+    private CallProblem? editTrace;
     private Func<Task>? retry;
     private bool editing;
     private ElementReference undoButton;
@@ -307,7 +307,7 @@
 
         if (topicList.Result != CallResult.Ok || documentList.Result != CallResult.Ok || goalList.Result != CallResult.Ok)
         {
-            trace = topicList.TraceId ?? documentList.TraceId ?? goalList.TraceId;
+            trace = topicList.Problem ?? documentList.Problem ?? goalList.Problem;
             state = ViewState.LoadFailed;
             return;
         }
@@ -481,7 +481,7 @@
                 break;
             default:
                 editProblem = CallResult.Failed;
-                editTrace = outcome.TraceId;
+                editTrace = outcome.Problem;
                 retry = again;
                 break;
         }

@@ -79,7 +79,7 @@
     <div role="alert">
         @if (answerMessage is NotThrough)
         {
-            <ConnectionProblem Title="@NotThrough" TraceId="@answerTrace">
+            <ConnectionProblem Title="@NotThrough" Problem="@answerTrace">
                 <p>@FeedbackTexts.Quiz.NotThroughHint</p>
             </ConnectionProblem>
         }
@@ -87,7 +87,7 @@
         {
             <Notice Kind="@(answerMessage is FeedbackTexts.Session.AnswerBack ? NoticeKind.Info : NoticeKind.Error)" class="quiz-answer-message">
                 <p>@answerMessage</p>
-                <RequestId Value="@answerTrace" />
+                <RequestId Value="@answerTrace?.TraceId" />
             </Notice>
         }
     </div>
@@ -218,7 +218,7 @@
     // Measured once on the first submit, so a retry after a failed call sends the same time.
     private int? responseTimeMs;
     private string? answerMessage;
-    private string? answerTrace;
+    private CallProblem? answerTrace;
     private GradedAnswer? graded;
 
     private ElementReference questionLegend;
@@ -434,7 +434,7 @@
                 break;
             default:
                 answerMessage = NotThrough;
-                answerTrace = outcome.TraceId;
+                answerTrace = outcome.Problem;
                 break;
         }
     }

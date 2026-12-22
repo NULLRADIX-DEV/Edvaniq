@@ -34,7 +34,7 @@
             <span class="visually-hidden">@FeedbackTexts.Quiz.Repeated</span>
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Quiz.LoadFailed" TraceId="@loadTrace" />
+            <ConnectionProblem Title="@FeedbackTexts.Quiz.LoadFailed" Problem="@loadTrace" />
             break;
         case ViewState.UnknownType:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.UnknownType" class="quiz-unknown-type">
@@ -106,7 +106,7 @@
     private ViewState? retryFrom;
     private bool signedOut;
     private CallResult? askFailure;
-    private string? loadTrace;
+    private CallProblem? loadTrace;
     private string? topicName;
 
     // The user made the topic (#317): no document, so no questions will come from one (#388).
@@ -314,7 +314,7 @@
                 break;
             default:
                 askFailure = outcome.Result is CallResult.NotReady or CallResult.NotFound ? outcome.Result : CallResult.Failed;
-                loadTrace = outcome.TraceId;
+                loadTrace = outcome.Problem;
                 break;
         }
 

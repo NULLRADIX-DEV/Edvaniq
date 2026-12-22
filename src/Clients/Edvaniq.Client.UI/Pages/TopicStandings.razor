@@ -18,7 +18,7 @@
             </Notice>
             break;
         case LoadState.Failed:
-            <ConnectionProblem Title="@FeedbackTexts.Progress.LoadFailed" TraceId="@trace">
+            <ConnectionProblem Title="@FeedbackTexts.Progress.LoadFailed" Problem="@trace">
                 <p>@FeedbackTexts.Progress.TopicsStillThere</p>
             </ConnectionProblem>
             break;
@@ -33,7 +33,7 @@
 @code {
     private readonly CancellationTokenSource life = new();
     private LoadState state;
-    private string? trace;
+    private CallProblem? trace;
 
     // The button stays while it runs, it has the focus.
     private string? action;
@@ -70,7 +70,7 @@
                 state = LoadState.Loading;
                 var outcome = await Learning.ListAsync(life.Token);
                 topics = outcome.Value;
-                trace = outcome.TraceId;
+                trace = outcome.Problem;
 
                 // the shell says the login ran out
                 state = outcome.Result is CallResult.Ok or CallResult.SignedOut ? LoadState.Done : LoadState.Failed;

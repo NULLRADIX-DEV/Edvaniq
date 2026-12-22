@@ -22,6 +22,8 @@ public sealed class HttpSessionResults(HttpClient http, SessionResultPolling? po
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<SessionReport>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<SessionReport>(response, cancellationToken);
                     case HttpStatusCode.NotFound:
                         return new(CallResult.NotFound);
                     case HttpStatusCode.Conflict:
@@ -43,15 +45,23 @@ public sealed class HttpSessionResults(HttpClient http, SessionResultPolling? po
         Guid sessionId, IProgress<SessionReport>? progress = null, CancellationToken cancellationToken = default)
     {
         var waited = TimeSpan.Zero;
+        var shown = false;
         while (true)
         {
             var outcome = await GetAsync(sessionId, cancellationToken);
+            if (shown && outcome is { Result: CallResult.Limited, RetryAfter: { } pause })
+            {
+                await Task.Delay(pause, cancellationToken);
+                continue;
+            }
+
             if (outcome is not { Result: CallResult.Ok, Value: { } report })
             {
                 return outcome;
             }
 
             progress?.Report(report);
+            shown = true;
             if (report.IsSettled || waited >= polling.Limit)
             {
                 return outcome;

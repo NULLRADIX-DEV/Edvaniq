@@ -67,7 +67,7 @@ else
             </Notice>
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Summary.LoadFailed" TraceId="@problem!.TraceId" />
+            <ConnectionProblem Title="@FeedbackTexts.Summary.LoadFailed" Problem="@problem!.Problem" />
             break;
     }
 </div>
@@ -341,21 +341,29 @@ else
             var first = askFirst;
             while (summaries.GetValueOrDefault(length)?.Status == SummaryStatus.Pending)
             {
+                if (waited >= polling.Limit)
+                {
+                    slow = length == selected;
+                    StateHasChanged();
+                    return;
+                }
+
                 if (!first)
                 {
-                    if (waited >= polling.Limit)
-                    {
-                        slow = length == selected;
-                        StateHasChanged();
-                        return;
-                    }
-
                     await Task.Delay(polling.Interval, token);
                     waited += polling.Interval;
                 }
 
                 first = false;
                 var outcome = await Summaries.GetAsync(TopicId, length, token);
+                if (outcome is { Result: CallResult.Limited, RetryAfter: { } pause })
+                {
+                    await Task.Delay(pause, token);
+                    waited += pause;
+                    first = true;
+                    continue;
+                }
+
                 Take(length, outcome);
                 StateHasChanged();
                 if (outcome.Result != CallResult.Ok)

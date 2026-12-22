@@ -35,7 +35,7 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
             cancellationToken);
         return outcome is { Result: CallResult.Ok, Value: { } check }
             ? CallOutcome<CheckQuestions>.Ok(new CheckQuestions(check.TopicId, check.Status == Ready, check.Status == Ready ? check.Questions : []))
-            : new CallOutcome<CheckQuestions>(outcome.Result, TraceId: outcome.TraceId);
+            : new CallOutcome<CheckQuestions>(outcome.Result, TraceId: outcome.TraceId, Messages: outcome.Messages, RetryAfter: outcome.RetryAfter);
     }
 
     public Task<CallOutcome<AskedQuestion>> AskAsync(Guid topicId, CancellationToken cancellationToken = default) =>
@@ -82,6 +82,8 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<T>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<T>(response, cancellationToken);
                     case HttpStatusCode.NotFound:
                         return new CallOutcome<T>(CallResult.NotFound);
                     case HttpStatusCode.Conflict:

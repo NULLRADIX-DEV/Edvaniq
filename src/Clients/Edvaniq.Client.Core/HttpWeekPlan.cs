@@ -20,6 +20,11 @@ public sealed class HttpWeekPlan(HttpClient http) : IWeekPlan
                     return CallOutcome<WeekPlan>.SignedOut;
                 }
 
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return await LimitAnswer.ReadAsync<WeekPlan>(response, cancellationToken);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return CallOutcome<WeekPlan>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));
