@@ -3,6 +3,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -286,6 +287,8 @@ public sealed class TopicDirectoryTests : BunitContext
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
+        Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<TopicDirectory>();

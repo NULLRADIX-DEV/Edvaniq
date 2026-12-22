@@ -251,6 +251,7 @@ a.button:hover {
     font: inherit;
     font-weight: 600;
     text-align: left;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
 
