@@ -14,7 +14,7 @@ src/
 tests/
   Gateway/         IntegrationTests des Gateways
   Services/<Name>/ UnitTests + IntegrationTests pro Service
-  Edvaniq.ArchitectureTests, Edvaniq.EndToEndTests, Edvaniq.Testing (geteilte Test-Helfer)
+  Edvaniq.ArchitectureTests, Edvaniq.EventFlowTests (Abläufe über mehrere Services), Edvaniq.Testing (geteilte Test-Helfer)
 templates/
   service/         Vorlage für neue Services (dotnet new edvaniq-service)
 ```

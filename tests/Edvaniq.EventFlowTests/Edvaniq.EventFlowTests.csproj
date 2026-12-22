@@ -26,7 +26,21 @@
     <ProjectReference Include="..\..\src\Services\Planning\Edvaniq.Services.Planning.Api\Edvaniq.Services.Planning.Api.csproj" Aliases="planning" />
     <ProjectReference Include="..\..\src\Services\Assessment\Edvaniq.Services.Assessment.Api\Edvaniq.Services.Assessment.Api.csproj" Aliases="assessment" />
     <ProjectReference Include="..\..\src\Services\LearningEngine\Edvaniq.Services.LearningEngine.Api\Edvaniq.Services.LearningEngine.Api.csproj" Aliases="learningengine" />
+    <ProjectReference Include="..\..\src\Services\Identity\Edvaniq.Services.Identity.Api\Edvaniq.Services.Identity.Api.csproj" Aliases="identity" />
+    <ProjectReference Include="..\..\src\Services\Content\Edvaniq.Services.Content.Worker\Edvaniq.Services.Content.Worker.csproj" Aliases="worker" />
+    <ProjectReference Include="..\..\src\Gateway\Edvaniq.Gateway\Edvaniq.Gateway.csproj" Aliases="gateway" />
+    <ProjectReference Include="..\..\src\Clients\Edvaniq.Web\Edvaniq.Web.csproj" Aliases="web" />
+    <!-- Aliased too, their namespace would hide FlowSteps.Client. -->
+    <ProjectReference Include="..\..\src\Clients\Edvaniq.Client.Core\Edvaniq.Client.Core.csproj" Aliases="web" />
+    <ProjectReference Include="..\..\src\Clients\Edvaniq.Client.DesignSystem\Edvaniq.Client.DesignSystem.csproj" Aliases="web" />
+    <ProjectReference Include="..\..\src\Clients\Edvaniq.Client.UI\Edvaniq.Client.UI.csproj" Aliases="web" />
     <ProjectReference Include="..\Edvaniq.Testing\Edvaniq.Testing.csproj" />
+  </ItemGroup>
+
+  <!-- How Content's own tests make PDFs and start the worker's reading process. -->
+  <ItemGroup>
+    <Compile Include="..\Services\Content\Edvaniq.Services.Content.IntegrationTests\TestPdfs.cs" Link="TestPdfs.cs" />
+    <Compile Include="..\Services\Content\Edvaniq.Services.Content.IntegrationTests\ReadingProcess.cs" Link="ReadingProcess.cs" />
   </ItemGroup>
 
 </Project>

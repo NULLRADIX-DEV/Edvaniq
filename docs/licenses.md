@@ -37,7 +37,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Aspire.AppHost.Sdk` | MIT | SDK des AppHost |
 | `Aspire.Hosting.MySql` | MIT | MySQL und phpMyAdmin im AppHost |
 | `Aspire.Hosting.Nats` | MIT | NATS im AppHost |
-| `Aspire.Hosting.Testing` | MIT | Ende-zu-Ende- und Architekturtests |
+| `Aspire.Hosting.Testing` | MIT | Architekturtests |
 | `bunit` | MIT | Komponententests der Clients |
 | `Deque.AxeCore.Playwright` | MIT | axe-core in den Barrierefreiheits-Tests der Web-Shell, nur Tests |
 | `Markdig` | BSD-2-Clause | Liest Markdown von Nutzern und KI in der UI-Bibliothek, ohne HTML, und hochgeladene Markdown-Dateien im Content-Worker |
