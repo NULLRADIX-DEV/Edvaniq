@@ -297,7 +297,12 @@ jobs:
           mapfile -t images < images.txt
           for image in "${images[@]}"; do
             docker tag "$image" "$REGISTRY/$image"
-            docker push --quiet "$REGISTRY/$image"
+            for attempt in 1 2 3 4 5; do
+              docker push --quiet "$REGISTRY/$image" && break
+              [ "$attempt" -lt 5 ] || { echo "::error::Pushing $image failed 5 times"; exit 1; }
+              echo "::warning::Pushing $image failed, attempt $attempt of 5"
+              sleep $((attempt * 15))
+            done
           done
           docker logout "$REGISTRY"
           {
