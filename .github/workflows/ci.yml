@@ -22,6 +22,8 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   TESTINGPLATFORM_TELEMETRY_OPTOUT: true
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
 jobs:
   test:
@@ -145,9 +147,6 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      GITLEAKS_VERSION: 8.30.1
-      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,6 +277,30 @@ jobs:
           [print(n, f) for n, f in files if f != "app.env" and n != f[:-4].split("-")[0] and not n.startswith(f[:-4].split("-")[0] + "-") and not (n.startswith("smoke-") and f == "identity.env")]' \
             | diff /dev/null - \
             || { echo "::error::Rule 1 in docs/architecture.md: <name>.env and <name>-*.env may only be used by the service <name> and its processes <name>-* (> found)"; exit 1; }
+
+      - name: Install gitleaks
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${file}"
+          echo "${GITLEAKS_SHA256}  ${file}" | sha256sum -c -
+          tar -xzf "${file}" gitleaks
+
+      - name: Scan images for secrets
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          mapfile -t images < images.txt
+          docker save "${images[@]}" -o "$RUNNER_TEMP/images.tar"
+          python3 deploy/image_secrets.py ./gitleaks .gitleaks.toml "$RUNNER_TEMP/images.tar"
+          rm "$RUNNER_TEMP/images.tar"
+
+      - name: Look for secrets in logs and answers
+        if: steps.changes.outputs.build == 'true'
+        run: |
+          while read -r image; do docker tag "$image" "$REGISTRY/$image"; done < images.txt
+          APP_COMMIT="$GITHUB_SHA" APP_PORT=0 APP_SUBNET=10.0.0.0/24 MYSQL_ROOT_PASSWORD=unused DB_PORT=0 \
+            docker compose -f deploy/compose.yml --project-directory "$RUNNER_TEMP" --profile '*' config --format json > "$RUNNER_TEMP/compose.json"
+          python3 deploy/canary.py "$RUNNER_TEMP/compose.json"
 
       # A pull request and a push stop at critical, the weekly run already at high. A high finding in the base image is
       # thus reported every week, but blocks no merge while Microsoft has not rebuilt the image yet.

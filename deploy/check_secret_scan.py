@@ -3,11 +3,16 @@
 check_secret_scan.py <gitleaks> <gitleaks.toml>
 """
 import base64
+import io
+import json
 import os
 import secrets
 import subprocess
 import sys
+import tarfile
 import tempfile
+
+import image_secrets
 
 
 def key(*kind):
@@ -36,6 +41,40 @@ def texts():
     }
 
 
+def layer(files):
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as tar:
+        for name, content in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(content)
+            tar.addfile(entry, io.BytesIO(content))
+    return packed.getvalue()
+
+
+def image(path):
+    """An archive like docker save writes it, with a secret at every place that could hide one."""
+    word = secrets.token_hex(24)
+    connection = f"Server=db;User ID=x;Password={word};"
+    layers = [
+        layer({"app/left.txt": connection.encode()}),
+        layer({"app/.wh.left.txt": b"", "app/Edvaniq.Sample.dll": b"MZ\0\0" + connection.replace("ID=x", "ID=y").encode("utf-16-le") + b"\0\0",
+               "app/appsettings.json": json.dumps({"Mail": {"Password": "short"}, "Route": {"BackendToken": "true"}}).encode()}),
+    ]
+    config = {"config": {"Env": ["PATH=/usr/bin", "MAIL_PASSWORD=short"]}, "history": [{"created_by": f"RUN x '{connection}'"}],
+              "rootfs": {"diff_ids": ["one", "two"]}}
+    content = {"config.json": json.dumps(config).encode(), "0.tar": layers[0], "1.tar": layers[1],
+               "manifest.json": json.dumps([{"Config": "config.json", "RepoTags": ["sample"], "Layers": ["0.tar", "1.tar"]}]).encode()}
+    with open(path, "wb") as file:
+        file.write(layer(content))
+    return [
+        "sample app/Edvaniq.Sample.dll matches connection-string-password",
+        "sample app/appsettings.json sets Password",
+        "sample app/left.txt matches connection-string-password",
+        "sample configuration matches connection-string-password",
+        "sample sets MAIL_PASSWORD",
+    ]
+
+
 def main(arguments):
     if len(arguments) != 2:
         print(__doc__)
@@ -51,6 +90,11 @@ def main(arguments):
                 code = subprocess.run([gitleaks, "dir", "--no-banner", "--redact", "--config", config, path], capture_output=True, check=False).returncode
                 if code != expected:
                     problems.append(f"{name} is {'missed' if expected else 'reported'}")
+        archive = os.path.join(folder, "image.tar")
+        expected = image(archive)
+        found, _ = image_secrets.scan(gitleaks, config, [archive])
+        problems += [f"image: {line} is missed" for line in expected if line not in found]
+        problems += [f"image: {line} is wrong" for line in found if line not in expected]
     for problem in problems:
         print(problem)
     print(f"{len(problems)} problems with the secret scan")
