@@ -564,6 +564,34 @@ public static class FeedbackTexts
         public const string ToRegistration = "Registrieren";
     }
 
+    // #494: the public start page, it promises only what the app can do today
+    public static class Start
+    {
+        public const string Heading = "Lernen mit deinem eigenen Material";
+
+        public const string Intro = "Edvaniq macht aus deinen Unterlagen Themen und Übungsfragen und plant, was du heute lernst.";
+
+        public const string StepsHeading = "So funktioniert es";
+
+        public const string StepMaterial = "Füge einen Text ein oder lade eine Datei hoch.";
+
+        public const string StepTopics = "Eine KI erkennt darin die Themen und schreibt Fragen dazu.";
+
+        public const string StepPlan = "Dein Tagesplan zeigt dir, was heute dran ist.";
+
+        public const string StepProgress = "Du beantwortest Fragen und siehst, wie gut du jedes Thema schon kannst.";
+
+        public const string CheckAi = "Vergleiche die Inhalte im Zweifel mit deinen Unterlagen.";
+
+        public const string AccessHeading = "Zugang";
+
+        public const string Invite = "Edvaniq ist in einer Testphase. Für ein neues Konto brauchst du einen Einladungscode.";
+
+        public const string Minors = "Bist du unter 18, brauchst du außerdem die Erlaubnis deiner Eltern.";
+
+        public const string ToLogin = "Anmelden";
+    }
+
     // Registration with an invite code. Identity owns the rules, the page checks what is missing.
     public static class Registration
     {

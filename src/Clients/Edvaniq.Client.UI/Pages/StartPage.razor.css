@@ -1,0 +1,10 @@
+.start-access {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+/* Forced colors drop the background, the border keeps the shape of a button. */
+.start-access .button:not(.button-secondary) {
+    border: 2px solid transparent;
+}

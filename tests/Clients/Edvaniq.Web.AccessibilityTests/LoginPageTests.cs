@@ -100,7 +100,7 @@ public sealed class LoginPageTests(WebShell shell)
         await TabToAsync(page.Page, "button:text-is('Abmelden')");
         await page.Page.Keyboard.PressAsync("Enter");
 
-        await Assertions.Expect(page.Page.GetByText("Edvaniq ist noch im Aufbau.")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Lernen mit deinem eigenen Material");
         Assert.Equal(shell.Address + "/", page.Page.Url);
         Assert.Empty(page.PolicyViolations);
     }
