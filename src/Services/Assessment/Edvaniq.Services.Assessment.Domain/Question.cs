@@ -63,6 +63,9 @@ public sealed class Question : IOwnedByUser
     // Set when its user flags it, a flagged question is never asked again
     public DateTime? FlaggedAt { get; private set; }
 
+    // #477: when the team was done with the report, null while it is open
+    public DateTime? ReportHandledAt { get; private set; }
+
     public IReadOnlyList<int> RightOptions => Answers ?? [Answer];
 
     // What a question needs to be asked at all. Anything else would break the quiz or the columns. Answers only counts

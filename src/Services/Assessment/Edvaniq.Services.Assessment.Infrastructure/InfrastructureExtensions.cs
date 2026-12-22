@@ -30,6 +30,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
         builder.Services.AddScoped<QuestionFlagging>();
+        builder.Services.AddSingleton<ReportReminder>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
 
         // Attempts and block quizzes go after AttemptRetention:Days (#962).
         builder.Services.AddOptions<AttemptRetentionOptions>()
@@ -57,6 +59,9 @@ public static class InfrastructureExtensions
 
         return builder;
     }
+
+    // Only for the operator's command.
+    public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
 
     // Brings the database to the latest migration and returns the exit code.
     public static int RunMigrations(this IHost host) => host.RunMigrations<AssessmentDbContext>();
