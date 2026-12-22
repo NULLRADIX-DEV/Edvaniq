@@ -165,7 +165,7 @@ Der Broker hält die Reihenfolge nur innerhalb eines Stream, nicht zwischen Abse
 | Assessment | `ItemsGenerated` vor `TopicsChanged` mit dem Thema | Der Handler wirft `MessageNotReadyException`, die Nachricht kommt wieder, bis das Thema bekannt ist. Danach sind die Fragen da. |
 | LearningEngine | `AnswerRecorded` vor `TopicsChanged` mit dem Thema | Der Lern-Nachweis wird gespeichert, aber erst gezeigt, wenn das Thema bekannt ist. Die Mastery entsteht immer aus allen Nachweisen, also wie in der richtigen Reihenfolge. Eine Info-Zeile nennt `AnswerId` und `TopicId`. |
 | LearningEngine | `SessionCompleted` vor `TopicsChanged` | Die Einführung wird gespeichert und zählt, sobald das Thema bekannt ist. |
-| Planning, Assessment, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). |
+| Planning, Assessment, Flashcards, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). |
 
 `OrderFlowTests` in `Edvaniq.EventFlowTests` schickt dieselben Ereignisse einmal in der richtigen und einmal in umgekehrter Reihenfolge über NATS und vergleicht Fragen und Mastery. Ein Ereignis eines gelöschten Nutzers, das nach `UserDeleted` ankommt, legt heute noch Daten an, das regelt [#944](https://github.com/NULLRADIX-DEV/Edvaniq/issues/944).
 
@@ -192,6 +192,7 @@ Die Tabelle nennt diesen Test je Consumer als `Klasse.Methode` aus den Integrati
 | Assessment | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Assessment | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Content | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
+| Flashcards | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Flashcards | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Knowledge | `DocumentDeleted` | `DocumentDeletionTests.DeletionDeliveredTwice_OrSentTwice_ChangesNothingMore` |
 | Knowledge | `DocumentAnalyzed` | `AnalysisTests.AnalysisDeliveredTwice_OrSentTwice_AddsNoTopicTwice`, `TopicsChangedTests.AnalysisDeliveredTwice_OrSentTwice_StoresNoSecondEvent` |

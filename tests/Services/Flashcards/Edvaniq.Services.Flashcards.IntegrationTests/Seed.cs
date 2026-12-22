@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
-// No endpoint creates cards yet, so the tests write them to the database.
+// Straight into the database, without asking Knowledge for the topic.
 internal static class Seed
 {
     public static readonly DateTime Now = new(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
@@ -18,5 +18,15 @@ internal static class Seed
         db.Cards.Add(card);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return card;
+    }
+
+    public static async Task AddKnownTopicAsync(this ServiceFactory service, string owner)
+    {
+        var goal = Guid.NewGuid();
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.KnownTopics.Add(KnownTopic.Create(owner, Guid.NewGuid(), goal, hidden: false, Now));
+        db.TopicsSnapshots.Add(TopicsSnapshot.Create(owner, goal, Now));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -6,4 +6,18 @@ namespace Edvaniq.Services.Flashcards.Application;
 public interface ICards
 {
     Task<Card?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    // Stores the card or both directions, plus what Knowledge just said about the topic.
+    Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
+}
+
+public enum AddCardError
+{
+    TopicNotFound,
+    TopicHidden,
+}
+
+public sealed record AddedCards(IReadOnlyList<Card> Cards, AddCardError? Error)
+{
+    public static AddedCards Fail(AddCardError error) => new([], error);
 }

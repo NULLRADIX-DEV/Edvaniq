@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Flashcards.Api;
+using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +9,23 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInfrastructure();
+
+// The user waits while we ask Knowledge for the topic, hence the short limits.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<ForwardUserToken>();
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => client.BaseAddress = KnowledgeTopicSource.Address)
+    .AddHttpMessageHandler<ForwardUserToken>()
+    .RemoveAllResilienceHandlers()
+#pragma warning restore EXTEXP0001
+    .AddStandardResilienceHandler(options =>
+    {
+        options.TotalRequestTimeout.Timeout = KnowledgeTopicSource.TotalTimeout;
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
+        options.Retry.MaxRetryAttempts = 2;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(250);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
+    });
 
 var app = builder.Build();
 

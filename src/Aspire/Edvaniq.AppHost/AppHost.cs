@@ -71,7 +71,8 @@ var assessmentApi = AddService<Projects.Edvaniq_Services_Assessment_Api>("assess
     .WithMessaging(nats);
 var flashcardsApi = AddService<Projects.Edvaniq_Services_Flashcards_Api>("flashcards-api", flashcardsDb)
     .WaitForCompletion(flashcardsMigrate)
-    .WithMessaging(nats);
+    .WithMessaging(nats)
+    .WithReference(knowledgeApi);
 var learningEngineApi = AddService<Projects.Edvaniq_Services_LearningEngine_Api>("learningengine-api", learningEngineDb)
     .WaitForCompletion(learningEngineMigrate)
     .WithMessaging(nats);

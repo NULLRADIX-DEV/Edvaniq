@@ -381,7 +381,15 @@ Ein Gerüst hat kein Dokument. Im Kostenlog steht deshalb `Guid.Empty` als Dokum
 
 Ändern sich die Themen eines Lernziels in Knowledge, geht im selben Speichern genau ein `TopicsChanged` über die Outbox hinaus. Auslöser sind bisher neue Themen aus einer Analyse (`DocumentAnalyzedHandler`), das Umbenennen eines Themas und Themen, die mit einem gelöschten Dokument wegfallen (`DocumentDeletedHandler`). Das Ereignis nennt alle Themen des Lernziels, die neuen und die umbenannten gehören dazu. Den Stand berechnet `TopicsChangedEvents` aus der Datenbank und den Themen, die im selben Speichern dazukommen. Eine Analyse, die nur bekannte Themen bringt und ihnen Abschnitte zuordnet, ändert den Stand nicht und schickt kein Ereignis. Jede spätere Änderung an den Themen ruft ihn genauso auf.
 
-Planning, Assessment und LearningEngine übernehmen den Stand gleich (`TopicsChangedHandler`). Sie speichern je Thema nur die ID, das Lernziel und ob es ausgeblendet ist (`KnownTopic`), dazu je Lernziel den Zeitpunkt des zuletzt übernommenen Stands (`TopicsSnapshot`). Ein Stand, der nicht neuer ist, ändert nichts. So bleibt dasselbe Ereignis unter einer neuen Nachrichten-ID ohne Wirkung, und ein älterer Stand überschreibt keinen neueren. Ein Thema, das in keiner der beiden Listen steht, entfernen sie. Beide Tabellen gehören dem Nutzer und gehen mit `UserDeleted`. Den ganzen Weg über NATS prüft `Edvaniq.EventFlowTests`.
+Planning, Assessment, Flashcards und LearningEngine übernehmen den Stand gleich (`TopicsChangedHandler`). Sie speichern je Thema nur die ID, das Lernziel und ob es ausgeblendet ist (`KnownTopic`), dazu je Lernziel den Zeitpunkt des zuletzt übernommenen Stands (`TopicsSnapshot`). Ein Stand, der nicht neuer ist, ändert nichts. So bleibt dasselbe Ereignis unter einer neuen Nachrichten-ID ohne Wirkung, und ein älterer Stand überschreibt keinen neueren. Ein Thema, das in keiner der beiden Listen steht, entfernen sie. Beide Tabellen gehören dem Nutzer und gehen mit `UserDeleted`. Den ganzen Weg über NATS prüft `Edvaniq.EventFlowTests`.
+
+## Eigene Karten in Flashcards
+
+Eine Karte legt der Nutzer mit `POST /cards` zu einem seiner Themen an. Ob das Thema ihm gehört, fragt Flashcards bei Knowledge nach (`GET /topics/{id}`), mit dem Token des Nutzers. Ein fremdes oder unbekanntes Thema ergibt 404, ein ausgeblendetes 409. Antwortet Knowledge nicht, kommt 503, und gespeichert wird nichts. Auf `TopicsChanged` allein verlässt sich Flashcards dabei nicht, weil es Themen von vor seinem Start daraus nicht unbedingt kennt.
+
+Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). Es gilt immer der neuere Stand: Ein älteres `TopicsChanged` ändert ein so gemerktes Thema nicht, und eine Antwort, die ein neueres Ereignis überholt hat, holt ein entferntes Thema nicht zurück. Verschwindet ein Thema später, bleiben die eigenen Karten des Nutzers erhalten. Mit `UserDeleted` gehen sie wie alles andere.
+
+Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im selben Speichern. Jede wird für sich gelernt, die gemeinsame `PairId` hält fest, dass sie zusammengehören.
 
 ## Fragen in Assessment
 
