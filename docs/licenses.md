@@ -1,6 +1,6 @@
 # Lizenzen
 
-Edvaniq nutzt nur Drittkomponenten mit geprüfter freier Lizenz. Drittkomponente ist alles, was nicht in diesem Repo entsteht: NuGet-Pakete, .NET-Tools, Container-Images, GitHub Actions und Programme in der CI, später auch Schriften, Icons, KI-Modelle und Demo-Material. Hier stehen die Prüfregel, die Liste aller Komponenten und der Weg, auf dem eine neue dazukommt.
+Edvaniq nutzt nur Drittkomponenten mit geprüfter freier Lizenz. Drittkomponente ist alles, was nicht in diesem Repo entsteht: NuGet-Pakete, .NET-Tools, übernommener Code, Container-Images, GitHub Actions und Programme in der CI, später auch Schriften, Icons, KI-Modelle und Demo-Material. Hier stehen die Prüfregel, die Liste aller Komponenten und der Weg, auf dem eine neue dazukommt.
 
 Die Web-Shell zeigt die Liste unter `/open-source` mit Komponente und Lizenz, ohne Login. Diese Datei ist dafür in `Edvaniq.Client.UI` eingebettet, die Seite zeigt also immer den Stand des Commits, aus dem gebaut wurde. Wer Überschriften oder Spalten der Liste umbenennt, ändert damit auch die Seite.
 
@@ -108,6 +108,12 @@ Diese Pakete kommen über ein gelistetes Paket dazu und haben keine erlaubte SPD
 | ffmpeg (von Playwright) | LGPL-2.1-or-later | Einzelfreigabe: kommt mit Chromium, Playwright nutzt es nur für Videoaufnahmen, die Edvaniq nicht macht. Eigener Prozess, unverändert, nicht ausgeliefert. |
 | gitleaks | MIT | Secret-Scan in der CI |
 
+### Übernommener Code
+
+| Komponente | Lizenz | Einsatz |
+|---|---|---|
+| `py-fsrs` | MIT | Verfahren FSRS-6 für Karteikarten, nach C# portiert (`Fsrs` in `Edvaniq.Services.Flashcards.Domain`, Lizenztext daneben) |
+
 ### GitHub Actions
 
 | Komponente | Lizenz | Einsatz |
@@ -156,7 +162,7 @@ Diese Pakete kommen über ein gelistetes Paket dazu und haben keine erlaubte SPD
 - eine Zeile mit nicht erlaubter Lizenz, deren Einsatz nicht mit „Einzelfreigabe:“, „Vorläufige Ausnahme:“ oder „Server-Software:“ beginnt, unter „Inhalte“ eine Lizenz außerhalb von „Erlaubt für Inhalte“
 - ein Tool aus `dotnet-tools.json`, eine Action aus `.github/workflows` oder ein Image aus `deploy`, den Workflows oder `tests` ohne Zeile
 
-Nicht sehen kann der Test die Basis-Images des SDK, die Images, die Aspire selbst holt, und Programme, die ein Workflow herunterlädt, wie gitleaks und Chromium. Die prüft der Reviewer. Der Test liest die Überschriften, Spalten und die Absätze „Erlaubt“ und „Erlaubt für Inhalte“ dieser Datei. Benenne sie nicht um, ohne den Test anzupassen.
+Nicht sehen kann der Test die Basis-Images des SDK, die Images, die Aspire selbst holt, und Programme, die ein Workflow herunterlädt, wie gitleaks und Chromium. Auch „Übernommener Code“ gleicht er nicht mit dem Repo ab. Das alles prüft der Reviewer. Der Test liest die Überschriften, Spalten und die Absätze „Erlaubt“ und „Erlaubt für Inhalte“ dieser Datei. Benenne sie nicht um, ohne den Test anzupassen.
 
 Selbst nachsehen kannst du nach einem Restore so:
 
