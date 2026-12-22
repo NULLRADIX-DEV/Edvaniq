@@ -100,6 +100,17 @@ x-assessment: &assessment
   environment: *messaging-environment
   depends_on: *db-and-broker
 
+x-flashcards: &flashcards
+  <<: *app
+  env_file:
+    - path: app.env
+      required: true
+    - path: flashcards.env
+      required: true
+  networks: [inner, data]
+  environment: *messaging-environment
+  depends_on: *db-and-broker
+
 x-learningengine: &learningengine
   <<: *app
   env_file:
@@ -272,8 +283,17 @@ services:
     healthcheck:
       disable: true
   flashcards-api:
-    <<: *app
+    <<: *flashcards
     image: ghcr.io/nullradix-dev/edvaniq/flashcards-api:sha-${APP_COMMIT:?}
+  flashcards-migrate:
+    <<: *flashcards
+    image: ghcr.io/nullradix-dev/edvaniq/flashcards-api:sha-${APP_COMMIT:?}
+    command: ["migrate"]
+    depends_on: *db-only
+    profiles: [migrate]
+    restart: "no"
+    healthcheck:
+      disable: true
   learningengine-api:
     <<: *learningengine
     image: ghcr.io/nullradix-dev/edvaniq/learningengine-api:sha-${APP_COMMIT:?}
@@ -338,6 +358,7 @@ services:
       services__content-api__http__0: http://content-api:8080
       services__knowledge-api__http__0: http://knowledge-api:8080
       services__assessment-api__http__0: http://assessment-api:8080
+      services__flashcards-api__http__0: http://flashcards-api:8080
       services__learningengine-api__http__0: http://learningengine-api:8080
       services__identity-api__http__0: http://identity-api:8080
   web:
