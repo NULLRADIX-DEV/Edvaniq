@@ -10,6 +10,7 @@ using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
+using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Identity.Contracts;
 using Edvaniq.Services.Knowledge.Contracts;
 using Edvaniq.Testing;
@@ -22,9 +23,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Edvaniq.EventFlowTests;
 
-// The way of a deleted user (#201): Identity sends UserDeleted, and Planning, Content, Knowledge, Assessment and
-// LearningEngine each remove every row of the user, in every table with an owner. Another user keeps everything, and
-// the same deletion a second time changes nothing.
+// #201: after UserDeleted no service keeps a row of the user, and other users keep all of theirs.
 [Collection(FlowCollection.Name)]
 public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
 {
@@ -48,6 +47,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         var bob = $"bob-{Guid.NewGuid():N}";
         await LearnAsync(alice);
         await LearnAsync(bob);
+        await QuietAsync(alice, bob);
         var ofBob = Rows(bob);
         Assert.All(ofBob, service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Bob to keep."));
         Assert.All(Rows(alice), service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Alice to delete."));
@@ -94,7 +94,8 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         && services.QueryContent(db => db.Set<DeletedUser>().Any(user => user.Hash == hash))
         && services.QueryKnowledge(db => db.Set<DeletedUser>().Any(user => user.Hash == hash))
         && services.QueryAssessment(db => db.Set<DeletedUser>().Any(user => user.Hash == hash))
-        && services.QueryLearningEngine(db => db.Set<DeletedUser>().Any(user => user.Hash == hash));
+        && services.QueryLearningEngine(db => db.Set<DeletedUser>().Any(user => user.Hash == hash))
+        && services.QueryFlashcards(db => db.Set<DeletedUser>().Any(user => user.Hash == hash));
 
     // Planning, Assessment and LearningEngine took Bob's state, Knowledge his analysis.
     private bool KnowsTopicsOf(string user) =>
@@ -147,6 +148,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         ["knowledge"] = await MeAsync(services.Knowledge.CreateClient(), token),
         ["assessment"] = await MeAsync(services.Assessment.CreateClient(), token),
         ["learningengine"] = await MeAsync(services.LearningEngine.CreateClient(), token),
+        ["flashcards"] = await MeAsync(services.Flashcards.CreateClient(), token),
     };
 
     private static async Task<HttpStatusCode> MeAsync(HttpClient client, string token)
@@ -169,8 +171,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         return builder.Build();
     }
 
-    // Leaves data of the user in every service: a learning goal, a document with its topics and questions, and an
-    // answer with its learning record.
+    // Leaves data of the user in every service.
     private async Task LearnAsync(string user)
     {
         var token = TestTokens.Create(user);
@@ -190,8 +191,18 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             "The worker never got the topics from Knowledge.");
 
         var topic = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().First(item => item.DocumentId == documentId && item.ParentId == null).Id);
+
+        // Every topic comes with an ItemsGenerated of its own, and Assessment takes each in one save. Only once every
+        // pool has its questions there is all of the user's data in place, before that the rows still grow.
+        var pooled = services.QueryContent(db => db.QuestionPools.IgnoreQueryFilters()
+            .Where(pool => pool.DocumentId == documentId).Select(pool => pool.TopicId).ToList());
+        Assert.Contains(topic, pooled);
         await FlowServices.WaitForAsync(
-            () => Task.FromResult(services.QueryAssessment(db => db.Questions.IgnoreQueryFilters().Any(question => question.OwnerId == user && question.TopicId == topic))),
+            () => Task.FromResult(services.QueryAssessment(db => db.Questions.IgnoreQueryFilters()
+                .Where(question => question.OwnerId == user && question.TopicId != null && pooled.Contains(question.TopicId.Value))
+                .Select(question => question.TopicId)
+                .Distinct()
+                .Count()) == pooled.Count),
             () => $"Assessment did not take the questions over. {services.QuestionsOf(documentId, user)}",
             Timeout);
         using var assessment = Client(services.Assessment.CreateClient(), token);
@@ -204,6 +215,13 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         await WaitForAsync(
             () => Task.FromResult(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Any(record => record.OwnerId == user))),
             "LearningEngine has no learning record of the answer.");
+
+        // No endpoint creates cards yet.
+        services.QueryFlashcards(db =>
+        {
+            db.Cards.Add(Card.Create(Guid.NewGuid(), user, topic, "Was spaltet Licht?", "Wasser", DateTime.UtcNow));
+            return db.SaveChanges();
+        });
     }
 
     // Into Identity's stream, like its dispatcher would.
@@ -224,6 +242,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         ["knowledge"] = services.QueryKnowledge(db => OwnedRows(db, user)),
         ["assessment"] = services.QueryAssessment(db => OwnedRows(db, user)),
         ["learningengine"] = services.QueryLearningEngine(db => OwnedRows(db, user)),
+        ["flashcards"] = services.QueryFlashcards(db => OwnedRows(db, user)),
     };
 
     private static int OwnedRows(DbContext db, string user) =>
@@ -242,6 +261,23 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
+    }
+
+    // No event of the users still on its way: their rows are the same in two reads a second apart. Otherwise a late one
+    // would count as a change by the deletion.
+    private async Task QuietAsync(params string[] users)
+    {
+        var before = string.Join(';', users.Select(user => string.Join(',', Rows(user))));
+        await WaitForAsync(
+            async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+                var now = string.Join(';', users.Select(user => string.Join(',', Rows(user))));
+                var quiet = now == before;
+                before = now;
+                return quiet;
+            },
+            "The rows of the users kept changing.");
     }
 
     // Consumers, dispatchers and the worker run in the background.

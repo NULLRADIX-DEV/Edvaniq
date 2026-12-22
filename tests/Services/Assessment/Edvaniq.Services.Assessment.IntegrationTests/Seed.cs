@@ -15,9 +15,15 @@ internal static class Seed
             id ?? Guid.NewGuid(), owner, Guid.NewGuid(), Guid.NewGuid(), 0, Guid.NewGuid(), "Was ist 2 + 2?", ["3", "4"], 1, "Zwei und zwei ist vier.", 1,
             "simulated", "questions-1", Now);
 
-    public static async Task<Question> AddQuestionAsync(this ServiceFactory service, string owner, Guid? id = null)
+    // #456: savedAsCard marks it as a card, gone with the question when its user is deleted.
+    public static async Task<Question> AddQuestionAsync(this ServiceFactory service, string owner, Guid? id = null, bool savedAsCard = false)
     {
         var question = Question(owner, id);
+        if (savedAsCard)
+        {
+            question.MarkSavedAsCard(Now);
+        }
+
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
         db.Questions.Add(question);

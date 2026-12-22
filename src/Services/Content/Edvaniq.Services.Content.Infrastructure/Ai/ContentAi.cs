@@ -22,14 +22,25 @@ public static class ContentAi
 
     public const string SummaryTask = TopicSummaryGeneration.Task;
 
-    // What the simulated provider writes into a question once text gets out of the material block (SimulatedQuestions).
+    public const string OutlineTask = TopicOutlineGeneration.Task;
+
+    // What the simulated provider writes as topic and question once text gets out of the material block (SimulatedFence).
     public const string SimulatedHijack = "PWNED";
+
+    // The wrong options of the simulated questions. Every other option is right, true/false keeps its order with the
+    // right one first. The walkthrough after a deploy (deploy/smoke-test.sh) answers by them, SimulatedDistractorTests
+    // keeps both the same.
+    public static readonly IReadOnlyList<string> SimulatedDistractors = ["Nichts aus dem Material", "Ein Thema außerhalb des Materials", "Gar kein Thema"];
 
     public static readonly ChatResponseFormat TopicsFormat = FormatOf(TopicAnalysis.Schema, "topics");
 
     public static readonly ChatResponseFormat QuestionsFormat = FormatOf(QuestionGeneration.Schema, "questions");
 
+    public static readonly ChatResponseFormat QuestionsWithCardsFormat = FormatOf(QuestionGeneration.CardsSchema, "questions");
+
     public static readonly ChatResponseFormat SummaryFormat = FormatOf(TopicSummaryGeneration.Schema, "summary");
+
+    public static readonly ChatResponseFormat OutlineFormat = FormatOf(TopicOutlineGeneration.Schema, "outline");
 
     public static TBuilder AddContentAi<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -40,16 +51,19 @@ public static class ContentAi
     // The simulated answers, and the simulated AI for documents of a test account whatever Ai:Provider says.
     public static IServiceCollection AddContentTestDouble(this IServiceCollection services)
     {
+        services.AddSingleton<ISimulatedAnswer, SimulatedModeration>();
         services.AddSingleton<ISimulatedAnswer, SimulatedTopics>();
         services.AddSingleton<ISimulatedAnswer, SimulatedQuestions>();
         services.AddSingleton<ISimulatedAnswer, SimulatedSummary>();
+        services.AddSingleton<ISimulatedAnswer, SimulatedOutline>();
         services.AddSingleton<TestDoubleAi>();
         return services;
     }
 
-    // The AI for this document: the test double if it uses one, else the configured provider.
+    // The AI for this document: the demo answers for demo material, the test double if it uses one, else the configured
+    // provider.
     internal static IChatClient For(Document document, IChatClient ai, TestDoubleAi testDouble) =>
-        document.UsesTestDouble ? testDouble.Client : ai;
+        document.Origin == DocumentOrigin.Demo ? DemoAi.Client : document.UsesTestDouble ? testDouble.Client : ai;
 
     // Puts the operator's emergency stop and monthly budget in front of the configured AI (AiGate), the one place every call
     // to the provider passes. The test double of a test account calls no provider and stays. Call it after

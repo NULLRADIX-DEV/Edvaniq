@@ -13,6 +13,14 @@ internal static class SessionEndpoints
 
     public const string SessionEnded = "Diese Session ist schon beendet.";
 
+    public const string SessionRunning = "Diese Session läuft noch, ein Ergebnis gibt es erst nach dem Ende.";
+
+    public const string AnswersUnavailable = "Die Antworten können gerade nicht geladen werden. Versuch es gleich noch einmal.";
+
+    public const string NoBonusTopic = "Für eine Bonus-Wiederholung gibt es gerade kein geübtes Thema mit Fragen. Lern zuerst ein Thema aus deinem Plan.";
+
+    public const string BonusUnavailable = "Die Bonus-Wiederholung lässt sich gerade nicht zusammenstellen. Versuch es gleich noch einmal.";
+
     public static IEndpointRouteBuilder MapSessionEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/sessions");
@@ -30,16 +38,47 @@ internal static class SessionEndpoints
             };
         });
 
+        // A bonus review after the plan is done (#408), on the weakest topic, outside the daily goal. 201, or 200 with
+        // Existing as above. 409 when no topic fits, 503 when LearningEngine can't be asked.
+        group.MapPost("/bonus", async (SessionStarts starts, CancellationToken cancellationToken) =>
+        {
+            var start = await starts.StartBonusAsync(cancellationToken);
+            return start.Result switch
+            {
+                SessionStartResult.Started => Results.Created($"/sessions/{start.Session!.Id}", SessionResponse.From(start.Session, existing: false)),
+                SessionStartResult.Existing => Results.Ok(SessionResponse.From(start.Session!, existing: true)),
+                SessionStartResult.MasteryUnavailable => Results.Problem(title: BonusUnavailable, statusCode: StatusCodes.Status503ServiceUnavailable),
+                _ => Results.Problem(title: NoBonusTopic, statusCode: StatusCodes.Status409Conflict),
+            };
+        });
+
         group.MapGet("/active", async (ISessions sessions, CancellationToken cancellationToken) =>
             await sessions.ActiveAsync(cancellationToken) is { } active
                 ? Results.Ok(SessionResponse.From(active, existing: true))
                 : Results.NoContent());
 
-        // Another user's session is a 404 like one that isn't there.
-        group.MapGet("/{id:guid}", async (Guid id, ISessions sessions, CancellationToken cancellationToken) =>
+        // Another user's session is a 404 like a missing one, only here TopicRemoved is filled
+        group.MapGet("/{id:guid}", async (Guid id, ISessions sessions, IKnownTopics knownTopics, CancellationToken cancellationToken) =>
             await sessions.FindAsync(id, cancellationToken) is { } session
-                ? Results.Ok(SessionResponse.From(session, existing: true))
+                ? Results.Ok(SessionResponse.From(session, existing: true) with
+                {
+                    TopicRemoved = !await knownTopics.KnowsTopicOfAsync(session, cancellationToken),
+                })
                 : Results.NotFound());
+
+        // What an ended session brought (#403), finished or broken off, counted for its block up to it. 409 while it
+        // runs, 503 when Assessment, which keeps the answers, can't be asked.
+        group.MapGet("/{id:guid}/result", async (Guid id, SessionResults results, CancellationToken cancellationToken) =>
+        {
+            var lookup = await results.OfAsync(id, cancellationToken);
+            return lookup.Status switch
+            {
+                SessionResultStatus.NotFound => Results.NotFound(),
+                SessionResultStatus.Running => Results.Problem(title: SessionRunning, statusCode: StatusCodes.Status409Conflict),
+                SessionResultStatus.AnswersUnavailable => Results.Problem(title: AnswersUnavailable, statusCode: StatusCodes.Status503ServiceUnavailable),
+                _ => Results.Ok(SessionResultResponse.From(lookup)),
+            };
+        });
 
         // Breaking off ends the session, the block stays open and the next start goes on from here. Doing it again
         // gives the session as it is.
@@ -99,7 +138,8 @@ internal sealed record AdvanceRequest(int? Step);
 // while it runs. Steps: the fixed order of the session (#377), each "review", "introductionUnit" or "quiz", Empty when
 // there is nothing to do in it (the review until M4), Questions the size the client passes to POST /quizzes of
 // Assessment for the quiz. CurrentStep: the index in Steps the user is at. Outcome: "running", "aborted" (#393) or "completed" (#395).
-// ActiveSeconds: the active learning time up to the last signal (#394).
+// ActiveSeconds: the active learning time up to the last signal (#394). Bonus: a bonus review (#408), its block is no
+// block of the plan.
 internal sealed record SessionResponse(
     Guid Id,
     Guid BlockId,
@@ -114,7 +154,9 @@ internal sealed record SessionResponse(
     IReadOnlyList<StepResponse> Steps,
     int CurrentStep,
     string Outcome,
-    int ActiveSeconds)
+    int ActiveSeconds,
+    bool Bonus,
+    bool? TopicRemoved = null)
 {
     public static SessionResponse From(Session session, bool existing) =>
         new(
@@ -136,7 +178,8 @@ internal sealed record SessionResponse(
                 SessionOutcome.Completed => "completed",
                 _ => "running",
             },
-            session.ActiveSeconds);
+            session.ActiveSeconds,
+            session.IsBonus);
 
     private static string NameOf(SessionStepKind kind) => kind switch
     {
@@ -147,3 +190,72 @@ internal sealed record SessionResponse(
 }
 
 internal sealed record StepResponse(string Kind, bool Empty, int? Questions);
+
+// Outcome as in SessionResponse. Answered, Correct, Wrong: the answers on the block up to this session, a shown solution
+// counts as wrong. Complete: LearningEngine has every one of them and the introduction, only then Topics names the
+// mastery before and after, the block's topic first; null otherwise, never an old value (#406). MasteryAvailable: false
+// when LearningEngine couldn't be asked. DailyGoal as in /plan/today. NextStep: kind "block" with the block "Jetzt lernen"
+// goes on with, or "bonusReview" when nothing is open. TopicRemoved (#406): the topic left the goal since, its mastery
+// will never come, Complete stays false. Bonus as in SessionResponse.
+internal sealed record SessionResultResponse(
+    Guid SessionId,
+    string Outcome,
+    int Answered,
+    int Correct,
+    int Wrong,
+    bool Complete,
+    bool MasteryAvailable,
+    IReadOnlyList<TopicChangeResponse>? Topics,
+    string DailyGoal,
+    NextStepResponse NextStep,
+    bool TopicRemoved,
+    bool Bonus)
+{
+    public static SessionResultResponse From(SessionResultLookup lookup)
+    {
+        var session = lookup.Session!;
+        var result = lookup.Result!;
+        return new(
+            session.Id,
+            session.Outcome == SessionOutcome.Completed ? "completed" : "aborted",
+            result.Answered,
+            result.Correct,
+            result.Wrong,
+            result.Complete,
+            lookup.MasteryAvailable,
+            result.Topics?.Select(topic => new TopicChangeResponse(topic.TopicId, StandingResponse.Of(topic.Before), StandingResponse.Of(topic.After))).ToList(),
+            lookup.DailyGoal switch
+            {
+                DailyGoalState.Reached => "reached",
+                DailyGoalState.Open => "open",
+                _ => "none",
+            },
+            lookup.NextBlock is { } next
+                ? new NextStepResponse("block", next.Id, next.Block.TopicId, next.Block.Kind == BlockKind.Review ? "review" : "learn", next.Block.Minutes)
+                : new NextStepResponse("bonusReview", null, null, null, null),
+            lookup.TopicRemoved,
+            session.IsBonus);
+    }
+}
+
+// Before null when LearningEngine can't tell the start any more.
+internal sealed record TopicChangeResponse(Guid TopicId, StandingResponse? Before, StandingResponse? After);
+
+// State as LearningEngine names it, null for one Planning doesn't know.
+internal sealed record StandingResponse(int Mastery, string? State)
+{
+    public static StandingResponse? Of(TopicStanding? standing) =>
+        standing is null
+            ? null
+            : new(standing.Mastery, standing.State switch
+            {
+                TopicState.New => "new",
+                TopicState.Weakness => "weakness",
+                TopicState.Building => "building",
+                TopicState.Secure => "secure",
+                _ => null,
+            });
+}
+
+// BlockKind "learn" or "review", the block's fields null for a bonus review.
+internal sealed record NextStepResponse(string Kind, Guid? BlockId, Guid? TopicId, string? BlockKind, int? Minutes);

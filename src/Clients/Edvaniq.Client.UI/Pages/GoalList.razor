@@ -8,9 +8,19 @@
 @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <GoalListView />
+    <GoalListView MaterialLater="@(Material == MaterialLaterValue)" />
 }
 else
 {
     <PageLoading />
+}
+
+@code {
+    private const string MaterialLaterValue = "spaeter";
+
+    // Where the assistant leads when the material is skipped.
+    public const string MaterialLaterHref = "lernziele?material=" + MaterialLaterValue;
+
+    [SupplyParameterFromQuery(Name = "material")]
+    public string? Material { get; set; }
 }

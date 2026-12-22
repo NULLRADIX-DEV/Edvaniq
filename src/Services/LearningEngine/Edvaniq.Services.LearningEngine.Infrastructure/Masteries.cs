@@ -66,15 +66,45 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             topics.Records[id], topics.Introductions.GetValueOrDefault(id), now, carry: topics.Carries.GetValueOrDefault(id)))));
     }
 
-    // Four queries however many topics: the topics, then all their records, introductions and carries at once.
-    private async Task<LoadedTopics> LoadAsync(Guid? learningGoalId, CancellationToken cancellationToken)
+    public async Task<MasteryChanges> ChangesAsync(
+        IReadOnlyCollection<Guid> topicIds, DateTime from, DateTime to, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken)
     {
-        var topics = db.KnownTopics.AsNoTracking();
+        var topics = await LoadAsync(db.KnownTopics.AsNoTracking().Where(topic => topicIds.Contains(topic.TopicId)), cancellationToken);
+        var arrived = answerIds.Count == 0
+            ? 0
+            : await db.LearningRecords.AsNoTracking().CountAsync(record => answerIds.Contains(record.AnswerId), cancellationToken);
+        return new MasteryChanges(
+            [
+                .. topics.Ids.Order().Select(id =>
+                {
+                    var introduction = topics.Introductions.GetValueOrDefault(id);
+                    var carry = topics.Carries.GetValueOrDefault(id);
+                    return new TopicChange(
+                        id,
+                        MasteryChange.At(topics.Records[id], introduction, from, carry),
+                        MasteryChange.At(topics.Records[id], introduction, to, carry),
+                        introduction is not null);
+                }),
+            ],
+            answerIds.Count - arrived);
+    }
+
+    // The lists of a goal or of all topics leave a hidden topic out (#390). Its records stay, so it comes back with its
+    // mastery once it is shown again. ChangesAsync isn't filtered: a session's result tells what happened then.
+    private Task<LoadedTopics> LoadAsync(Guid? learningGoalId, CancellationToken cancellationToken)
+    {
+        var topics = db.KnownTopics.AsNoTracking().Where(topic => !topic.Hidden);
         if (learningGoalId is { } goal)
         {
             topics = topics.Where(topic => topic.LearningGoalId == goal);
         }
 
+        return LoadAsync(topics, cancellationToken);
+    }
+
+    // Four queries however many topics: the topics, then all their records, introductions and carries at once.
+    private async Task<LoadedTopics> LoadAsync(IQueryable<KnownTopic> topics, CancellationToken cancellationToken)
+    {
         var topicIds = await topics.Select(topic => topic.TopicId).ToListAsync(cancellationToken);
         if (topicIds.Count == 0)
         {

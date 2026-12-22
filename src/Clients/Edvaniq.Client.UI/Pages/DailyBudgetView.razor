@@ -12,7 +12,7 @@
                 <Loading />
                 break;
             case ViewState.LoadFailed:
-                <ConnectionProblem Title="@FeedbackTexts.Budget.LoadFailed" TraceId="@trace" />
+                <ConnectionProblem Title="@FeedbackTexts.Budget.LoadFailed" Problem="@trace" />
                 break;
             case ViewState.Shown when saved is { } minutes:
                 <Notice Kind="NoticeKind.Success" class="budget-saved"><p>@FeedbackTexts.Budget.SavedWith(minutes)</p></Notice>
@@ -20,11 +20,13 @@
         }
     </div>
 
+    @if (state == ViewState.LoadFailed || retrying)
+    {
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+    }
+
     @switch (state)
     {
-        case ViewState.LoadFailed:
-            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
-            break;
         case ViewState.Shown:
             @if (saved is not null)
             {
@@ -51,8 +53,8 @@
                     @if (failed)
                     {
                         <Notice Kind="NoticeKind.Error" class="budget-failed">
-                            <p>@FeedbackTexts.Budget.NotThrough</p>
-                            <RequestId Value="@trace" />
+                            <p>@(trace?.Limit ?? FeedbackTexts.Budget.NotThrough)</p>
+                            <RequestId Value="@trace?.TraceId" />
                         </Notice>
                     }
                 </div>
@@ -71,10 +73,11 @@
     private TextField? field;
     private string input = "";
     private string? error;
+    private bool retrying;
     private bool saving;
     private bool failed;
     private int? saved;
-    private string? trace;
+    private CallProblem? trace;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -101,10 +104,18 @@
                 state = ViewState.SignedOut;
                 break;
             default:
-                trace = outcome.TraceId;
+                trace = outcome.Problem;
                 state = ViewState.LoadFailed;
                 break;
         }
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
     }
 
     private void Show(DailyBudgetInfo shown)
@@ -165,7 +176,7 @@
                 await RejectAsync(outcome.Messages is [var first, ..] ? first : DailyBudgetValues.OutOfRange);
                 break;
             default:
-                trace = outcome.TraceId;
+                trace = outcome.Problem;
                 failed = true;
                 break;
         }

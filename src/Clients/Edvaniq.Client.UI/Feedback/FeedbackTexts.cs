@@ -1,14 +1,17 @@
+using Edvaniq.Client.Core;
+
 namespace Edvaniq.Client.UI.Feedback;
 
 // Every feedback text of the app, in one place so the rules in docs/ux-texts.md can be checked against all of them.
 // Text from the AI (questions, options, explanations) never goes through here.
 public static class FeedbackTexts
 {
+    private const string InGrip = "Du hast dieses Thema gut im Griff. Die Wiederholung sorgt dafür, dass es so bleibt.";
+
     public static FeedbackText For(SessionResult result) => result switch
     {
-        SessionResult.VeryGood => new(
-            "Stark, fast alles richtig.",
-            "Du hast dieses Thema gut im Griff. Die Wiederholung sorgt dafür, dass es so bleibt."),
+        SessionResult.AllRight => new("Stark, alles richtig.", InGrip),
+        SessionResult.VeryGood => new("Stark, fast alles richtig.", InGrip),
         SessionResult.Good => new(
             "Gut gelaufen.",
             "Das meiste sitzt schon. Was noch offen ist, kommt in der Wiederholung wieder dran."),
@@ -42,6 +45,165 @@ public static class FeedbackTexts
         public const string RevealedHint = "Schau dir die Erklärung in Ruhe an, so bleibt sie hängen.";
     }
 
+    // Label, hint and source at every question and summary (#351).
+    public static class Sources
+    {
+        public const string NoteLabel = "Hinweis zur KI";
+
+        public const string AiGenerated = "KI-generiert";
+
+        public const string AiFromDemo = "KI-generiert aus Demo-Material";
+
+        public const string AiWithoutMaterial = "KI-generiert, ohne Quellmaterial";
+
+        public const string MayErr = "KI kann Fehler machen.";
+
+        public const string Heading = "Quelle";
+
+        public const string HeadingMany = "Quellen";
+
+        public const string Show = "Stelle ansehen";
+
+        public const string Hide = "Stelle ausblenden";
+
+        public const string Loading = "Quelle wird geladen …";
+
+        public const string Gone = "Quelle nicht mehr vorhanden";
+
+        public const string LoadFailed = "Die Quelle ließ sich gerade nicht laden.";
+
+        public const string OpenOriginal = "Original öffnen";
+
+        public const string Download = "Original herunterladen";
+
+        public const string NewTab = "(öffnet in neuem Tab)";
+
+        public const string Passage = "Textstelle";
+
+        public const string CannotOpen = "Diese Quelle lässt sich hier nicht öffnen.";
+
+        public const string Gap = "…";
+
+        // A section of a pasted text, counted from 1. Numbers without the browser's culture (#1070).
+        public static string Section(int position) => "Abschnitt " + Number(position + 1);
+
+        public static string Pages(int from, int? to) =>
+            to is { } last && last != from ? $"S. {Number(from)}–{Number(last)}" : $"S. {Number(from)}";
+
+        private static string Number(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // The summary of a topic (#346). Content's own sentences come as they are, these only fill in where it has none.
+    // What an ended session brought (#406), shown by SessionResultView until #405 builds the screen around it.
+    public static class SessionReport
+    {
+        public const string Evaluating = "Deine Antworten werden ausgewertet …";
+
+        public const string Ready = "Die Auswertung ist da.";
+
+        public const string Slow = "Die Auswertung braucht gerade länger.";
+
+        public const string SlowHint = "Deine Antworten sind gespeichert und zählen. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string TopicRemoved = "Dieses Thema ist nicht mehr in deinem Lernziel.";
+
+        public const string TopicRemovedHint = "Deine Antworten sind gezählt. Wie gut du das Thema kannst, zeigt Edvaniq dafür nicht mehr an.";
+
+        public const string NotFound = "Diese Session gibt es nicht.";
+
+        public const string Running = "Diese Session läuft noch.";
+
+        public const string LoadFailed = "Das Ergebnis ließ sich nicht laden.";
+
+        public const string MasteryLabel = "Wie gut du das Thema kannst";
+
+        // #405: the main button after a session, the bonus one is Plan.StartBonus.
+        public const string NextBlock = "Nächsten Block lernen";
+
+        public const string GoalOpen = "Dein Tagesziel für heute ist noch offen.";
+
+        public const string BonusOutsideGoal = "Die Bonus-Wiederholung zählt nicht zum Tagesziel.";
+
+        public const string More = "mehr als vorher";
+
+        public const string Less = "weniger als vorher";
+
+        public const string Same = "so viel wie vorher";
+
+        public const string StateLabel = "Stand";
+
+        // "3 von 5 richtig, 2 diesmal nicht richtig", the second part only when there is one.
+        public static string Counts(int correct, int answered, int wrong = 0) =>
+            wrong > 0 ? $"{correct} von {answered} richtig, {wrong} diesmal nicht richtig" : $"{correct} von {answered} richtig";
+
+        // A drop is said in words like a rise, never only by colour.
+        public static string? Direction(int? before, int after) => before switch
+        {
+            null => null,
+            { } start when after > start => More,
+            { } start when after < start => Less,
+            _ => Same,
+        };
+
+        // "Zellatmung: von 50 % auf 62 %, mehr als vorher. Stand: im Aufbau".
+        public static string Topic(string name, int? before, int after, string? state)
+        {
+            var line = $"{name}: {Change(before, after)}";
+            if (Direction(before, after) is { } direction)
+            {
+                line += $", {direction}";
+            }
+
+            return state is null ? line : $"{line}. {StateLabel}: {state}";
+        }
+
+        // Words, no arrow: screen readers skip it or read it as one.
+        public static string Change(int? before, int after) => before is { } start ? $"von {start} % auf {after} %" : $"jetzt {after} %";
+    }
+
+    public static class Summary
+    {
+        public const string Link = "Zusammenfassung";
+
+        public const string LengthLabel = "Länge";
+
+        public const string Short = "Kurz";
+
+        public const string Standard = "Standard";
+
+        public const string Detailed = "Detailliert";
+
+        public const string Loading = "Wird geladen …";
+
+        public const string Writing = "Zusammenfassung wird erstellt …";
+
+        public const string WritingHint = "Das dauert meist nicht länger als eine Minute.";
+
+        public const string Ready = "Die Zusammenfassung ist da.";
+
+        public const string Slow = "Die Zusammenfassung braucht gerade länger.";
+
+        public const string SlowHint = "Sie wird weiter erstellt. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string Failed = "Die Zusammenfassung ließ sich nicht erstellen.";
+
+        public const string FailedHint = "Versuch es noch einmal. Klappt es dann nicht, versuch es später.";
+
+        public const string TryAgain = "Noch einmal";
+
+        public const string LoadFailed = "Die Zusammenfassung ließ sich gerade nicht laden.";
+
+        public const string TopicGone = "Dieses Thema gibt es nicht oder nicht mehr.";
+
+        public const string AddMaterial = "Material hinzufügen";
+
+        public const string BackToTopics = "Zurück zu den Themen";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
@@ -51,6 +213,21 @@ public static class FeedbackTexts
 
         public const string NoQuestionsHint =
             "Sie entstehen nach dem Einfügen im Hintergrund und brauchen meist ein paar Minuten. Versuch es gleich noch einmal oder wähl ein anderes Thema.";
+
+        // A topic the user made themselves (#317): questions only come from material, so nothing is promised (#388).
+        public const string NoQuestionsOwnTopic = "Zu diesem Thema gibt es keine Fragen.";
+
+        public const string NoQuestionsOwnTopicHint =
+            "Fragen entstehen aus deinem Material. Zu einem Thema, das du selbst angelegt hast, gibt es noch keins. Wähl ein anderes Thema.";
+
+        // The way to the summary while there are no questions, or while they come again (#388).
+        public const string ReadSummary = "Zusammenfassung lesen";
+
+        // All questions of the topic were answered lately, so they come a second time (#387, #388).
+        public const string Repeated = "Du hast alle Fragen zu diesem Thema in letzter Zeit beantwortet.";
+
+        public const string RepeatedHint =
+            "Die Fragen kommen jetzt ein zweites Mal. Lies die Zusammenfassung oder wähl ein anderes Thema, wenn du Abwechslung willst.";
 
         public const string TopicGone = "Dieses Thema gibt es nicht oder nicht mehr.";
 
@@ -62,11 +239,194 @@ public static class FeedbackTexts
 
         public const string NothingChosen = "Wähl zuerst eine Antwort aus.";
 
+        // Under a multiple choice question (#357), read out with it.
+        public const string SeveralRight = "Mehrere Antworten können richtig sein.";
+
+        // A kind of question this version of the app can't show, so it doesn't pretend to.
+        public const string UnknownType = "Diese Frage kann die App noch nicht anzeigen.";
+
+        public const string UnknownTypeHint = "Mit der nächsten Frage geht es weiter.";
+
+        // At each option of a graded multiple choice question, in words next to the symbol.
+        public const string RightChosen = "Richtig gewählt";
+
+        public const string WrongChosen = "Gewählt, aber nicht richtig";
+
+        public const string RightMissed = "Richtig, aber nicht gewählt";
+
         public const string AskAgain = "Noch einmal versuchen";
 
         public const string OtherTopic = "Anderes Thema wählen";
 
         public const string BackToTopics = "Zurück zu den Themen";
+    }
+
+    // The quiz of a block, question after question (#357). {0} and {1} are numbers.
+    public static class BlockQuiz
+    {
+        public const string Progress = "Frage {0} von {1}";
+
+        public const string Next = "Nächste Frage";
+
+        public const string Skip = "Weiter";
+
+        public const string ToResult = "Zum Ergebnis";
+
+        public const string LoadFailed = "Das Quiz ließ sich gerade nicht laden.";
+
+        // The topic had too few questions for the quiz (#387, #388).
+        public const string PoolTooSmall = "Zu diesem Thema gibt es erst wenige Fragen.";
+
+        public const string PoolTooSmallHint = "Einzelne Fragen kommen deshalb doppelt, oder das Quiz ist kürzer.";
+
+        public const string Done = "Quiz geschafft.";
+
+        public const string Tally = "{0} von {1} Fragen richtig.";
+
+        public const string DoneHint = "Mit den Erklärungen von heute fällt es dir beim nächsten Mal leichter.";
+    }
+
+    // The learning unit for a new topic (#358): summary, check questions, result.
+    public static class NewTopicUnit
+    {
+        public const string Step = "Schritt {0} von 3: {1}";
+
+        public const string SummaryStep = "Zusammenfassung";
+
+        public const string ChecksStep = "Checkfragen";
+
+        public const string DoneStep = "Ergebnis";
+
+        public const string ToChecks = "Weiter zu den Checkfragen";
+
+        public const string LoadingChecks = "Checkfragen werden geladen …";
+
+        public const string ChecksFailed = "Die Checkfragen ließen sich gerade nicht laden.";
+
+        public const string NoChecks = "Für dieses Thema gibt es noch keine Checkfragen.";
+
+        public const string NoChecksHint = "Du kannst die Einheit mit der Zusammenfassung abschließen.";
+
+        public const string Finish = "Einheit abschließen";
+
+        public const string Done = "Einheit geschafft.";
+
+        public const string SummaryRead = "Zusammenfassung gelesen.";
+
+        public const string SummaryMissing = "Die Zusammenfassung war diesmal nicht verfügbar.";
+
+        public const string Tally = "{0} von {1} Checkfragen richtig.";
+
+        public const string NoTally = "Checkfragen gibt es für dieses Thema noch nicht.";
+
+        public const string DoneHint = "Damit hast du einen guten Einstieg in das Thema. Die nächsten Einheiten bauen darauf auf.";
+    }
+
+    // #396: a block's learning session, not the login one above. {0} and {1} are numbers, {2} the step
+    public static class Runner
+    {
+        public const string Title = "Lernsession";
+
+        // The link at each open block of the plan, {0} the topic's name for a screen reader.
+        public const string Learn = "Lernen";
+
+        public const string LearnTopic = "zu „{0}“";
+
+        public const string StepsLabel = "Ablauf der Session";
+
+        public const string Step = "Schritt {0} von {1}: {2}";
+
+        public const string ReviewStep = "Wiederholung";
+
+        public const string IntroductionStep = "Neues Thema";
+
+        public const string QuizStep = "Quiz";
+
+        public const string OtherStep = "Weiterer Schritt";
+
+        public const string DoneStep = "Abschluss";
+
+        public const string Starting = "Die Session wird gestartet …";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string ToQuiz = "Weiter zum Quiz";
+
+        public const string ToNext = "Weiter";
+
+        public const string Complete = "Session abschließen";
+
+        // A step this app version can't show yet, like a review with content in M4
+        public const string UnknownStep = "Diesen Schritt kann die App noch nicht anzeigen.";
+
+        public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";
+
+        public const string Abort = "Session abbrechen";
+
+        public const string AbortQuestion = "Session jetzt abbrechen?";
+
+        public const string AbortHint = "Deine Antworten bis hierhin zählen. Der Block bleibt offen, du kannst ihn später weiterlernen.";
+
+        // #402: also below the title once it's broken off, a bonus review never goes on with its rest
+        public const string BonusAbortHint = "Deine Antworten bis hierhin zählen. Eine neue Bonus-Wiederholung kannst du später starten.";
+
+        public const string AbortConfirm = "Ja, abbrechen";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string Completed = "Session abgeschlossen.";
+
+        public const string CompletedHint = "Deine Antworten sind gespeichert. Hier siehst du, was die Session gebracht hat.";
+
+        public const string BlockGone = "Diesen Block gibt es im Plan nicht mehr.";
+
+        public const string BlockGoneHint = "Dein Plan hat sich inzwischen geändert. Auf der Startseite siehst du ihn, wie er jetzt ist.";
+
+        public const string BlockDone = "Dieser Block ist schon erledigt.";
+
+        public const string BlockDoneHint = "Auf der Startseite wartet der nächste offene Block.";
+
+        public const string Ended = "Diese Session ist schon beendet.";
+
+        public const string EndedHint = "Deine Antworten bis dahin zählen. Auf der Startseite geht es weiter.";
+
+        // #409: the bonus review needs a topic that was learned already.
+        public const string BonusTitle = "Bonus-Wiederholung";
+
+        public const string NoBonusTopic = "Für eine Bonus-Wiederholung gibt es gerade kein passendes Thema.";
+
+        public const string NoBonusTopicHint = "Sobald du ein Thema aus deinem Plan gelernt hast, kannst du es hier wiederholen.";
+
+        public const string StartFailed = "Die Session ließ sich gerade nicht starten.";
+
+        public const string StepFailed = "Der nächste Schritt ließ sich gerade nicht laden.";
+
+        // #397: after a while without connection only the button is left
+        public const string StoppedAsking = "Die Seite fragt jetzt nicht mehr von selbst nach. Mit „" + Connection.Retry + "“ geht es noch einmal.";
+
+        // #397: Planning keeps one session per user, on whichever device it was started
+        public const string OtherSession = "Du hast schon eine Session offen, vielleicht auf einem anderen Gerät. Hier geht es mit ihr weiter.";
+
+        public const string MovedOn = "Auf einem anderen Gerät ging es inzwischen weiter.";
+
+        public const string EndedElsewhere = "Vielleicht wurde sie auf einem anderen Gerät beendet.";
+
+        public const string CompleteFailed = "Die Session ließ sich gerade nicht abschließen.";
+
+        public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
+
+        // #402: on Home, sent there because the session's topic or its questions are gone
+        public const string TopicGone = "Deine Session ist beendet.";
+
+        public const string TopicGoneHint = "Zu diesem Thema wurde etwas gelöscht, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
+
+        public const string ToHome = "Zur Startseite";
+
+        public static string StepOf(int number, int count, string name) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, Step, number, count, name);
+
+        public static string LearnTopicOf(string name) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, LearnTopic, name);
     }
 
     // The newest text and the topics on the topics page.
@@ -103,11 +463,45 @@ public static class FeedbackTexts
 
         public const string Ready = "Die Themen aus „{0}“ sind da.";
 
+        // The review after an analysis (#295). The path names the navigation as it is labelled in the shell.
+        public const string Review =
+            "Prüf kurz, ob die Themen passen: Im Themenverzeichnis kannst du sie umbenennen, ausblenden oder ergänzen. Du kannst das auch überspringen und gleich üben.";
+
+        public const string ReviewLink = "Themen prüfen";
+
+        public const string ReviewSkip = "Überspringen";
+
+        public const string ReviewSkipped = "Die Themen prüfen kannst du jederzeit später unter „Themen“ im „Themenverzeichnis“.";
+
         public static string WithTitle(string text, string title) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, text, title);
     }
 
     // When the login ran out or ended elsewhere. What was not sent yet stays (Shell/Drafts).
+    // #285: the list of every document on the topics page
+    public static class MaterialList
+    {
+        public const string Heading = "Dein Material";
+
+        public static string KindOf(DocumentSource source, string? format) => (source, format) switch
+        {
+            (DocumentSource.Text, null) => "Eingefügter Text",
+            (_, DocumentFormats.Pdf) => "PDF",
+            (_, DocumentFormats.Docx) => "Word-Dokument",
+            (_, DocumentFormats.Text) => "Textdatei",
+            (_, DocumentFormats.Markdown) => "Markdown-Datei",
+            _ => "Datei",
+        };
+
+        public static string StatusOf(DocumentStatus status) => status switch
+        {
+            DocumentStatus.Uploaded => "Wartet auf die Analyse",
+            DocumentStatus.Analyzing => "Wird analysiert",
+            DocumentStatus.Ready => "Bereit",
+            _ => "Fehlgeschlagen",
+        };
+    }
+
     public static class Session
     {
         public const string Ended = "Deine Anmeldung ist abgelaufen.";
@@ -125,6 +519,202 @@ public static class FeedbackTexts
         public const string AnswerKept = "Deine Antwort ist noch nicht angekommen. Nach dem Anmelden kannst du sie hier noch einmal prüfen, sie zählt einmal.";
 
         public const string AnswerBack = "Deine Frage von vorhin ist noch offen. Prüf deine Antwort, sie zählt einmal.";
+    }
+
+    // Login page hints, only the fallback where the host sends a sentence.
+    // One hint for a wrong address, name or password: nobody learns whether an account exists.
+    public static class Login
+    {
+        // In front of the name in the menu, only for screen readers.
+        public const string SignedInAs = "Angemeldet als";
+
+        public const string Missing = "Gib deine E-Mail-Adresse oder deinen Namen und dein Passwort ein.";
+
+        public const string WrongCredentials = "E-Mail, Name oder Passwort stimmen nicht. Prüf alles und versuch es noch einmal.";
+
+        public const string TooManyAttempts = "Zu viele Anmeldeversuche. Versuch es später noch einmal.";
+
+        // Same words for an unknown name, and no wait: both would tell too much.
+        public const string Locked = "Die Anmeldung ist nach zu vielen Fehlversuchen vorübergehend gesperrt. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Die Anmeldung ist gerade nicht möglich. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string Unconfirmed = "Bestätige zuerst deine E-Mail-Adresse mit dem Link aus unserer Mail.";
+
+        public const string Resend = "Link neu senden";
+
+        public const string Resending = "Link wird gesendet …";
+
+        // Fallback for the host's sentence, never says whether the address has an account.
+        public const string Resent = "Wenn zu dieser Adresse ein Konto auf seine Bestätigung wartet, ist ein neuer Link unterwegs. Schau in dein Postfach, auch in den Spam-Ordner.";
+
+        public const string MailDelayed = "Die Mail kann sich verspäten.";
+
+        public const string ResendLimited = "Gerade geht das nicht noch einmal. Versuch es später noch einmal.";
+
+        public const string ResendUnavailable = "Der Link lässt sich gerade nicht senden. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string AwaitingApprovalTitle = "Fast geschafft";
+
+        // Minor waiting for approval, only after the right password. Has to make sense to a child.
+        public const string AwaitingApproval = "Dein Konto ist angelegt, aber noch nicht freigeschaltet. Weil du noch nicht 18 bist, brauchen wir vorher die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir dein Konto frei, und du kannst dich hier anmelden.";
+
+        public const string NoAccount = "Noch kein Konto?";
+
+        public const string ToRegistration = "Registrieren";
+    }
+
+    // Registration with an invite code. Identity owns the rules, the page checks what is missing.
+    public static class Registration
+    {
+        public const string Heading = "Registrieren";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string PasswordLabel = "Passwort";
+
+        public const string InviteLabel = "Einladungscode";
+
+        public const string PseudonymLabel = "Spitzname";
+
+        public const string PseudonymHint = "So siehst du dich in Edvaniq. Ein echter Name ist nicht nötig.";
+
+        public const string BirthYearLabel = "Geburtsjahr";
+
+        public const string BirthYearHint = "Nur das Jahr, zum Beispiel 2010.";
+
+        public const string ConsentStart = "Ich stimme den ";
+
+        public const string TermsLink = "Nutzungsbedingungen";
+
+        public const string ConsentMiddle = " und dem ";
+
+        public const string PrivacyLink = "Datenschutzhinweis";
+
+        public const string ConsentEnd = " zu.";
+
+        public const string NewTab = " (öffnet in einem neuen Tab)";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
+
+        public const string PasswordMissing = "Gib ein Passwort ein.";
+
+        public const string InviteMissing = "Gib deinen Einladungscode ein.";
+
+        public const string PseudonymMissing = "Gib einen Spitznamen ein.";
+
+        public const string BirthYearMissing = "Gib dein Geburtsjahr als Zahl ein, zum Beispiel 2010.";
+
+        public const string ConsentMissing = "Stimm den Nutzungsbedingungen und dem Datenschutzhinweis zu.";
+
+        public const string FixFields = "Bitte prüf die markierten Felder.";
+
+        public const string Submit = "Konto anlegen";
+
+        public const string Submitting = "Konto wird angelegt …";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Failed = "Das hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string TextsUnavailable = "Die Nutzungsbedingungen lassen sich gerade nicht laden. Lad die Seite in ein paar Minuten neu.";
+
+        public const string SentTitle = "Fast geschafft";
+
+        // Fallback for the host's sentence, the same whether the address has an account or not.
+        public const string Sent = "Schau in dein Postfach: Dort wartet eine Mail mit dem nächsten Schritt. Schau auch im Spam-Ordner nach.";
+
+        // Everyone sees it: the age rule stays with Identity.
+        public const string Minors = "Bist du unter 18, braucht dein Konto nach der Bestätigung noch die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir es frei.";
+
+        public const string ToLogin = "Zur Anmeldung";
+
+        public const string HaveAccount = "Schon ein Konto?";
+    }
+
+    // Page behind the confirmation mail link. A refused link never tells whether an account exists.
+    public static class Confirmation
+    {
+        public const string Heading = "Adresse bestätigen";
+
+        public const string Confirming = "Deine Adresse wird bestätigt …";
+
+        public const string Confirmed = "Deine Adresse ist bestätigt. Du kannst dich jetzt anmelden.";
+
+        public const string Minors = "Bist du unter 18, wartet dein Konto noch auf die Erlaubnis deiner Eltern. Sobald sie da ist, schalten wir es frei.";
+
+        public const string Expired = "Dieser Link ist abgelaufen. Fordere unten einen neuen an.";
+
+        public const string Used = "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt.";
+
+        public const string Invalid = "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere unten einen neuen an.";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Die Bestätigung hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string Retry = "Noch einmal versuchen";
+
+        public const string NewLinkHeading = "Neuen Link anfordern";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
+    }
+
+    // Forgotten password: no hint whether an account exists, no automatic login afterwards.
+    public static class Reset
+    {
+        public const string ForgotLink = "Passwort vergessen?";
+
+        public const string RequestHeading = "Passwort vergessen";
+
+        public const string RequestIntro = "Gib die E-Mail-Adresse deines Kontos ein. Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.";
+
+        public const string EmailLabel = "E-Mail-Adresse";
+
+        public const string EmailMissing = "Gib deine E-Mail-Adresse ein.";
+
+        public const string Request = "Link anfordern";
+
+        public const string Requesting = "Link wird angefordert …";
+
+        // Fallback for the host's sentence, the same for every address.
+        public const string Requested = "Wenn es zu dieser Adresse ein Konto gibt, ist ein Link unterwegs. Schau in dein Postfach, auch in den Spam-Ordner.";
+
+        public const string RequestLimited = "Gerade geht das nicht noch einmal. Versuch es später noch einmal.";
+
+        public const string RequestUnavailable = "Das hat gerade nicht geklappt. Versuch es in ein paar Minuten noch einmal.";
+
+        public const string NewHeading = "Neues Passwort festlegen";
+
+        public const string NewLabel = "Neues Passwort";
+
+        public const string RepeatLabel = "Neues Passwort wiederholen";
+
+        public const string NewMissing = "Gib ein neues Passwort ein.";
+
+        public const string Mismatch = "Die beiden Passwörter sind nicht gleich.";
+
+        public const string Save = "Passwort speichern";
+
+        public const string Saving = "Passwort wird gespeichert …";
+
+        public const string Done = "Dein neues Passwort gilt. Melde dich damit an.";
+
+        public const string PasswordRules = "Dieses Passwort passt nicht zu den Regeln.";
+
+        public const string Expired = "Dieser Link ist abgelaufen.";
+
+        public const string Used = "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt.";
+
+        public const string Invalid = "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an.";
+
+        public const string NewLink = "Neuen Link anfordern";
+
+        public const string Limited = "Gerade geht das von hier nicht. Versuch es später noch einmal.";
+
+        public const string Unavailable = "Das Passwort ließ sich gerade nicht speichern. Versuch es in ein paar Minuten noch einmal.";
     }
 
     // The mastery after an answer, which comes a moment later (#222).
@@ -147,6 +737,22 @@ public static class FeedbackTexts
         public const string Building = "im Aufbau";
 
         public const string Secure = "sicher";
+
+        public const string Loading = "Dein Lernstand wird geladen …";
+
+        public const string LoadFailed = "Dein Lernstand ließ sich gerade nicht laden.";
+
+        public const string TopicsStillThere = "Deine Themen kannst du trotzdem ansehen und bearbeiten.";
+
+        // Null for a state this client doesn't know yet.
+        public static string? StateOf(TopicState? state) => state switch
+        {
+            TopicState.New => New,
+            TopicState.Weakness => Weakness,
+            TopicState.Building => Building,
+            TopicState.Secure => Secure,
+            _ => null,
+        };
     }
 
     // Today's plan on Home.
@@ -165,6 +771,23 @@ public static class FeedbackTexts
         public const string Minute = "Minute";
 
         public const string Minutes = "Minuten";
+
+        // The summary above the blocks (#382): "30 Minuten in 3 Blöcken". {0} and {2} are the numbers, {1} and {3} the words.
+        public const string Summary = "{0} {1} in {2} {3}";
+
+        public const string Block = "Block";
+
+        public const string Blocks = "Blöcken";
+
+        public const string SummaryLabel = "Heute";
+
+        // The countdown to the exam of the goal in the plan. {0} is the days, {1} the date.
+        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung am {1}";
+
+        // {0} is the date.
+        public const string ExamTomorrow = "Morgen ist die Prüfung, am {0}";
+
+        public const string ExamToday = "Heute ist die Prüfung";
 
         // A block whose topic Knowledge doesn't name (yet).
         public const string UnnamedTopic = "Thema ohne Namen";
@@ -197,6 +820,39 @@ public static class FeedbackTexts
         public const string Nothing = "Für heute ist nichts geplant.";
 
         public const string NothingLink = "Zu deinen Themen";
+
+        // #385: no learning goal yet, the plan has nothing to follow.
+        public const string NoGoal = "Du hast noch kein Lernziel.";
+
+        public const string NoGoalHint = "Leg ein Lernziel an und füge Material hinzu. Aus seinen Themen entsteht dein Plan.";
+
+        public const string NoGoalLink = "Lernziel anlegen";
+
+        // #385: material still in the analysis. {0} is its title.
+        public const string Analyzing = "„{0}“ wird gerade analysiert.";
+
+        public const string AnalyzingHint = "Sobald die Themen da sind, entsteht daraus dein Plan.";
+
+        public const string AnalyzingLink = "Zum Stand der Analyse";
+
+        // #383: the ring above the list. {0} done, {1} all blocks, {2} "Block" or "Blöcken".
+        public const string Progress = "{0} von {1} {2} erledigt";
+
+        // On a block whose session was finished today.
+        public const string Done = "Erledigt";
+
+        // #383: every block of today is done.
+        public const string GoalReached = "Tagesziel geschafft!";
+
+        public const string GoalReachedHint = "Alle Blöcke für heute sind erledigt. Gut gemacht.";
+
+        // #385: nothing open today, a bonus review is possible (started with #409).
+        public const string Bonus = "Wenn du magst, ist noch eine Bonus-Wiederholung möglich.";
+
+        // #409: the main button on Home, one label for each case.
+        public const string LearnNow = "Jetzt lernen";
+
+        public const string StartBonus = "Bonus-Wiederholung starten";
 
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
@@ -318,9 +974,15 @@ public static class FeedbackTexts
 
         public const string Saved = "Dein Lernziel ist gespeichert.";
 
-        public const string SavedHint = "Füge jetzt einen Text ein, aus dem du lernen willst.";
+        // #280: the material step after saving, skippable
+        public const string MaterialStep = "Material hinzufügen";
 
-        public const string SavedLink = "Text einfügen";
+        public const string MaterialHint =
+            "Füge einen Text ein oder lade eine Datei hoch, aus der du lernen willst. Du kannst das auch überspringen und später nachholen.";
+
+        public const string MaterialSkip = "Überspringen";
+
+        public const string ToTopics = "Weiter zu deinen Themen";
 
         public const string ToGoals = "Zu deinen Lernzielen";
 
@@ -402,6 +1064,39 @@ public static class FeedbackTexts
             string.Format(System.Globalization.CultureInfo.InvariantCulture, Saved, minutes);
     }
 
+    // Changing the password on the settings page (#254). Identity's sentences for a wrong current password and for the
+    // rules of the new one come from the problem and show at their field.
+    public static class Password
+    {
+        public const string Heading = "Passwort ändern";
+
+        public const string CurrentLabel = "Aktuelles Passwort";
+
+        public const string NewLabel = "Neues Passwort";
+
+        public const string NewHint = "Mindestens 12 und höchstens 256 Zeichen.";
+
+        public const string RepeatLabel = "Neues Passwort wiederholen";
+
+        public const string CurrentMissing = "Gib dein aktuelles Passwort ein.";
+
+        public const string NewMissing = "Gib ein neues Passwort ein.";
+
+        public const string Mismatch = "Die beiden neuen Passwörter sind nicht gleich.";
+
+        public const string Save = "Passwort ändern";
+
+        public const string Saving = "Wird geändert …";
+
+        public const string Changed = "Dein Passwort ist geändert.";
+
+        public const string Limited = "Zu viele Versuche. Warte einen Moment und versuch es dann noch einmal.";
+
+        public const string NotThrough = "Dein Passwort wurde nicht geändert. Edvaniq ist gerade nicht erreichbar. Versuch es gleich noch einmal.";
+
+        public const string AccountGone = "Dein Passwort wurde nicht geändert. Dieses Konto gibt es nicht mehr.";
+    }
+
     // The overview of the learning goals.
     public static class GoalList
     {
@@ -418,6 +1113,10 @@ public static class FeedbackTexts
         public const string New = "Neues Lernziel";
 
         public const string Material = "Material und Themen";
+
+        // #280: back from the assistant without material
+        public const string MaterialLater =
+            "Material kannst du jederzeit nachholen: über „Material und Themen“ an deinem Lernziel.";
 
         // {0} is the exam type, {1} the date.
         public const string ExamOn = "{0} am {1}";
@@ -482,6 +1181,78 @@ public static class FeedbackTexts
         public const string SubtopicOf = "Unterthema von {0}";
     }
 
+    // Renaming, hiding and adding topics in the directory (#295).
+    public static class TopicEditing
+    {
+        public const string AddHeading = "Thema hinzufügen";
+
+        public const string NameLabel = "Name";
+
+        public const string GoalLabel = "Lernziel";
+
+        public const string Add = "Hinzufügen";
+
+        // {0} is the new topic.
+        public const string Added = "„{0}“ ist hinzugefügt.";
+
+        public const string GoalMissing = "Wähl das Lernziel, zu dem das Thema gehört.";
+
+        public const string NoGoal = "Themen gehören zu einem Lernziel. Leg zuerst eins an.";
+
+        public const string NoGoalLink = "Lernziel anlegen";
+
+        public const string Rename = "Umbenennen";
+
+        public const string NewNameLabel = "Neuer Name";
+
+        public const string Save = "Speichern";
+
+        public const string Cancel = "Abbrechen";
+
+        // {0} is the new name.
+        public const string Renamed = "Das Thema heißt jetzt „{0}“.";
+
+        public const string Hide = "Ausblenden";
+
+        public const string Show = "Einblenden";
+
+        // {0} is the topic.
+        public const string HiddenOne = "„{0}“ ist ausgeblendet.";
+
+        // {0} is the topic, {1} the number of its subtopics.
+        public const string HiddenWithSubtopics = "„{0}“ ist samt {1} Unterthemen ausgeblendet.";
+
+        public const string HiddenWithOneSubtopic = "„{0}“ ist samt 1 Unterthema ausgeblendet.";
+
+        public const string HiddenWhere = "Du findest es unter „Ausgeblendete Themen“ am Ende der Seite.";
+
+        public const string Undo = "Rückgängig";
+
+        // {0} is the topic.
+        public const string Shown = "„{0}“ ist wieder eingeblendet.";
+
+        public const string AddSubtopic = "Unterthema hinzufügen";
+
+        public const string SubtopicNameLabel = "Name des Unterthemas";
+
+        // Same words as Topic.CheckName in Knowledge, TopicValuesTests checks it.
+        public const string NameEmpty = "Der Name ist leer. Gib dem Thema einen Namen.";
+
+        public const string NameTaken = "Ein Thema mit diesem Namen gibt es hier schon, vielleicht unter den ausgeblendeten. Wähl einen anderen Namen.";
+
+        public const string ParentHidden = "Das übergeordnete Thema ist ausgeblendet. Blende zuerst das übergeordnete Thema ein.";
+
+        public const string Busy = "Das ging gerade nicht, deine Themen wurden zur selben Zeit geändert.";
+
+        public const string TryAgain = "Nochmal versuchen";
+
+        public const string Gone = "Dieses Thema gibt es nicht mehr, vielleicht wurde sein Material gelöscht.";
+
+        public const string Reload = "Neu laden";
+
+        public const string NotThrough = "Die Änderung ist nicht angekommen.";
+    }
+
     // A limit or the pause of the AI stops a text, a file or a new try. Content says why in its answer (#307), this is
     // only for an answer without a sentence of its own.
     public static class Limit
@@ -510,6 +1281,13 @@ public static class FeedbackTexts
 
         public const string Hint = "Dateien mit .pdf, .docx, .txt oder .md, höchstens 20 MB.";
 
+        // What is left of the pages for today (#307), texts count too. The study day ends at 04:00, so the next 04:00 is
+        // always when it goes on.
+        public static string PagesLeft(int left, int perDay) =>
+            left == 1 ? $"Heute ist noch 1 von {perDay} Seiten frei." : $"Heute sind noch {left} von {perDay} Seiten frei.";
+
+        public const string NoPagesLeft = "Für heute sind keine Seiten mehr frei. Ab 04:00 Uhr geht es weiter.";
+
         // Under the file field (#312): the content goes to an AI.
         public const string NoPersonalData =
             "Lade nur Dateien ohne persönliche Daten hoch, also ohne Namen, Adressen oder Telefonnummern. Eine KI wertet den Inhalt aus.";
@@ -532,6 +1310,13 @@ public static class FeedbackTexts
     // When a call or the app itself didn't get through. Never the user's fault.
     public static class Connection
     {
+        public const string Retrying = "Wird geladen …";
+
+        // #325: a page keeps asking by itself after a failure
+        public const string StillAsking = "Die Seite fragt von selbst weiter nach.";
+
+        public const string BackOnline = "Die Verbindung steht wieder.";
+
         public const string Advice =
             "Prüf deine Internetverbindung. Steht sie, liegt es an uns: Versuch es in ein paar Sekunden noch einmal.";
 
@@ -543,6 +1328,13 @@ public static class FeedbackTexts
         // The button under a view that couldn't load.
         public const string Retry = "Erneut versuchen";
     }
+
+    // #315: under free text an AI can read, goals and topics entered by hand
+    public static class PersonalData
+    {
+        public const string Note =
+            "Schreib hier nichts Persönliches hinein, etwa Namen, Adressen oder etwas über deine Gesundheit. Eine KI liest den Text.";
+    }
 }
 
 public sealed record FeedbackText(string Title, string Body);
@@ -550,6 +1342,7 @@ public sealed record FeedbackText(string Title, string Body);
 // How a session ended. Which numbers lead to which state is up to the result data, not to the texts.
 public enum SessionResult
 {
+    AllRight,
     VeryGood,
     Good,
     Mixed,

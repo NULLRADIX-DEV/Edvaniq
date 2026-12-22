@@ -1,0 +1,37 @@
+@inject NavigationManager Navigation
+
+@* #402: why the user landed here, the focus is on the h1 already *@
+<div class="session-ended-status" role="status">
+    @if (shown)
+    {
+        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.TopicGone" class="session-ended-note">
+            <p>@FeedbackTexts.Runner.TopicGoneHint</p>
+        </Notice>
+    }
+</div>
+
+@code {
+    public const string Query = "beendet";
+
+    public const string Path = $"?{Query}={TopicGone}";
+
+    private const string TopicGone = "thema";
+
+    [Parameter]
+    public string? Reason { get; set; }
+
+    private bool shown;
+
+    // After a render, a live region only reads out what comes later. A reload must not repeat it
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (shown || Reason != TopicGone)
+        {
+            return;
+        }
+
+        shown = true;
+        StateHasChanged();
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(Query, (string?)null), replace: true);
+    }
+}

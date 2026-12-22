@@ -93,6 +93,9 @@ app.MapGet("/me", (ICurrentUser user) => new { user.Id });
 app.MapDocumentEndpoints();
 app.MapQuotaEndpoints();
 app.MapSummaryEndpoints();
+app.MapOutlineEndpoints();
+app.MapDemoEndpoints();
+app.MapSourceEndpoints();
 
 app.Run();
 

@@ -63,7 +63,7 @@ internal sealed class OpenAiCompatibleChatClient(IHttpClientFactory httpClients,
 
     private JsonObject Request(IEnumerable<ChatMessage> messages, ChatOptions? options)
     {
-        var request = (JsonObject)settings.ExtraBody.DeepClone();
+        var request = (JsonObject)(AiRequest.ExtraBodyOf(options) ?? settings.ExtraBody).DeepClone();
         request["model"] = options?.ModelId ?? settings.Model;
         request["messages"] = new JsonArray([.. messages.Select(message => (JsonNode)new JsonObject
         {
@@ -129,6 +129,9 @@ internal sealed class OpenAiCompatibleChatClient(IHttpClientFactory httpClients,
                     InputTokenCount = Count(usage, "prompt_tokens"),
                     OutputTokenCount = Count(usage, "completion_tokens"),
                     TotalTokenCount = Count(usage, "total_tokens"),
+                    ReasoningTokenCount = usage.TryGetProperty("completion_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object
+                        ? Count(details, "reasoning_tokens")
+                        : null,
                 }
                 : null,
         };

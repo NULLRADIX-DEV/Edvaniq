@@ -12,7 +12,31 @@ namespace Edvaniq.Services.Content.Infrastructure;
 public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> logger)
 {
     public async Task RecordAsync(
-        Document document, string purpose, string promptVersion, IReadOnlyList<AiTry> tries, string fallbackModel,
+        Document document, string purpose, string promptVersion, AiReference reference, IReadOnlyList<AiTry> tries,
+        string fallbackModel, CancellationToken cancellationToken)
+    {
+        // The demo asks no provider and costs nothing, so the cost log has nothing to say about it (#411, A93).
+        if (tries.Count == 0 || document.Origin == DocumentOrigin.Demo)
+        {
+            return;
+        }
+
+        var callId = Guid.NewGuid();
+        var attempts = AttemptsOf(callId, document.OwnerId, document.Id, purpose, promptVersion, reference, tries, fallbackModel);
+        ContentLog.AiUsage(
+            logger, purpose, document.Id, reference.TopicId, reference.SummaryId, callId, attempts.Count,
+            attempts.Sum(attempt => attempt.InputTokens), attempts.Sum(attempt => attempt.OutputTokens),
+            attempts.Sum(attempt => attempt.Cost ?? 0), attempts.Count(attempt => attempt.Cost is null),
+            attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        if (await StoreAsync(attempts, cancellationToken) is { } exception)
+        {
+            ContentLog.AiUsageNotStored(logger, exception, purpose, document.Id);
+        }
+    }
+
+    // A call of an outline, without a document.
+    public async Task RecordOutlineAsync(
+        string ownerId, Guid outlineId, string promptVersion, IReadOnlyList<AiTry> tries, string fallbackModel,
         CancellationToken cancellationToken)
     {
         if (tries.Count == 0)
@@ -21,29 +45,45 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
         }
 
         var callId = Guid.NewGuid();
-        var attempts = tries.Select(attempt => AiAttempt.Of(
-            callId, attempt.Number, document, purpose, attempt.ModelId ?? fallbackModel, promptVersion, attempt.StartedAt,
-            attempt.Duration, attempt.InputTokens, attempt.OutputTokens, attempt.Cost, OutcomeOf(attempt.Outcome))).ToList();
-        ContentLog.AiUsage(
-            logger, purpose, document.Id, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
+        var attempts = AttemptsOf(
+            callId, ownerId, Guid.Empty, AiAttempt.Outline, promptVersion, AiReference.Outline(outlineId), tries, fallbackModel);
+        ContentLog.AiUsageOfOutline(
+            logger, outlineId, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
             attempts.Sum(attempt => attempt.OutputTokens), attempts.Sum(attempt => attempt.Cost ?? 0),
-            attempts.Count(attempt => attempt.Cost is null), attempts.Sum(attempt => attempt.DurationMs), attempts[^1].Model);
+            attempts.Count(attempt => attempt.Cost is null), attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        if (await StoreAsync(attempts, cancellationToken) is { } exception)
+        {
+            ContentLog.AiUsageOfOutlineNotStored(logger, exception, outlineId);
+        }
+    }
+
+    private static List<AiAttempt> AttemptsOf(
+        Guid callId, string ownerId, Guid documentId, string purpose, string promptVersion, AiReference reference,
+        IReadOnlyList<AiTry> tries, string fallbackModel) =>
+        [.. tries.Select(attempt => AiAttempt.Of(
+            callId, attempt.Number, ownerId, documentId, purpose, attempt.ModelId ?? fallbackModel, promptVersion, attempt.StartedAt,
+            attempt.Duration, attempt.InputTokens, attempt.OutputTokens, attempt.Cost, OutcomeOf(attempt.Outcome), reference))];
+
+    // The failure, null once the rows are stored.
+    private async Task<Exception?> StoreAsync(List<AiAttempt> attempts, CancellationToken cancellationToken)
+    {
         try
         {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
             db.AiAttempts.AddRange(attempts);
             await db.SaveChangesAsync(cancellationToken);
+            return null;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            ContentLog.AiUsageNotStored(logger, exception, purpose, document.Id);
+            return exception;
         }
     }
 
     // A call answered from a stored answer (AiAnswers): no attempt, so no row, only the line in the log.
-    public void Reused(Document document, string purpose, string promptVersion, string model) =>
-        ContentLog.AiUsageReused(logger, purpose, document.Id, promptVersion, model);
+    public void Reused(Document document, string purpose, string promptVersion, AiReference reference, string model) =>
+        ContentLog.AiUsageReused(logger, purpose, document.Id, reference.TopicId, reference.SummaryId, promptVersion, model);
 
     private static AiAttemptOutcome OutcomeOf(AiTryOutcome outcome) => outcome switch
     {

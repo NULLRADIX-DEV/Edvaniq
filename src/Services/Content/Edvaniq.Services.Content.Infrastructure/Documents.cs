@@ -5,6 +5,8 @@ using Edvaniq.Services.Content.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.Services.Content.Infrastructure;
 
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them.
@@ -21,15 +23,15 @@ internal sealed class Documents(
             text,
             time.GetUtcNow().UtcDateTime,
             caller.UsesTestDouble);
+        document.IdentifyBy(MaterialHash.OfText(text));
         document.ConfirmMaterial(confirmation, time.GetUtcNow().UtcDateTime);
-        db.Documents.Add(document);
-        await db.SaveChangesAsync(cancellationToken);
-
+        await AddAsync(document, cancellationToken);
         return document;
     }
 
     public async Task<Document> UploadAsync(
-        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string confirmation, CancellationToken cancellationToken)
+        LearningGoalInfo learningGoal, string? fileName, Guid fileId, FileFormat format, string contentHash, string confirmation,
+        CancellationToken cancellationToken)
     {
         var document = Document.Upload(
             currentUser.Id,
@@ -39,21 +41,46 @@ internal sealed class Documents(
             format,
             time.GetUtcNow().UtcDateTime,
             caller.UsesTestDouble);
+        document.IdentifyBy(contentHash);
         document.ConfirmMaterial(confirmation, time.GetUtcNow().UtcDateTime);
+        await AddAsync(document, cancellationToken);
+
+        return document;
+    }
+
+    // #530: refused before the save, or by the index when two come at once.
+    private async Task AddAsync(Document document, CancellationToken cancellationToken)
+    {
+        if (await ExistingAsync(document, cancellationToken) is { } existing)
+        {
+            throw new DuplicateMaterialException(existing);
+        }
+
         db.Documents.Add(document);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch
+        catch (DbUpdateException exception)
         {
             // The caller deletes the file next, through the same context. A document still in it would go along.
             db.Entry(document).State = EntityState.Detached;
+            if (exception.InnerException is MySqlException { Number: DuplicateKey } duplicate
+                && duplicate.Message.Contains(ContentDbContext.DuplicateIndex, StringComparison.Ordinal)
+                && await ExistingAsync(document, cancellationToken) is { } first)
+            {
+                throw new DuplicateMaterialException(first);
+            }
+
             throw;
         }
-
-        return document;
     }
+
+    private Task<Guid?> ExistingAsync(Document document, CancellationToken cancellationToken) =>
+        db.Documents
+            .Where(item => item.LearningGoalId == document.LearningGoalId && item.ContentHash == document.ContentHash)
+            .Select(item => (Guid?)item.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public Task<int> CountInGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
         db.Documents.CountAsync(document => document.LearningGoalId == learningGoalId, cancellationToken);
@@ -62,7 +89,8 @@ internal sealed class Documents(
     public async Task<IReadOnlyList<DocumentSummary>> ListAsync(CancellationToken cancellationToken) =>
         await db.Documents.OrderByDescending(document => document.CreatedAt)
             .Select(document => new DocumentSummary(
-                document.Id, document.Title, document.Status, document.FailureReason, document.FailureCode, document.CreatedAt, document.FileId != null))
+                document.Id, document.Title, document.Status, document.FailureReason, document.FailureCode, document.CreatedAt, document.FileId != null,
+                document.Origin, document.FileFormat))
             .ToListAsync(cancellationToken);
 
     public Task<Document?> FindAsync(Guid id, CancellationToken cancellationToken) =>
@@ -87,6 +115,43 @@ internal sealed class Documents(
             var (from, to) = section.PagesIn(pages);
             return new SectionPlace(section.Id, section.Ordinal, from, to);
         })];
+    }
+
+    // A PDF only needs its pages, every other document the window around the section. The document's text is read
+    // only for that window.
+    public async Task<SectionSource?> SourceAsync(Guid sectionId, CancellationToken cancellationToken)
+    {
+        var section = await db.Sections.AsNoTracking().FirstOrDefaultAsync(item => item.Id == sectionId, cancellationToken);
+        if (section is null)
+        {
+            return null;
+        }
+
+        var document = await db.Documents.AsNoTracking()
+            .Where(item => item.Id == section.DocumentId)
+            .Select(item => new { item.Id, item.Title, item.FileFormat, item.FileId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (document is null)
+        {
+            return null;
+        }
+
+        if (document.FileFormat == FileFormat.Pdf)
+        {
+            var pages = await db.DocumentPages.AsNoTracking().Where(page => page.DocumentId == document.Id).ToListAsync(cancellationToken);
+            var (from, to) = section.PagesIn(pages);
+            return new SectionSource(document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, from, to, null);
+        }
+
+        var text = await db.Documents.AsNoTracking()
+            .Where(item => item.Id == document.Id)
+            .Select(item => item.Text)
+            .FirstAsync(cancellationToken);
+        var neighbours = await db.Sections.AsNoTracking()
+            .Where(item => item.DocumentId == document.Id && item.Ordinal >= section.Ordinal - 1 && item.Ordinal <= section.Ordinal + 1)
+            .ToListAsync(cancellationToken);
+        return new SectionSource(
+            document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, null, null, SourceWindow.Around(text, section, neighbours));
     }
 
     // The status is a concurrency token: of two retries at once only the first save wins, the second finds the
@@ -164,6 +229,7 @@ internal sealed class Documents(
                 await files.DeleteAsync(fileId, cancellationToken);
             }
 
+            await HandOverPoolsAsync(document, cancellationToken);
             db.Documents.Remove(document);
 
             // A summary that rests on the document goes with it (#344), the next request makes a new one from what's left.
@@ -176,12 +242,49 @@ internal sealed class Documents(
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
-            catch (DbUpdateConcurrencyException) when (attempt < MaxDeleteAttempts)
+            // #531: also a deadlock with a deletion handing a pool over.
+            catch (DbUpdateException) when (attempt < MaxDeleteAttempts)
             {
                 db.ChangeTracker.Clear();
             }
         }
     }
 
+    // #531: the pool stays with another document of the owner with material of its topic.
+    private async Task HandOverPoolsAsync(Document document, CancellationToken cancellationToken)
+    {
+        var pools = await db.QuestionPools.Where(pool => pool.DocumentId == document.Id).ToListAsync(cancellationToken);
+        foreach (var pool in pools)
+        {
+            var rest = await db.PoolMaterials
+                .Where(material => material.TopicId == pool.TopicId && material.OwnerId == pool.OwnerId)
+                .Join(
+                    db.Sections.Where(section => section.DocumentId != document.Id),
+                    material => material.SectionId,
+                    section => section.Id,
+                    (material, section) => new { section.DocumentId, material.QuestionKeys })
+                .ToListAsync(cancellationToken);
+            var candidates = rest.Select(item => item.DocumentId).Distinct().ToList();
+            var holder = await db.Documents
+                .Where(item => candidates.Contains(item.Id) && item.OwnerId == pool.OwnerId)
+                .OrderBy(item => item.CreatedAt)
+                .ThenBy(item => item.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (holder is null)
+            {
+                continue;
+            }
+
+            pool.HandOver(holder, [.. rest
+                .Where(item => item.DocumentId == holder.Id && item.QuestionKeys is not null)
+                .SelectMany(item => item.QuestionKeys!.Split(' ', StringSplitOptions.RemoveEmptyEntries))]);
+        }
+
+        // EF sends the update before the delete, else the database cascade takes the pool.
+        db.ChangeTracker.DetectChanges();
+    }
+
     private const int MaxDeleteAttempts = 3;
+
+    private const int DuplicateKey = 1062;
 }

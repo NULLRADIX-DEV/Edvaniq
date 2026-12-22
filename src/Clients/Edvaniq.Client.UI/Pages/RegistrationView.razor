@@ -1,0 +1,300 @@
+@implements IDisposable
+@inject IRegistration Registration
+@inject IAccountConfirmations Confirmations
+@inject IJSRuntime JS
+@using Microsoft.JSInterop
+
+@* Always there: a screen reader announces the outcome. *@
+<div role="status">
+    @if (sent is not null)
+    {
+        <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Registration.SentTitle" class="registration-sent">
+            <p>@(sent.Note ?? FeedbackTexts.Registration.Sent)</p>
+            @if (sent.MailDelayed)
+            {
+                <p>@FeedbackTexts.Login.MailDelayed</p>
+            }
+            <p>@FeedbackTexts.Registration.Minors</p>
+        </Notice>
+    }
+</div>
+
+@if (sent is not null)
+{
+    <div class="registration-resend" role="status">
+        @if (resendNote is not null)
+        {
+            <p class="registration-resend-note">@resendNote</p>
+        }
+    </div>
+    @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+    <p>
+        <button type="button" class="button button-secondary" @onclick="ResendAsync">
+            @(resending ? FeedbackTexts.Login.Resending : FeedbackTexts.Login.Resend)
+        </button>
+    </p>
+    <p><a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
+}
+else
+{
+    <form class="registration-form" @onsubmit="SubmitAsync" novalidate>
+        <TextField @ref="emailField" Id="registration-email" Label="@FeedbackTexts.Registration.EmailLabel"
+                   Value="@email" ValueChanged="value => email = value" Error="@Error(RegistrationFields.Email)"
+                   Immediate="true" Required="true" type="email" name="email" autocomplete="email"
+                   autocapitalize="none" spellcheck="false" />
+        <TextField @ref="passwordField" Id="registration-password" Label="@FeedbackTexts.Registration.PasswordLabel"
+                   Hint="@FeedbackTexts.Password.NewHint" Value="@password" ValueChanged="value => password = value"
+                   Error="@Error(RegistrationFields.Password)" Immediate="true" Required="true" type="password"
+                   name="new-password" autocomplete="new-password" />
+        <TextField @ref="inviteField" Id="registration-invite" Label="@FeedbackTexts.Registration.InviteLabel"
+                   Value="@invite" ValueChanged="value => invite = value" Error="@Error(RegistrationFields.InviteCode)"
+                   Immediate="true" Required="true" name="invite-code" autocomplete="off" autocapitalize="none"
+                   spellcheck="false" />
+        <TextField @ref="pseudonymField" Id="registration-pseudonym" Label="@FeedbackTexts.Registration.PseudonymLabel"
+                   Hint="@FeedbackTexts.Registration.PseudonymHint" Value="@pseudonym" ValueChanged="value => pseudonym = value"
+                   Error="@Error(RegistrationFields.Pseudonym)" Immediate="true" Required="true" name="nickname"
+                   autocomplete="nickname" />
+        <TextField @ref="birthYearField" Id="registration-birth-year" Label="@FeedbackTexts.Registration.BirthYearLabel"
+                   Hint="@FeedbackTexts.Registration.BirthYearHint" Value="@birthYear" ValueChanged="value => birthYear = value"
+                   Error="@Error(RegistrationFields.BirthYear)" Immediate="true" Required="true" inputmode="numeric"
+                   name="bday-year" autocomplete="bday-year" maxlength="4" />
+
+        <div class="field registration-consent">
+            <div class="registration-check">
+                <input type="checkbox" id="registration-consent" required aria-invalid="@ConsentInvalid"
+                       aria-describedby="@ConsentDescribedBy" checked="@consent" @onchange="ConsentChanged"
+                       @ref="consentBox" />
+                <label for="registration-consent">
+                    @FeedbackTexts.Registration.ConsentStart<a href="nutzungsbedingungen" target="_blank" rel="noopener">@FeedbackTexts.Registration.TermsLink<span class="visually-hidden">@FeedbackTexts.Registration.NewTab</span></a>@FeedbackTexts.Registration.ConsentMiddle<a href="datenschutz" target="_blank" rel="noopener">@FeedbackTexts.Registration.PrivacyLink<span class="visually-hidden">@FeedbackTexts.Registration.NewTab</span></a>@FeedbackTexts.Registration.ConsentEnd
+                    <span class="field-required"> (Pflichtfeld)</span>
+                </label>
+            </div>
+            @if (Error(RegistrationFields.Consent) is { } consentError)
+            {
+                <p id="registration-consent-error" class="field-error"><StatusSymbol Kind="NoticeKind.Error" />@consentError</p>
+            }
+        </div>
+
+        @* Always there: a screen reader announces what went wrong. *@
+        <div role="alert">
+            @if (problem is not null)
+            {
+                <Notice Kind="@(fieldErrors.Count > 0 ? NoticeKind.Warning : NoticeKind.Error)" class="registration-problem">
+                    <p>@problem</p>
+                    <RequestId Value="@trace" />
+                </Notice>
+            }
+        </div>
+
+        @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+        <button type="submit" class="button">
+            @(submitting ? FeedbackTexts.Registration.Submitting : FeedbackTexts.Registration.Submit)
+        </button>
+    </form>
+    <p class="registration-login">@FeedbackTexts.Registration.HaveAccount <a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
+}
+
+@code {
+    private const string EmailId = "registration-email";
+    private const string PasswordId = "registration-password";
+    private readonly CancellationTokenSource life = new();
+    private readonly Dictionary<string, string> fieldErrors = [];
+    private TextField? emailField;
+    private TextField? passwordField;
+    private TextField? inviteField;
+    private TextField? pseudonymField;
+    private TextField? birthYearField;
+    private ElementReference consentBox;
+    private string email = "";
+    private string password = "";
+    private string invite = "";
+    private string pseudonym = "";
+    private string birthYear = "";
+    private bool consent;
+    private LegalVersions? versions;
+    private string? problem;
+    private string? trace;
+    private bool submitting;
+    private MailSent? sent;
+    private string? sentTo;
+    private string? resendNote;
+    private bool resending;
+
+    private string? ConsentInvalid => fieldErrors.ContainsKey(RegistrationFields.Consent) ? "true" : null;
+
+    private string? ConsentDescribedBy => fieldErrors.ContainsKey(RegistrationFields.Consent) ? "registration-consent-error" : null;
+
+    private string? Error(string field) => fieldErrors.GetValueOrDefault(field);
+
+    private void ConsentChanged(ChangeEventArgs change) => consent = change.Value is true;
+
+    private async Task SubmitAsync()
+    {
+        if (submitting)
+        {
+            return;
+        }
+
+        await ReadShownAsync();
+        problem = null;
+        trace = null;
+        fieldErrors.Clear();
+        Require(RegistrationFields.Email, email.Trim().Length > 0, FeedbackTexts.Registration.EmailMissing);
+        Require(RegistrationFields.Password, password.Length > 0, FeedbackTexts.Registration.PasswordMissing);
+        Require(RegistrationFields.InviteCode, invite.Trim().Length > 0, FeedbackTexts.Registration.InviteMissing);
+        Require(RegistrationFields.Pseudonym, pseudonym.Trim().Length > 0, FeedbackTexts.Registration.PseudonymMissing);
+        Require(RegistrationFields.BirthYear, int.TryParse(birthYear.Trim(), out var year), FeedbackTexts.Registration.BirthYearMissing);
+        Require(RegistrationFields.Consent, consent, FeedbackTexts.Registration.ConsentMissing);
+        if (fieldErrors.Count > 0)
+        {
+            problem = FeedbackTexts.Registration.FixFields;
+            await FocusFirstErrorAsync();
+            return;
+        }
+
+        submitting = true;
+        try
+        {
+            // Agreed to what was shown: the versions loaded with the page go along.
+            if (versions is null && !await LoadVersionsAsync())
+            {
+                return;
+            }
+
+            var account = new NewAccount(email.Trim(), password, invite.Trim(), pseudonym.Trim(), year);
+            var outcome = await Registration.RegisterAsync(account, versions!, life.Token);
+            await ShowAsync(outcome, account.Email);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            submitting = false;
+        }
+    }
+
+    private async Task ShowAsync(CallOutcome<MailSent> outcome, string address)
+    {
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                sent = outcome.Value ?? new MailSent();
+                sentTo = address;
+                password = "";
+                StateHasChanged();
+                await LostFocus.RescueAsync(JS);
+                break;
+            case CallResult.Rejected when outcome.FieldErrors is { Count: > 0 } errors:
+                foreach (var (field, message) in errors)
+                {
+                    fieldErrors[field] = message;
+                }
+
+                // New texts or no consent: ask again for what is current, the rest stays as typed.
+                if (errors.ContainsKey(RegistrationFields.Consent))
+                {
+                    consent = false;
+                    versions = null;
+                    await LoadVersionsAsync();
+                }
+
+                problem = FeedbackTexts.Registration.FixFields;
+                await FocusFirstErrorAsync();
+                break;
+            case CallResult.Limited:
+                problem = outcome.Messages is [var detail, ..] ? detail : FeedbackTexts.Registration.Limited;
+                break;
+            default:
+                problem = FeedbackTexts.Registration.Failed;
+                trace = outcome.TraceId;
+                break;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadVersionsAsync();
+
+    private async Task<bool> LoadVersionsAsync()
+    {
+        var outcome = await Registration.LegalVersionsAsync(life.Token);
+        if (outcome is { Result: CallResult.Ok, Value: { } current })
+        {
+            versions = current;
+            return true;
+        }
+
+        problem = FeedbackTexts.Registration.TextsUnavailable;
+        trace = outcome.TraceId;
+        return false;
+    }
+
+    private async Task ResendAsync()
+    {
+        if (resending || sentTo is null)
+        {
+            return;
+        }
+
+        resending = true;
+        var outcome = await Confirmations.ResendAsync(sentTo, life.Token);
+        resending = false;
+        resendNote = ResendNote.For(outcome);
+    }
+
+    // A password manager can fill fields without any event, see LoginForm.
+    private async Task ReadShownAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", LoginForm.FormValuesModule);
+            var values = await module.InvokeAsync<string?[]?>("read", new object[] { new[] { EmailId, PasswordId } });
+            if (values is [var shownEmail, var shownPassword])
+            {
+                email = shownEmail ?? email;
+                password = shownPassword ?? password;
+            }
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private void Require(string field, bool given, string message)
+    {
+        if (!given)
+        {
+            fieldErrors[field] = message;
+        }
+    }
+
+    // Focus on the first field with a message: the user hears what to fix.
+    private async Task FocusFirstErrorAsync()
+    {
+        StateHasChanged();
+        (string Field, TextField? Input)[] order =
+        [
+            (RegistrationFields.Email, emailField), (RegistrationFields.Password, passwordField),
+            (RegistrationFields.InviteCode, inviteField), (RegistrationFields.Pseudonym, pseudonymField),
+            (RegistrationFields.BirthYear, birthYearField),
+        ];
+        foreach (var (field, input) in order)
+        {
+            if (fieldErrors.ContainsKey(field) && input is not null)
+            {
+                await input.FocusAsync();
+                return;
+            }
+        }
+
+        if (fieldErrors.ContainsKey(RegistrationFields.Consent))
+        {
+            await consentBox.FocusAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -22,6 +22,9 @@ public sealed class RoutesTests : BunitContext
         Services.AddSingleton<IBackendStatus>(new FakeBackendStatus(true));
         Services.AddSingleton<IPing>(new FakePing(new PingOutcome(new PingResult(42, DateTimeOffset.UtcNow))));
         Services.AddSingleton<IWebSession>(new FakeWebSession());
+        Services.AddSingleton<IAccountConfirmations>(new FakeAccountConfirmations());
+        Services.AddSingleton<IPasswordReset>(new FakePasswordReset());
+        Services.AddSingleton<IAccountProfile>(new FakeAccountProfile("Lernfuchs"));
         authorization = AddAuthorization();
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
     }
@@ -51,6 +54,8 @@ public sealed class RoutesTests : BunitContext
     [Theory]
     [InlineData("/", "Start")]
     [InlineData("/login", "Anmelden")]
+    [InlineData("/nutzungsbedingungen", "Nutzungsbedingungen")]
+    [InlineData("/konto/passwort-vergessen", "Passwort vergessen")]
     [InlineData("/datenschutz", "Datenschutzhinweis")]
     [InlineData("/open-source", "Open-Source-Hinweise")]
     [InlineData("/bausteine", "Bausteine")]

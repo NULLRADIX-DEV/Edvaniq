@@ -115,6 +115,8 @@ public sealed partial class LoginTests
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(42), response.Headers.RetryAfter?.Delta);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(("locked", "Zu viele Fehlversuche. Versuch es später noch einmal."), (problem.GetProperty("code").GetString(), problem.GetProperty("title").GetString()));
     }
 
     [Theory]
@@ -300,6 +302,11 @@ public sealed partial class LoginTests
     [Theory]
     [InlineData("/")]
     [InlineData("/login")]
+    [InlineData("/registrieren")]
+    [InlineData("/konto/bestaetigen")]
+    [InlineData("/konto/passwort-vergessen")]
+    [InlineData("/konto/passwort-neu")]
+    [InlineData("/nutzungsbedingungen")]
     [InlineData("/datenschutz")]
     [InlineData("/open-source")]
     [InlineData("/bausteine")]

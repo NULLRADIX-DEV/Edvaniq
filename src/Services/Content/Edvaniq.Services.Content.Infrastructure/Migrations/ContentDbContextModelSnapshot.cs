@@ -196,6 +196,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("varchar(16)");
 
+                    b.Property<Guid?>("OutlineId")
+                        .HasColumnType("char(36)");
+
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
 
@@ -214,6 +217,12 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");
+
+                    b.Property<Guid?>("SummaryId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("char(36)");
 
                     b.HasKey("Id");
 
@@ -299,6 +308,80 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("AiUsageDays");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Card", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Back")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Front")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("TopicId");
+
+                    b.ToTable("Cards");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.DemoGoal", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DemoGoals");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.Document", b =>
                 {
                     b.Property<Guid>("Id")
@@ -311,6 +394,11 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<DateTime?>("AnalyzedAt")
                         .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -346,6 +434,11 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
 
                     b.Property<DateTime?>("NextAttemptAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Origin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("OutputLanguage")
                         .HasMaxLength(8)
@@ -388,6 +481,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "LearningGoalId", "ContentHash")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Documents_Material");
 
                     b.ToTable("Documents");
                 });
@@ -444,6 +541,11 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<int>("Round")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("StudyDay")
                         .HasColumnType("date");
 
@@ -454,10 +556,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
-                    b.HasIndex("TopicId")
-                        .IsUnique();
-
                     b.HasIndex("OwnerId", "StudyDay");
+
+                    b.HasIndex("TopicId", "Round")
+                        .IsUnique();
 
                     b.ToTable("GenerationCharges");
                 });
@@ -498,6 +600,65 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("PageCharges");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.PoolMaterial", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("QuestionKeys")
+                        .HasColumnType("text");
+
+                    b.HasKey("TopicId", "SectionId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("SectionId");
+
+                    b.ToTable("PoolMaterials");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.PoolQuestion", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(16)
+                        .HasColumnType("char(16)")
+                        .IsFixedLength();
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.HasKey("TopicId", "Key");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("SectionId");
+
+                    b.ToTable("PoolQuestions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.QuestionPool", b =>
                 {
                     b.Property<Guid>("TopicId")
@@ -509,17 +670,52 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("NextTopUpAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<string>("QuestionKeys")
+                        .HasMaxLength(340)
+                        .HasColumnType("varchar(340)");
+
+                    b.Property<int?>("Questions")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Rounds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int?>("Target")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TopUpOutages")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("TopUpStopped")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("TopUps")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.HasKey("TopicId");
 
                     b.HasIndex("DocumentId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("Questions", "NextTopUpAt");
 
                     b.ToTable("QuestionPools");
                 });
@@ -582,6 +778,80 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("StoredFiles");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.TopicOutline", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("AiOutages")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Goal")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTime?>("ReadyAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<string>("TopicsJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("UsesTestDouble")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Weeks")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.ToTable("TopicOutlines");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.TopicSummary", b =>
                 {
                     b.Property<Guid>("Id")
@@ -596,6 +866,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<string>("FailureCode")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
 
                     b.Property<Guid?>("LearningGoalId")
                         .HasColumnType("char(36)");
@@ -695,11 +969,50 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Card", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.DocumentPage", b =>
                 {
                     b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
                         .WithMany()
                         .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.PoolMaterial", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Content.Domain.Section", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Edvaniq.Services.Content.Domain.QuestionPool", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.PoolQuestion", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Content.Domain.Section", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Edvaniq.Services.Content.Domain.QuestionPool", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

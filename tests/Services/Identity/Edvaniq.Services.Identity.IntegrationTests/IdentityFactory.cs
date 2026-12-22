@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 
 using Edvaniq.Services.Identity.Api.Accounts;
 using Edvaniq.Services.Identity.Infrastructure;
+using Edvaniq.Services.Identity.Infrastructure.Mail;
 using Edvaniq.Testing;
 
 using Microsoft.AspNetCore.Hosting;
@@ -17,7 +18,10 @@ namespace Edvaniq.Services.Identity.IntegrationTests;
 // single keys, null removes one, to see how Identity reacts to a configuration that is missing something. Without a
 // connection string there is no database: a client's own token works, a login does not (IdentityDatabase).
 public sealed class IdentityFactory(
-    IReadOnlyDictionary<string, string?>? settings = null, TimeProvider? time = null, string? connectionString = null)
+    IReadOnlyDictionary<string, string?>? settings = null,
+    TimeProvider? time = null,
+    string? connectionString = null,
+    Action<IServiceCollection>? configureServices = null)
     : WebApplicationFactory<Program>
 {
     public const string Issuer = "edvaniq-identity-tests";
@@ -26,12 +30,18 @@ public sealed class IdentityFactory(
     // Content's worker, a client whose tokens are only for other services' internal endpoints.
     public const string InternalClientId = "content";
 
+    // The web app the links in mails lead to.
+    public const string PublicBaseUrl = "https://app.edvaniq.test/";
+
     public string ClientSecret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     public string InternalClientSecret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     // What Identity logs.
     public TestLogs Logs { get; } = new();
+
+    // Fails the test on disposing if a password or token it saw is in the log (#265).
+    public SecretWatch Secrets { get; } = new();
 
     public static string NewSigningKey()
     {
@@ -73,6 +83,7 @@ public sealed class IdentityFactory(
         using var output = new StringWriter();
         using var error = new StringWriter();
         string[] args = testDouble ? ["account", "set", name, AccountCommand.TestDoubleOption] : ["account", "set", name];
+        Secrets.Watch(password);
         var exitCode = await AccountCommand.RunAsync(Services, args, new StringReader(password + "\n"), output, error);
         return (exitCode, output.ToString(), error.ToString());
     }
@@ -93,6 +104,10 @@ public sealed class IdentityFactory(
             ["Tokens:SigningKey"] = NewSigningKey(),
             [$"Tokens:Clients:{ClientId}:Secret"] = ClientSecret,
             [$"Tokens:Clients:{InternalClientId}:Secret"] = InternalClientSecret,
+            ["Mail:Provider"] = "Recording",
+            ["Mail:PublicBaseUrl"] = PublicBaseUrl,
+            ["Mail:Dispatch"] = "false",
+            ["Accounts:Sweep"] = "false",
         };
         if (connectionString is not null)
         {
@@ -104,6 +119,14 @@ public sealed class IdentityFactory(
             defaults[key] = value;
         }
 
+        foreach (var (key, value) in defaults)
+        {
+            if (key.EndsWith("Secret", StringComparison.Ordinal) || key.EndsWith("SigningKey", StringComparison.Ordinal))
+            {
+                Secrets.Watch(value);
+            }
+        }
+
         // UseSetting with null does not remove a value, so an empty string stands for a missing one.
         foreach (var (key, value) in defaults)
         {
@@ -113,10 +136,31 @@ public sealed class IdentityFactory(
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<ILoggerProvider>(Logs);
+            services.AddSingleton<ILoggerProvider>(Secrets.Logs);
+            services.AddLogging(logging => logging.AddFilter<TestLogs>(level => level >= LogLevel.Debug));
+            services.AddSingleton(Secrets.Recorder());
+            if (services.Any(service => service.ServiceType == typeof(RecordingMailSender)))
+            {
+                services.AddSingleton(provider => Secrets.Watching(provider.GetRequiredService<RecordingMailSender>()));
+            }
+
             if (time is not null)
             {
                 services.AddSingleton(time);
             }
+
+            configureServices?.Invoke(services);
         });
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (Secrets.Leaks() is { Count: > 0 } leaks)
+        {
+            throw new InvalidOperationException(
+                $"{TestContext.Current.Test?.TestDisplayName}: the log shows a secret the test handed to Identity:{Environment.NewLine}"
+                + string.Join(Environment.NewLine, leaks));
+        }
     }
 }

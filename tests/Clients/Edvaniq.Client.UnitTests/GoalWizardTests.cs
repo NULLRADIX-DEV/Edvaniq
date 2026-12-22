@@ -27,6 +27,7 @@ public sealed class GoalWizardTests : BunitContext
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicEntries>(topics);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
         Services.AddSingleton(drafts);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -59,9 +60,13 @@ public sealed class GoalWizardTests : BunitContext
     }
 
     // AC1 and AC2: every field reaches Planning, exam fields only with an exam.
-    [Fact]
-    public void Exam_SendsEveryField()
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("ja-JP")]
+    [InlineData("")]
+    public void Exam_SendsEveryField(string culture)
     {
+        using var _ = Cultures.Use(culture);
         var page = Render<GoalWizard>();
         FillExam(page);
         Next(page);
@@ -198,28 +203,63 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal("button", page.Find(".goal-actions .goal-back").GetAttribute("type"));
     }
 
-    [Fact]
-    public void FirstGoal_IsSaved_AndLeadsToTheTopics()
+    // #280 AC1: in either kind the saved goal leads on to the skippable material step
+    [Theory]
+    [InlineData(LearningGoalValues.ExamPreparation)]
+    [InlineData(LearningGoalValues.FreeLearning)]
+    public void SavedGoal_LeadsToTheMaterial_WhichCanBeSkipped(string kind)
     {
         var page = Render<GoalWizard>();
-        SaveFreeGoal(page);
+        Choose(page, kind);
+        Next(page);
+        page.Find("#goal-name").Change("C#");
+        if (kind == LearningGoalValues.ExamPreparation)
+        {
+            page.Find("#goal-exam-type").Change("Klausur");
+        }
+
+        Next(page);
+        Next(page);
+        Next(page);
+        Next(page);
 
         var saved = page.Find("[role=status] .goal-saved");
         Assert.Contains(FeedbackTexts.Goal.Saved, saved.TextContent);
         Assert.DoesNotContain(FeedbackTexts.Goal.NotFirst, saved.TextContent);
-        Assert.Equal(["themen", "lernziele"], page.FindAll(".state-actions a").Select(link => link.GetAttribute("href")));
-        Assert.Empty(page.FindAll("form"));
+        Assert.Equal(FeedbackTexts.Goal.MaterialStep, page.Find("#goal-step-heading").TextContent);
+        AssertFocused(page, "#goal-step-heading");
+        Assert.Equal(
+            [(GoalList.MaterialLaterHref, FeedbackTexts.Goal.MaterialSkip), ("themen", FeedbackTexts.Goal.ToTopics)],
+            page.FindAll(".goal-step > .state-actions a").Select(link => (link.GetAttribute("href"), link.TextContent)));
+        Assert.Empty(page.FindAll(".goal-form"));
+        Assert.NotNull(page.Find("#paste-text"));
+        Assert.NotNull(page.Find("#upload-file"));
     }
 
-    // A second goal stays next to the first one, which plan, sessions and texts follow for now.
+    // #280 AC2: no placement before M5, the material step is the last one
     [Fact]
-    public void LaterGoal_SaysThePlanFollowsTheFirst()
+    public void MaterialStep_IsTheLast()
+    {
+        var page = Render<GoalWizard>();
+        SaveFreeGoal(page);
+
+        Assert.Empty(page.FindAll(".goal-step-count"));
+        Assert.Empty(page.FindAll(".goal-actions"));
+        Assert.Single(page.FindAll("h2#goal-step-heading"));
+    }
+
+    // A later goal gets no material step, Content would file it under the first goal
+    [Fact]
+    public void LaterGoal_SaysThePlanFollowsTheFirst_AndAsksForNoMaterial()
     {
         goals.Create(CallOutcome<LearningGoalInfo>.Ok(new LearningGoalInfo(Guid.NewGuid(), "FreeLearning", "C#", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: false)));
         var page = Render<GoalWizard>();
         SaveFreeGoal(page);
 
         Assert.Contains(FeedbackTexts.Goal.NotFirst, page.Find("[role=status] .goal-saved").TextContent);
+        Assert.Equal(["lernziele"], page.FindAll(".state-actions a").Select(link => link.GetAttribute("href")));
+        Assert.Empty(page.FindAll("#goal-step-heading"));
+        Assert.Empty(page.FindAll("#paste-text"));
     }
 
     [Fact]
@@ -238,6 +278,51 @@ public sealed class GoalWizardTests : BunitContext
 
         Assert.NotNull(page.Find("[role=status] .goal-saved"));
         Assert.Equal(2, goals.Created.Count);
+    }
+
+    // #325: a failed save keeps every answer, the next save sends the same goal
+    [Fact]
+    public void SaveFailing_KeepsEveryAnswer()
+    {
+        goals.Create(CallOutcome<LearningGoalInfo>.Failed());
+        var page = Render<GoalWizard>();
+        FillExam(page);
+        Next(page);
+        Next(page);
+        Next(page);
+        Next(page);
+
+        Assert.NotNull(page.Find("[role=status] .connection-problem"));
+        var summary = page.Find(".goal-summary").TextContent;
+        Assert.Contains("Biologie-Klausur", summary);
+        Assert.Contains("eine 2", summary);
+
+        Next(page);
+
+        Assert.Equal(2, goals.Created.Count);
+        Assert.Equal(goals.Created[0], goals.Created[1]);
+        Assert.Equal("Biologie-Klausur", goals.Created[1].Name);
+    }
+
+    // #315: goal and topic fields carry the personal data note, topics share one
+    [Fact]
+    public void GoalAndTopics_SayToLeaveOutPersonalData()
+    {
+        var page = Render<GoalWizard>();
+        FillExam(page);
+
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find("#goal-goal-note").TextContent);
+        Assert.Contains("goal-goal-note", page.Find("#goal-goal").GetAttribute("aria-describedby"));
+
+        Next(page);
+        Next(page);
+        page.Find(".goal-more").Click();
+
+        Assert.Single(page.FindAll(".field-note"));
+        Assert.Equal(FeedbackTexts.PersonalData.Note, page.Find("#goal-topics-note").TextContent);
+        var topicFields = page.FindAll("input[id^=goal-topic-]");
+        Assert.True(topicFields.Count > 1);
+        Assert.All(topicFields, field => Assert.Contains("goal-topics-note", field.GetAttribute("aria-describedby")));
     }
 
     // The login ran out on saving: what was entered waits for the same account and comes back after the login.

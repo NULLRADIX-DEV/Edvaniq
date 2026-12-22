@@ -1,0 +1,115 @@
+# Löschen von Dokument, Lernziel und Konto
+
+Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu in bis zu sieben Datenbanken. Sie müssen überall verschwinden, obwohl kein Service in die Datenbank eines anderen greift und kein Ereignis eine Antwort hat ([Service-Regeln](../architecture.md#service-regeln)). Hier steht, was jeder Service löscht, wie er davon erfährt und woran man merkt, dass er fertig ist. Was davon noch gebaut wird, steht am Ende bei den [Issues](#umsetzung).
+
+## Was wo gelöscht wird
+
+| Service | Dokument | Lernziel | Konto |
+|---|---|---|---|
+| Identity | nichts | nichts | Konto, offene Links und Mails |
+| Planning | erledigte Blöcke weggefallener Themen, eine laufende Session darauf endet | Lernziel, Blöcke, Sessions, Verweise auf Themen | alles, auch das Tagesbudget |
+| Content | Datei, Seiten, Abschnitte, KI-Antworten, Karten, Zusammenfassungen und die Fragenpools, die nur darauf beruhen | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
+| Knowledge | Abschnitte, Kernbegriffe und Themen nach der [Regel unten](#themen-und-lernstand) | alle Themen, auch selbst angelegte | alles |
+| Assessment | Fragen des Dokuments mit ihren Versuchen, Quizze weggefallener Themen | alle Fragen, Versuche und Quizze | alles |
+| Flashcards | erzeugte Karten des Dokuments mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
+| LearningEngine | Lern-Nachweise, Übertrag und Einführung weggefallener Themen | dasselbe für alle Themen des Lernziels | alles |
+
+Zwei Dinge überleben ein Dokument oder Lernziel in Content. Die verbrauchten Seiten und Generierungen bleiben bis zur Kontolöschung, sonst setzte Löschen und neu Hochladen das Tageslimit zurück. Die KI-Kosten gehen wie immer nach 14 Tagen in Tagessummen ohne Nutzer und Dokument auf. Inhalte stehen in beidem nicht.
+
+## Themen und Lernstand
+
+Knowledge entscheidet, welche Themen mit einem Dokument wegfallen (`DocumentRemoval`). Ein Thema geht, wenn es Abschnitte des Dokuments hatte oder aus seiner Analyse stammt, kein anderes Dokument mehr Abschnitte dazu hat und kein Unterthema bleibt.
+
+Bleibt ein Thema, bleibt auch sein Lernstand unverändert. Die Mastery sagt, was jemand kann, und das ändert sich nicht, wenn ein Skript verschwindet. Fällt das Thema weg, wird sein Lernstand endgültig gelöscht. Kommt dasselbe Dokument später noch einmal, entstehen neue Themen, und der Lernstand beginnt von vorn. Die Warnung vor dem Löschen sagt das.
+
+Weil sich das nicht zurücknehmen lässt, löscht LearningEngine nur Themen, die Knowledge ausdrücklich als gelöscht nennt. Dass ein Thema in einem `TopicsChanged` fehlt, reicht nicht, denn das kann vier Gründe haben:
+
+- Es fiel mit einem Dokument weg.
+- Sein Lernziel wurde gelöscht.
+- Es ist in ein anderes Lernziel umgezogen. Das `TopicsChanged` des alten Lernziels nennt es dann nicht mehr und kann vor dem des neuen ankommen.
+- Knowledge läuft nach einem Restore mit einem älteren Stand, der das Thema noch nicht kennt.
+
+Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es wie bisher nur aus den Listen, und seine Nachweise bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
+
+Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen etwas, das passiert ist. Ein Empfänger wertet das Feld deshalb auch in einer Nachricht aus, deren Stand schon überholt ist. Das ist sicher, weil Knowledge die ID eines gelöschten Themas nie wieder vergibt.
+
+## Eigene Karten
+
+Erzeugte Karten gehen mit ihrem Dokument. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“. Bis Flashcards mit #498 erzeugte Karten übernimmt, sind alle Karten eigene.
+
+Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben.
+
+Die Wahl reist mit der Löschung mit. Bei einem Dokument steht sie im optionalen Feld `deleteOwnCards` von `DocumentDeleted`, bei einem Lernziel im Merker von Planning. Beide Wege führen zu Knowledge, das als einziger Service sicher weiß, welche Themen wirklich wegfallen. Knowledge schreibt sie zu jedem Thema in `deletedTopics`, und dort liest Flashcards sie.
+
+Im Zweifel bleiben die Karten. Fehlt die Angabe, wird nichts gelöscht. Bleibt ein Thema doch, weil inzwischen anderes Material dazukam, steht es nicht in `deletedTopics`. Kommt die Antwort auf das Löschen beim Client nicht an, ist die Löschung samt Wahl entweder gespeichert oder gar nicht passiert, und ein zweiter Versuch ändert die erste Wahl nicht. Eine doppelt zugestellte Nachricht findet nichts mehr zu löschen.
+
+Behaltene Karten stehen in der Kartenübersicht in einer eigenen Gruppe ohne Thema. Dort lassen sie sich einzeln oder alle auf einmal einem anderen Thema zuordnen. Bis dahin pausieren sie, weil Tagesplan und Mastery am Thema hängen. Ihr Verlauf bleibt und gilt nach der Zuordnung weiter.
+
+## Lernziel löschen
+
+Ein Lernziel gehört Planning, seine Daten liegen aber vor allem bei Content und Knowledge. Ein Ereignis von Planning an beide ist ausgeschlossen: Planning hört schon auf sie, das ergäbe einen Kreis (Regel 6). Content und Knowledge fragen deshalb nach.
+
+1. Planning löscht das Lernziel mit Blöcken und Sessions und schreibt im selben Speichern einen Merker. Ab da fehlt es in Plan und Listen. Ein zweites Löschen ändert nichts und ist kein Fehler.
+2. Content und Knowledge fragen Planning alle 30 Sekunden nach neuen Merkern, so wie Content heute Knowledge nach den Themen einer Analyse fragt. Ist Planning nicht erreichbar, fragen sie in der nächsten Runde wieder.
+3. Content löscht die Dokumente des Lernziels auf demselben Weg wie ein einzelnes und schickt für jedes `DocumentDeleted`.
+4. Knowledge löscht alle Themen des Lernziels und schickt ein `TopicsChanged` mit leeren Listen und allen Themen in `deletedTopics`. Es fragt selbst bei Planning, statt auf Content zu warten, weil ein Lernziel auch Themen ohne Dokument haben kann.
+5. Planning, Assessment, Flashcards und LearningEngine räumen auf, sobald diese Ereignisse ankommen.
+
+Content und Knowledge merken sich das gelöschte Lernziel und sehen kurz danach noch einmal nach. So bleibt auch von einem Upload nichts übrig, der genau während des Löschens lief.
+
+Das Standard-Lernziel hat eine ID, die sich aus der Nutzer-ID ergibt, und das erste echte Lernziel übernimmt sie. Nach dem Löschen entstünde dieselbe ID noch einmal, und der Merker träfe das neue Lernziel. In die Berechnung kommt deshalb ein Zähler, der mit jedem Löschen des Standard-Lernziels steigt.
+
+Verworfen haben wir zwei Alternativen. Der Client könnte die Services nacheinander aufrufen, aber dann bliebe die Löschung auf halbem Weg stehen, wenn jemand den Browser schließt. Ein Ereignis `LearningGoalDeleted` wäre das zehnte im Katalog und bräuchte den Kreis.
+
+## Merker
+
+Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa eine Antwort zu einem weggefallenen Thema. Ohne Gedächtnis legte der Empfänger sie wieder an. Jeder Service merkt sich deshalb, was er gelöscht hat.
+
+| Merker | Wo | Was drinsteht | Wie lange |
+|---|---|---|---|
+| gelöschter Nutzer (`DeletedUser`) | jeder Service mit Messaging | Hash der Nutzer-ID, Zeitpunkt | 30 Tage |
+| gelöschtes Dokument (`DeletedDocument`) | Knowledge, Assessment, Flashcards | Dokument-ID, Nutzer-ID, Zeitpunkt | bis zur Kontolöschung |
+| gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, bei Planning auch die Wahl zu eigenen Karten und der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
+| gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
+
+Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch die Frist, nach der Sicherungen verschwinden (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
+
+## Bestätigung
+
+Ein Ereignis kennt keine Antwort ([Regeln für Ereignisse](../spec/events.md#regeln-für-ereignisse)). Wer eine Löschung ausgelöst hat, fragt deshalb nach, ob sie erledigt ist. Eine Abfrage lässt sich beliebig oft wiederholen, doppelte Bestätigungen können also keinen Schaden anrichten.
+
+Bei einem Konto führt Identity je Löschung einen Vorgang mit dem Stand jedes Service. Es fragt jeden Service, ob er den Nutzer als gelöscht kennt und schon ein zweites Mal nach Resten gesehen hat. Bleibt eine Bestätigung aus, schickt Identity `UserDeleted` erneut. Bei einem Lernziel fragt Planning genauso Content und Knowledge. Haben nicht alle innerhalb von 24 Stunden bestätigt (Q28), gibt es einen Alarm. Der Vorgang enthält nur IDs, Zeitpunkte und den Stand je Service, und nach der letzten Bestätigung verschwindet auch die Nutzer-ID daraus.
+
+Für ein einzelnes Dokument und für die Empfänger hinter Content und Knowledge gibt es keinen eigenen Vorgang. Dort reichen Inbox und Log als Nachweis, und ein Consumer, der an einer Nachricht hängen bleibt, macht den Health-Check seines Service rot ([Wenn ein Ereignis dauerhaft scheitert](../service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)).
+
+Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identity ein internes Token, und ein Endpunkt muss mehr als einen Client zulassen können ([Interne Tokens](../tokens.md#interne-tokens)). Heute nimmt `RequireInternalClient` genau einen.
+
+## Sicherungen
+
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eingespielt, sind Daten wieder da, die danach gelöscht wurden. Deshalb gilt: Nach einem Restore werden alle Löschungen seit der Sicherung wiederholt, bevor die App wieder für Nutzer erreichbar ist. Das gilt für Konten, Lernziele und Dokumente gleich. Endgültig weg ist etwas Gelöschtes, wenn die letzte Sicherung damit abgelaufen ist, also spätestens nach 30 Tagen (Q26).
+
+## Umsetzung
+
+| Issue | Was es aus diesem Konzept umsetzt |
+|---|---|
+| #499 | Flashcards: Karten zu Dokument und Thema, eigene Karten nach `deletedTopics`, beide Merker |
+| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels. Heute plant Planning nur für das Standard-Lernziel, hier entscheidet sich auch, welches Lernziel nach dem Löschen den Tagesplan bekommt. |
+| #522 | Warnung und Frage zu eigenen Karten beim Lernziel |
+| #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
+| #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden, für Konto und Lernziel |
+| #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
+| #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
+| #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
+| #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es künftig nach `deletedTopics` statt nach dem Fehlen im Stand. |
+| #543 | LearningEngine: Lern-Nachweise, Übertrag und Einführung weggefallener Themen |
+
+Für LearningEngine reichen die Akzeptanzkriterien von #543 allein nicht. Dazu kommen der Übertrag, die Einführung, der Merker für gelöschte Themen, die Auswertung von `deletedTopics` auch in einem überholten Stand und Tests dafür, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen. Neu berechnen muss es nichts, denn die Mastery entsteht bei jeder Abfrage.
+
+In keinem dieser Issues stehen bisher:
+
+- die Vorschau in Knowledge, welche Themen mit einem Dokument wegfielen, und die Zahl eigener Karten je Thema in Flashcards
+- die Gruppe der Karten ohne Thema mit Pause und Zuordnung, im Service und in der Oberfläche
+- interne Clients für Knowledge, Planning und Identity und Endpunkte für mehrere Clients
+- das einmalige Aufräumen von Lern-Nachweisen, deren Thema schon vor #543 wegfiel
+- das Wiederholen gelöschter Lernziele und Dokumente nach einem Restore, #546 deckt nur Konten ab
+- der angepasste Satz zu Lern-Nachweisen im Datenschutzhinweis, er ändert sich zusammen mit #543

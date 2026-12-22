@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
@@ -12,8 +14,7 @@ namespace Edvaniq.Services.Content.Api;
 // memory or in a temp folder. What the content turns out not to be is deleted again before the answer goes out.
 internal static class FileUploadEndpoint
 {
-    // The file plus room for the multipart frame around it.
-    public const long MaxBodyLength = FileCheck.MaxLength + (64 * 1024);
+    public const long MaxBodyLength = FileCheck.MaxBodyLength;
 
     public const string NoFile = "Es ist keine Datei angekommen. Wähle eine Datei aus und lade sie noch einmal hoch.";
 
@@ -109,6 +110,7 @@ internal static class FileUploadEndpoint
 
         StoredFile stored;
         FileFormat format;
+        using var hash = MaterialHash.ForFile();
         string fileName;
         try
         {
@@ -135,7 +137,7 @@ internal static class FileUploadEndpoint
             }
 
             format = claimed;
-            stored = await files.SaveAsync(new LimitedStream(section.Body, FileCheck.MaxLength), cancellationToken);
+            stored = await files.SaveAsync(new HashingStream(new LimitedStream(section.Body, FileCheck.MaxLength), hash), cancellationToken);
         }
         catch (FileTooLargeException)
         {
@@ -155,7 +157,12 @@ internal static class FileUploadEndpoint
         Document document;
         try
         {
-            document = await documents.UploadAsync(goal, fileName, stored.Id, format, confirmation!, cancellationToken);
+            document = await documents.UploadAsync(goal, fileName, stored.Id, format, MaterialHash.Finish(hash), confirmation!, cancellationToken);
+        }
+        catch (DuplicateMaterialException duplicate)
+        {
+            await files.DeleteAsync(stored.Id, CancellationToken.None);
+            return DocumentEndpoints.Duplicate(duplicate);
         }
         catch
         {
@@ -232,5 +239,53 @@ internal sealed class LimitedStream(Stream inner, long limit) : Stream
     {
         read += count;
         return read > limit ? throw new FileTooLargeException() : count;
+    }
+}
+
+// #530: hands every byte read on to the hash of the material.
+internal sealed class HashingStream(Stream inner, IncrementalHash hash) : Stream
+{
+    private long read;
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => read;
+        set => throw new NotSupportedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => Add(buffer.AsSpan(offset, inner.Read(buffer, offset, count)));
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        var count = await inner.ReadAsync(buffer, cancellationToken);
+        return Add(buffer.Span[..count]);
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    private int Add(ReadOnlySpan<byte> bytes)
+    {
+        hash.AppendData(bytes);
+        read += bytes.Length;
+        return bytes.Length;
     }
 }

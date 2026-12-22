@@ -13,7 +13,7 @@
             <Loading />
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.GoalList.LoadFailed" TraceId="@trace" />
+            <ConnectionProblem Title="@FeedbackTexts.GoalList.LoadFailed" Problem="@trace" />
             break;
         case ViewState.Shown when goals.Count == 0:
             <EmptyState Title="@FeedbackTexts.GoalList.Empty" Hint="@FeedbackTexts.GoalList.EmptyHint" />
@@ -21,15 +21,21 @@
     }
 </div>
 
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+
 @switch (state)
 {
-    case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
-        break;
     case ViewState.Shown when goals.Count == 0:
         <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.Create" />
         break;
     case ViewState.Shown:
+        @if (MaterialLater)
+        {
+            <Notice Kind="NoticeKind.Info" class="goal-material-later"><p>@FeedbackTexts.GoalList.MaterialLater</p></Notice>
+        }
         <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.New" />
         <ul class="goal-list">
             @foreach (var goal in goals)
@@ -62,13 +68,16 @@
 }
 
 @code {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    // #280: came here by skipping the material in the assistant
+    [Parameter]
+    public bool MaterialLater { get; set; }
 
     private readonly CancellationTokenSource life = new();
     private ViewState state = ViewState.Loading;
     private IReadOnlyList<LearningGoalInfo> goals = [];
-    private string? trace;
+    private CallProblem? trace;
     private int loads;
+    private bool retrying;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -76,6 +85,14 @@
     {
         state = ViewState.Loading;
         await RefreshAsync();
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
     }
 
     // A list already shown stays until the new one is there, so a return doesn't flash a loading hint. Only the newest
@@ -115,7 +132,7 @@
             default:
                 if (state != ViewState.Shown)
                 {
-                    trace = outcome.TraceId;
+                    trace = outcome.Problem;
                     state = ViewState.LoadFailed;
                 }
 
@@ -140,8 +157,8 @@
 
         var type = goal.ExamType is null ? FeedbackTexts.Goal.ExamTypeLabel : FeedbackTexts.Goal.ExamTypes.GetValueOrDefault(goal.ExamType, goal.ExamType);
         return goal.ExamDate is { } date
-            ? string.Format(German, FeedbackTexts.GoalList.ExamOn, type, date.ToString("d. MMMM yyyy", German))
-            : string.Format(German, FeedbackTexts.GoalList.ExamWithoutDate, type);
+            ? string.Format(CultureInfo.InvariantCulture, FeedbackTexts.GoalList.ExamOn, type, GermanDates.Long(date))
+            : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.GoalList.ExamWithoutDate, type);
     }
 
     private enum ViewState

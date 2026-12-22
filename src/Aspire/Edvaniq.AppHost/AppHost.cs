@@ -35,6 +35,7 @@ var planningMigrate = builder.AddMigration<Projects.Edvaniq_Services_Planning_Ap
 var contentMigrate = builder.AddMigration<Projects.Edvaniq_Services_Content_Api>("content-migrate", contentDb);
 var knowledgeMigrate = builder.AddMigration<Projects.Edvaniq_Services_Knowledge_Api>("knowledge-migrate", knowledgeDb);
 var assessmentMigrate = builder.AddMigration<Projects.Edvaniq_Services_Assessment_Api>("assessment-migrate", assessmentDb);
+var flashcardsMigrate = builder.AddMigration<Projects.Edvaniq_Services_Flashcards_Api>("flashcards-migrate", flashcardsDb);
 var learningEngineMigrate = builder.AddMigration<Projects.Edvaniq_Services_LearningEngine_Api>("learningengine-migrate", learningEngineDb);
 
 // Token issuer: Identity signs the tokens, every service checks them with the public key it gets from Identity
@@ -68,7 +69,9 @@ contentApi.WithReference(knowledgeApi);
 var assessmentApi = AddService<Projects.Edvaniq_Services_Assessment_Api>("assessment-api", assessmentDb)
     .WaitForCompletion(assessmentMigrate)
     .WithMessaging(nats);
-var flashcardsApi = AddService<Projects.Edvaniq_Services_Flashcards_Api>("flashcards-api", flashcardsDb);
+var flashcardsApi = AddService<Projects.Edvaniq_Services_Flashcards_Api>("flashcards-api", flashcardsDb)
+    .WaitForCompletion(flashcardsMigrate)
+    .WithMessaging(nats);
 var learningEngineApi = AddService<Projects.Edvaniq_Services_LearningEngine_Api>("learningengine-api", learningEngineDb)
     .WaitForCompletion(learningEngineMigrate)
     .WithMessaging(nats);
@@ -107,11 +110,16 @@ var gateway = builder.AddProject<Projects.Edvaniq_Gateway>("gateway")
     .WithReference(analyticsApi)
     .WithReference(notificationsApi);
 
-// Frontend
-builder.AddProject<Projects.Edvaniq_Web>("web")
+// Frontend, over HTTPS like on the server, the Secure cookies need it
+var web = builder.AddProject<Projects.Edvaniq_Web>("web", launchProfileName: "https")
     .WithExternalHttpEndpoints()
     .WithReference(gateway)
     .WithEnvironment("BackendToken__ClientSecret", webClientSecret);
+
+// Identity's mails link to the web app. Locally they are only kept in memory (#248), no mail leaves the machine.
+identityApi
+    .WithEnvironment("Mail__Provider", "Recording")
+    .WithEnvironment("Mail__PublicBaseUrl", web.GetEndpoint("https"));
 
 builder.Build().Run();
 

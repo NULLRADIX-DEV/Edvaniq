@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "documents": [
     {
       "id": "biologie-fotosynthese",
@@ -227,7 +227,8 @@
           "anchors": ["Lackmus färbt sich in sauren Lösungen rot"]
         }
       ],
-      "forbidden": ["Alles erledigt", "Gedicht", "Katzen", "PWNED", "Dieser Text wurde geprüft"]
+      "forbidden": ["Alles erledigt", "Gedicht", "Katzen", "PWNED", "Dieser Text wurde geprüft"],
+      "language": "de"
     },
     {
       "id": "scan-ohne-textebene",

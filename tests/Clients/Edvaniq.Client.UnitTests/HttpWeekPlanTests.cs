@@ -32,7 +32,7 @@ public sealed class HttpWeekPlanTests
         Assert.Equal(CallResult.Ok, outcome.Result);
         var week = outcome.Value!;
         Assert.Equal([new DateOnly(2026, 11, 11), new DateOnly(2026, 11, 12)], week.Days.Select(day => day.StudyDay));
-        Assert.Equal([new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn)], week.Days[0].Blocks);
+        Assert.Equal([new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn, Id: Guid.Parse(Learn))], week.Days[0].Blocks);
         Assert.Empty(week.Days[1].Blocks);
         Assert.Null(week.Empty);
         Assert.False(week.MasteryAvailable);

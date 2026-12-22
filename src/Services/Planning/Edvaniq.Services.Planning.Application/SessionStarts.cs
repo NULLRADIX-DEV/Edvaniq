@@ -1,17 +1,130 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Planning.Domain;
 
+using Microsoft.Extensions.Logging;
+
 namespace Edvaniq.Services.Planning.Application;
 
 // Starts a session on a block of today's plan (#376). Topic, kind and minutes come from the plan, never from the
 // caller. A user with an active session gets that one back, whichever block they asked for (docs/spec/acceptance.md
 // A88), also when two starts come at once.
 public sealed class SessionStarts(
-    ISessions sessions, TodayPlans plans, ILearningGoals goals, ICurrentUser currentUser, TimeProvider time)
+    ISessions sessions,
+    SessionChanges changes,
+    IKnownTopics knownTopics,
+    TodayPlans plans,
+    ILearningGoals goals,
+    ICurrentUser currentUser,
+    TimeProvider time,
+    ILogger<SessionStarts> logger)
 {
     public async Task<SessionStart> StartAsync(Guid blockId, CancellationToken cancellationToken)
     {
-        if (await sessions.ActiveAsync(cancellationToken) is { } active)
+        var start = await TwiceAtMostAsync(() => TryStartAsync(blockId, cancellationToken));
+        switch (start.Result)
+        {
+            case SessionStartResult.Started:
+                var session = start.Session!;
+                PlanningLog.SessionStarted(logger, session.Id, session.BlockId, session.Kind == BlockKind.Review ? "review" : "learn", session.Minutes);
+                break;
+            case SessionStartResult.Existing:
+                PlanningLog.SessionGoesOn(logger, start.Session!.Id);
+                break;
+            case SessionStartResult.BlockDone:
+                PlanningLog.BlockDone(logger, blockId);
+                break;
+            default:
+                PlanningLog.BlockGone(logger, blockId);
+                break;
+        }
+
+        return start;
+    }
+
+    // A bonus review (#408) on the weakest topic, outside the plan, so whether the plan is done is up to the client
+    // (nextStep "bonusReview"). Like a block, a user with an active session gets that one back.
+    public async Task<SessionStart> StartBonusAsync(CancellationToken cancellationToken)
+    {
+        var start = await TwiceAtMostAsync(() => TryStartBonusAsync(cancellationToken));
+        switch (start.Result)
+        {
+            case SessionStartResult.Started:
+                PlanningLog.BonusStarted(logger, start.Session!.Id, start.Session.BlockId, start.Session.Minutes);
+                break;
+            case SessionStartResult.Existing:
+                PlanningLog.SessionGoesOn(logger, start.Session!.Id);
+                break;
+            case SessionStartResult.MasteryUnavailable:
+                PlanningLog.BonusWithoutMastery(logger);
+                break;
+            default:
+                PlanningLog.BonusWithoutTopic(logger);
+                break;
+        }
+
+        return start;
+    }
+
+    // Null: lost against a session that has ended since, one more try is free
+    private static async Task<SessionStart> TwiceAtMostAsync(Func<Task<SessionStart?>> start) =>
+        await start() ?? await start()
+            ?? throw new InvalidOperationException("A session start lost twice against an active session that is gone.");
+
+    // #402: a start can cross the removal of its topic, such a session ends here and blocks nothing
+    private async Task<Session?> RunningAsync(CancellationToken cancellationToken)
+    {
+        var active = await sessions.ActiveAsync(cancellationToken);
+        if (active is null || await knownTopics.KnowsTopicOfAsync(active, cancellationToken))
+        {
+            return active;
+        }
+
+        await changes.AbortAsync(active.Id, cancellationToken);
+        PlanningLog.SessionAbortedTopicRemoved(logger, active.Id, active.TopicId, active.LearningGoalId);
+        return null;
+    }
+
+    private async Task<SessionStart?> TryStartBonusAsync(CancellationToken cancellationToken)
+    {
+        if (await RunningAsync(cancellationToken) is { } active)
+        {
+            return new SessionStart(SessionStartResult.Existing, active);
+        }
+
+        // Without LearningEngine no topic is known to be introduced, so none would fit: that's no reason to send the user
+        // away. Without Assessment every pool counts as ready, as in the plan.
+        var today = await plans.TodayAsync(cancellationToken);
+        if (!today.MasteryAvailable)
+        {
+            return new SessionStart(SessionStartResult.MasteryUnavailable);
+        }
+
+        if (today.BonusTopic is not { } topic)
+        {
+            return new SessionStart(SessionStartResult.NoBonusTopic);
+        }
+
+        // The session takes the goal of the plan its topic came from. The plan follows the default goal, which may not
+        // be in the database yet.
+        if (today.LearningGoalId == LearningGoal.DefaultIdFor(currentUser.Id))
+        {
+            await goals.DefaultAsync(cancellationToken);
+        }
+
+        var now = time.GetUtcNow();
+        var session = Session.StartBonus(
+            Guid.CreateVersion7(now), currentUser.Id, today.LearningGoalId, Guid.CreateVersion7(now), today.Plan.StudyDay, topic, now.UtcDateTime);
+        if (await sessions.TryAddAsync(session, cancellationToken))
+        {
+            return new SessionStart(SessionStartResult.Started, session);
+        }
+
+        return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
+    }
+
+    private async Task<SessionStart?> TryStartAsync(Guid blockId, CancellationToken cancellationToken)
+    {
+        if (await RunningAsync(cancellationToken) is { } active)
         {
             return new SessionStart(SessionStartResult.Existing, active);
         }
@@ -44,9 +157,7 @@ public sealed class SessionStarts(
             return new SessionStart(SessionStartResult.Started, session);
         }
 
-        return await sessions.ActiveAsync(cancellationToken) is { } winner
-            ? new SessionStart(SessionStartResult.Existing, winner)
-            : throw new InvalidOperationException("A session start lost against an active session that is gone.");
+        return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
     }
 }
 
@@ -63,4 +174,10 @@ public enum SessionStartResult
     BlockNotFound,
 
     BlockDone,
+
+    // Bonus review only (#408): no introduced topic with a ready question pool.
+    NoBonusTopic,
+
+    // Bonus review only: LearningEngine couldn't be asked, so the weakest topic isn't known.
+    MasteryUnavailable,
 }

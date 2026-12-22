@@ -109,21 +109,4 @@ public sealed class AccountServiceTests
         accounts.Add(account);
         return account;
     }
-
-    private sealed class InMemoryAccounts : IAccounts
-    {
-        public List<Account> All { get; } = [];
-
-        public Task<Account?> FindAsync(string name, CancellationToken cancellationToken) =>
-            Task.FromResult(All.FirstOrDefault(account => account.Name == name));
-
-        public Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken) =>
-            Task.FromResult(All.FirstOrDefault(account => account.Email == email));
-
-        public void Add(Account account) => All.Add(account);
-
-        public void Remove(Account account) => All.Remove(account);
-
-        public Task SaveAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
 }

@@ -7,8 +7,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// #323: Content asks for no more of a goal than it needs, level and output language. The user's route shows the user's
-// goals only, the internal one any goal, but only to Content's own internal token.
+// #323, #560: Content gets only what it needs of a goal, the internal route only with its token
 public sealed class GoalProfileTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private const string Content = "content";
@@ -16,11 +15,12 @@ public sealed class GoalProfileTests(ServiceFactory service) : IClassFixture<Ser
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task UserRoute_GivesIdLevelAndLanguageOnly_AlsoForTheDefaultGoal()
+    public async Task UserRoute_GivesIdLevelLanguageAndExamDateOnly_AlsoForTheDefaultGoal()
     {
         using var alice = ClientWith(TestTokens.Create(NewUser("alice")));
         using var bob = ClientWith(TestTokens.Create(NewUser("bob")));
         var goal = await CreateAsync(alice, "Abitur Bio", "UpperSecondary", "en");
+        var exam = await CreateExamAsync(alice, "2099-06-30");
 
         // Bob never created a goal, his default one is nobody's taken-over goal and has no name.
         var defaultGoal = await DefaultAsync(bob);
@@ -28,9 +28,14 @@ public sealed class GoalProfileTests(ServiceFactory service) : IClassFixture<Ser
         var profile = await alice.GetFromJsonAsync<JsonElement>($"/learning-goals/{goal}/profile", Cancel);
         var ofDefault = await bob.GetFromJsonAsync<JsonElement>($"/learning-goals/{defaultGoal}/profile", Cancel);
 
-        Assert.Equal(["id", "level", "outputLanguage"], profile.EnumerateObject().Select(field => field.Name));
+        var ofExam = await alice.GetFromJsonAsync<JsonElement>($"/learning-goals/{exam}/profile", Cancel);
+
+        Assert.Equal(["id", "level", "outputLanguage", "examDate"], profile.EnumerateObject().Select(field => field.Name));
         Assert.Equal((goal, "UpperSecondary", "en"), (profile.GetProperty("id").GetGuid(), profile.GetProperty("level").GetString(), profile.GetProperty("outputLanguage").GetString()));
+        Assert.Equal(JsonValueKind.Null, profile.GetProperty("examDate").ValueKind);
+        Assert.Equal("2099-06-30", ofExam.GetProperty("examDate").GetString());
         Assert.Equal(defaultGoal, ofDefault.GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, ofDefault.GetProperty("examDate").ValueKind);
     }
 
     // Someone else's goal looks like one that does not exist, also to Content's token on the user's route.
@@ -97,6 +102,14 @@ public sealed class GoalProfileTests(ServiceFactory service) : IClassFixture<Ser
     {
         using var response = await client.PostAsJsonAsync(
             "/learning-goals", new { kind = "FreeLearning", name, level, outputLanguage = language }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
+    }
+
+    private static async Task<Guid> CreateExamAsync(HttpClient client, string examDate)
+    {
+        using var response = await client.PostAsJsonAsync(
+            "/learning-goals", new { kind = "ExamPreparation", name = "Klausur Chemie", examType = "Klausur", examDate }, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
     }

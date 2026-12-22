@@ -6,6 +6,8 @@ Ein Deploy bringt alle Prozesse eines Commits auf `main` gemeinsam auf den Serve
 
 Du brauchst in der Org `NULLRADIX-DEV` mindestens die Rolle „Write“ im Repo, sonst fehlt in Actions der Knopf „Run workflow“. Ausrollen lässt sich nur ein Commit, der auf `main` liegt. Das prüft der Workflow selbst, und das Environment `production` gibt seine Schlüssel nur an Läufe von `main` heraus.
 
+Wer Server-Zugang hat, findet Benutzer, Verzeichnis und Port von Edvaniq im privaten Betriebshandbuch.
+
 ## Einen Commit ausrollen
 
 1. Den Pull Request auf `main` mergen.
@@ -28,7 +30,7 @@ Ist der Lauf grün, steht in seiner Zusammenfassung „Deployed `<commit>`“ un
 
 Nach dem Umschalten prüft `deploy/smoke-test.sh` die App von außen, über die öffentliche Adresse: Die Shell lädt, und ein Ping geht über Web-Host, Gateway und Planning in dessen Datenbank und zurück. Der neue Stand bekommt dafür bis zu sechs Versuche im Abstand von 10 Sekunden. Scheitert der Test, rollt der Workflow selbst auf den vorherigen Stand zurück, prüft auch den und meldet den Lauf als fehlgeschlagen. Die Zusammenfassung nennt dann „Smoke test of `<commit>` failed“ und „Rolled back automatically to `<commit>`“. Nach einem Rollback per Häkchen rollt er bei einem roten Test nicht noch einmal zurück. Das Skript kommt aus dem ausgerollten Commit, ein neuer Stand bringt also seine eigene Prüfung mit.
 
-Danach geht der Smoke-Test einmal den ganzen Durchstich: Er meldet sich an, fügt einen Text ein, wartet auf die Analyse und die Themen, holt den Plan für heute, stellt eine Frage, beantwortet sie richtig und wartet, bis die Mastery die Antwort kennt und der Plan das Thema nach hinten schiebt. Dafür legt der Workflow vor jedem Smoke-Test ein Wegwerf-Teamkonto mit `--test-double` an ([Teamkonto für Tests](tokens.md#teamkonto-für-tests)), dessen Material die simulierte KI analysiert, und löscht es danach mit `account delete`, auch wenn der Test scheitert oder der Lauf abgebrochen wird. Mit dem Konto verschwinden über `UserDeleted` alle Testdaten in allen Services. Die Konten legen die Dienste `smoke-prepare` und `smoke-cleanup` im Compose-Profil `smoke` an und löschen sie, `compose up` startet die beiden nie. Scheitert ein Schritt, nennt das Log ihn, etwa „Walkthrough failed at step 6/9 (question)“, und der Workflow rollt wie oben zurück.
+Danach geht der Smoke-Test einmal den ganzen Durchstich: Er meldet sich an, fügt einen Text ein, wartet auf die Analyse und die Themen, holt den Plan für heute, stellt eine Frage, beantwortet sie richtig und wartet, bis die Mastery die Antwort kennt und der Plan das Thema nach hinten schiebt. Dann startet er eine Session auf einem offenen Block, beantwortet ihre Verständnisfragen, schließt sie ab und prüft das Ergebnis: alle Antworten richtig, die Mastery gestiegen, der Block erledigt. Wechselt unterwegs um 04:00 Uhr der Lerntag, wiederholt er den betroffenen Teil genau einmal. Dafür legt der Workflow vor jedem Smoke-Test ein Wegwerf-Teamkonto mit `--test-double` an ([Teamkonto für Tests](tokens.md#teamkonto-für-tests)), dessen Material die simulierte KI analysiert, und löscht es danach mit `account delete`, auch wenn der Test scheitert oder der Lauf abgebrochen wird. Mit dem Konto verschwinden über `UserDeleted` alle Testdaten in allen Services. Die Konten legen die Dienste `smoke-prepare` und `smoke-cleanup` im Compose-Profil `smoke` an und löschen sie, `compose up` startet die beiden nie. Scheitert ein Schritt, nennt das Log ihn, etwa „Walkthrough failed at step 6/13 (question)“, und der Workflow rollt wie oben zurück. Dasselbe Skript läuft schon in der CI gegen Web-Host, Gateway und Services (`SmokeTestScriptTests`), ein Skript, das nicht zum Code passt, fällt also im Pull Request auf.
 
 Ist er rot, nennt die letzte Zeile im Log den Grund. Endet sie mit „nothing changed“ oder „the services were not switched“, läuft der alte Stand weiter. Die Meldungen, die du selbst beheben kannst:
 
@@ -70,6 +72,25 @@ Ein Rollback macht Migrationen nicht rückgängig. Dafür gibt es die Sicherung 
 
 Angemeldete Nutzer bleiben bei Deploy, Rollback und Neustart angemeldet. Das Sitzungs-Cookie verschlüsselt der Web-Host mit Schlüsseln, die nicht im Image liegen, sondern in einem Verzeichnis der Betriebsumgebung, das `deploy/compose.yml` nach `/keys` einbindet. Jeder neue Container liest dort dieselben Schlüssel und erkennt die Cookies seines Vorgängers. Gesichert werden sie mit den übrigen Daten der App. Der CI-Job „Container images“ prüft, dass nur `db` seine Daten und `web` seine Schlüssel einbindet.
 
+## Auf einen getaggten Stand zurück
+
+Vor einer Demo oder einem anderen wichtigen Termin soll es einen Stand geben, zu dem man samt Daten sicher zurückkommt, auch wenn danach mehrere Deploys kamen. Dafür bekommt ein Commit von `main`, der auf dem Server lief und dessen Smoke-Test grün war, einen Tag `stand-<JJJJ-MM-TT>`, etwa `stand-2026-11-16`. Die Images hängen ohnehin am Commit, der Tag gibt ihm nur einen Namen.
+
+Diese Tags entstehen nur über den Workflow „Tag stand“, nie von Hand:
+
+1. Actions → „Tag stand“ → „Run workflow“, Branch `main`.
+2. Bei „commit“ den vollen Hash eintragen, den der Deploy in seiner Zusammenfassung nennt, bei „date“ das Datum als `JJJJ-MM-TT`.
+
+Der Workflow sucht den jüngsten Deploy, der genau diesen Commit nach `production` ausgerollt hat, und setzt den Tag nur, wenn dieser Lauf grün war und der Smoke-Test bis zum Ende durchlief. Ein späterer Rollback auf einen anderen Stand ändert daran nichts. Ist der Lauf rot, blieb ein Smoke-Konto liegen, läuft gerade ein Deploy oder ist ein nötiges Log nicht mehr lesbar, gibt es keinen Tag, und die letzte Zeile im Log nennt den Grund. Dann den Commit noch einmal ausrollen und danach taggen. Logs hebt GitHub nur begrenzt auf, tagge also bald nach dem Deploy. Einen vorhandenen Tag verschiebt der Workflow nie.
+
+Zurück geht es in drei Schritten, zusammen in unter 30 Minuten:
+
+1. Den Commit des Tags normal ausrollen. Das Feld „commit“ nimmt nur einen Hash, den liefert `git rev-parse stand-2026-11-16^{commit}`. Danach läuft der Code des Tags, die Datenbanken stehen aber noch auf dem neueren Stand. Das geht, weil Migrationen abwärtsverträglich sind und ein älteres Image die Datenbank nie herunterstuft.
+2. Jemand mit Server-Zugang spielt alle Datenbanken aus der Sicherung zurück, die der erste Deploy nach dem Tag angelegt hat. Sie enthält alle Daten bis zu dem Moment, in dem der getaggte Stand verlassen wurde, im Schema des Tags. Alle Services kommen aus derselben Sicherung, damit ihre Ereignisse zueinander passen. Wie das geht, steht im Betriebshandbuch.
+3. Denselben Commit noch einmal ausrollen. Sein Smoke-Test geht den Kernfluss von außen durch und zeigt, dass Code und Daten zusammenpassen.
+
+Was nach dem Verlassen des Tags an Daten dazukam, ist danach weg, und mit den Datenbanken verschwinden auch die Migrationen, die später kamen. Bevor du wieder `main` ausrollst, muss der Fehler dort behoben sein, sonst wiederholt sich der Absprung.
+
 ## Migrationen
 
 Das Schema ändert sich nur im Deploy, nie beim Start eines Service. Ein Migrationsschritt ist ein eigener Dienst in `deploy/compose.yml`, so wie lokal die Ressource `<name>-migrate` im AppHost. Er nutzt das Image der API mit dem Befehl `migrate` und gehört zum Profil `migrate`, deshalb startet ihn `compose up` nie. Dazu kommen `restart: "no"` und kein Health-Check. Die CI prüft, dass jedes `AddMigration` im AppHost so einen Dienst hat.
@@ -98,7 +119,7 @@ Hinter dem Proxy übernimmt der Web-Host Schema und Client-Adresse aus `X-Forwar
 
 ## Speicher
 
-Jeder Container hat eine feste Speichergrenze ohne Swap (`mem_limit` und `memswap_limit`). Produktive Prozesse und der Broker haben 256 MB, die Skelett-Prozesse 128 MB und MySQL 1536 MB, davon 1 GB InnoDB-Cache. Zusammen sind das 4992 MB, und das liegt unter der Obergrenze von 6 GB für die ganze App. Den Rest brauchen Docker selbst und ein laufender Migrationsschritt.
+Jeder Container hat eine feste Speichergrenze ohne Swap (`mem_limit` und `memswap_limit`), die CI prüft das für jeden Dienst. Produktive Prozesse und der Broker haben 256 MB, die Skelett-Prozesse 128 MB und MySQL 1536 MB, davon 1 GB InnoDB-Cache. Zusammen sind das 4992 MB, und das liegt unter der Obergrenze von 6 GB für die ganze App. Den Rest brauchen Docker selbst und ein laufender Migrationsschritt.
 
 Braucht ein Container mehr als seine Grenze, beendet der Kernel nur ihn, und Docker startet ihn neu. .NET kennt die Grenze und hält seinen Heap bei 75 % davon. Jeder Prozess schreibt beim Start `GC memory limit: <n> MiB` ins Log, bei 256 MB sind das 192 MiB. Braucht ein Prozess dauerhaft mehr, überschreibst du seine Grenze im Dienst. Die Summe muss dann weiter unter 6 GB bleiben.
 

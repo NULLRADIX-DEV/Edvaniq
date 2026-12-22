@@ -24,7 +24,7 @@ Name, Mail-Adresse oder andere Angaben zur Person stehen nie im Token. Ein Servi
 
 Das Token eines Logins gilt eine Stunde, ein Client-Token fünf Minuten (`Tokens:UserLifetime` und `Tokens:Lifetime` in der `appsettings.json` von Identity). Einen Refresh-Token gibt es noch nicht. Läuft das Token eines Nutzers ab, meldet er sich neu an. Kommt später ein Refresh-Token dazu, ändert sich am Access-Token nichts.
 
-Wird ein Konto gelöscht, gilt sein Token nicht bis zum Ablauf weiter. Jeder Service mit Nutzerdaten merkt sich den gelöschten Nutzer, sobald `UserDeleted` bei ihm ankommt ([Nutzer löschen](service-internals.md#nutzer-löschen)), und lehnt danach jede Anfrage mit einem Token dieses Kontos mit 401 ab, wie bei einem ungültigen Token. Das Gateway prüft das nicht selbst, es reicht die 401 des Service unverändert weiter, und jede Route für Nutzer endet bei einem solchen Service. Der Web-Host beendet die Anmeldung, sobald das Backend das Token des Nutzers mit 401 ablehnt, so wie bei einem Logout. Tokens anderer Konten bleiben gültig.
+Wird ein Konto gelöscht, gilt sein Token nicht bis zum Ablauf weiter. Löscht der Nutzer es selbst in der Web-App, enden alle seine Anmeldungen dort sofort, auch auf anderen Geräten ([Eigenes Konto löschen](#eigenes-konto-löschen)). Jeder Service mit Nutzerdaten merkt sich den gelöschten Nutzer, sobald `UserDeleted` bei ihm ankommt ([Nutzer löschen](service-internals.md#nutzer-löschen)), und lehnt danach jede Anfrage mit einem Token dieses Kontos mit 401 ab, wie bei einem ungültigen Token. Das Gateway prüft das nicht selbst, es reicht die 401 des Service unverändert weiter, und jede Route für Nutzer endet bei einem solchen Service. Der Web-Host beendet die Anmeldung, sobald das Backend das Token des Nutzers mit 401 ablehnt, so wie bei einem Logout. Tokens anderer Konten bleiben gültig.
 
 Zwischen dem Löschen und der Ablehnung liegt höchstens eine Minute, solange Broker und Services laufen. Identity legt `UserDeleted` im selben Speichern wie die Löschung in die Outbox, der Dispatcher sendet jede Sekunde, und der Service speichert den gelöschten Nutzer zusammen mit dem Entfernen seiner Daten. Das dauert Sekunden, die Minute lässt Platz für eine erneute Zustellung. Ist der Broker länger weg, endet das Token spätestens mit seinem Ablauf. Belegt ist das mit `TokenOfADeletedAccount_IsRejectedEverywhere_WithinAMinute` in `Edvaniq.EventFlowTests`. Kann ein Service seine Datenbank nicht fragen, antwortet er mit einem Fehler, nie mit 401.
 
@@ -55,13 +55,27 @@ Eine erfolgreiche Antwort ist `200` mit `access_token`, `token_type` (`Bearer`) 
 | 400 | `unauthorized_client` | der Client darf keinen Login anfragen |
 | 400 | `invalid_grant` | Name, Adresse oder Passwort falsch. Ob es das Konto gibt, sagt die Antwort nicht. |
 | 400 | `invalid_grant` mit `reason` | das Passwort stimmt, aber das Konto darf sich noch nicht anmelden: `unconfirmed` (Adresse nicht bestätigt) oder `awaiting_approval` (wartet auf die Freigabe). Nur mit dem richtigen Passwort kommt `reason` mit, sonst wüsste jeder, dass es die Adresse gibt. |
-| 429 | `too_many_attempts` | zu viele Versuche für dieses Konto in kurzer Zeit, `Retry-After` nennt die Wartezeit in Sekunden |
+| 429 | `locked` | die Anmeldung ist nach zu vielen Fehlversuchen gesperrt, auch mit dem richtigen Passwort, `Retry-After` nennt die Wartezeit in Sekunden |
+
+Der Browser meldet sich über den Web-Host an: `POST /session/login` mit `{"name": "…", "password": "…"}`, wobei `name` ein Teamname oder eine E-Mail-Adresse ist. Der Web-Host übersetzt die Antwort von Identity in ein Problem mit einem `code`, den Satz für den Nutzer trägt `title`:
+
+| Antwort | `code` | Bedeutung |
+|---|---|---|
+| 204 | | angemeldet, das Token liegt verschlüsselt im Sitzungs-Cookie |
+| 400 | | Name oder Passwort fehlen |
+| 401 | `invalid_credentials` | Anmeldename oder Passwort falsch, gleich für eine unbekannte Adresse |
+| 403 | `unconfirmed` | Adresse noch nicht bestätigt, nur nach dem richtigen Passwort |
+| 403 | `awaiting_approval` | das Konto wartet auf die Freigabe, nur nach dem richtigen Passwort |
+| 429 | `locked` | die Anmeldung ist gesperrt, `Retry-After` nennt die Wartezeit. Die Grenze des Web-Hosts je Client-Adresse antwortet ebenfalls mit 429 und `Retry-After`, ohne `code`. |
+| 502 | | Identity hat keine brauchbare Antwort gegeben |
+
+Nach 5 Fehlversuchen innerhalb von 15 Minuten sperrt Identity die Anmeldung für 15 Minuten (#252). Gezählt wird je Anmeldename bzw. Adresse, gleich ob es dazu ein Konto gibt, die Sperre verrät also nichts über ein Konto. Während der Sperre scheitert auch das richtige Passwort. Danach geht die Anmeldung von selbst wieder. Eine erfolgreiche Anmeldung setzt den Zähler zurück, ebenso ein neues Passwort über den Link aus der Mail ([Passwort zurücksetzen](#passwort-zurücksetzen)). Die Sperre lebt nur im Speicher von Identity, ein Neustart hebt sie auf.
 
 ## Kontoarten
 
 Identity kennt zwei Arten von Konten, für die Token ist das gleich: Beide bekommen dasselbe Token mit ihrer Konto-ID als `sub`, mit denselben Claims, und kein Service merkt einen Unterschied.
 
-- **Nutzerkonto:** meldet sich mit seiner E-Mail-Adresse an. Dazu kommen Pseudonym und Geburtsjahr. Adresse, Pseudonym und Geburtsjahr bleiben in Identity, sie stehen nie im Token und nie im Log, auch nicht in der Sperre für zu viele Versuche: Die zählt eine Adresse nur über ihren SHA-256-Hash. Ein neues Konto ist erst nutzbar, wenn die Adresse bestätigt und bei Minderjährigen die Freigabe erteilt ist. Registrierung, Bestätigung und Freigabe kommen mit eigenen Issues, bis dahin gibt es keine Nutzerkonten auf dem Server.
+- **Nutzerkonto:** meldet sich mit seiner E-Mail-Adresse an. Dazu kommen Pseudonym und Geburtsjahr. Adresse, Pseudonym und Geburtsjahr bleiben in Identity, nur das Pseudonym bekommt der Nutzer selbst als Anzeigenamen ([Eigenes Profil](#eigenes-profil)). Keins davon steht im Token oder im Log, auch nicht in der Sperre für zu viele Versuche: Die zählt eine Adresse nur über ihren SHA-256-Hash. Ein neues Konto ist erst nutzbar, wenn die Adresse bestätigt und bei Minderjährigen die Freigabe erteilt ist. Registrierung, Bestätigung und Freigabe kommen mit eigenen Issues, bis dahin gibt es keine Nutzerkonten auf dem Server.
 - **Teamkonto:** meldet sich mit einem Namen an, wird nur per Befehl angelegt und gelöscht (siehe unten) und ist immer aktiv. Es dient dem Team, dem Smoke-Test nach jedem Deploy und den Konten für automatische Tests.
 
 Teamkonten bleiben neben den Nutzerkonten bestehen und behalten ihre ID, damit gehen auch ihre Daten in den Services nicht verloren. Das ist vorläufig, die Bestätigung durch den Betreiber steht noch aus (#244).
@@ -75,6 +89,58 @@ Ein Endpunkt, der ein internes Token annehmen soll, sagt das mit `RequireInterna
 ## Passwörter
 
 Identity speichert ein Passwort nur als Hash, PBKDF2 mit HMAC-SHA256 und eigenem Salt je Konto. Der Hash nennt Verfahren und Rundenzahl, so kann eine spätere Version beides erhöhen und alte Hashes trotzdem prüfen. Ein Passwort hat 12 bis 256 Zeichen. Weder Passwort noch Hash noch Token stehen je im Log, das prüfen die `LoggingTests` von Identity.
+
+## Passwort ändern
+
+Wer angemeldet ist, ändert sein Passwort mit `POST /accounts/password` und dem JSON `{ "currentPassword": "…", "newPassword": "…" }`, bei Teamkonten wie bei Nutzerkonten. Der Endpunkt nimmt nur das Token eines Nutzers. Das Token eines Clients bekommt 403, ein fehlendes oder ungültiges 401. Das Konto steht allein im `sub` des Tokens, die Anfrage nennt nie ein Konto. Identity prüft das Token dafür selbst mit dem öffentlichen Teil seines Signierschlüssels, ohne Anfrage an sich selbst. Dasselbe gilt für das [eigene Profil](#eigenes-profil) und das [Löschen des eigenen Kontos](#eigenes-konto-löschen), alle anderen Endpunkte von Identity sind offen oder nur für interne Tokens.
+
+Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nicht. Das neue Passwort folgt denselben Regeln wie bei der Registrierung ([Passwörter](#passwörter)), mit denselben Sätzen. Bei Erfolg antwortet Identity mit 204 und ersetzt den Hash. Sonst antwortet es mit einem Problem, dessen Titel der Satz für den Nutzer ist:
+
+| Status | `code` | Bedeutung |
+|---|---|---|
+| 400 | `current_password_invalid` | das aktuelle Passwort stimmt nicht oder fehlt, der Hash bleibt, wie er war; ein fehlendes zählt nicht als Fehlversuch |
+| 400 | `password_rules` | das neue Passwort ist zu kurz oder zu lang, der Hash bleibt, wie er war |
+| 404 | `account_not_found` | das Konto aus dem Token gibt es nicht mehr |
+| 429 | `locked` | die Anmeldung des Kontos ist gesperrt, `Retry-After` nennt die Wartezeit |
+
+Ein falsches aktuelles Passwort zählt wie ein falsches Passwort bei der Anmeldung ([Sperre nach Fehlversuchen](#token-holen)), und zwar im selben Zähler: Wer über eine gekaperte Sitzung Passwörter durchprobiert, sperrt damit auch die Anmeldung. Ist sie gesperrt, antwortet der Endpunkt mit 429, ohne das Passwort zu prüfen, auch bei einem richtigen. Eine erfolgreiche Änderung setzt den Zähler nicht zurück. Zusätzlich begrenzt das Gateway den Endpunkt je Konto, der Web-Host leitet ihn nur mit angemeldeter Sitzung und dem Token des Nutzers weiter.
+
+Laufende Sitzungen bleiben gültig, bis ihr Token abläuft ([Gültigkeit](#gültigkeit)). Eine Änderung meldet andere Sitzungen nicht ab, macht aber offene Links zum Zurücksetzen des Passworts ungültig. Weder das alte noch das neue Passwort, noch ein Hash oder ein Token stehen im Log, das prüfen die `LoggingTests` von Identity.
+
+## Eigenes Konto löschen
+
+Ein Nutzer löscht sein Konto mit `POST /accounts/deletion` und dem JSON `{ "currentPassword": "…" }`. Für das Token gilt dasselbe wie beim [Passwort ändern](#passwort-ändern): nur das Token eines Nutzers, das Konto steht allein im `sub`, die Anfrage nennt nie ein Konto. Das Passwort ist die erneute Bestätigung, ein gestohlenes Token allein reicht nicht. Falsche Passwörter zählen im selben Zähler wie bei der Anmeldung.
+
+Bei Erfolg antwortet Identity mit 204. Das Konto ist dann entfernt, samt Adresse, Pseudonym, Geburtsjahr, den Angaben zur Zustimmung, seinen Mails und Links, und im selben Speichern geht `UserDeleted` an alle Services ([Nutzer löschen](service-internals.md#nutzer-löschen)). Rückgängig machen lässt sich das nicht. Gibt es das Konto schon nicht mehr, kommt ebenfalls 204, eine Wiederholung nach einer verlorenen Antwort ist also harmlos. Auch bei mehreren Anfragen gleichzeitig geht das Ereignis nur einmal hinaus. Sonst antwortet Identity mit einem Problem, dessen Titel der Satz für den Nutzer ist, und das Konto bleibt:
+
+| Status | `code` | Bedeutung |
+|---|---|---|
+| 400 | `current_password_invalid` | das Passwort stimmt nicht oder fehlt; ein fehlendes zählt nicht als Fehlversuch |
+| 403 | `team_account` | ein Teamkonto löscht nur der Betreiber ([Konto löschen](#konto-löschen)) |
+| 429 | `locked` | die Anmeldung des Kontos ist gesperrt, auch mit dem richtigen Passwort, `Retry-After` nennt die Wartezeit |
+
+Die Web-App ruft `POST /api/identity/accounts/deletion` auf, nur mit angemeldeter Sitzung. Nach dem 204 beendet der Web-Host jede Anmeldung dieses Kontos. Ein Token außerhalb der Web-App lehnen die Services ab, wie unter [Gültigkeit](#gültigkeit) beschrieben.
+
+## Eigenes Profil
+
+Die App zeigt dem angemeldeten Nutzer seinen Anzeigenamen. Den holt sie mit `GET /accounts/me`, Identity antwortet mit `{ "name": "…" }` und sonst nichts: bei einem Nutzerkonto das Pseudonym, bei einem Teamkonto der Name. Für das Token gilt dasselbe wie beim [Passwort ändern](#passwort-ändern): nur das Token eines Nutzers, das Konto steht allein im `sub`, ein gelöschtes Konto bekommt 404 mit `account_not_found`.
+
+Die Antwort trägt `Cache-Control: no-store`. Der Client hält den Namen nur im Speicher, solange die App offen ist, nie im Speicher des Browsers. Andere Nutzer sehen den Namen nirgends.
+
+## Passwort zurücksetzen
+
+Wer sein Passwort vergessen hat, fordert mit `POST /api/identity/accounts/password-resets` und `{"email": "…"}` einen Link an. Die Antwort ist immer `202` mit `{"mailDelayed": …, "notice": "…"}`. `notice` ist ein fester Satz für den Nutzer, der sagt, dass eine Mail unterwegs ist, wenn es ein Konto mit der Adresse gibt. Antwort und Satz sind für jede Adresse gleich, ob es sie gibt, ob sie bestätigt ist oder ob zu oft gefragt wurde. Eine Mail bekommt nur ein Nutzerkonto mit bestätigter Adresse.
+
+Der Link führt auf `/konto/passwort-neu`, gilt ab dem Versand eine Stunde und nur einmal, auch wenn er zweimal gleichzeitig benutzt wird. Ein neuer Link macht ältere ungültig. Die Seite schickt das Token aus dem Fragment mit dem neuen Passwort an `POST /api/identity/accounts/password-resets/complete` mit `{"token": "…", "password": "…"}`. Bei Erfolg antwortet Identity mit `204`, ab dann gilt nur noch das neue Passwort, alle anderen offenen Links des Kontos sind ungültig, und die [Sperre nach Fehlversuchen](#token-holen) ist aufgehoben. Sonst antwortet es mit 400 und einem Problem, dessen Titel der Satz für den Nutzer ist:
+
+| `code` | Bedeutung |
+|---|---|
+| `password_rules` | das Passwort folgt nicht den Regeln der Registrierung ([Passwörter](#passwörter)), der Link bleibt gültig |
+| `token_expired` | der Link ist abgelaufen |
+| `token_used` | der Link wurde schon benutzt oder durch einen neueren ersetzt |
+| `token_invalid` | den Link gibt es nicht, auch ein Bestätigungslink gilt hier nicht |
+
+Anders als beim Löschen eines Kontos (#953) gilt ein Token, das vor dem Zurücksetzen ausgestellt wurde, bis zu seinem Ablauf weiter, höchstens eine Stunde ([Gültigkeit](#gültigkeit)). Beide Routen gehen am Web-Host und am Gateway ohne Sitzung und ohne Token durch, der Web-Host begrenzt sie je Client-Adresse.
 
 ## Teamkonto anlegen
 
@@ -94,13 +160,14 @@ dotnet Edvaniq.Services.Identity.Api.dll account set <name> --test-double < pass
 
 Mit `--test-double` ist das Konto für automatische Tests markiert, die Ausgabe endet dann mit `--test-double`. Seine Tokens tragen `test_double: true`. Content merkt sich das an jedem Dokument, das mit so einem Token eingefügt oder hochgeladen wird, und der Worker analysiert es mit der simulierten KI statt mit dem eingestellten Anbieter. So läuft ein Test gegen das ausgelieferte System ohne Kosten und mit festen Antworten. Setzen kann die Markierung nur dieser Befehl, keine Anfrage und kein Feld im Body. Ein `account set` ohne die Option nimmt sie wieder weg, schon eingefügte Dokumente behalten ihre.
 
-## Teamkonto löschen
+## Konto löschen
 
 ```bash
-dotnet Edvaniq.Services.Identity.Api.dll account delete <name>
+dotnet Edvaniq.Services.Identity.Api.dll account delete <name oder email>
 ```
 
-Der Befehl entfernt das Konto und schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+
 ## Einladungscodes
 
 Registrieren kann sich nur, wer einen Einladungscode hat (#249). Die Codes verwaltet der Betreiber mit einem Befehl der Api, es gibt dafür keinen Weg über HTTP:
@@ -114,3 +181,59 @@ dotnet Edvaniq.Services.Identity.Api.dll invite revoke <kennung>
 `invite create` legt einen Code an oder bis zu 100 auf einmal und schreibt je Code eine Zeile mit Kennung und Code, etwa `4QH7RA K7QX-4M2P-9ZTB`. Nur hier ist der Code zu sehen: Identity speichert allein seinen SHA-256-Hash, verlorene Codes lassen sich also nicht wieder anzeigen, nur widerrufen und neu anlegen. Ein Code hat 12 Zeichen aus Ziffern und Großbuchstaben ohne I, L, O und U. Beim Eintippen zählen Groß- und Kleinschreibung, Bindestriche und Leerzeichen nicht, ein O gilt als 0, ein I oder L als 1.
 
 `invite list` zeigt je Code Kennung, Status (`open`, `redeemed` oder `revoked`) und den Zeitpunkt der letzten Änderung in UTC, nie den Code. Wer einen Code eingelöst hat, speichert Identity nicht. `invite revoke` widerruft einen offenen Code über seine Kennung, danach ist er nicht mehr einlösbar. Ein eingelöster oder schon widerrufener Code bleibt, wie er ist (`already redeemed <kennung>` bzw. `already revoked <kennung>`), eine unbekannte Kennung ergibt `no invite <kennung>`, alle drei enden mit 3. Ein Code wird höchstens einmal eingelöst, auch wenn zwei Registrierungen ihn gleichzeitig nutzen. Bei falschen Argumenten endet der Befehl mit 2, bei einem anderen Fehler mit 1.
+
+## System-Mails
+
+Identity schickt Mails wie die Bestätigung einer Adresse (#250) nicht direkt an den Mail-Dienst. Es merkt sich zuerst in seiner Datenbank, dass eine Mail dieser Art für das Konto fällig ist, im selben Speichern wie das Konto, um das es geht. Text und Link entstehen erst beim Versand durch einen Hintergrunddienst, und erst dann bekommt der Link sein Token, von dem Identity nur den SHA-256-Hash speichert. Solange eine Mail wartet, liegt also nichts in der Datenbank, mit dem man das Konto öffnen könnte. Ein neuer Link derselben Art macht ältere ungültig. Ist der Mail-Dienst weg, geht keine verloren: Die Mail wartet und wird nach 1, 5 und 15 Minuten und danach stündlich noch einmal versucht. Nach 24 Stunden verfällt sie, gesendet oder nicht, denn ihr Link läuft spätestens dann ab. Wird ein Konto gelöscht, gehen seine Mails mit. Wartet eine Mail länger als 5 Minuten, erfährt der Nutzer, dass seine sich verspäten kann.
+
+Die Mails sind kurzer deutscher Text ohne HTML, Bilder oder Zählpixel und ohne das Pseudonym, denn das hat der Nutzer selbst geschrieben. Sie verlinken nur auf die Web-App unter `Mail:PublicBaseUrl`, das muss eine HTTPS-Adresse sein, nur `localhost` darf für lokale Läufe HTTP nehmen. Ohne gültige Adresse startet Identity nicht. Ein Token steht im Fragment des Links (`/konto/bestaetigen#t=…`), der Browser schickt es also keinem Server, und es landet in keinem Zugriffslog.
+
+`Mail:Provider` wählt den Versand: `None` hält alle Mails zurück, bis ein Mail-Dienst eingerichtet ist (#247), dabei entsteht kein Token, `Recording` verschickt nichts und hält die Mails im Speicher, für Tests und lokale Läufe im AppHost. Im Log stehen von einer Mail nur Id, Art und Versuche, nie Adresse, Betreff oder Text.
+
+Manche Mails kann jeder auslösen, der eine Adresse kennt: einen neuen Bestätigungslink, einen Link zum Zurücksetzen des Passworts und den Hinweis, dass es schon ein Konto gibt. Damit niemand über Edvaniq ein Postfach flutet, gehen davon je Konto nur wenige hinaus, alle Arten zusammen gezählt. Darüber geht keine Mail hinaus, aber die Antwort bleibt dieselbe, sie verrät also kein Konto. Auch an der Dauer soll sich kein Konto zeigen: Identity stellt für jede Adresse dieselben Abfragen, nur eine Mail, die wirklich hinausgeht, kommt dazu. Eine verschickte Mail bleibt dafür ohne Text bis zum Ende ihrer 24 Stunden stehen. Dazu kommt am Web-Host eine Grenze je Client-Adresse, über der er mit 429, einem Satz für den Nutzer in `detail` und `Retry-After` antwortet.
+
+## Registrierung
+
+Ein Konto legt man mit E-Mail-Adresse, Passwort, Einladungscode, einem Spitznamen (Pseudonym) und dem Geburtsjahr an, mehr fragt Edvaniq nicht ab. Der Web-Host reicht `POST /api/identity/accounts` ohne Sitzung und ohne Token an Identity weiter (`POST /accounts`) und begrenzt die Registrierungen je Client-Adresse (`Login:RegistrationsPerClientPerHour`).
+
+Auch Anmeldung, Bestätigung der Adresse und Zurücksetzen des Passworts begrenzt der Web-Host je Client-Adresse, jede für sich. Eine Schule teilt sich oft eine Adresse, deshalb kommt eine Klasse mit 30 Leuten auf jedem dieser Wege gleichzeitig durch, ein Test prüft das mit den ausgelieferten Werten. Sie stehen im Abschnitt `Login` der `appsettings.json` des Web-Hosts und lassen sich ohne Neubau über die Umgebung ändern, etwa mit `Login__PerClientPerMinute`.
+
+Identity prüft zuerst alles, was der Nutzer eingegeben hat, und löst erst danach den Code ein, ein Tippfehler kostet also keinen Code. Das Pseudonym hat 3 bis 24 Zeichen aus Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich und mindestens einen Buchstaben, ein `@` geht nicht. Es muss nicht eindeutig sein und kommt in kein Token. Das Geburtsjahr muss 8 bis 100 Jahre zurückliegen. Code und neues Konto werden in einer Transaktion gespeichert, von zwei Registrierungen mit demselben Code zur selben Zeit bekommt nur eine das Konto.
+
+Die Antwort ist `202` mit `{"mailDelayed": false}`, gleich, ob es die Adresse schon gibt oder nicht. Das Passwort wird in jedem Fall gehasht, bevor Identity nach der Adresse sucht, der teuerste Schritt kostet also für jede Adresse gleich viel. Gibt es ein bestätigtes Konto mit der Adresse, verbraucht die Registrierung den Code trotzdem und schickt an die Adresse eine Mail, dass sie schon ein Konto hat, im Rahmen der Grenze je Konto ([System-Mails](#system-mails)). So verrät weder die Antwort noch ein zweiter Versuch mit demselben Code, wer registriert ist. Ein noch unbestätigtes Konto mit der Adresse ersetzt die neue Registrierung, sonst könnte jemand eine fremde Adresse belegen. `mailDelayed` ist `true`, wenn Mails gerade länger warten als sonst (siehe System-Mails). Ein neues Konto ist unbestätigt und kann sich erst nach der Bestätigung seiner Adresse anmelden.
+
+Eine Ablehnung ist ein Problem mit Status 400, dem Satz für den Nutzer als `title` und einem `code`: `consent_missing`, `consent_outdated`, `invite_missing`, `invite_invalid`, `invite_redeemed`, `invite_revoked`, `email_invalid`, `password_rules`, `pseudonym_invalid` oder `birth_year_invalid`. Zu viele Registrierungen von einer Client-Adresse beantwortet der Web-Host mit 429 und `Retry-After`. Die Grenze ist hoch genug für eine Schulklasse hinter einem gemeinsamen Anschluss, der eigentliche Schutz ist der Einladungscode.
+
+Zur Registrierung gehört die Zustimmung zu Nutzungsbedingungen und Datenschutzerklärung in ihrer aktuellen Fassung (#261): `acceptedTermsVersion` und `acceptedPrivacyVersion` müssen genau die Versionen nennen, die `GET /api/identity/legal-versions` liefert (`{"termsVersion": "…", "privacyVersion": "…"}`, öffentlich, darf ein paar Minuten im Cache liegen). Fehlt eine, antwortet Identity mit `consent_missing`, ist eine veraltet, mit `consent_outdated`, beides bevor der Einladungscode eingelöst wird. Am Konto stehen danach beide Versionen und der Zeitpunkt. Den Nachweis liest der Betreiber mit `account consent <email>`, nur auf der Konsole. Bis die Rechtstexte selbst versioniert in der App stehen (#260), kommen die Versionen aus der Konfiguration (`Legal:TermsVersion`, `Legal:PrivacyVersion`).
+
+## Bestätigung der Adresse
+
+Nach der Registrierung bekommt die Adresse eine Mail mit einem Link, der ab dem Versand 24 Stunden gilt und nur einmal, auch wenn er zweimal gleichzeitig benutzt wird. Die Seite hinter dem Link schickt das Token aus dem Fragment an `POST /api/identity/accounts/confirmations` mit `{"token": "…"}`. Die Antwort ist `204`, danach kann sich das Konto anmelden. Ein abgelaufener, schon benutzter oder unbekannter Link ergibt 400 mit dem `code` `token_expired`, `token_used` oder `token_invalid`. Identity speichert vom Token nur den SHA-256-Hash.
+
+Wer laut Geburtsjahr minderjährig sein könnte, also das Geburtsjahr liegt weniger als 19 Jahre zurück, ist nach der Bestätigung noch nicht aktiv: Das Konto wartet auf die Freigabe durch den Betreiber, eine Anmeldung ergibt bis dahin `awaiting_approval`.
+
+Einen neuen Link fordert man mit `POST /api/identity/accounts/confirmations/resend` und `{"email": "…"}` an. Die Antwort ist immer `202` mit `{"mailDelayed": …, "notice": "…"}` wie beim [Zurücksetzen des Passworts](#passwort-zurücksetzen), ob es die Adresse gibt, ob sie schon bestätigt ist oder ob zu oft gefragt wurde, bleibt offen. Ein neuer Link macht ältere ungültig. Es gelten die Grenzen aus [System-Mails](#system-mails), und solange die vorige Mail noch nicht verschickt ist, kommt keine neue dazu. Viele Anfragen gleichzeitig zählen wie nacheinander.
+
+Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Abgelaufene Links, auch die zum Zurücksetzen des Passworts, verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
+
+Solange kein Mail-Dienst eingerichtet ist, bestätigt der Betreiber eine Adresse von Hand, mit derselben Altersregel:
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll account confirm <email>
+```
+
+Der Befehl schreibt `confirmed` oder, wenn es kein unbestätigtes Konto mit der Adresse gibt, `no account`, sonst nichts.
+
+## Freigabe Minderjähriger
+
+Wer laut Geburtsjahr minderjährig sein könnte, braucht die schriftliche Einwilligung der Eltern. Die Regel nimmt nur das Geburtsjahr und entscheidet im Zweifel für minderjährig: Volljährig ist ein Konto erst, wenn das Geburtsjahr mindestens 19 Jahre zurückliegt. Ein volljähriges Konto ist nach der Bestätigung sofort aktiv, ein minderjähriges wartet. Bei der Anmeldung bekommt es `awaiting_approval` mit einem Hinweis, wie es weitergeht.
+
+Ist die Einwilligung da, gibt der Betreiber das Konto frei. Edvaniq speichert davon nur das Datum der Freigabe, nicht die Einwilligung selbst:
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll account pending
+dotnet Edvaniq.Services.Identity.Api.dll account approve <email>
+dotnet Edvaniq.Services.Identity.Api.dll account revoke <email>
+```
+
+`account pending` listet die wartenden Konten mit Adresse, Geburtsjahr und Datum der Bestätigung, die Adresse nur auf der Konsole, nie im Log. `account approve` gibt ein wartendes Konto frei und schreibt `approved`. `account revoke` nimmt eine Freigabe zurück, das Konto wartet dann wieder, und schreibt `revoked`. Gibt es kein passendes Konto, schreiben beide `no account`. Ein Token, das vor dem Widerruf ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.

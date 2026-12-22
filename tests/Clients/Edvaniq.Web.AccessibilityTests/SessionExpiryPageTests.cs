@@ -92,6 +92,92 @@ public sealed class SessionExpiryPageTests(WebShell shell)
         Assert.Equal([true, false], answers.Select(answer => answer.Ended));
     }
 
+    // #398: in a session the unit goes on with the same check question, on phone and desktop
+    [Theory]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task SessionUnit_GoesOnAtTheOpenQuestion_AfterTheLogin(int width)
+    {
+        List<string> calls = [], checks = [];
+        var (ended, answers) = (false, new List<bool>());
+        var path = $"/lernen/{Material.BlockId}";
+        await using var page = await shell.OpenSignedInAsync(path, width, prepare: async browser =>
+        {
+            await PrepareSessionAsync(browser, calls, () => ended, answers);
+            await browser.RouteAsync("**/api/assessment/check-questions", route =>
+            {
+                lock (checks)
+                {
+                    checks.Add("asked");
+                }
+
+                return route.FallbackAsync();
+            });
+        });
+        await page.Page.Locator(".unit-actions button").ClickAsync();
+        await AnswerAcrossTheLoginAsync(page, path, "In den Thylakoiden", value => ended = value);
+
+        await Assertions.Expect(page.Page.Locator("#feedback-heading")).ToContainTextAsync("Richtig! Gut gemacht.");
+        await page.Page.Locator(".quiz-feedback ~ .quiz-actions button").ClickAsync();
+        await Assertions.Expect(page.Page.Locator(".unit-tally")).ToHaveTextAsync("1 von 1 Checkfragen richtig.");
+        Assert.Single(checks);
+        Assert.Equal([true, false], answers);
+    }
+
+    [Theory]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task SessionQuiz_GoesOnAtTheOpenQuestion_AfterTheLogin(int width)
+    {
+        List<string> calls = [];
+        var (ended, answers) = (false, new List<bool>());
+        var path = $"/lernen/{Material.LongWordBlockId}";
+        await using var page = await shell.OpenSignedInAsync(
+            path, width, prepare: browser => PrepareSessionAsync(browser, calls, () => ended, answers));
+        await AnswerAcrossTheLoginAsync(page, path, "Wahr", value => ended = value);
+
+        await Assertions.Expect(page.Page.Locator("#feedback-heading")).ToContainTextAsync("Richtig! Gut gemacht.");
+        Assert.Equal([true, false], answers);
+    }
+
+    // While the login is ended, answers go to the real web host and meet its 401
+    private static async Task PrepareSessionAsync(IPage browser, List<string> calls, Func<bool> ended, List<bool> answers)
+    {
+        await Material.AnswerPlanAsync(browser, Material.Plan());
+        await Material.AnswerSessionAsync(browser, calls, []);
+        await browser.RouteAsync("**/api/assessment/attempts/*/answer", route =>
+        {
+            lock (answers)
+            {
+                answers.Add(ended());
+            }
+
+            return ended() ? route.ContinueAsync() : route.FallbackAsync();
+        });
+    }
+
+    private async Task AnswerAcrossTheLoginAsync(ShellPage page, string path, string option, Action<bool> end)
+    {
+        var check = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Antwort prüfen" });
+        await page.Page.GetByLabel(option).CheckAsync();
+        end(await EndLoginAsync(page));
+        await check.ClickAsync();
+
+        await Assertions.Expect(page.Page.Locator(".session-ended")).ToContainTextAsync("Deine Anmeldung ist abgelaufen.");
+        await Assertions.Expect(page.Page.Locator(".quiz-form [role=alert]")).ToContainTextAsync("Deine Antwort ist noch nicht angekommen.");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{path} with a login that ran out");
+
+        await SignInAgainAsync(page, path);
+        end(false);
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + path);
+        await Assertions.Expect(page.Page.GetByLabel(option)).ToBeCheckedAsync();
+        await Assertions.Expect(page.Page.Locator("legend")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator(".quiz-form [role=alert]")).ToContainTextAsync("Deine Frage von vorhin ist noch offen.");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{path} back from the login");
+        await check.ClickAsync();
+    }
+
     // Ends the login on the server, as a logout in another tab does. The page's cookie is refused from then on.
     private static async Task<bool> EndLoginAsync(ShellPage page)
     {
@@ -107,7 +193,7 @@ public sealed class SessionExpiryPageTests(WebShell shell)
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/login?returnUrl=" + Uri.EscapeDataString(back));
         await Assertions.Expect(page.Page.Locator(".login-ended")).ToContainTextAsync("Nach dem Anmelden geht es dort weiter");
 
-        await page.Page.GetByLabel("Name").FillAsync(StubService.UserName);
+        await page.Page.GetByLabel("E-Mail oder Name").FillAsync(StubService.UserName);
         await page.Page.GetByLabel("Passwort").FillAsync(StubService.Password);
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Anmelden" }).ClickAsync();
     }

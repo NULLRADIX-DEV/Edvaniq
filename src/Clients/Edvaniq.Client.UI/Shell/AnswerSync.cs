@@ -44,13 +44,14 @@ public sealed class AnswerSync : IDisposable
     public async Task<AnswerSyncResult> WaitAsync(CancellationToken cancellationToken = default)
     {
         var started = time.GetTimestamp();
+        var paused = TimeSpan.Zero;
         IReadOnlyList<TopicProgress>? latest = null;
         while (true)
         {
             var outcome = await progress.ListAsync(cancellationToken);
             if (outcome.Result == CallResult.SignedOut)
             {
-                return new AnswerSyncResult(false, latest);
+                return new AnswerSyncResult(false, latest, SignedOut: true);
             }
 
             if (outcome.Result == CallResult.Ok)
@@ -67,7 +68,15 @@ public sealed class AnswerSync : IDisposable
                 }
             }
 
-            if (time.GetElapsedTime(started) + timing.Interval > timing.Limit)
+            // The server named this wait, it doesn't count as a late answer.
+            if (outcome is { Result: CallResult.Limited, RetryAfter: { } pause })
+            {
+                await Task.Delay(pause, time, cancellationToken);
+                paused += pause;
+                continue;
+            }
+
+            if (time.GetElapsedTime(started) - paused + timing.Interval > timing.Limit)
             {
                 return new AnswerSyncResult(false, latest);
             }
@@ -88,7 +97,7 @@ public sealed class AnswerSync : IDisposable
 }
 
 // Arrived: every pending answer is in. Topics: LearningEngine's newest state, null if no call got through.
-public sealed record AnswerSyncResult(bool Arrived, IReadOnlyList<TopicProgress>? Topics);
+public sealed record AnswerSyncResult(bool Arrived, IReadOnlyList<TopicProgress>? Topics, bool SignedOut = false);
 
 // How often to ask and when to give up. The limit is twice the typical delay of Q4, so a slow moment isn't a failure yet.
 public sealed record AnswerSyncTiming(TimeSpan Interval, TimeSpan Limit)

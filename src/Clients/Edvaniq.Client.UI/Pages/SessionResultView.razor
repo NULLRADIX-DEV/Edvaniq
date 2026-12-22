@@ -1,0 +1,260 @@
+@implements IDisposable
+@inject ISessionResults Results
+@inject ILearningMaterial Material
+
+@* #406: counts at once, the mastery only once complete and never an old one *@
+@* #405: the closing screen, its text from the counts and one main button to the next step *@
+<p class="session-result-title"><strong>@Closing.Title</strong></p>
+<p class="session-result-body">@Closing.Body</p>
+
+<div class="session-result-status" role="status">
+    @switch (State)
+    {
+        case ViewState.Loading or ViewState.Evaluating:
+            <Loading Text="@FeedbackTexts.SessionReport.Evaluating" />
+            break;
+        case ViewState.Ready:
+            <span class="visually-hidden">@FeedbackTexts.SessionReport.Ready</span>
+            break;
+        case ViewState.Slow:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.SessionReport.Slow" class="session-result-slow">
+                <p>@FeedbackTexts.SessionReport.SlowHint</p>
+            </Notice>
+            break;
+        case ViewState.TopicRemoved:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.SessionReport.TopicRemoved" class="session-result-removed">
+                <p>@FeedbackTexts.SessionReport.TopicRemovedHint</p>
+            </Notice>
+            break;
+        case ViewState.NotFound:
+            <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.SessionReport.NotFound" class="session-result-not-found" />
+            break;
+        case ViewState.Running:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.SessionReport.Running" class="session-result-running" />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.SessionReport.LoadFailed" Problem="@failure?.Problem" />
+            break;
+    }
+</div>
+
+@if (report is not null)
+{
+    <p class="session-result-counts">@FeedbackTexts.SessionReport.Counts(report.Correct, report.Answered, report.Wrong)</p>
+    @if (GoalText is { } goal)
+    {
+        <p class="session-result-goal">@goal</p>
+    }
+}
+
+@if (State == ViewState.Ready && report is { Topics: { } topics })
+{
+    <ul class="session-result-topics" aria-label="@FeedbackTexts.SessionReport.MasteryLabel">
+        @foreach (var (topic, after) in topics.Select(entry => (entry, entry.After)))
+        {
+            @if (after is not null)
+            {
+                <li class="session-result-topic" data-topic="@topic.TopicId">@FeedbackTexts.SessionReport.Topic(NameOf(topic.TopicId), topic.Before?.Mastery, after.Mastery, StateOf(after.State))</li>
+            }
+        }
+    </ul>
+}
+
+@if (report is not null && failure is null)
+{
+    var next = LearnNowStep.Of(report);
+    <div class="learn-now session-result-next">
+        @if (next is { Kind: LearnNowKind.Block, BlockId: { } block })
+        {
+            <a class="button learn-now-button" href="lernen/@block.ToString("D")">@FeedbackTexts.SessionReport.NextBlock<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(NameOf(report.Next!.TopicId))}")</span></a>
+        }
+        else
+        {
+            @* A new query each time, so a bonus review after a bonus review starts afresh *@
+            <a class="button learn-now-button" href="lernen/bonus?nach=@SessionId.ToString("D")">@FeedbackTexts.Plan.StartBonus</a>
+        }
+    </div>
+}
+
+@if (State == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+else if (State == ViewState.Slow)
+{
+    <StateActions ActionText="@FeedbackTexts.SessionReport.CheckAgain" OnAction="WaitAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid SessionId { get; set; }
+
+    // Broken off in the runner, known before Planning answers
+    [Parameter]
+    public bool Aborted { get; set; }
+
+    [Parameter]
+    public bool Bonus { get; set; }
+
+    private readonly CancellationTokenSource life = new();
+    private Guid? loaded;
+    private Dictionary<Guid, string> names = [];
+    private bool waiting;
+
+    // Until the first report is back, from then on the view only waits for the mastery.
+    private bool retrying;
+    private SessionReport? report;
+    private CallOutcome<SessionReport>? failure;
+
+    private enum ViewState
+    {
+        Loading,
+        Evaluating,
+        Ready,
+        Slow,
+        TopicRemoved,
+        NotFound,
+        Running,
+        LoadFailed,
+        SignedOut,
+    }
+
+    private ViewState State => this switch
+    {
+        { failure.Result: CallResult.SignedOut } => ViewState.SignedOut,
+        { failure.Result: CallResult.NotFound } => ViewState.NotFound,
+        { failure.Result: CallResult.NotReady } => ViewState.Running,
+        { failure: not null } => ViewState.LoadFailed,
+        { report: null } => ViewState.Loading,
+        { report.TopicRemoved: true } => ViewState.TopicRemoved,
+        { report.Complete: true } => ViewState.Ready,
+        { waiting: true } => ViewState.Evaluating,
+        _ => ViewState.Slow,
+    };
+
+    private FeedbackText Paused => Bonus || report is { Bonus: true }
+        ? FeedbackTexts.For(SessionResult.Cancelled) with { Body = FeedbackTexts.Runner.BonusAbortHint }
+        : FeedbackTexts.For(SessionResult.Cancelled);
+
+    private FeedbackText Closing => Aborted || report is { Completed: false }
+        ? Paused
+        : report is { } shown
+            ? FeedbackTexts.For(SessionResults.StateOf(shown))
+            : new(FeedbackTexts.Runner.Completed, FeedbackTexts.Runner.CompletedHint);
+
+    private string? GoalText => report switch
+    {
+        { Bonus: true } => FeedbackTexts.SessionReport.BonusOutsideGoal,
+        { DailyGoal: DailyGoalState.Reached } => FeedbackTexts.Plan.GoalReached,
+        { DailyGoal: DailyGoalState.Open } => FeedbackTexts.SessionReport.GoalOpen,
+        _ => null,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loaded == SessionId)
+        {
+            return;
+        }
+
+        loaded = SessionId;
+        report = null;
+        var naming = NameAsync();
+        await WaitAsync();
+        await naming;
+    }
+
+    // Names only make the lines readable, without them each topic is still there.
+    private async Task NameAsync()
+    {
+        try
+        {
+            if (await Material.ListTopicsAsync(life.Token) is { Result: CallResult.Ok, Value: { } topics })
+            {
+                names = [];
+                foreach (var topic in topics)
+                {
+                    names.TryAdd(topic.Id, topic.Name);
+                    foreach (var subtopic in topic.Subtopics)
+                    {
+                        names.TryAdd(subtopic.Id, subtopic.Name);
+                    }
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
+
+    private static string? StateOf(string? state) => state switch
+    {
+        "new" => FeedbackTexts.Progress.New,
+        "weakness" => FeedbackTexts.Progress.Weakness,
+        "building" => FeedbackTexts.Progress.Building,
+        "secure" => FeedbackTexts.Progress.Secure,
+        _ => null,
+    };
+
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        try
+        {
+            await WaitAsync();
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
+
+    // Waits for the complete report, again from the start after the limit or a failure.
+    private async Task WaitAsync()
+    {
+        failure = null;
+        waiting = true;
+        try
+        {
+            var outcome = await Results.WaitForCompleteAsync(SessionId, new Shown(this), life.Token);
+            if (outcome is { Result: CallResult.Ok, Value: { } last })
+            {
+                report = last;
+            }
+            else
+            {
+                failure = outcome;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            waiting = false;
+        }
+    }
+
+    // Shows each report right away, on the renderer's own thread through InvokeAsync.
+    private sealed class Shown(SessionResultView view) : IProgress<SessionReport>
+    {
+        public void Report(SessionReport value) =>
+            _ = view.InvokeAsync(() =>
+            {
+                view.report = value;
+                view.retrying = false;
+                view.StateHasChanged();
+            });
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

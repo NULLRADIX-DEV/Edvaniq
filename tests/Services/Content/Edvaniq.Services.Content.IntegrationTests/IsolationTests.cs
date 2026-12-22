@@ -19,13 +19,28 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .List("GET", "/documents")
         .Item("GET", "/documents/{id:guid}")
         .Item("GET", "/documents/{id:guid}/sections")
+        .Item("GET", "/documents/{id:guid}/file")
+        .Item("GET", "/sections/{sectionId:guid}/original")
         .Item("POST", "/documents/{id:guid}/retry")
         .Item("DELETE", "/documents/{id:guid}")
-        .Exempt("POST", "/documents", "Adds a document of the caller, a foreign goal is Planning's: LearningGoalTests.")
-        .Exempt("POST", "/documents/files", "Adds a document of the caller, a foreign goal is Planning's: LearningGoalTests.")
-        .Exempt("GET", "/quota", "Only the caller's own count: OtherUser_HasTheirOwnQuota.")
-        .Exempt("GET", "/topics/{topicId:guid}/summaries/{length}", "Two parameters, checked by SummaryTests.OtherUser_NeitherReadsNorRequestsASummary.")
-        .Exempt("POST", "/topics/{topicId:guid}/summaries/{length}", "Two parameters, checked by SummaryTests.OtherUser_NeitherReadsNorRequestsASummary.");
+        .Exempt("POST", "/documents", "Adds a document of the caller, a foreign goal is Planning's.",
+            nameof(LearningGoalTests.PastedTextAndUpload_IntoAForeignOrUnknownGoal_GetTheSameAnswer))
+        .Exempt("POST", "/documents/files", "Adds a document of the caller, a foreign goal is Planning's.",
+            nameof(LearningGoalTests.PastedTextAndUpload_IntoAForeignOrUnknownGoal_GetTheSameAnswer))
+        .Exempt("GET", "/quota", "Only the caller's own count.", nameof(OtherUser_HasTheirOwnQuota))
+        .Exempt("GET", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.SecondRequest_GivesTheSameDemo_AndGetFindsIt))
+        .Exempt("POST", "/demo", "A goal id in the body, a foreign goal is Planning's.", nameof(DemoTests.OnlyAllowedAccounts_InTheirOwnGoal_GetADemo))
+        .Exempt("DELETE", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.Delete_TakesTheDemoDocuments_OthersStay))
+        .Exempt("POST", "/demo/reset", "Only the caller's own demo, no id in the request.",
+            nameof(DemoTests.Reset_PutsFreshDemoDocuments_IntoTheSameGoal_OthersStay))
+        .Exempt("GET", "/topics/{topicId:guid}/summaries/{length}", "Two parameters.",
+            nameof(SummaryTests.OtherUser_NeitherReadsNorRequestsASummary))
+        .Exempt("POST", "/topics/{topicId:guid}/summaries/{length}", "Two parameters.",
+            nameof(SummaryTests.OtherUser_NeitherReadsNorRequestsASummary))
+        .Exempt("POST", "/outlines", "A goal id in the body, a foreign goal is Planning's.",
+            nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo))
+        .Exempt("GET", "/outlines/{id:guid}", "Needs a written outline, its own test reads a foreign one.",
+            nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo));
 
     [Fact]
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);

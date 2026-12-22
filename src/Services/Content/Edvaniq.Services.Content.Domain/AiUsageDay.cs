@@ -1,8 +1,6 @@
 namespace Edvaniq.Services.Content.Domain;
 
-// What the AI cost on one UTC day for one purpose, model and prompt version, from attempts of users that are deleted.
-// Belongs to nobody: no user, no document, no time of day, so the cost report keeps the sums of deleted users without
-// anything that leads back to them. The attempts of users that still exist stay in AiAttempt, a report adds both.
+// daily AI cost without user or document, old attempts and deleted users end up here
 public sealed class AiUsageDay
 {
     private AiUsageDay(DateTime day, string purpose, string model, string promptVersion)

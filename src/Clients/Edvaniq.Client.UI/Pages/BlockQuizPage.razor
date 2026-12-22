@@ -1,0 +1,30 @@
+@page "/themen/{TopicId:guid}/quiz/{BlockId:guid}"
+@attribute [Authorize]
+
+<PageTitle>Quiz – Edvaniq</PageTitle>
+
+@* The block quiz alone for checks and tests, nothing links here *@
+<h1>Quiz</h1>
+
+@if (RendererInfo.IsInteractive)
+{
+    <BlockQuizView TopicId="TopicId" BlockId="BlockId">
+        <AfterDone>
+            <div class="block-quiz-way">
+                <a href="">Zur Startseite</a>
+            </div>
+        </AfterDone>
+    </BlockQuizView>
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid TopicId { get; set; }
+
+    [Parameter]
+    public Guid BlockId { get; set; }
+}

@@ -47,8 +47,45 @@ public sealed class SettingsPageTests(WebShell shell)
         Assert.All(week.RootElement.EnumerateObject(), day => Assert.Equal(45, day.Value.GetInt32()));
     }
 
+    // #296: the password change by keyboard
+    [Fact]
+    public async Task KeyboardAlone_ChangesThePassword_OnAPhone()
+    {
+        string? changed = null;
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await AnswerAsync(browser, []);
+            await browser.RouteAsync("**/api/identity/accounts/password", route =>
+            {
+                changed = route.Request.PostData;
+                return route.FulfillAsync(new RouteFulfillOptions { Status = 204 });
+            });
+        });
+        var current = page.Page.Locator("#password-current");
+        await Assertions.Expect(current).ToBeVisibleAsync();
+
+        await current.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page.Locator("#password-current-error")).ToBeVisibleAsync();
+        await Assertions.Expect(current).ToBeFocusedAsync();
+        await CheckAsync(page.Page, "a missing password");
+
+        await page.Page.Keyboard.TypeAsync("altes-langes-passwort");
+        await page.Page.Keyboard.PressAsync("Tab");
+        await page.Page.Keyboard.TypeAsync("neues-langes-passwort");
+        await page.Page.Keyboard.PressAsync("Tab");
+        await page.Page.Keyboard.TypeAsync("neues-langes-passwort");
+        await page.Page.Keyboard.PressAsync("Tab");
+        await page.Page.Keyboard.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page.Locator("[role=status] .password-changed")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".password-form button[type=submit]")).ToBeFocusedAsync();
+        await CheckAsync(page.Page, "a changed password");
+        Assert.Contains("neues-langes-passwort", changed);
+    }
+
     // Planning as the page sees it: 60 minutes by default, a stored week comes back as sent.
-    private static Task AnswerAsync(IPage page, List<string> sent) =>
+    internal static Task AnswerAsync(IPage page, List<string> sent) =>
         page.RouteAsync("**/api/planning/daily-budget", route =>
         {
             var body = route.Request.Method == "PUT" ? route.Request.PostData ?? "{}" : null;

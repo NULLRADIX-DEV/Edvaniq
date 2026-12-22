@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
@@ -11,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Edvaniq.Services.Identity.IntegrationTests;
 
@@ -94,6 +97,35 @@ public sealed class ServiceAcceptanceTests(IdentityDatabase database) : IClassFi
         await using var service = await StartServiceAsync(identity);
 
         using var response = await GetMeAsync(service, await impostor.GetTokenAsync());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // #265: no forged token passes a service, not even one signed with HMAC and the public key
+    [Theory]
+    [InlineData("unsigned")]
+    [InlineData("subject changed")]
+    [InlineData("signed with the public key")]
+    public async Task Service_RejectsAForgedToken(string forgery)
+    {
+        await using var identity = new IdentityFactory();
+        await using var service = await StartServiceAsync(identity);
+        var token = await identity.GetTokenAsync();
+        var keys = await identity.CreateClient().GetFromJsonAsync<JsonElement>("/.well-known/jwks", TestContext.Current.CancellationToken);
+        var key = keys.GetProperty("keys")[0];
+        using var ecdsa = ECDsa.Create(new ECParameters
+        {
+            Curve = ECCurve.NamedCurves.nistP256,
+            Q = new ECPoint { X = Base64UrlEncoder.DecodeBytes(key.GetProperty("x").GetString()), Y = Base64UrlEncoder.DecodeBytes(key.GetProperty("y").GetString()) },
+        });
+        var forged = forgery switch
+        {
+            "unsigned" => TokenForgery.Unsigned(token),
+            "subject changed" => TokenForgery.WithClaim(token, "sub", "mallory"),
+            _ => TokenForgery.SignedWithPublicKey(token, ecdsa.ExportSubjectPublicKeyInfo(), key.GetProperty("kid").GetString()),
+        };
+
+        using var response = await GetMeAsync(service, forged);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

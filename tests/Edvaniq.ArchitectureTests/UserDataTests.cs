@@ -15,10 +15,12 @@ public class UserDataTests
     private static readonly Dictionary<Type, string> Exempt = new()
     {
         [typeof(PingRecord)] = "the ping of the walking skeleton, written without a user",
-        [typeof(AiUsageDay)] = "AI cost as daily sums without the user, UserDeleted turns the user's rows into these",
+        [typeof(AiUsageDay)] = "AI cost as daily sums without the user, old attempts and those of deleted users go into these",
         [typeof(AiSwitch)] = "the operator's emergency stop for the AI, one row without a user",
         [typeof(Account)] = "Identity deletes the account itself and sends UserDeleted (AccountDeletion)",
         [typeof(InviteCode)] = "the operator's invitation codes, only a hash and times, nothing says who redeemed one",
+        [typeof(OutgoingMail)] = "only that a mail of a kind is due for an account, goes with its account (cascade) and after 24 hours at the latest",
+        [typeof(AccountToken)] = "only the hash of a link token, goes with its account (cascade)",
     };
 
     [Fact]

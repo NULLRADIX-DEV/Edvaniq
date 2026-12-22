@@ -1,5 +1,6 @@
 extern alias assessment;
 extern alias content;
+extern alias flashcards;
 extern alias knowledge;
 extern alias learningengine;
 extern alias planning;
@@ -18,15 +19,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using AssessmentInfra = Edvaniq.Services.Assessment.Infrastructure;
 using ContentInfra = Edvaniq.Services.Content.Infrastructure;
+using FlashcardsInfra = Edvaniq.Services.Flashcards.Infrastructure;
 using KnowledgeInfra = Edvaniq.Services.Knowledge.Infrastructure;
 using LearningEngineInfra = Edvaniq.Services.LearningEngine.Infrastructure;
 using PlanningInfra = Edvaniq.Services.Planning.Infrastructure;
 
 namespace Edvaniq.EventFlowTests;
 
-// Content, Knowledge and Knowledge's three receivers in one process, each with its own database and user, all on the
-// same NATS. The services know nothing of each other, only the broker connects them, and Content asks Knowledge over
-// HTTP with its own internal token, Planning with the token of the user who pastes.
+// The services in one process, each with its own database, connected only by NATS and real HTTP clients.
 public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : IAsyncLifetime
 {
     private readonly List<IAsyncDisposable> hosts = [];
@@ -43,7 +43,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public WebApplicationFactory<learningengine::Program> LearningEngine => learningEngine!;
 
+    public WebApplicationFactory<flashcards::Program> Flashcards { get; private set; } = null!;
+
     public IReadOnlyList<Receiver> Receivers { get; private set; } = [];
+
+    public TrustedKeys Keys { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -59,6 +63,12 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                     .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
                 services.AddHttpClient<IQuestionPoolSource, PlanningInfra.AssessmentQuestionPools>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+
+                // The result of a session (#403, #406) asks the same two.
+                services.AddHttpClient<ISessionAnswers, PlanningInfra.AssessmentAnswers>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+                services.AddHttpClient<IMasteryChanges, PlanningInfra.LearningEngineMasteryChanges>()
+                    .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
             },
             new()
             {
@@ -86,15 +96,21 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 ContentInfra.Ai.ContentAi.AddContentTestDouble(services);
                 services.AddHttpClient<Edvaniq.Services.Content.Application.ILearningGoals, ContentInfra.PlanningLearningGoals>()
                     .ConfigurePrimaryHttpMessageHandler(() => planningHost.Server.CreateHandler());
+
+                // The sections of a topic for its summary, from the Knowledge above with the user's token.
+                services.AddHttpClient<Edvaniq.Services.Content.Application.ITopicMaterial, ContentInfra.KnowledgeTopicMaterial>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
             },
             new()
             {
                 ["services:planning-api:http:0"] = "http://planning-api",
+                ["services:knowledge-api:http:0"] = "http://knowledge-api",
                 ["FileStorage:Directory"] = Path.Combine(Path.GetTempPath(), "edvaniq-flow-files", Guid.NewGuid().ToString("N")),
             });
         Planning = planningHost;
         var learningEngineHost = await StartAsync<learningengine::Program, LearningEngineInfra.LearningEngineDbContext>(LearningEngineInfra.InfrastructureExtensions.DatabaseName);
         learningEngine = learningEngineHost;
+        Flashcards = await StartAsync<flashcards::Program, FlashcardsInfra.FlashcardsDbContext>(FlashcardsInfra.InfrastructureExtensions.DatabaseName);
 
         Receivers =
         [
@@ -136,6 +152,8 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public T QueryPlanning<T>(Func<PlanningInfra.PlanningDbContext, T> query) => Query(Planning.Services, query);
 
     public T QueryLearningEngine<T>(Func<LearningEngineInfra.LearningEngineDbContext, T> query) => Query(LearningEngine.Services, query);
+
+    public T QueryFlashcards<T>(Func<FlashcardsInfra.FlashcardsDbContext, T> query) => Query(Flashcards.Services, query);
 
     // Waits like the tests do, but works the message out only when the time is up, so it shows the state at the end.
     public static async Task WaitForAsync(Func<Task<bool>> condition, Func<string> because, TimeSpan timeout)
@@ -187,7 +205,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         settings ??= [];
         settings[$"ConnectionStrings:{database}"] = connectionString;
         settings[$"ConnectionStrings:{MessagingExtensions.NatsConnectionName}"] = nats.Url;
-        var host = new ServiceHost<TEntryPoint>(settings, services);
+        var host = new ServiceHost<TEntryPoint>(settings, Keys, services);
         hosts.Add(host);
 
         // The same synchronous call the migrate step makes. Services starts the host with the new database.

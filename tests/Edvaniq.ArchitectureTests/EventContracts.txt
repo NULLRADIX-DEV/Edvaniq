@@ -12,6 +12,10 @@ Assessment.AnswerRecorded.Source: Mode
 Assessment.AnswerRecorded.TopicId: Guid
 Assessment.AnswerRecorded.UserId: string
 Assessment.AnswerRecorded.Version: int
+Assessment.ItemFlagged.FlaggedAt: DateTime
+Assessment.ItemFlagged.ItemId: Guid
+Assessment.ItemFlagged.TopicId: Guid
+Assessment.ItemFlagged.UserId: string
 Assessment.Mode.MockExam: = 2
 Assessment.Mode.Placement: = 1
 Assessment.Mode.Practice: = 0
@@ -22,6 +26,9 @@ Content.DocumentAnalyzed.UserId: string
 Content.DocumentDeleted.DocumentId: Guid
 Content.DocumentDeleted.LearningGoalId: Guid?
 Content.DocumentDeleted.UserId: string
+Content.GeneratedCard.Back: string
+Content.GeneratedCard.Front: string
+Content.GeneratedItem.Card: GeneratedCard?
 Content.GeneratedItem.DocumentId: Guid
 Content.GeneratedItem.ItemId: Guid
 Content.GeneratedItem.Kind: ItemKind
@@ -36,6 +43,7 @@ Content.GeneratedQuestion.Explanation: string
 Content.GeneratedQuestion.Options: IReadOnlyList<string>
 Content.GeneratedQuestion.Text: string
 Content.GeneratedQuestion.Type: QuestionType?
+Content.ItemKind.Card: = 1
 Content.ItemKind.Question: = 0
 Content.ItemsGenerated.DocumentId: Guid
 Content.ItemsGenerated.Items: IReadOnlyList<GeneratedItem>
@@ -69,4 +77,5 @@ Planning.SessionCompleted.Completed: bool
 Planning.SessionCompleted.EndedAt: DateTime
 Planning.SessionCompleted.IntroducedTopicIds: IReadOnlyList<Guid>
 Planning.SessionCompleted.SessionId: Guid
+Planning.SessionCompleted.UnitStartedAt: DateTime?
 Planning.SessionCompleted.UserId: string

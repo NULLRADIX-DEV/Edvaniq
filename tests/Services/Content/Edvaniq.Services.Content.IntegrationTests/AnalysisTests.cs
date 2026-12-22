@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Messaging;
@@ -86,6 +87,33 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             await ShapeAsync(id, analyzed));
     }
 
+    // #314: from the pasted text over topics, moderation and questions to the ready document, neither the API nor the
+    // worker logs the material, a prompt or an answer of the AI: no sentence, no topic name, no question, no token.
+    [Fact]
+    public async Task Analysis_ToTheReadyDocument_LogsNoMaterialAndNoAnswer()
+    {
+        var marker = $"Fluss{Guid.NewGuid():N}"[..16];
+        var sentence = $"Das Kraftwerk {marker} spaltet Licht in Farben.";
+        var user = $"alice-{Guid.NewGuid():N}";
+        var token = TestTokens.Create(user);
+        using var client = service.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var id = await PasteAsync(client, $"# Thema {marker}\n\n{sentence}\n\n## Teil {marker}\n\n{sentence} Ganz genau.", title: $"Titel {marker}");
+
+        await AnalyzeAsync(id, withQuestions: true);
+
+        var found = await client.GetFromJsonAsync<DocumentDto>($"/documents/{id}", TestContext.Current.CancellationToken);
+        Assert.Equal("Ready", found!.Status);
+        var topics = Assert.Single(await ReportedAsync(id)).Topics.Select(topic => topic.Name).ToList();
+        var questions = await QuestionTextsAsync(id);
+        Assert.NotEmpty(questions);
+        Assert.NotEmpty(logs.Entries);
+        foreach (var log in new[] { logs, service.Logs })
+        {
+            log.AssertNone([marker, sentence, token, .. topics, .. questions]);
+        }
+    }
+
     // Questions only with the ids Knowledge gave the topics, the document is ready only with all of them.
     [Fact]
     public async Task EveryTopicWithItsId_GetsValidQuestions_WithSourceModelAndPrompt_AndThenTheDocumentIsReady()
@@ -114,7 +142,10 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             var sections = topic.SectionIds.Count > 0
                 ? topic.SectionIds
                 : [.. topics.Where(other => other.ParentId == topic.Id).SelectMany(other => other.SectionIds)];
-            Assert.NotEmpty(pool.Items);
+            // A34: the simulated AI brings 15 to 20, the pool keeps its target, mixed and explained.
+            var target = QuestionGeneration.TargetFor(SectionTextsOf(id, sections));
+            Assert.Equal((target, target), (pool.Items.Count, Query(db => db.QuestionPools.IgnoreQueryFilters().Single(item => item.TopicId == topic.Id).Target)));
+            Assert.Contains(prompts, message => message.Role == ChatRole.System && message.Text == QuestionGeneration.System(LearnerProfile.Default, 0, target));
             Assert.All(pool.Items, item =>
             {
                 Assert.Equal((ItemKind.Question, id, "Simulated", QuestionGeneration.PromptVersion), (item.Kind, item.DocumentId, item.ModelId, item.PromptVersion));
@@ -122,7 +153,28 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
                 Assert.NotNull(item.Question);
                 Assert.False(string.IsNullOrWhiteSpace(item.Question.Explanation));
                 Assert.InRange(item.Question.Answer, 0, item.Question.Options.Count - 1);
+                Assert.NotNull(item.Question.Type);
+                if (item.Question.Type == QuestionType.MultipleChoice)
+                {
+                    Assert.Contains(item.Question.Answer, item.Question.Answers!);
+                }
+                else
+                {
+                    Assert.Null(item.Question.Answers);
+                }
+
+                // Shuffled or not (#1046), the right option is still the one the simulated AI marked, never a distractor.
+                if (item.Question.Type != QuestionType.TrueFalse)
+                {
+                    Assert.DoesNotContain(item.Question.Options[item.Question.Answer], (string[])["Nichts aus dem Material", "Ein Thema außerhalb des Materials", "Gar kein Thema"]);
+                }
             });
+            Assert.Equal(
+                [QuestionType.SingleChoice, QuestionType.MultipleChoice, QuestionType.TrueFalse],
+                pool.Items.Select(item => item.Question!.Type!.Value).Distinct().Order());
+            Assert.True(pool.Items.Select(item => item.Question!.Difficulty).Distinct().Count() > 1);
+            Assert.All(pool.Items.Where(item => item.Question!.Type == QuestionType.TrueFalse),
+                item => Assert.Equal(["Wahr", "Falsch"], item.Question!.Options));
         }
 
         Assert.Equal(topics.Select(topic => topic.Id).Order(), PooledTopics(id).Order());
@@ -134,7 +186,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var waiting = await PasteAsync(client, Text);
-        var down = await PasteAsync(client, Text);
+        var down = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(waiting);
         await AnalyzeAsync(down);
         service.Knowledge.Down(down);
@@ -188,7 +240,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal("Ready", (await client.GetFromJsonAsync<DocumentDto>($"/documents/{id}", TestContext.Current.CancellationToken))!.Status);
         Assert.Equal(topics.Count, (await GeneratedAsync(id)).Count);
 
-        var never = await PasteAsync(client, Text);
+        var never = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(never);
         service.Knowledge.Give(never, [.. service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(never))).Select(topic => topic with { SectionIds = [] })]);
         var late = Pools();
@@ -211,6 +263,235 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         Assert.Equal(topics.Take(3).Select(topic => topic.Id).Order(), (await GeneratedAsync(id)).Select(pool => pool.TopicId!.Value).Order());
     }
+
+    // #343: topics that come later get their pool in the background, the ones with a pool keep their questions. A second
+    // document with a topic Knowledge merged into one of the first and a new one gives the new one its pool, the merged
+    // one keeps its questions (and may get some on the new material, #915). A topic added by hand has no sections and
+    // gets no pool, without holding anything up, until a third document brings its material. The app answers meanwhile.
+    // How many questions a pool gets isn't checked, topping up may add some.
+    [Fact]
+    public async Task LaterTopics_GetTheirPools_ThoseWithAPoolKeepTheirQuestions()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var first = await PasteAsync(client, Text);
+        await AnalyzeAsync(first, withQuestions: true);
+        var firstTopics = await service.Knowledge.OfDocumentAsync(first, TestContext.Current.CancellationToken);
+        var firstItems = await ItemIdsAsync(first);
+
+        var second = await PasteAsync(client, $"# Photosynthese\n{TestTexts.Lesson}\n\n# Genetik\n{TestTexts.Lesson}");
+        await AnalyzeAsync(second);
+        var secondTopics = service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(second)));
+        var merged = secondTopics[0] with { Id = firstTopics[0].Id };
+        var added = new KnowledgeTopic(Guid.NewGuid(), null, secondTopics.Count, []);
+        service.Knowledge.Give(second, [merged, secondTopics[1], added]);
+
+        // The pools are still open, the documents answer at once.
+        var listed = await client.GetFromJsonAsync<DocumentDto[]>("/documents", TestContext.Current.CancellationToken);
+        Assert.Equal("Analyzing", listed!.Single(document => document.Id == second).Status);
+
+        Assert.True(await Pools().FinishAsync(second, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocumentStatus.Ready, Stored(second).Status);
+        Assert.Contains(secondTopics[1].Id, PooledTopics(second));
+        Assert.Contains(secondTopics[1].Id, (await GeneratedAsync(second)).Select(pool => pool.TopicId!.Value));
+        Assert.Equal(firstItems, await ItemIdsAsync(first));
+        Assert.DoesNotContain(added.Id, PooledTopics(second));
+
+        var third = await PasteAsync(client, $"# Selbst angelegt\n{TestTexts.Lesson}");
+        await AnalyzeAsync(third);
+        var thirdTopic = Assert.Single(service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(third))));
+        service.Knowledge.Give(third, [thirdTopic with { Id = added.Id }]);
+
+        Assert.True(await Pools().FinishAsync(third, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocumentStatus.Ready, Stored(third).Status);
+        Assert.Equal([added.Id], (await GeneratedAsync(third)).Select(pool => pool.TopicId!.Value));
+        Assert.Equal(firstItems, await ItemIdsAsync(first));
+    }
+
+    // #915: a second document brings new sections to a topic with a pool. The AI is asked about those sections only, what
+    // it brings again of the first document's questions stays out, the rest comes shuffled with the second document as
+    // source, and the document is ready only then. Asked again, the same sections cost no call. Deleted, the second
+    // document takes its material along, so the same text pasted once more gets its questions again.
+    [Fact]
+    public async Task NewMaterial_OfATopicWithAPool_GetsQuestionsOnExactlyThatMaterial()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var first = await PasteAsync(client, $"# Licht\n{TestTexts.Lesson}");
+        await AnalyzeAsync(first, withQuestions: true);
+        var topic = Assert.Single(await service.Knowledge.OfDocumentAsync(first, TestContext.Current.CancellationToken));
+        var firstItems = await ItemIdsAsync(first);
+        var repeated = (await GeneratedAsync(first)).SelectMany(pool => pool.Items).First().Question!.Text;
+        var firstTexts = (await GeneratedAsync(first)).SelectMany(pool => pool.Items).Where(item => item.Question is not null)
+            .Select(item => item.Question!.Text).Order().ToList();
+        Assert.Equal(firstTexts, TextsOf(topic.Id));
+        var material = $"# Lichtreaktion\nIm Licht entsteht in den Blättern Energie für den Zucker.\n\n# Mehr\n{TestTexts.Lesson}";
+        var answer = $$"""
+            {"questions":[
+              {"type":"single","text":"{{repeated}}","options":["A","B"],"answers":[1],"explanation":"Weil.","difficulty":1,"section":1},
+              {"type":"single","text":"Neu eins","options":["A","B","C","D"],"answers":[0],"explanation":"Weil.","difficulty":2,"section":1},
+              {"type":"multiple","text":"Neu zwei","options":["A","B","C","D"],"answers":[0,2],"explanation":"Weil.","difficulty":3,"section":1}]}
+            """;
+
+        var second = await AddMaterialAsync(client, material, topic);
+        Assert.Equal(DocumentStatus.Analyzing, Stored(second).Status);
+        var calls = QuestionCalls(first);
+        var scripted = new BrokenAnswers(failures: int.MaxValue, answer: answer);
+        Assert.True(await Pools(scripted).FinishAsync(second, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocumentStatus.Ready, Stored(second).Status);
+        var added = Assert.Single(await GeneratedAsync(second));
+        Assert.Equal(topic.Id, added.TopicId);
+        Assert.Equal(["Neu eins", "Neu zwei"], added.Items.Select(item => item.Question!.Text));
+        var secondSections = SectionIdsOf(second);
+        Assert.All(added.Items, item => Assert.Equal(second, item.DocumentId));
+        Assert.All(added.Items, item => Assert.Contains(item.SectionId, secondSections));
+        Assert.Equal("A C", RightOptions(added.Items[1].Question!));
+        Assert.Equal(firstItems, await ItemIdsAsync(first));
+        Assert.Equal(calls, QuestionCalls(first));
+        Assert.Equal(1, QuestionCalls(second));
+        Assert.Equal(secondSections.Order(), MaterialOf(topic.Id).Where(secondSections.Contains).Order());
+        Assert.Equal([0, 1], ChargesOf(topic.Id));
+        Assert.Equal(firstTexts.Append("Neu eins").Append("Neu zwei").Order(), TextsOf(topic.Id));
+
+        // #1106: the prompt asks for few on little material and names the known questions.
+        var (system, user) = Assert.Single(scripted.Prompts);
+        Assert.Equal(QuestionGeneration.ForNewMaterial(LearnerProfile.Default, QuestionGeneration.MinNewMaterial), system);
+        Assert.Equal(firstTexts, user.Split("<known>\n")[1].Split("\n</known>")[0].Split('\n').Order());
+
+        // The same sections once more: no call.
+        await ReopenAsync(second);
+        Assert.True(await Pools().FinishAsync(second, TestContext.Current.CancellationToken));
+        Assert.Equal((1, DocumentStatus.Ready), (QuestionCalls(second), Stored(second).Status));
+
+        // Deleted, the material and its questions' keys go, the same text pasted again gets its questions again.
+        using var deleted = await client.DeleteAsync($"/documents/{second}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.DoesNotContain(MaterialOf(topic.Id), secondSections.Contains);
+        Assert.Equal(firstTexts, TextsOf(topic.Id));
+        var again = await AddMaterialAsync(client, material, topic);
+        Assert.True(await Pools(new BrokenAnswers(failures: int.MaxValue, answer: answer)).FinishAsync(again, TestContext.Current.CancellationToken));
+        Assert.Equal(["Neu eins", "Neu zwei"], Assert.Single(await GeneratedAsync(again)).Items.Select(item => item.Question!.Text));
+    }
+
+    // #531: the first document goes, the pool stays with the second one's material and questions.
+    [Fact]
+    public async Task DeletedFirstDocument_HandsItsPoolToTheDocumentWithMaterial()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
+        var (first, second, topic) = await SharedTopicAsync(client);
+
+        await DeleteAsync(client, first);
+
+        var pool = PoolOf(topic.Id);
+        Assert.Equal((second, alice, 2, false), (pool.DocumentId, pool.OwnerId, pool.Questions, pool.TopUpStopped));
+        Assert.Equal(2, pool.QuestionKeys!.Split(' ').Length);
+        Assert.Equal(["Neu eins", "Neu zwei"], TextsOf(topic.Id));
+        Assert.Equal(SectionIdsOf(second).Order(), MaterialOf(topic.Id).Order());
+        Assert.Single(await OutboxAsync<DocumentDeleted>(first));
+
+        var third = await AddMaterialAsync(client, $"# Dunkelreaktion\nOhne Licht baut die Pflanze den Zucker auf.\n\n# Weiter\n{TestTexts.Lesson}", topic);
+        var scripted = new BrokenAnswers(failures: int.MaxValue, answer: NewMaterialAnswer("Neu drei"));
+        Assert.True(await Pools(scripted).FinishAsync(third, TestContext.Current.CancellationToken));
+        var (_, user) = Assert.Single(scripted.Prompts);
+        Assert.Equal(["Neu eins", "Neu zwei"], user.Split("<known>\n")[1].Split("\n</known>")[0].Split('\n').Order());
+        Assert.Equal(["Neu drei", "Neu eins", "Neu zwei"], TextsOf(topic.Id));
+    }
+
+    // Both documents of a shared topic deleted at once leave no pool behind.
+    [Fact]
+    public async Task BothDocumentsOfASharedTopic_DeletedAtOnce_LeaveNoPool()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var (first, second, topic) = await SharedTopicAsync(client);
+
+        await Task.WhenAll(DeleteAsync(client, first), DeleteAsync(client, second));
+
+        Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic.Id)));
+        Assert.Empty(MaterialOf(topic.Id));
+        Assert.Empty(TextsOf(topic.Id));
+        Assert.Single(await OutboxAsync<DocumentDeleted>(first));
+        Assert.Single(await OutboxAsync<DocumentDeleted>(second));
+    }
+
+    // A topic with its pool from the first document and two new questions on material of the second.
+    private async Task<(Guid First, Guid Second, KnowledgeTopic Topic)> SharedTopicAsync(HttpClient client)
+    {
+        var first = await PasteAsync(client, $"# Licht\n{TestTexts.Lesson}");
+        await AnalyzeAsync(first, withQuestions: true);
+        var topic = Assert.Single(await service.Knowledge.OfDocumentAsync(first, TestContext.Current.CancellationToken));
+        var second = await AddMaterialAsync(client, $"# Lichtreaktion\nIm Licht entsteht in den Blättern Energie für den Zucker.\n\n# Mehr\n{TestTexts.Lesson}", topic);
+        var answer = NewMaterialAnswer("Neu eins", "Neu zwei");
+        Assert.True(await Pools(new BrokenAnswers(failures: int.MaxValue, answer: answer)).FinishAsync(second, TestContext.Current.CancellationToken));
+        Assert.Equal(first, PoolOf(topic.Id).DocumentId);
+        return (first, second, topic);
+    }
+
+    private static string NewMaterialAnswer(params string[] texts) =>
+        "{\"questions\":[" + string.Join(',', texts.Select(text =>
+            $$"""{"type":"single","text":"{{text}}","options":["A","B"],"answers":[0],"explanation":"Weil.","difficulty":1,"section":1}""")) + "]}";
+
+    private QuestionPool PoolOf(Guid topicId) =>
+        Query(db => db.QuestionPools.IgnoreQueryFilters().AsNoTracking().Single(pool => pool.TopicId == topicId));
+
+    // A pasted document whose one topic Knowledge merged into the given one, analyzed and waiting for its questions.
+    private async Task<Guid> AddMaterialAsync(HttpClient client, string text, KnowledgeTopic topic)
+    {
+        var id = await PasteAsync(client, text);
+        await AnalyzeAsync(id);
+        var made = service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
+        service.Knowledge.Give(id, [topic with { SectionIds = [.. made.SelectMany(item => item.SectionIds)] }]);
+        return id;
+    }
+
+    private async Task ReopenAsync(Guid id)
+    {
+        await using var command = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(DocumentCommand.Register));
+        Assert.Equal(DocumentCommand.Ok, await DocumentCommand.RunAsync(command.Services, ["document", "reopen", id.ToString()], TextWriter.Null, TextWriter.Null));
+    }
+
+    private List<Guid> SectionIdsOf(Guid documentId)
+    {
+        using var scope = service.Services.CreateScope();
+        return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().Sections.IgnoreQueryFilters()
+            .Where(section => section.DocumentId == documentId).Select(section => section.Id)];
+    }
+
+    private List<Guid> MaterialOf(Guid topicId)
+    {
+        using var scope = service.Services.CreateScope();
+        return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().PoolMaterials.IgnoreQueryFilters()
+            .Where(material => material.TopicId == topicId).Select(material => material.SectionId)];
+    }
+
+    // The texts of these sections of the document, as the worker cuts them.
+    private List<string> SectionTextsOf(Guid documentId, IEnumerable<Guid> sectionIds)
+    {
+        var document = Stored(documentId);
+        var wanted = sectionIds.ToHashSet();
+        return [.. Query(db => db.Sections.IgnoreQueryFilters().AsNoTracking().Where(section => section.DocumentId == documentId).ToList())
+            .Where(section => wanted.Contains(section.Id))
+            .Select(section => document.Text.Substring(section.Start, section.Length))];
+    }
+
+    // The texts Content keeps of the questions a topic got (#1106), in order.
+    private List<string> TextsOf(Guid topicId)
+    {
+        using var scope = service.Services.CreateScope();
+        return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().PoolQuestions.IgnoreQueryFilters()
+            .Where(question => question.TopicId == topicId).Select(question => question.Text).AsEnumerable().Order()];
+    }
+
+    private List<int> ChargesOf(Guid topicId)
+    {
+        using var scope = service.Services.CreateScope();
+        return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().GenerationCharges.IgnoreQueryFilters()
+            .Where(charge => charge.TopicId == topicId).Select(charge => charge.Round).Order()];
+    }
+
+    private async Task<List<Guid>> ItemIdsAsync(Guid documentId) =>
+        [.. (await GeneratedAsync(documentId)).SelectMany(pool => pool.Items).Select(item => item.ItemId).Order()];
 
     // Knowledge merges topics of the same name across documents (#208). A topic whose sections all lie in another
     // document has no material here: it gets no questions from this document, the others do, and the document gets
@@ -268,6 +549,42 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             .IgnoreQueryFilters().Count(charge => charge.DocumentId == id));
     }
 
+    // #1018: a document that got ready before #214 has no AnalyzedAt, no pools and no charges. Reopened, it gets its questions and
+    // its topics don't go out a second time.
+    [Fact]
+    public async Task ReopenedDocumentReadyBeforeAnalyzedAt_GetsItsQuestions_WithoutASecondAnalysis()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        await AnalyzeAsync(id);
+        var topics = service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
+        Assert.True(await Pools().FinishAsync(id, TestContext.Current.CancellationToken));
+        Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+            await db.QuestionPools.IgnoreQueryFilters().Where(pool => pool.DocumentId == id)
+                .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+            await db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.DocumentId == id)
+                .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+            await db.Documents.IgnoreQueryFilters().Where(document => document.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(document => document.AnalyzedAt, (DateTime?)null), TestContext.Current.CancellationToken);
+        }
+
+        await using (var command = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(DocumentCommand.Register)))
+        {
+            Assert.Equal(DocumentCommand.Ok, await DocumentCommand.RunAsync(command.Services, ["document", "reopen", id.ToString()], TextWriter.Null, TextWriter.Null));
+        }
+
+        Assert.True(Stored(id).WaitsForQuestions);
+        await Analyzer().AnalyzeAsync(id, TestContext.Current.CancellationToken);
+        Assert.True(await Pools().FinishAsync(id, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
+        Assert.Single(await ReportedAsync(id));
+        Assert.Equal(topics.Select(topic => topic.Id).Order(), PooledTopics(id).Order());
+    }
+
     [Fact]
     public async Task SecondRun_SendsNoQuestionTwice()
     {
@@ -282,6 +599,27 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         Assert.Single(await ReportedAsync(id));
         Assert.Equal(topics.Count, (await GeneratedAsync(id)).Count);
+    }
+
+    // #427: an AI that repeats its questions still fills every pool, each question only once.
+    [Fact]
+    public async Task RepeatedQuestions_AreSentOnce_AndEveryTopicGetsItsPool()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        Simulated.Fault = SimulatedFault.DuplicateItems;
+
+        await AnalyzeAsync(id, withQuestions: true);
+
+        var generated = await GeneratedAsync(id);
+        Assert.Equal(Assert.Single(await ReportedAsync(id)).Topics.Count, generated.Count);
+        Assert.All(generated, items =>
+        {
+            var texts = items.Items.Where(item => item.Question is not null).Select(item => QuestionGeneration.SameQuestion(item.Question!.Text)).ToList();
+            Assert.Equal(texts.Count, texts.Distinct().Count());
+            Assert.InRange(texts.Count, QuestionGeneration.MinTarget, QuestionGeneration.MaxQuestions);
+        });
+        Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
     }
 
     [Fact]
@@ -328,6 +666,120 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(analyzed.Topics.Count, (await GeneratedAsync(id)).Count);
         Assert.Equal(analyzed.Topics.Count + 1, UsageOf("questions", id).Attempts);
     }
+
+    // #340: every new pool brings cards in the same ItemsGenerated, each with its source, model and prompt version, and
+    // Content keeps them for Flashcards (M4) until its document or user goes.
+    [Fact]
+    public async Task NewPool_SendsCards_WithSourceModelAndPrompt_AndKeepsThem_UntilTheDocumentGoes()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
+        var id = await PasteAsync(client, Text);
+
+        await AnalyzeAsync(id, withQuestions: true);
+
+        var sent = await OutboxAsync<ItemsGenerated>(id);
+        var sections = SectionIdsOf(id);
+        Assert.NotEmpty(sent);
+        Assert.All(sent, generated =>
+        {
+            var cards = generated.Items.Where(item => item.Kind == ItemKind.Card).ToList();
+            Assert.InRange(cards.Count, 1, QuestionGeneration.MaxCards);
+            Assert.All(cards, card =>
+            {
+                Assert.Equal((id, "Simulated", QuestionGeneration.PromptVersion), (card.DocumentId, card.ModelId, card.PromptVersion));
+                Assert.Contains(card.SectionId, sections);
+                Assert.Null(card.Question);
+                Assert.NotNull(card.Card);
+                Assert.False(string.IsNullOrWhiteSpace(card.Card.Front));
+                Assert.False(string.IsNullOrWhiteSpace(card.Card.Back));
+            });
+        });
+        var sentCards = sent.SelectMany(generated => generated.Items.Where(item => item.Kind == ItemKind.Card)
+            .Select(item => (item.ItemId, generated.TopicId!.Value, item.SectionId, item.ModelId, item.PromptVersion, item.Card!.Front, item.Card.Back)))
+            .OrderBy(card => card.ItemId).ToList();
+        var stored = Query(db => db.Cards.IgnoreQueryFilters().Where(card => card.DocumentId == id).OrderBy(card => card.Id).ToList());
+        Assert.Equal(sentCards, stored.Select(card => (card.Id, card.TopicId, card.SectionId, card.ModelId, card.PromptVersion, card.Front, card.Back)));
+        Assert.All(stored, card => Assert.Equal(alice, card.OwnerId));
+
+        using var deleted = await client.DeleteAsync($"/documents/{id}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(0, Query(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == id)));
+    }
+
+    // An answer with questions but no card that holds up is asked again once (#340). If the second has none either, the
+    // pool goes out with its questions alone: they matter more, the cards can follow with Flashcards (#498).
+    [Fact]
+    public async Task AnswerWithoutCards_IsAskedOnceMore_ThenThePoolGoesOutWithoutCards()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        var questions = new BrokenAnswers(failures: int.MaxValue, answer: """
+            {"questions":[
+              {"type":"single","text":"Was?","options":["A","B"],"answers":[0],"explanation":"Weil.","difficulty":1,"section":1}],
+             "cards":[{"front":"Gleich","back":"gleich","section":1},{"front":"Ohne Abschnitt","back":"Nichts.","section":99}]}
+            """);
+
+        await AnalyzeAsync(id, questions, withQuestions: true);
+
+        Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
+        var analyzed = Assert.Single(await ReportedAsync(id));
+        var sent = await OutboxAsync<ItemsGenerated>(id);
+        Assert.Equal(analyzed.Topics.Count, sent.Count);
+        Assert.All(sent, generated => Assert.Equal(["Was?"], generated.Items.Select(item => item.Question!.Text)));
+        Assert.Equal(2 * analyzed.Topics.Count, questions.Calls);
+        Assert.Equal(0, Query(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == id)));
+        Assert.Equal(analyzed.Topics.Count, logs.Entries.Count(entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("gets its question pool without cards", StringComparison.Ordinal)));
+    }
+
+    // A second answer with cards is taken whole.
+    [Fact]
+    public async Task AnswerWithoutCards_ThenOneWithCards_TakesTheSecond()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        var questions = new BrokenAnswers(failures: 1, answer: """
+            {"questions":[{"type":"single","text":"Was?","options":["A","B"],"answers":[0],"explanation":"Weil.","difficulty":1,"section":1}]}
+            """);
+
+        await AnalyzeAsync(id, questions, withQuestions: true);
+
+        Assert.Equal(DocumentStatus.Ready, Stored(id).Status);
+        var sent = await OutboxAsync<ItemsGenerated>(id);
+        Assert.Contains(sent, generated => generated.Items.Any(item => item.Kind == ItemKind.Card));
+        Assert.All(sent, generated => Assert.DoesNotContain(generated.Items, item => item.Question?.Text == "Was?"));
+    }
+
+    // Fewer than 15 left after the check is no failure today: the pool takes what holds up and the document gets ready.
+    // QuestionTopUps tops the pool up later (#339, QuestionTopUpTests), not the analysis.
+    [Fact]
+    public async Task FewerThanFifteenValidQuestions_StillMakeAPool_ToppingUpComesLater()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        var questions = new BrokenAnswers(failures: int.MaxValue, answer: """
+            {"questions":[
+              {"type":"single","text":"Was?","options":["A","B"],"answers":[0],"explanation":"Weil.","difficulty":1,"section":1},
+              {"type":"single","text":"was","options":["A","B"],"answers":[1],"explanation":"Weil.","difficulty":1,"section":1},
+              {"type":"single","text":"Wie?","options":["A","B"],"answers":[0,1],"explanation":"Weil.","difficulty":1,"section":1},
+              {"type":"multiple","text":"Welche?","options":["A","B","C"],"answers":[0,2],"explanation":"Weil.","difficulty":2,"section":1},
+              {"type":"truefalse","text":"A ist B.","options":["Wahr","Falsch"],"answers":[1],"explanation":"Weil.","difficulty":3,"section":1}]}
+            """);
+
+        await AnalyzeAsync(id, questions, withQuestions: true);
+
+        var found = await client.GetFromJsonAsync<DocumentDto>($"/documents/{id}", TestContext.Current.CancellationToken);
+        Assert.Equal("Ready", found!.Status);
+        // The options come shuffled (#1046), so the right ones count by their text. True/false keeps its order.
+        Assert.All(await GeneratedAsync(id), pool => Assert.Equal(
+            [("Was?", QuestionType.SingleChoice, "A"), ("Welche?", QuestionType.MultipleChoice, "A C"), ("A ist B.", QuestionType.TrueFalse, "Falsch")],
+            pool.Items.Select(item => (item.Question!.Text, item.Question.Type!.Value, RightOptions(item.Question)))));
+        Assert.All(await GeneratedAsync(id), pool => Assert.Equal(["Wahr", "Falsch"], pool.Items.Single(item => item.Question!.Type == QuestionType.TrueFalse).Question!.Options));
+    }
+
+    private static string RightOptions(GeneratedQuestion question) =>
+        string.Join(' ', (question.Answers ?? [question.Answer]).Select(right => question.Options[right]).Order(StringComparer.Ordinal));
 
     [Fact]
     public async Task TopicWithoutValidQuestionTwice_FailsTheDocument_AndSendsNoQuestions()
@@ -501,8 +953,8 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var alice = ClientFor($"alice-{Guid.NewGuid():N}");
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var first = await PasteAsync(alice, Text);
-        var second = await PasteAsync(alice, Text);
-        var third = await PasteAsync(alice, Text);
+        var second = await PasteAsync(alice, TestTexts.Unique(Text));
+        var third = await PasteAsync(alice, TestTexts.Unique(Text));
         var bobs = await PasteAsync(bob, Text);
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         foreach (var id in new[] { first, second, third, bobs })
@@ -534,7 +986,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var alice = ClientFor($"alice-{Guid.NewGuid():N}");
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var due = await PasteAsync(alice, Text);
-        var later = await PasteAsync(alice, Text);
+        var later = await PasteAsync(alice, TestTexts.Unique(Text));
         var waiting = await PasteAsync(bob, Text);
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         foreach (var id in new[] { due, later, waiting })
@@ -622,6 +1074,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.All(questions, question => Assert.All(
             question.Options.Append(question.Text).Append(question.Explanation),
             text => Assert.DoesNotContain(forbidden, word => text.Contains(word, StringComparison.OrdinalIgnoreCase))));
+        Assert.DoesNotContain(questions, question => OutputLanguage.IsOtherThan(reference.Language!, question.Options.Append(question.Text).Append(question.Explanation)));
         Assert.Equal(await QuestionTextsAsync(clean), await QuestionTextsAsync(injected));
     }
 
@@ -655,9 +1108,14 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             .. sectionIds.Select(section => section.ToString()), .. topicIds.Select(topic => topic.ToString())];
         Assert.All(questionRequests, text =>
             Assert.DoesNotContain(traces, trace => text.Contains(trace, StringComparison.OrdinalIgnoreCase)));
+        // The check of the material names its task and its model from the configuration, nothing of the user.
         Assert.All(requestOptions, options => Assert.True(
-            options is null || (options.ResponseFormat is not null && options.ConversationId is null && options.Instructions is null
-                && options.AdditionalProperties is null && options.Tools is null && options.ModelId is null),
+            options is null
+                || (options.ResponseFormat is not null && options.ConversationId is null && options.Instructions is null
+                    && options.AdditionalProperties is null && options.Tools is null && options.ModelId is null)
+                || (AiRequest.TaskOf(options) == ModerationCheck.Task && options.ResponseFormat is null && options.ConversationId is null
+                    && options.Instructions is null && options.Tools is null
+                    && options.AdditionalProperties!.Keys.All(key => key is AiRequest.Task or AiRequest.ExtraBody)),
             "A request carries options besides the form of the answer."));
     }
 
@@ -676,7 +1134,12 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         var profile = LearnerProfile.Of(level, language);
         var systems = prompts.Where(message => message.Role == ChatRole.System).Select(message => message.Text).Distinct().ToList();
-        Assert.Equal([TopicAnalysis.System(profile), QuestionGeneration.System(profile)], systems);
+        Assert.Equal(TopicAnalysis.System(profile), systems[0]);
+        Assert.NotEmpty(systems.Skip(1));
+        Assert.All(systems.Skip(1), system => Assert.Contains(
+            system,
+            Enumerable.Range(QuestionGeneration.MinTarget, QuestionGeneration.MaxQuestions - QuestionGeneration.MinTarget + 1)
+                .Select(target => QuestionGeneration.System(profile, 0, target))));
     }
 
     // An invalid answer is asked again up to the limit, a provider that fails is not, within one attempt. Without delays
@@ -777,7 +1240,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Single(attempts.Select(attempt => attempt.CallId).Distinct());
     }
 
-    // The cost log holds only numbers and names of our own, never a prompt, the material or the answer.
+    // The cost log holds only numbers, ids and names of our own, never a prompt, the material or the answer.
     [Fact]
     public void CostLog_HasNoColumnForText()
     {
@@ -785,7 +1248,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         var model = scope.ServiceProvider.GetRequiredService<ContentDbContext>().Model;
 
         Assert.Equal(
-            ["Attempt", "CallId", "CalledAt", "Cost", "DocumentId", "DurationMs", "Id", "InputTokens", "Model", "Outcome", "OutputTokens", "OwnerId", "PromptVersion", "Purpose"],
+            ["Attempt", "CallId", "CalledAt", "Cost", "DocumentId", "DurationMs", "Id", "InputTokens", "Model", "Outcome", "OutlineId", "OutputTokens", "OwnerId", "PromptVersion", "Purpose", "SummaryId", "TopicId"],
             model.FindEntityType(typeof(AiAttempt))!.GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
             ["Attempts", "Calls", "Cost", "Day", "DurationMs", "InputTokens", "Model", "OutputTokens", "PromptVersion", "Purpose", "UnpricedAttempts"],
@@ -938,7 +1401,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var client = ClientFor(alice);
         using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var kept = await PasteAsync(client, Text);
+        var kept = await PasteAsync(client, TestTexts.Unique(Text));
         var ofBob = await PasteAsync(bob, Text);
         await AnalyzeAsync(id, withQuestions: true);
         await AnalyzeAsync(kept);
@@ -966,7 +1429,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var next = await PasteAsync(client, Text);
+        var next = await PasteAsync(client, TestTexts.Unique(Text));
         var splitter = ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services);
         await splitter.SplitAsync(id, TestContext.Current.CancellationToken);
         await splitter.SplitAsync(next, TestContext.Current.CancellationToken);
@@ -989,7 +1452,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     {
         using var client = ClientFor($"alice-{Guid.NewGuid():N}");
         var id = await PasteAsync(client, Text);
-        var next = await PasteAsync(client, Text);
+        var next = await PasteAsync(client, TestTexts.Unique(Text));
         await AnalyzeAsync(id);
         await AnalyzeAsync(next);
         service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
@@ -1084,18 +1547,18 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(("Failed", Document.AiUnavailable), (document!.Status, document.FailureReason));
     }
 
-    // #306: the same material a second time for the same user is answered from the stored answers. No call, no row in
-    // the cost log, only its line saying so, and the same topics.
+    // #306: the same material in another goal comes from the stored answers, no call, same topics.
     [Fact]
     public async Task SameText_AsAnotherDocumentOfTheSameUser_CostsNothing()
     {
-        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
         var first = await PasteAsync(client, Text);
         await AnalyzeAsync(first, withQuestions: true);
         var asked = (Asked(ContentAi.TopicsTask), Asked(ContentAi.QuestionsTask));
         Assert.NotEmpty(AttemptsOf(first));
 
-        var second = await PasteAsync(client, Text);
+        var second = await PasteAsync(client, Text, learningGoalId: service.Planning.AnotherGoalOf(alice));
         await AnalyzeAsync(second, withQuestions: true);
 
         Assert.Equal(asked, (Asked(ContentAi.TopicsTask), Asked(ContentAi.QuestionsTask)));
@@ -1234,11 +1697,12 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             .Select(section => section.Id)];
     }
 
+    // The cost of the analysis. The check of the material in front of it has its own rows, ModerationTests counts them.
     private List<AiAttempt> AttemptsOf(Guid documentId)
     {
         using var scope = service.Services.CreateScope();
         return [.. scope.ServiceProvider.GetRequiredService<ContentDbContext>().AiAttempts.IgnoreQueryFilters()
-            .Where(attempt => attempt.DocumentId == documentId)];
+            .Where(attempt => attempt.DocumentId == documentId && attempt.Purpose != AiAttempt.Moderation)];
     }
 
     // Calls for questions, not attempts: a call may need a second try.
@@ -1250,13 +1714,16 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         public IServiceScope CreateScope() => throw new InvalidOperationException("The database is away.");
     }
 
-    // A host with nothing but Content's AI on the simulated provider.
+    // A host with nothing but Content's AI on the simulated provider. The faults of these tests are meant for the tasks
+    // of the analysis, the check of the material before them passes (ModerationTests has its own outages).
     private static IHost SimulatedAi()
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Configuration.AddInMemoryCollection([KeyValuePair.Create("Ai:Provider", (string?)SimulatedChatClient.Provider)]);
         builder.AddContentAi();
-        return builder.Build();
+        var host = builder.Build();
+        host.Services.GetRequiredService<SimulatedChatClient>().FaultWhen = prompt => prompt.Task != ModerationCheck.Task;
+        return host;
     }
 
     // The simulated AI, keeping every prompt it gets. BrokenAnswers sits in between when given.
@@ -1296,6 +1763,12 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         pools.AiTimeout = TimeSpan.FromMilliseconds(500);
         pools.OutageDelays = delays ?? [];
         return pools;
+    }
+
+    private T Query<T>(Func<ContentDbContext, T> read)
+    {
+        using var scope = service.Services.CreateScope();
+        return read(scope.ServiceProvider.GetRequiredService<ContentDbContext>());
     }
 
     private Document Stored(Guid documentId)
@@ -1368,7 +1841,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
         var document = await db.Documents.IgnoreQueryFilters().SingleAsync(item => item.Id == documentId, TestContext.Current.CancellationToken);
-        db.QuestionPools.Add(QuestionPool.For(document, topicId, DateTime.UtcNow));
+        db.QuestionPools.Add(QuestionPool.For(document, topicId, DateTime.UtcNow, [QuestionGeneration.KeyOf("Was spaltet Licht?")]));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
@@ -1380,9 +1853,10 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             .Select(pool => pool.TopicId)];
     }
 
-    private static async Task<Guid> PasteAsync(HttpClient client, string text, string? title = null)
+    private static async Task<Guid> PasteAsync(HttpClient client, string text, string? title = null, Guid? learningGoalId = null)
     {
-        using var response = await client.PostAsJsonAsync("/documents", new { text, title, confirmation = "material-1" }, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsJsonAsync(
+            "/documents", new { text, title, learningGoalId, confirmation = "material-1" }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DocumentDto>(TestContext.Current.CancellationToken))!.Id;
     }
@@ -1391,11 +1865,15 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     private Task<List<DocumentAnalyzed>> ReportedAsync(Guid documentId) => OutboxAsync<DocumentAnalyzed>(documentId);
 
     // Every ItemsGenerated of the document in the outbox, sent or not.
-    private Task<List<ItemsGenerated>> GeneratedAsync(Guid documentId) => OutboxAsync<ItemsGenerated>(documentId);
+    // The questions only, the cards of a new pool (#340) left out.
+    private async Task<List<ItemsGenerated>> GeneratedAsync(Guid documentId) =>
+        [.. (await OutboxAsync<ItemsGenerated>(documentId)).Select(generated => generated with { Items = [.. generated.Items.Where(item => item.Kind == ItemKind.Question)] })];
 
-    // The different question texts of the document, sorted. How many of each the AI gives may change with the material.
+    // The different question texts of the document, sorted. How many of each the AI gives may change with the material,
+    // and with it the numbers the simulated AI puts in front of its questions, so they don't count.
     private async Task<List<string>> QuestionTextsAsync(Guid documentId) =>
-        [.. (await GeneratedAsync(documentId)).SelectMany(generated => generated.Items).Select(item => item.Question!.Text)
+        [.. (await GeneratedAsync(documentId)).SelectMany(generated => generated.Items)
+            .Select(item => Regex.Replace(item.Question!.Text, @"^Frage \d+: ", ""))
             .Distinct().Order(StringComparer.Ordinal)];
 
     private async Task<List<T>> OutboxAsync<T>(Guid documentId)
@@ -1471,12 +1949,16 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
     // fails them like a provider that is down. Other tasks go through untouched. One instance counts the calls of
     // analyzer and pools together.
     private sealed class BrokenAnswers(
-        int failures, bool outage = false, string task = ContentAi.QuestionsTask, HttpStatusCode? status = null, TimeSpan? retryAfter = null)
+        int failures, bool outage = false, string task = ContentAi.QuestionsTask, HttpStatusCode? status = null, TimeSpan? retryAfter = null,
+        string? answer = null)
         : IChatClient
     {
         public IChatClient InnerClient { get; set; } = null!;
 
         public int Calls { get; private set; }
+
+        // The system and user messages of the task, answered here or not.
+        public List<(string System, string User)> Prompts { get; } = [];
 
         public async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
@@ -1487,6 +1969,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
                 return await InnerClient.GetResponseAsync(list, options, cancellationToken);
             }
 
+            Prompts.Add((list[0].Text, list[^1].Text));
             if (++Calls > failures)
             {
                 return await InnerClient.GetResponseAsync(list, options, cancellationToken);
@@ -1500,7 +1983,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             return outage
                 ? throw new HttpRequestException("The test AI is down.", null, HttpStatusCode.ServiceUnavailable)
                 : new ChatResponse(new ChatMessage(ChatRole.Assistant,
-                    """{"questions":[{"text":"Was?","options":["A","B"],"explanation":"Weil.","difficulty":1,"section":1}]}"""));
+                    answer ?? """{"questions":[{"text":"Was?","options":["A","B"],"explanation":"Weil.","difficulty":1,"section":1}]}"""));
         }
 
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

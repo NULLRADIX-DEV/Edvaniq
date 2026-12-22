@@ -1,0 +1,137 @@
+@implements IDisposable
+@inject ILearningProgress Learning
+@inject AnswerSync Sync
+
+@* Loads the mastery of all topics at once and says if it is missing or late. *@
+<div class="standings-status" role="status">
+    @switch (state)
+    {
+        case LoadState.Loading:
+            <Loading Text="@FeedbackTexts.Progress.Loading" />
+            break;
+        case LoadState.Updating:
+            <Loading Text="@FeedbackTexts.Progress.Updating" />
+            break;
+        case LoadState.Late:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Progress.Late">
+                <p>@FeedbackTexts.Progress.LateHint</p>
+            </Notice>
+            break;
+        case LoadState.Failed:
+            <ConnectionProblem Title="@FeedbackTexts.Progress.LoadFailed" Problem="@trace">
+                <p>@FeedbackTexts.Progress.TopicsStillThere</p>
+            </ConnectionProblem>
+            break;
+    }
+</div>
+
+@if (action is not null)
+{
+    <StateActions ActionText="@action" OnAction="RetryAsync" />
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private LoadState state;
+    private CallProblem? trace;
+
+    // The button stays while it runs, it has the focus.
+    private string? action;
+
+    [Parameter, EditorRequired]
+    public EventCallback<IReadOnlyList<TopicProgress>> OnLoaded { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    // changes nothing if it fails, returns the pause a limit asks for
+    public async Task<TimeSpan?> ReloadQuietlyAsync()
+    {
+        if (life.IsCancellationRequested || state != LoadState.Done)
+        {
+            // a hint on screen has its own button
+            return null;
+        }
+
+        try
+        {
+            var outcome = await Learning.ListAsync(life.Token);
+            if (outcome.Result == CallResult.Ok && !life.IsCancellationRequested)
+            {
+                await OnLoaded.InvokeAsync(outcome.Value!);
+            }
+
+            return outcome.RetryAfter;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        await LoadAsync();
+        if (state is not (LoadState.Late or LoadState.Failed))
+        {
+            action = null;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        trace = null;
+        IReadOnlyList<TopicProgress>? topics;
+        try
+        {
+            if (Sync.HasPending)
+            {
+                state = LoadState.Updating;
+                var synced = await Sync.WaitAsync(life.Token);
+                topics = synced.Topics;
+                state = synced.Arrived || synced.SignedOut ? LoadState.Done : topics is null ? LoadState.Failed : LoadState.Late;
+            }
+            else
+            {
+                state = LoadState.Loading;
+                var outcome = await Learning.ListAsync(life.Token);
+                topics = outcome.Value;
+                trace = outcome.Problem;
+
+                // the shell says the login ran out
+                state = outcome.Result is CallResult.Ok or CallResult.SignedOut ? LoadState.Done : LoadState.Failed;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        action = state switch
+        {
+            LoadState.Failed => FeedbackTexts.Connection.Retry,
+            LoadState.Late => FeedbackTexts.Progress.Check,
+            _ => action,
+        };
+        if (topics is not null)
+        {
+            // the page draws the values at once, the hint has to go first
+            StateHasChanged();
+            await OnLoaded.InvokeAsync(topics);
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private enum LoadState
+    {
+        Loading,
+        Updating,
+        Done,
+        Late,
+        Failed,
+    }
+}

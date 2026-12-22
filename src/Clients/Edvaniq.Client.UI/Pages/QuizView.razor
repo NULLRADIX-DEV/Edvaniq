@@ -9,10 +9,6 @@
    attempt stays as it is: it belongs to the question asked, a new one with each return would be wrong. *@
 <RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
 
-@* Reloading or closing the page would throw away a ticked answer not checked yet, so the browser asks first. *@
-<NavigationLock ConfirmExternalNavigation="Unchecked" />
-
-@* Question, options and explanation are Markdown from the AI, shown through SafeMarkdown: never as HTML. *@
 <h1 tabindex="-1" @ref="pageHeading">@(topicName is null ? "Frage üben" : $"Frage zu „{topicName}“")</h1>
 
 <div class="quiz-status" role="status">
@@ -24,154 +20,112 @@
         case ViewState.SignedOut:
             @* No question yet: the shell says that the login ran out and leads to it (SessionEndedNotice). *@
             break;
+        case ViewState.NotReady when ownTopic:
+            <EmptyState Title="@FeedbackTexts.Quiz.NoQuestionsOwnTopic" Hint="@FeedbackTexts.Quiz.NoQuestionsOwnTopicHint" />
+            break;
         case ViewState.NotReady:
             <EmptyState Title="@FeedbackTexts.Quiz.NoQuestions" Hint="@FeedbackTexts.Quiz.NoQuestionsHint" />
             break;
         case ViewState.NotFound:
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Quiz.TopicGone" class="quiz-topic-gone" />
             break;
+        case ViewState.Question when announceRepeated:
+            @* Said once when the questions start to come again, not with every one after. *@
+            <span class="visually-hidden">@FeedbackTexts.Quiz.Repeated</span>
+            break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Quiz.LoadFailed" TraceId="@loadTrace" />
+            <ConnectionProblem Title="@FeedbackTexts.Quiz.LoadFailed" Problem="@loadTrace" />
+            break;
+        case ViewState.UnknownType:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.UnknownType" class="quiz-unknown-type">
+                <p>@FeedbackTexts.Quiz.UnknownTypeHint</p>
+            </Notice>
             break;
     }
 </div>
 
-@switch (State)
+@switch (ActionState)
 {
+    case ViewState.NotReady when ownTopic:
+        <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic" />
+        break;
     case ViewState.NotReady:
-        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="() => AskAsync(focus: true)"
-                      Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic" />
+        <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="RetryAsync"
+                      Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic">
+            <a class="quiz-summary-link" href="@SummaryHref">@FeedbackTexts.Quiz.ReadSummary@NameForReaders()</a>
+        </StateActions>
         break;
     case ViewState.NotFound:
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => AskAsync(focus: true)"
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
-    case ViewState.Asking or ViewState.Graded:
-        <form class="quiz-form" @onsubmit="SubmitAsync" novalidate>
-            <fieldset class="quiz-question" disabled="@(graded is not null)">
-                <legend tabindex="-1" @ref="questionLegend"><SafeMarkdown Text="@asked!.Text" Inline /></legend>
-                <ul class="quiz-options">
-                    @for (var i = 0; i < asked.Options.Count; i++)
-                    {
-                        var option = i;
-                        <li @key="option" class="@OptionClass(option)">
-                            <input type="radio" id="option-@option" name="quiz-option" value="@option"
-                                   checked="@(Chosen == option)" @onchange="() => Choose(option)" />
-                            <label for="option-@option">
-                                <span class="quiz-option-text"><SafeMarkdown Text="@asked.Options[option]" Inline /></span>
-                                @if (graded is not null && option == graded.Option)
-                                {
-                                    <span class="quiz-mark quiz-mark-own">
-                                        <span aria-hidden="true">@(graded.Correct ? "✓" : "✗")</span> Deine Antwort
-                                    </span>
-                                }
-                                @if (graded is not null && option == graded.Answer)
-                                {
-                                    <span class="quiz-mark quiz-mark-right"><span aria-hidden="true">✓</span> Richtige Antwort</span>
-                                }
-                            </label>
-                        </li>
-                    }
-                </ul>
-            </fieldset>
-
-            @* Always there, so a screen reader announces each hint. *@
-            <div role="alert">
-                @if (answerMessage is NotThrough)
-                {
-                    <ConnectionProblem Title="@NotThrough" TraceId="@answerTrace">
-                        <p>@FeedbackTexts.Quiz.NotThroughHint</p>
-                    </ConnectionProblem>
-                }
-                else if (answerMessage is not null)
-                {
-                    <Notice Kind="@(answerMessage is FeedbackTexts.Session.AnswerBack ? NoticeKind.Info : NoticeKind.Error)" class="quiz-answer-message">
-                        <p>@answerMessage</p>
-                        <RequestId Value="@answerTrace" />
-                    </Notice>
-                }
-            </div>
-
-            @if (graded is null)
-            {
-                @* Both stay enabled while one sends: a disabled button would lose the keyboard focus. Showing the
-                   solution counts as a wrong answer (docs/spec/modes.md). *@
-                <div class="quiz-actions">
-                    <button type="submit" class="button">@(answering && !revealing ? "Wird geprüft …" : "Antwort prüfen")</button>
-                    <button type="button" class="quiz-reveal" @onclick="RevealAsync">
-                        @(answering && revealing ? "Wird geladen …" : "Lösung anzeigen")
-                    </button>
-                </div>
-            }
-        </form>
-
-        @if (graded is not null)
+    case ViewState.UnknownType:
+        <div class="quiz-actions">
+            <button type="button" class="button" @onclick="() => AskAsync(focus: true)">Nächste Frage</button>
+            <a href="themen">Zurück zu den Themen</a>
+        </div>
+        break;
+    case ViewState.Question:
+        @if (asked!.Repeated == true)
         {
-            @* Below the explanation, how the answer moved the mastery once LearningEngine has it (#222). *@
-            <section class="quiz-feedback @(graded.Correct ? "quiz-right" : "")" aria-labelledby="feedback-heading">
-                <h2 id="feedback-heading" tabindex="-1" @ref="feedbackHeading">
-                    <span aria-hidden="true">@(graded.Correct ? "✓" : "✗")</span>
-                    @(graded.Correct ? FeedbackTexts.Answer.Right : graded.Revealed ? FeedbackTexts.Answer.Revealed : FeedbackTexts.Answer.Wrong)
-                </h2>
-                @if (!graded.Correct)
-                {
-                    <p>@(graded.Revealed ? FeedbackTexts.Answer.RevealedHint : FeedbackTexts.Answer.WrongHint)</p>
-                }
-                <p><strong>Richtige Antwort:</strong> <SafeMarkdown Text="@RightOption" Inline /></p>
-                @* Below the h2 above, so a heading in the text starts at h3. *@
-                <div class="quiz-explanation">
-                    <p><strong>Erklärung:</strong></p>
-                    <SafeMarkdown Text="@graded.Explanation" HeadingOffset="2" />
-                </div>
-                <AnswerProgress TopicId="TopicId" AnswerId="graded.Id" />
-            </section>
-
-            <div class="quiz-actions">
-                <button type="button" class="button" @onclick="() => AskAsync(focus: true)">Nächste Frage</button>
-                <a href="themen">Zurück zu den Themen</a>
-            </div>
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.Repeated" class="quiz-repeated">
+                <p>@FeedbackTexts.Quiz.RepeatedHint</p>
+                <p class="quiz-repeated-ways">
+                    <a href="@SummaryHref">@FeedbackTexts.Quiz.ReadSummary@NameForReaders()</a>
+                    <a href="themen">@FeedbackTexts.Quiz.OtherTopic</a>
+                </p>
+            </Notice>
         }
+        <QuestionCard Round="askCount" Question="asked!" TopicId="TopicId" Documents="documents" FocusOnShow="focusQuestion"
+                      Resume="resume" DraftKey="@DraftKey" OnGone="GoneAsync">
+            <Next>
+                <div class="quiz-actions">
+                    <button type="button" class="button" @onclick="() => AskAsync(focus: true)">Nächste Frage</button>
+                    <a href="themen">Zurück zu den Themen</a>
+                </div>
+            </Next>
+        </QuestionCard>
         break;
 }
 
 @code {
-    private const string NotThrough = FeedbackTexts.Quiz.NotThrough;
-
-    private const string NothingChosen = FeedbackTexts.Quiz.NothingChosen;
-
     [Parameter]
     public Guid TopicId { get; set; }
 
     private readonly CancellationTokenSource life = new();
-    private TimeProvider time = TimeProvider.System;
+    private DocumentLookup documents = default!;
     private Guid? loadedTopic;
 
     private bool loading = true;
     private bool askingNow;
+
+    // The state asked again from, its button stays while the call runs.
+    private ViewState? retryFrom;
     private bool signedOut;
     private CallResult? askFailure;
-    private string? loadTrace;
+    private CallProblem? loadTrace;
     private string? topicName;
 
-    private AskedQuestion? asked;
-    private long shownAt;
-    private int? selected;
-    private bool answering;
-    private bool revealing;
+    // The user made the topic (#317): no document, so no questions will come from one (#388).
+    private bool ownTopic;
 
-    // Measured once on the first submit, so a retry after a failed call sends the same time.
-    private int? responseTimeMs;
-    private string? answerMessage;
-    private string? answerTrace;
-    private GradedAnswer? graded;
+    // The questions just started to come again (#387), the live region says so once.
+    private bool announceRepeated;
+
+    private AskedQuestion? asked;
+
+    // Each ask starts the card afresh, even when the server brings the same attempt again.
+    private int askCount;
+
+    // The open question back from the login, handed to the card once.
+    private QuestionDraft? resume;
+    private bool focusQuestion;
 
     private ElementReference pageHeading;
-    private ElementReference questionLegend;
-    private ElementReference feedbackHeading;
-    private FocusTarget focusNext;
+    private bool focusPage;
 
     private enum ViewState
     {
@@ -180,16 +134,8 @@
         NotReady,
         NotFound,
         LoadFailed,
-        Asking,
-        Graded,
-    }
-
-    private enum FocusTarget
-    {
-        None,
-        Page,
+        UnknownType,
         Question,
-        Feedback,
     }
 
     private ViewState State => this switch
@@ -199,19 +145,30 @@
         { askFailure: CallResult.NotReady } => ViewState.NotReady,
         { askFailure: CallResult.NotFound } => ViewState.NotFound,
         { askFailure: not null } => ViewState.LoadFailed,
-        { graded: not null } => ViewState.Graded,
-        _ => ViewState.Asking,
+        { asked.IsKnownType: false } => ViewState.UnknownType,
+        { asked: not null } => ViewState.Question,
+        _ => ViewState.Loading,
     };
 
-    // What the server graded counts, not what is ticked here: a second answer to the same attempt brings the first.
-    private int? Chosen => graded?.Option ?? selected;
+    private ViewState ActionState => State == ViewState.Loading && retryFrom is { } from ? from : State;
 
-    private bool Unchecked => asked is not null && graded is null && selected is not null;
+    private string DraftKey => $"{nameof(QuestionDraft)}:{TopicId:D}";
 
-    private string RightOption =>
-        graded!.Answer < asked!.Options.Count ? asked.Options[graded.Answer] : "";
+    private string SummaryHref => $"themen/{TopicId:D}/zusammenfassung";
 
-    protected override void OnInitialized() => time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+    // The topic's name in the link for a screen reader, as SummaryLink has it.
+    private RenderFragment NameForReaders() => builder =>
+    {
+        if (topicName is not null)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "class", "visually-hidden");
+            builder.AddContent(2, $" zu „{topicName}“");
+            builder.CloseElement();
+        }
+    };
+
+    protected override void OnInitialized() => documents = new DocumentLookup(Material);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -222,17 +179,15 @@
 
         loadedTopic = TopicId;
         topicName = null;
+        ownTopic = false;
 
         // Back from the login: the same open attempt, so the answer goes to it and counts once.
-        if (Services.GetService<Drafts>()?.Take<OpenQuestion>(DraftKey) is { } open)
+        if (Services.GetService<Drafts>()?.Take<QuestionDraft>(DraftKey) is { } open)
         {
             asked = open.Asked;
-            shownAt = open.ShownAt;
-            selected = open.Selected;
-            responseTimeMs = open.ResponseTimeMs;
-            answerMessage = FeedbackTexts.Session.AnswerBack;
+            resume = open;
             loading = false;
-            focusNext = FocusTarget.Question;
+            focusQuestion = true;
             await LoadTopicNameAsync();
             return;
         }
@@ -242,22 +197,15 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var target = focusNext;
-        focusNext = FocusTarget.None;
+        if (!focusPage)
+        {
+            return;
+        }
+
+        focusPage = false;
         try
         {
-            switch (target)
-            {
-                case FocusTarget.Page:
-                    await pageHeading.FocusAsync();
-                    break;
-                case FocusTarget.Question:
-                    await questionLegend.FocusAsync();
-                    break;
-                case FocusTarget.Feedback:
-                    await feedbackHeading.FocusAsync();
-                    break;
-            }
+            await pageHeading.FocusAsync();
         }
         catch (JSException)
         {
@@ -280,9 +228,14 @@
 
         if (topics is { Result: CallResult.Ok, Value: { } list })
         {
-            topicName = list.Select(topic => topic.Id == TopicId ? topic.Name : null)
-                .Concat(list.SelectMany(topic => topic.Subtopics).Select(subtopic => subtopic.Id == TopicId ? subtopic.Name : null))
-                .FirstOrDefault(name => name is not null);
+            var found = list.Select(topic => (topic.Id, topic.Name, topic.DocumentId))
+                .Concat(list.SelectMany(topic => topic.Subtopics).Select(subtopic => (subtopic.Id, subtopic.Name, subtopic.DocumentId)))
+                .Where(entry => entry.Id == TopicId)
+                .ToList();
+
+            // Not found, the topic counts as one from material: its questions may still come.
+            topicName = found is [var match, ..] ? match.Name : null;
+            ownTopic = found is [{ DocumentId: null }, ..];
         }
     }
 
@@ -290,7 +243,7 @@
     // attempt when it has a question, so asking again after 409 leaves nothing open.
     private async Task RefreshOnReturnAsync()
     {
-        if (loading || askingNow || answering)
+        if (loading || askingNow)
         {
             return;
         }
@@ -303,6 +256,19 @@
         }
 
         await name;
+    }
+
+    private async Task RetryAsync()
+    {
+        retryFrom = State;
+        try
+        {
+            await AskAsync(focus: true);
+        }
+        finally
+        {
+            retryFrom = null;
+        }
     }
 
     // A new attempt with a new question. Opened again, the page asks anew: an attempt left open counts nowhere.
@@ -330,144 +296,48 @@
             loading = false;
         }
 
+        var wasRepeated = asked?.Repeated == true;
         asked = null;
-        graded = null;
-        selected = null;
-        responseTimeMs = null;
-        answerMessage = null;
-        answerTrace = null;
+        resume = null;
         askFailure = null;
+        announceRepeated = false;
         loadTrace = null;
         switch (outcome.Result)
         {
             case CallResult.Ok:
                 asked = outcome.Value!;
-                shownAt = time.GetTimestamp();
+                askCount++;
+                announceRepeated = asked.Repeated == true && !wasRepeated;
                 break;
             case CallResult.SignedOut:
                 signedOut = true;
                 break;
             default:
                 askFailure = outcome.Result is CallResult.NotReady or CallResult.NotFound ? outcome.Result : CallResult.Failed;
-                loadTrace = outcome.TraceId;
+                loadTrace = outcome.Problem;
                 break;
         }
 
-        if (focus)
-        {
-            focusNext = asked is null ? FocusTarget.Page : FocusTarget.Question;
-        }
-        else if (quiet && asked is not null)
-        {
-            // The hint and its button are gone, the focus goes where the button would have taken it.
-            focusNext = FocusTarget.Question;
-        }
+        // Quietly back with a question, the hint and its button are gone: the focus goes where the button would have
+        // taken it.
+        focusQuestion = asked is { IsKnownType: true } && (focus || quiet);
+
+        // Asked again for nothing, the button is still there and keeps the focus.
+        focusPage = focus && !focusQuestion && retryFrom != State;
     }
 
-    private void Choose(int option)
+    // The topic went away while its question was open.
+    private Task GoneAsync()
     {
-        if (graded is null)
-        {
-            selected = option;
-            answerMessage = null;
-        }
+        asked = null;
+        resume = null;
+        askFailure = CallResult.NotFound;
+        focusPage = true;
+        return Task.CompletedTask;
     }
 
-    // One answer at a time: a second click while the first is on its way does nothing. What still comes in twice, a
-    // retry after a lost answer or another tab, the server answers with the stored grade.
-    private async Task SubmitAsync()
-    {
-        if (answering || graded is not null || asked is null)
-        {
-            return;
-        }
-
-        if (selected is not { } option)
-        {
-            answerMessage = NothingChosen;
-            answerTrace = null;
-            return;
-        }
-
-        await SendAsync((attemptId, ms) => Quiz.AnswerAsync(attemptId, option, ms, life.Token), reveal: false);
-    }
-
-    // Counts as a wrong answer, with the time measured like one. Whatever is ticked doesn't count then.
-    private async Task RevealAsync()
-    {
-        if (answering || graded is not null || asked is null)
-        {
-            return;
-        }
-
-        await SendAsync((attemptId, ms) => Quiz.RevealAsync(attemptId, ms, life.Token), reveal: true);
-    }
-
-    private async Task SendAsync(Func<Guid, int, Task<CallOutcome<GradedAnswer>>> send, bool reveal)
-    {
-        responseTimeMs ??= (int)Math.Min(time.GetElapsedTime(shownAt).TotalMilliseconds, int.MaxValue);
-        answering = true;
-        revealing = reveal;
-        answerMessage = null;
-        answerTrace = null;
-        CallOutcome<GradedAnswer> outcome;
-        try
-        {
-            outcome = await send(asked!.Id, responseTimeMs.Value);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        finally
-        {
-            answering = false;
-        }
-
-        switch (outcome.Result)
-        {
-            case CallResult.Ok when (outcome.Value!.Option ?? 0) < asked.Options.Count && outcome.Value.Answer < asked.Options.Count:
-                graded = outcome.Value;
-                focusNext = FocusTarget.Feedback;
-                break;
-            case CallResult.SignedOut:
-                // The question stays, the shell leads to the login, and the drafts bring it back afterwards.
-                signedOut = true;
-                answerMessage = FeedbackTexts.Session.AnswerKept;
-                break;
-            case CallResult.NotFound:
-                asked = null;
-                askFailure = CallResult.NotFound;
-                focusNext = FocusTarget.Page;
-                break;
-            default:
-                answerMessage = NotThrough;
-                answerTrace = outcome.TraceId;
-                break;
-        }
-    }
-
-    private string? OptionClass(int option) => graded switch
-    {
-        null => null,
-        _ when option == graded.Answer => "quiz-option-right",
-        _ when option == graded.Option => "quiz-option-own",
-        _ => null,
-    };
-
-    private string DraftKey => $"{nameof(OpenQuestion)}:{TopicId:D}";
-
-    private sealed record OpenQuestion(AskedQuestion Asked, long ShownAt, int? Selected, int? ResponseTimeMs);
-
-    // An attempt left open because the login ran out waits for the same account (Drafts). Never sent again by itself:
-    // the user checks it once more.
     public void Dispose()
     {
-        if (signedOut && asked is not null && graded is null)
-        {
-            Services.GetService<Drafts>()?.Keep(DraftKey, new OpenQuestion(asked, shownAt, selected, responseTimeMs));
-        }
-
         life.Cancel();
         life.Dispose();
     }

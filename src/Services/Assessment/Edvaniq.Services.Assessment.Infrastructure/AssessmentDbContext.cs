@@ -37,6 +37,13 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
+    // Own questions allowed to be asked at all, also counted in the pools. A flagged one is paused.
+    public IQueryable<Question> PlayableQuestions => Questions.Where(question => question.FlaggedAt == null);
+
+    // Playable questions of a known, shown topic: what quizzes and the mistakes list ask.
+    public IQueryable<Question> DeliverableQuestions =>
+        PlayableQuestions.Where(question => KnownTopics.Any(topic => topic.TopicId == question.TopicId && !topic.Hidden));
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var question = modelBuilder.Entity<Question>();
@@ -61,6 +68,9 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
         question.HasIndex(entry => new { entry.OwnerId, entry.DocumentId, entry.TopicPosition });
         question.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
+
+        // Two flags at once: the later one updates no row and sends no second ItemFlagged.
+        question.Property(entry => entry.FlaggedAt).IsConcurrencyToken();
 
         var attempt = modelBuilder.Entity<Attempt>();
         attempt.Property(entry => entry.Id).ValueGeneratedNever();

@@ -358,7 +358,7 @@ public sealed class QuizTests
 
         public HashSet<Guid> KnownTopics { get; } = [];
 
-        public Task<bool> KnowsTopicAsync(Guid topicId, CancellationToken cancellationToken) => Task.FromResult(KnownTopics.Contains(topicId));
+        public Task<bool> AsksTopicAsync(Guid topicId, CancellationToken cancellationToken) => Task.FromResult(KnownTopics.Contains(topicId));
 
         public Task<IReadOnlyList<Question>> QuestionsOfAsync(Guid topicId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Question>>([.. Questions.Where(question => question.TopicId == topicId)]);
@@ -374,6 +374,12 @@ public sealed class QuizTests
 
         public Task<Attempt?> FindAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.FirstOrDefault(attempt => attempt.Id == id));
+
+        public Task<IReadOnlyList<Attempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public void Add(Attempt attempt) => Stored.Add(attempt);
 

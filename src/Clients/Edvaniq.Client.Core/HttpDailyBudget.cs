@@ -29,6 +29,8 @@ public sealed class HttpDailyBudget(HttpClient http) : IDailyBudget
                 {
                     case HttpStatusCode.Unauthorized:
                         return CallOutcome<DailyBudgetInfo>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<DailyBudgetInfo>(response, cancellationToken);
                     case HttpStatusCode.BadRequest:
                         var (messages, traceId) = await RejectionAsync(response, cancellationToken);
                         return messages.Count > 0

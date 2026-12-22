@@ -28,6 +28,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<BlockQuizOpener>();
         builder.Services.AddScoped<WeaknessQuiz>();
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
+        builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
+        builder.Services.AddScoped<QuestionFlagging>();
 
         // Attempts and block quizzes go after AttemptRetention:Days (#962).
         builder.Services.AddOptions<AttemptRetentionOptions>()

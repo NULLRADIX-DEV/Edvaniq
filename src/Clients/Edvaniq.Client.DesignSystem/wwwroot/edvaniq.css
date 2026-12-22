@@ -21,6 +21,10 @@
     --color-right: #1d6b35;
     --color-right-surface: #eaf6ee;
     --color-on-right-surface: #134a24;
+    --color-code-keyword: #7a1f8a;
+    --color-code-text: #1d6b35;
+    --color-code-comment: #4b5568;
+    --color-code-number: #8a3b00;
 
     --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 
@@ -54,6 +58,8 @@ body {
     font-family: var(--font-body);
     font-size: 1rem;
     line-height: 1.6;
+    /* long words break before they push the page wide */
+    overflow-wrap: break-word;
 }
 
 h1,
@@ -109,6 +115,20 @@ button {
     background: var(--color-accent-hover);
 }
 
+/* The step next to the main one: same size, less weight. */
+.button-secondary {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    border: 2px solid var(--color-ink-muted);
+    font-weight: 600;
+}
+
+.button-secondary:hover {
+    border-color: var(--color-ink);
+}
+
 /* A link that looks like the button: where nothing may depend on the runtime having loaded, a link still works. */
 a.button {
     display: inline-flex;
@@ -119,6 +139,17 @@ a.button {
 
 a.button:hover {
     color: var(--color-on-accent);
+}
+
+/* #409, #405: the one main step of a page, bigger than any other link on it. */
+.learn-now {
+    margin: 0 0 var(--space-4);
+}
+
+.learn-now-button {
+    min-height: 3rem;
+    padding: var(--space-3) var(--space-6);
+    font-size: 1.125rem;
 }
 
 /* Read out by screen readers, not shown. */
@@ -159,6 +190,24 @@ a.button:hover {
     background: var(--color-paper);
     border: 1px solid var(--color-line);
     border-radius: var(--radius);
+}
+
+/* Only a help for the eye, the code reads the same without. */
+.code-keyword {
+    color: var(--color-code-keyword);
+}
+
+.code-text {
+    color: var(--color-code-text);
+}
+
+.code-comment {
+    color: var(--color-code-comment);
+    font-style: italic;
+}
+
+.code-number {
+    color: var(--color-code-number);
 }
 
 .markdown-table {
@@ -202,6 +251,7 @@ a.button:hover {
     font: inherit;
     font-weight: 600;
     text-align: left;
+    overflow-wrap: anywhere;
     cursor: pointer;
 }
 

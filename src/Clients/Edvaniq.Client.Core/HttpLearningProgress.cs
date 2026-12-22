@@ -20,6 +20,11 @@ public sealed class HttpLearningProgress(HttpClient http) : ILearningProgress
                     return CallOutcome<IReadOnlyList<TopicProgress>>.SignedOut;
                 }
 
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return await LimitAnswer.ReadAsync<IReadOnlyList<TopicProgress>>(response, cancellationToken);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
                     return CallOutcome<IReadOnlyList<TopicProgress>>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));

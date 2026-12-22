@@ -7,7 +7,8 @@ public interface ILearningMaterial
     Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListDocumentsAsync(CancellationToken cancellationToken = default);
 
     // A new document in status Uploaded. Both calls carry the current MaterialConfirmationValues.Version: only call them
-    // once the user confirmed. A text Content refuses comes back as Rejected with Content's messages.
+    // once the user confirmed. A text Content refuses comes back as Rejected with Content's messages, also one that does
+    // not fit into the learning goal any more (409).
     Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, CancellationToken cancellationToken = default);
 
     // A new document in status Uploaded from a file, in the default learning goal. A file Content refuses comes back as
@@ -30,9 +31,39 @@ public enum DocumentStatus
     Failed,
 }
 
-// Source says where it came from. One from a file stays Uploaded until the worker has read its text.
+// Source says where it came from. One from a file stays Uploaded until the worker has read its text. Origin is Content's
+// word for what it is made of (DocumentOrigins).
 public sealed record DocumentInfo(
-    Guid Id, string Title, DocumentStatus Status, DateTimeOffset CreatedAt, string? FailureReason = null, DocumentSource Source = DocumentSource.Text);
+    Guid Id,
+    string Title,
+    DocumentStatus Status,
+    DateTimeOffset CreatedAt,
+    string? FailureReason = null,
+    DocumentSource Source = DocumentSource.Text,
+    string? Origin = null,
+    string? Format = null);
+
+// #285: file kinds as Content names them, null for pasted text, an unknown one is just a file
+public static class DocumentFormats
+{
+    public const string Pdf = "Pdf";
+    public const string Docx = "Docx";
+    public const string Text = "Text";
+    public const string Markdown = "Markdown";
+}
+
+// As Content names them (#349, #411). Only synthetic is text the AI wrote without material. Demo and anything this app
+// doesn't know yet count as material: they have a real source.
+public static class DocumentOrigins
+{
+    public const string Material = "material";
+    public const string Synthetic = "synthetic";
+    public const string Demo = "demo";
+
+    public static bool IsSynthetic(string? origin) => origin == Synthetic;
+
+    public static bool IsDemo(string? origin) => origin == Demo;
+}
 
 public enum DocumentSource
 {
@@ -80,11 +111,27 @@ public sealed record CallOutcome<T>(
     T? Value = default,
     string? TraceId = null,
     IReadOnlyList<string>? Messages = null,
-    IReadOnlyDictionary<string, string>? FieldErrors = null)
+    IReadOnlyDictionary<string, string>? FieldErrors = null,
+    TimeSpan? RetryAfter = null)
 {
+    // What a page shows about a failure, null when there is nothing to add.
+    public CallProblem? Problem => Result == CallResult.Limited
+        ? new(TraceId, Messages is [var sentence, ..] ? sentence : CallProblem.TooMany)
+        : TraceId is not null ? new(TraceId) : null;
+
     public static readonly CallOutcome<T> SignedOut = new(CallResult.SignedOut);
 
     public static CallOutcome<T> Ok(T value) => new(CallResult.Ok, value);
 
     public static CallOutcome<T> Failed(string? traceId = null) => new(CallResult.Failed, TraceId: traceId);
+}
+
+// Limit is the sentence for the user when a limit stopped the call.
+public sealed record CallProblem(string? TraceId = null, string? Limit = null)
+{
+    // Same words as the gateway, for an answer without its sentence.
+    public const string TooMany = "Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuch es dann noch einmal.";
+
+    // The hint shown stays until the reason changes, a new trace alone would announce it again.
+    public static CallProblem? Keep(CallProblem? shown, CallProblem? next) => shown?.Limit is null == next?.Limit is null ? shown : next;
 }

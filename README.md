@@ -25,6 +25,7 @@ Hängt der Start oder bricht er ab, hilft meist einer dieser Punkte:
   ```
 
 - Das Dashboard erreicht den Resource Service nicht. Dann stimmen die Dev-Zertifikate nicht. Führ `dotnet dev-certs https --clean` aus und danach `dotnet dev-certs https --trust`.
+- Der Browser warnt beim Öffnen der Web-App vor dem Zertifikat. Die Web-App läuft auch lokal über HTTPS, weil ihre Cookies nur so gelten. Vertrau dem Dev-Zertifikat einmal mit `dotnet dev-certs https --trust`.
 - Ein Build meldet gesperrte DLLs (MSB3027 oder MSB3021). Dann läuft noch ein AppHost. Beende ihn, bevor du baust.
 
 ## Doku
@@ -48,4 +49,6 @@ Hängt der Start oder bricht er ab, hilft meist einer dieser Punkte:
 | [docs/spec/acceptance.md](docs/spec/acceptance.md) | Akzeptanzkriterien mit Testfall je Kernpunkt |
 | [docs/decisions/outbox.md](docs/decisions/outbox.md) | Warum jeder Service eine eigene Outbox-Tabelle hat |
 | [docs/decisions/broker.md](docs/decisions/broker.md) | Warum NATS JetStream die Integration Events verteilt |
+| [docs/decisions/spaced-repetition.md](docs/decisions/spaced-repetition.md) | Warum Karteikarten mit FSRS-6 wiederkommen |
+| [docs/decisions/deletion.md](docs/decisions/deletion.md) | Was beim Löschen von Dokument, Lernziel und Konto in jedem Service passiert |
 | [docs/decisions/android-app.md](docs/decisions/android-app.md) | Die App mit der gemeinsamen UI auf einem Android-Gerät starten, Hindernisse und Grenzen |
