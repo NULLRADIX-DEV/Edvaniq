@@ -5,7 +5,7 @@ using Edvaniq.Services.Identity.Application;
 
 namespace Edvaniq.Services.Identity.Api.Accounts;
 
-// Open to anyone and limited by the web host, only password change and profile need a user's token
+// Open to anyone and limited by the web host, password change, deletion and profile need a user's token
 internal static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
@@ -18,6 +18,8 @@ internal static class AccountEndpoints
 
         // With a user's token the account comes from its subject, never from the request.
         app.MapPost("/accounts/password", ChangePasswordAsync).RequireAuthorization(UserTokenCheck.Policy);
+
+        app.MapPost("/accounts/deletion", DeleteAsync).RequireAuthorization(UserTokenCheck.Policy);
 
         // Only the name the app shows its own user, nothing else about the account.
         app.MapGet("/accounts/me", ProfileAsync).RequireAuthorization(UserTokenCheck.Policy);
@@ -58,17 +60,38 @@ internal static class AccountEndpoints
             case PasswordChangeOutcome.RulesViolated:
                 return Refused(PasswordPolicy.Code, result.Detail!);
             case PasswordChangeOutcome.Locked:
-                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(result.RetryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return TypedResults.Problem(
-                    statusCode: StatusCodes.Status429TooManyRequests,
-                    title: "Zu viele falsche Passwörter. Warte ein paar Minuten und versuch es dann noch einmal.",
-                    extensions: new Dictionary<string, object?> { ["code"] = "locked" });
+                return Locked(context, result.RetryAfter);
             default:
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Dieses Konto gibt es nicht mehr.",
                     extensions: new Dictionary<string, object?> { ["code"] = "account_not_found" });
         }
+    }
+
+    private static async Task<IResult> DeleteAsync(
+        DeletionBody? body, HttpContext context, AccountDeletion deletion, CancellationToken cancellationToken)
+    {
+        var result = await deletion.DeleteOwnAsync(UserTokenCheck.AccountOf(context.User)!.Value, body?.CurrentPassword, cancellationToken);
+        return result.Outcome switch
+        {
+            AccountDeletionOutcome.Deleted => TypedResults.NoContent(),
+            AccountDeletionOutcome.TeamAccount => TypedResults.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: AccountDeletion.TeamAccountTitle,
+                extensions: new Dictionary<string, object?> { ["code"] = AccountDeletion.TeamAccountCode }),
+            AccountDeletionOutcome.Locked => Locked(context, result.RetryAfter),
+            _ => Refused(PasswordChange.CurrentInvalidCode, result.Detail!),
+        };
+    }
+
+    private static IResult Locked(HttpContext context, TimeSpan retryAfter)
+    {
+        context.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return TypedResults.Problem(
+            statusCode: StatusCodes.Status429TooManyRequests,
+            title: "Zu viele falsche Passwörter. Warte ein paar Minuten und versuch es dann noch einmal.",
+            extensions: new Dictionary<string, object?> { ["code"] = "locked" });
     }
 
     private static async Task<IResult> ProfileAsync(HttpContext context, IAccounts accounts, CancellationToken cancellationToken)
@@ -129,6 +152,8 @@ internal static class AccountEndpoints
     private sealed record LegalVersionsAnswer(string TermsVersion, string PrivacyVersion);
 
     private sealed record PasswordBody(string? CurrentPassword, string? NewPassword);
+
+    private sealed record DeletionBody(string? CurrentPassword);
 
     private sealed record TokenBody(string? Token);
 

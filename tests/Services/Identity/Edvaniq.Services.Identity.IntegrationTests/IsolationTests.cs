@@ -16,6 +16,10 @@ public sealed class IsolationTests
         "/accounts/password",
         "Changes the password of the account the token names, the request names no account.",
         nameof(PasswordChangeTests.Subject_DecidesTheAccount_NotTheBody)).Exempt(
+        "POST",
+        "/accounts/deletion",
+        "Deletes the account the token names, the request names no account.",
+        nameof(AccountDeletionTests.Subject_DecidesTheAccount_NotTheBody)).Exempt(
         "GET",
         "/accounts/me",
         "Names only the pseudonym of the account the token names, the request names no account.",

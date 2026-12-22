@@ -14,7 +14,7 @@ namespace Edvaniq.Gateway.IntegrationTests;
 // problem with Retry-After, a normal session and a quiz sent at once after being offline stay well below.
 public sealed partial class RateLimitTests
 {
-    // Every call of Content, Assessment and Planning that changes something, with its limit or none. A new endpoint
+    // Every call of Content, Assessment, Planning and Identity that changes something, with its limit or none. A new endpoint
     // there turns WriteEndpoints_AreAllListed red until it is listed here.
     public static readonly TheoryData<string, string, string, string?> WriteEndpoints = new()
     {
@@ -55,6 +55,18 @@ public sealed partial class RateLimitTests
         { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", null },
         { "planning", "PUT", "/planning/daily-budget", null },
         { "planning", "POST", "/planning/examples", null },
+
+        // Both check the current password.
+        { "identity", "POST", "/identity/accounts/password", "password" },
+        { "identity", "POST", "/identity/accounts/deletion", "password" },
+
+        // Without a user there is no account to count for, the web host limits these.
+        { "identity", "POST", "/identity/accounts", null },
+        { "identity", "POST", "/identity/accounts/confirmations", null },
+        { "identity", "POST", "/identity/accounts/confirmations/resend", null },
+        { "identity", "POST", "/identity/accounts/password-resets", null },
+        { "identity", "POST", "/identity/accounts/password-resets/complete", null },
+        { "identity", "POST", "/identity/connect/token", null },
     };
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -163,6 +175,21 @@ public sealed partial class RateLimitTests
         Assert.Equal(11, identity.Requests);
     }
 
+    // #534: one count for both ways to try the current password.
+    [Fact]
+    public async Task PasswordChangeAndDeletion_ShareTheirLimit()
+    {
+        await using var stub = await StubService.StartAsync("identity-stub");
+        await using var gateway = Gateway(stub, permits: 1);
+        using var client = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+
+        using var change = await SendAsync(client, "POST", "/identity/accounts/password");
+        using var deletion = await SendAsync(client, "POST", "/identity/accounts/deletion");
+
+        Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, deletion.StatusCode);
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-5")]
@@ -181,7 +208,7 @@ public sealed partial class RateLimitTests
     public void WriteEndpoints_AreAllListed()
     {
         var root = RepositoryRoot();
-        foreach (var service in new[] { "content", "assessment", "planning" })
+        foreach (var service in new[] { "content", "assessment", "planning", "identity" })
         {
             var name = char.ToUpperInvariant(service[0]) + service[1..];
             var api = Path.Combine(root, "src", "Services", name, $"Edvaniq.Services.{name}.Api");
@@ -196,6 +223,7 @@ public sealed partial class RateLimitTests
 
     private static GatewayFactory Gateway(StubService stub, int? permits) => new(
         stub.Address,
+        identityAddress: stub.Address,
         services: new Dictionary<string, string> { ["content"] = stub.Address, ["assessment"] = stub.Address },
         configure: builder =>
         {

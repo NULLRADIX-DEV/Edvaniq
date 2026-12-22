@@ -24,7 +24,7 @@ Name, Mail-Adresse oder andere Angaben zur Person stehen nie im Token. Ein Servi
 
 Das Token eines Logins gilt eine Stunde, ein Client-Token fünf Minuten (`Tokens:UserLifetime` und `Tokens:Lifetime` in der `appsettings.json` von Identity). Einen Refresh-Token gibt es noch nicht. Läuft das Token eines Nutzers ab, meldet er sich neu an. Kommt später ein Refresh-Token dazu, ändert sich am Access-Token nichts.
 
-Wird ein Konto gelöscht, gilt sein Token nicht bis zum Ablauf weiter. Jeder Service mit Nutzerdaten merkt sich den gelöschten Nutzer, sobald `UserDeleted` bei ihm ankommt ([Nutzer löschen](service-internals.md#nutzer-löschen)), und lehnt danach jede Anfrage mit einem Token dieses Kontos mit 401 ab, wie bei einem ungültigen Token. Das Gateway prüft das nicht selbst, es reicht die 401 des Service unverändert weiter, und jede Route für Nutzer endet bei einem solchen Service. Der Web-Host beendet die Anmeldung, sobald das Backend das Token des Nutzers mit 401 ablehnt, so wie bei einem Logout. Tokens anderer Konten bleiben gültig.
+Wird ein Konto gelöscht, gilt sein Token nicht bis zum Ablauf weiter. Löscht der Nutzer es selbst in der Web-App, enden alle seine Anmeldungen dort sofort, auch auf anderen Geräten ([Eigenes Konto löschen](#eigenes-konto-löschen)). Jeder Service mit Nutzerdaten merkt sich den gelöschten Nutzer, sobald `UserDeleted` bei ihm ankommt ([Nutzer löschen](service-internals.md#nutzer-löschen)), und lehnt danach jede Anfrage mit einem Token dieses Kontos mit 401 ab, wie bei einem ungültigen Token. Das Gateway prüft das nicht selbst, es reicht die 401 des Service unverändert weiter, und jede Route für Nutzer endet bei einem solchen Service. Der Web-Host beendet die Anmeldung, sobald das Backend das Token des Nutzers mit 401 ablehnt, so wie bei einem Logout. Tokens anderer Konten bleiben gültig.
 
 Zwischen dem Löschen und der Ablehnung liegt höchstens eine Minute, solange Broker und Services laufen. Identity legt `UserDeleted` im selben Speichern wie die Löschung in die Outbox, der Dispatcher sendet jede Sekunde, und der Service speichert den gelöschten Nutzer zusammen mit dem Entfernen seiner Daten. Das dauert Sekunden, die Minute lässt Platz für eine erneute Zustellung. Ist der Broker länger weg, endet das Token spätestens mit seinem Ablauf. Belegt ist das mit `TokenOfADeletedAccount_IsRejectedEverywhere_WithinAMinute` in `Edvaniq.EventFlowTests`. Kann ein Service seine Datenbank nicht fragen, antwortet er mit einem Fehler, nie mit 401.
 
@@ -92,7 +92,7 @@ Identity speichert ein Passwort nur als Hash, PBKDF2 mit HMAC-SHA256 und eigenem
 
 ## Passwort ändern
 
-Wer angemeldet ist, ändert sein Passwort mit `POST /accounts/password` und dem JSON `{ "currentPassword": "…", "newPassword": "…" }`, bei Teamkonten wie bei Nutzerkonten. Der Endpunkt nimmt nur das Token eines Nutzers. Das Token eines Clients bekommt 403, ein fehlendes oder ungültiges 401. Das Konto steht allein im `sub` des Tokens, die Anfrage nennt nie ein Konto. Identity prüft das Token dafür selbst mit dem öffentlichen Teil seines Signierschlüssels, ohne Anfrage an sich selbst. Dasselbe gilt für das [eigene Profil](#eigenes-profil), alle anderen Endpunkte von Identity sind offen oder nur für interne Tokens.
+Wer angemeldet ist, ändert sein Passwort mit `POST /accounts/password` und dem JSON `{ "currentPassword": "…", "newPassword": "…" }`, bei Teamkonten wie bei Nutzerkonten. Der Endpunkt nimmt nur das Token eines Nutzers. Das Token eines Clients bekommt 403, ein fehlendes oder ungültiges 401. Das Konto steht allein im `sub` des Tokens, die Anfrage nennt nie ein Konto. Identity prüft das Token dafür selbst mit dem öffentlichen Teil seines Signierschlüssels, ohne Anfrage an sich selbst. Dasselbe gilt für das [eigene Profil](#eigenes-profil) und das [Löschen des eigenen Kontos](#eigenes-konto-löschen), alle anderen Endpunkte von Identity sind offen oder nur für interne Tokens.
 
 Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nicht. Das neue Passwort folgt denselben Regeln wie bei der Registrierung ([Passwörter](#passwörter)), mit denselben Sätzen. Bei Erfolg antwortet Identity mit 204 und ersetzt den Hash. Sonst antwortet es mit einem Problem, dessen Titel der Satz für den Nutzer ist:
 
@@ -106,6 +106,20 @@ Das aktuelle Passwort ist immer nötig, ein gestohlenes Token allein reicht nich
 Ein falsches aktuelles Passwort zählt wie ein falsches Passwort bei der Anmeldung ([Sperre nach Fehlversuchen](#token-holen)), und zwar im selben Zähler: Wer über eine gekaperte Sitzung Passwörter durchprobiert, sperrt damit auch die Anmeldung. Ist sie gesperrt, antwortet der Endpunkt mit 429, ohne das Passwort zu prüfen, auch bei einem richtigen. Eine erfolgreiche Änderung setzt den Zähler nicht zurück. Zusätzlich begrenzt das Gateway den Endpunkt je Konto, der Web-Host leitet ihn nur mit angemeldeter Sitzung und dem Token des Nutzers weiter.
 
 Laufende Sitzungen bleiben gültig, bis ihr Token abläuft ([Gültigkeit](#gültigkeit)). Eine Änderung meldet andere Sitzungen nicht ab, macht aber offene Links zum Zurücksetzen des Passworts ungültig. Weder das alte noch das neue Passwort, noch ein Hash oder ein Token stehen im Log, das prüfen die `LoggingTests` von Identity.
+
+## Eigenes Konto löschen
+
+Ein Nutzer löscht sein Konto mit `POST /accounts/deletion` und dem JSON `{ "currentPassword": "…" }`. Für das Token gilt dasselbe wie beim [Passwort ändern](#passwort-ändern): nur das Token eines Nutzers, das Konto steht allein im `sub`, die Anfrage nennt nie ein Konto. Das Passwort ist die erneute Bestätigung, ein gestohlenes Token allein reicht nicht. Falsche Passwörter zählen im selben Zähler wie bei der Anmeldung.
+
+Bei Erfolg antwortet Identity mit 204. Das Konto ist dann entfernt, samt Adresse, Pseudonym, Geburtsjahr, den Angaben zur Zustimmung, seinen Mails und Links, und im selben Speichern geht `UserDeleted` an alle Services ([Nutzer löschen](service-internals.md#nutzer-löschen)). Rückgängig machen lässt sich das nicht. Gibt es das Konto schon nicht mehr, kommt ebenfalls 204, eine Wiederholung nach einer verlorenen Antwort ist also harmlos. Auch bei mehreren Anfragen gleichzeitig geht das Ereignis nur einmal hinaus. Sonst antwortet Identity mit einem Problem, dessen Titel der Satz für den Nutzer ist, und das Konto bleibt:
+
+| Status | `code` | Bedeutung |
+|---|---|---|
+| 400 | `current_password_invalid` | das Passwort stimmt nicht oder fehlt; ein fehlendes zählt nicht als Fehlversuch |
+| 403 | `team_account` | ein Teamkonto löscht nur der Betreiber ([Konto löschen](#konto-löschen)) |
+| 429 | `locked` | die Anmeldung des Kontos ist gesperrt, auch mit dem richtigen Passwort, `Retry-After` nennt die Wartezeit |
+
+Die Web-App ruft `POST /api/identity/accounts/deletion` auf, nur mit angemeldeter Sitzung. Nach dem 204 beendet der Web-Host jede Anmeldung dieses Kontos. Ein Token außerhalb der Web-App lehnen die Services ab, wie unter [Gültigkeit](#gültigkeit) beschrieben.
 
 ## Eigenes Profil
 
@@ -152,7 +166,7 @@ Mit `--test-double` ist das Konto für automatische Tests markiert, die Ausgabe 
 dotnet Edvaniq.Services.Identity.Api.dll account delete <name oder email>
 ```
 
-Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er und schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
 
 ## Einladungscodes
 

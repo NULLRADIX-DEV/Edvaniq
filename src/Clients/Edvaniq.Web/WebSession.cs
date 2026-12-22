@@ -33,6 +33,12 @@ public static class WebSession
     public const string TokenName = "access_token";
     public const string LoginPage = "/login";
 
+    // Caps every login. A deleted account is remembered this long.
+    public static readonly TimeSpan LongestLogin = TimeSpan.FromHours(24);
+
+    // Apart from the session ids, which never hold a colon.
+    private const string AccountPrefix = "account:";
+
     public static IServiceCollection AddWebSession(this IServiceCollection services, IConfiguration configuration)
     {
         // The cookie lives only as long as the keys that encrypt it. On the server they sit in a directory of the
@@ -67,11 +73,12 @@ public static class WebSession
                 options.Events.OnRedirectToLogin = context => Refuse(context, StatusCodes.Status401Unauthorized);
                 options.Events.OnRedirectToAccessDenied = context => Refuse(context, StatusCodes.Status403Forbidden);
 
-                // A login that was ended stays ended, even for a copy of its cookie.
+                // An ended login stays ended, even for a copy of its cookie. Same for a deleted account.
                 options.Events.OnValidatePrincipal = async context =>
                 {
                     var ended = context.HttpContext.RequestServices.GetRequiredService<EndedSessions>();
-                    if (context.Principal?.FindFirstValue(IdClaim) is { } id && ended.HasEnded(id))
+                    if (context.Principal?.FindFirstValue(IdClaim) is { } id && ended.HasEnded(id)
+                        || context.Principal?.FindFirstValue(AccountClaim) is { } account && ended.HasEnded(AccountPrefix + account))
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync();
@@ -140,6 +147,19 @@ public static class WebSession
         await context.SignOutAsync();
     }
 
+    // Ends this login now and every other one of the account with its next request.
+    internal static async Task EndAccountAsync(HttpContext context)
+    {
+        if (context.User.FindFirstValue(AccountClaim) is { } account)
+        {
+            var services = context.RequestServices;
+            services.GetRequiredService<EndedSessions>()
+                .End(AccountPrefix + account, services.GetRequiredService<TimeProvider>().GetUtcNow() + LongestLogin);
+        }
+
+        await EndLoginAsync(context);
+    }
+
     public static bool IsUser(ClaimsPrincipal user) => user.HasClaim(KindClaim, UserKind);
 
     // Signs the user in with the token from Identity. The cookie ends with the token and is not renewed on the way.
@@ -155,11 +175,12 @@ public static class WebSession
             identity.AddClaim(new Claim(AccountClaim, account));
         }
 
+        var latest = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow() + LongestLogin;
         var properties = new AuthenticationProperties
         {
             IsPersistent = false,
             AllowRefresh = false,
-            ExpiresUtc = expires,
+            ExpiresUtc = expires < latest ? expires : latest,
         };
         properties.StoreTokens([new AuthenticationToken { Name = TokenName, Value = token }]);
         await context.SignInAsync(new ClaimsPrincipal(identity), properties);
@@ -219,7 +240,7 @@ public static class WebSession
     }
 }
 
-// Logins that were ended, each until its token would have run out. Only logins get here, and those are limited per
+// Logins that were ended, each until its token would have run out, and deleted accounts. Only logins get here, and those are limited per
 // client address and per account, so the list stays small. It still never holds more than Limit, the next to run out
 // goes first. In memory only: after a restart a copy of an ended cookie works again until its token runs out.
 internal sealed class EndedSessions(TimeProvider time)
