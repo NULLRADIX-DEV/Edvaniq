@@ -28,7 +28,11 @@ public sealed class WeekPlanTests : BunitContext
 
     private readonly FakeReturnSignal signal = new();
 
-    public WeekPlanTests() => Services.AddSingleton<IReturnSignal>(signal);
+    public WeekPlanTests()
+    {
+        JSInterop.AllowFocusRescue();
+        Services.AddSingleton<IReturnSignal>(signal);
+    }
 
     [Theory]
     [InlineData("de-DE")]

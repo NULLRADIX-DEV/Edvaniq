@@ -67,7 +67,8 @@ public sealed class ShellLayoutTests : BunitContext
         var shell = RenderShell();
 
         var name = shell.Find("nav#shell-nav li.shell-nav-name");
-        Assert.Equal("Lernfuchs", name.TextContent);
+        Assert.Equal("Angemeldet als Lernfuchs", name.TextContent);
+        Assert.Equal("Angemeldet als ", name.QuerySelector(".visually-hidden")!.TextContent);
         Assert.NotNull(name.NextElementSibling?.QuerySelector("button.shell-nav-action"));
         Assert.Equal(["key-1"], profile.Asked);
     }

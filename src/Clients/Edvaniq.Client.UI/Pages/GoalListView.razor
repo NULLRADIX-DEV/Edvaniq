@@ -21,11 +21,13 @@
     }
 </div>
 
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+
 @switch (state)
 {
-    case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
-        break;
     case ViewState.Shown when goals.Count == 0:
         <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.Create" />
         break;
@@ -75,6 +77,7 @@
     private IReadOnlyList<LearningGoalInfo> goals = [];
     private string? trace;
     private int loads;
+    private bool retrying;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -82,6 +85,14 @@
     {
         state = ViewState.Loading;
         await RefreshAsync();
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
     }
 
     // A list already shown stays until the new one is there, so a return doesn't flash a loading hint. Only the newest

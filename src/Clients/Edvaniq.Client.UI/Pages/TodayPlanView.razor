@@ -73,9 +73,9 @@
         }
     </div>
 
-    @if (state == ViewState.LoadFailed)
+    @if (state == ViewState.LoadFailed || retrying)
     {
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
     }
     else if (state == ViewState.Shown && Next.Kind == LearnNowKind.Wizard)
     {
@@ -178,6 +178,7 @@
 
 @code {
     private ViewState state = ViewState.Loading;
+    private bool retrying;
     private TodayPlan? plan;
     private Dictionary<Guid, string> names = [];
     private string? trace;
@@ -189,6 +190,15 @@
     private bool announceGoal;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    // The old error goes at once, the button has the focus and stays.
+    private async Task RetryAsync()
+    {
+        state = ViewState.Loading;
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
 
     // The plan as it is now, and while answers are still on their way to LearningEngine, the plan again once they
     // have arrived (#222). Until then the plan stays with a hint, after the limit the hint offers a reload.

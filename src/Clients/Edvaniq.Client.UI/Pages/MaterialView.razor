@@ -1,7 +1,9 @@
+@using Microsoft.JSInterop
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
 @inject ILearningMaterial Material
 @inject IServiceProvider Services
+@inject IJSRuntime JS
 
 @* The server is the only source: back on the page, it asks anew, the text may have changed on another device. *@
 <RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
@@ -70,11 +72,13 @@
     }
 </div>
 
+@if (State == ViewState.LoadFailed || reloading)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="ReloadAsync" />
+}
+
 @switch (State)
 {
-    case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
-        break;
     case ViewState.AnalysisSlow:
         <StateActions ActionText="@FeedbackTexts.Material.KeepWaiting" OnAction="StartFollowing" />
         break;
@@ -166,10 +170,11 @@
     <div class="material-section material-confirm">
         <div class="confirm-field">
             <input id="material-confirm" type="checkbox" @bind="confirmed" @bind:after="ConfirmChanged"
-                   aria-describedby="material-confirm-message" aria-invalid="@(confirmMessage is null ? null : "true")" />
+                   aria-describedby="material-confirm-message" aria-invalid="@Invalid(confirmMessage)" @ref="confirmField" />
             <label for="material-confirm">@MaterialConfirmationValues.Text</label>
         </div>
-        <div id="material-confirm-message" role="alert">
+        @* No live region: the checkbox with the focus reads it out already. *@
+        <div id="material-confirm-message">
             @if (confirmMessage is not null)
             {
                 <p class="confirm-message">@confirmMessage</p>
@@ -182,11 +187,15 @@
         <form class="paste-form" @onsubmit="SubmitAsync" novalidate>
             <div class="paste-field">
                 <label for="paste-title">Titel <span class="paste-optional">(freiwillig)</span></label>
-                <input id="paste-title" name="title" type="text" autocomplete="off" @bind="title" @bind:event="oninput" />
+                <input id="paste-title" name="title" type="text" autocomplete="off" @bind="title" @bind:event="oninput"
+                       aria-invalid="@Invalid(titleError)" aria-describedby="@(titleError is null ? null : "paste-title-error")" @ref="titleField" />
+                <InputError Id="paste-title-error" Text="@titleError" />
             </div>
             <div class="paste-field">
                 <label for="paste-text">Text</label>
-                <textarea id="paste-text" name="text" rows="8" required aria-describedby="paste-privacy" @bind="text"></textarea>
+                <textarea id="paste-text" name="text" rows="8" required aria-invalid="@Invalid(textError)"
+                          aria-describedby="@(textError is null ? "paste-privacy" : "paste-text-error paste-privacy")" @bind="text" @ref="textField"></textarea>
+                <InputError Id="paste-text-error" Text="@textError" />
                 <p id="paste-privacy" class="paste-optional">@FeedbackTexts.Material.NoPersonalData</p>
             </div>
 
@@ -214,8 +223,9 @@
         <div class="paste-field">
             <label for="upload-file">@FeedbackTexts.Upload.Label</label>
             @* A new key after an upload empties the browser's field. *@
-            <InputFile @key="uploadField" id="upload-file" accept="@string.Join(',', UploadExtensions)" aria-describedby="@(QuotaText is null ? "upload-hint upload-privacy" : "upload-quota upload-hint upload-privacy")"
-                       OnChange="FileChosen" />
+            <InputFile @key="uploadField" id="upload-file" accept="@string.Join(',', UploadExtensions)" aria-describedby="@UploadDescribedBy" aria-invalid="@Invalid(uploadError)"
+                       OnChange="FileChosen" @ref="fileField" />
+            <InputError Id="upload-error" Text="@uploadError" />
             @* Read with the field, not announced on each reload. Without an answer from Content it is just missing. *@
             @if (QuotaText is { } quotaText)
             {
@@ -277,6 +287,14 @@
     private string title = "";
     private string text = "";
     private bool submitting;
+    private bool reloading;
+    private string? titleError;
+    private string? textError;
+    private string? uploadError;
+    private ElementReference confirmField;
+    private ElementReference titleField;
+    private ElementReference textField;
+    private InputFile? fileField;
     private IReadOnlyList<string> formMessages = [];
     private string? formTrace;
     private bool formLimited;
@@ -321,6 +339,16 @@
         { PagesLeftToday: <= 0 } => FeedbackTexts.Upload.NoPagesLeft,
         _ => FeedbackTexts.Upload.PagesLeft(quota.PagesLeftToday, quota.PagesPerDay),
     };
+
+    private string UploadDescribedBy => string.Join(' ', new[]
+    {
+        uploadError is null ? null : "upload-error",
+        QuotaText is null ? null : "upload-quota",
+        "upload-hint",
+        "upload-privacy",
+    }.Where(id => id is not null));
+
+    private static string? Invalid(string? error) => error is null ? null : "true";
 
     private enum ViewState
     {
@@ -397,6 +425,14 @@
         catch (OperationCanceledException)
         {
         }
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task ReloadAsync()
+    {
+        reloading = true;
+        await LoadAsync();
+        reloading = false;
     }
 
     private async Task LoadAsync()
@@ -578,13 +614,14 @@
             return;
         }
 
-        var problem = string.IsNullOrWhiteSpace(text) ? HttpLearningMaterial.EmptyText
+        titleError = title.Trim().Length > HttpLearningMaterial.TitleMaxLength ? HttpLearningMaterial.TitleTooLong : null;
+        textError = string.IsNullOrWhiteSpace(text) ? HttpLearningMaterial.EmptyText
             : text.Length > HttpLearningMaterial.TextMaxLength ? HttpLearningMaterial.TextTooLong
-            : title.Trim().Length > HttpLearningMaterial.TitleMaxLength ? HttpLearningMaterial.TitleTooLong
             : null;
-        Show(problem is null ? [] : [problem]);
-        if (!Confirmed() || problem is not null)
+        Show([]);
+        if (!Confirmed() || titleError is not null || textError is not null)
         {
+            await FocusAsync(confirmMessage is not null ? confirmField : titleError is not null ? titleField : textField);
             return;
         }
 
@@ -640,6 +677,10 @@
         {
             retrying = null;
         }
+
+        // The button is gone once the analysis runs again.
+        StateHasChanged();
+        await LostFocus.RescueAsync(JS);
     }
 
     // A new or changed document from Content, without asking for the whole list again.
@@ -693,6 +734,7 @@
             case CallResult.Rejected or CallResult.TooLarge:
                 // Also a learning goal that is full (#277): the text stays for another goal.
                 Show(TakeConfirmation(outcome.Messages ?? [NotThrough]));
+                await FocusRefusedConfirmationAsync();
                 break;
             case CallResult.Limited:
                 // The text stays in the form for later.
@@ -708,6 +750,7 @@
     private void FileChosen(InputFileChangeEventArgs args)
     {
         chosen = args.File;
+        uploadError = null;
         uploadMessages = [];
         uploadTrace = null;
     }
@@ -719,13 +762,14 @@
             return;
         }
 
-        var problem = chosen is null ? FeedbackTexts.Upload.NothingChosen
+        uploadError = chosen is null ? FeedbackTexts.Upload.NothingChosen
             : chosen.Size > UploadMaxLength ? FeedbackTexts.Upload.TooLarge
             : !UploadExtensions.Contains(Path.GetExtension(chosen.Name).ToLowerInvariant()) ? FeedbackTexts.Upload.Unsupported
             : null;
-        ShowUpload(problem is null ? [] : [problem]);
-        if (!Confirmed() || problem is not null)
+        ShowUpload([]);
+        if (!Confirmed() || uploadError is not null)
         {
+            await FocusAsync(confirmMessage is not null ? confirmField : fileField?.Element);
             return;
         }
 
@@ -769,6 +813,7 @@
                 break;
             case CallResult.Rejected when outcome.Messages is { Count: > 0 } messages:
                 ShowUpload(TakeConfirmation(messages));
+                await FocusRefusedConfirmationAsync();
                 break;
             case CallResult.Limited:
                 // The file stays chosen for later.
@@ -805,6 +850,18 @@
 
         confirmMessage = MaterialConfirmationValues.Missing;
         return [.. messages.Where(message => message != MaterialConfirmationValues.Missing)];
+    }
+
+    private Task FocusRefusedConfirmationAsync() => confirmMessage is null ? Task.CompletedTask : FocusAsync(confirmField);
+
+    // The message has to be there before the field reads it out.
+    private async Task FocusAsync(ElementReference? field)
+    {
+        StateHasChanged();
+        if (field is { } target)
+        {
+            await target.FocusAsync();
+        }
     }
 
     private void ShowUpload(IReadOnlyList<string> messages, string? trace = null, bool limited = false)

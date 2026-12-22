@@ -21,6 +21,7 @@ public sealed class AccountConfirmationTests : BunitContext
         Services.AddSingleton<IAccountConfirmations>(_ => confirmations);
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.AllowFocusRescue();
         taken = JSInterop.SetupModule(AccountConfirmationView.LinkTokenModule).Setup<string?>("take");
     }
 
@@ -125,7 +126,7 @@ public sealed class AccountConfirmationTests : BunitContext
         page.WaitForAssertion(() => page.Find(".confirmation-failed"));
 
         Assert.Contains("4bf92f3577b34da6a3ce929d0e0e4736", page.Find(".confirmation-failed").TextContent);
-        page.Find(".confirmation-failed ~ button").Click();
+        page.Find("button").Click();
 
         Assert.Equal(["abc-123", "abc-123"], confirmations.Tokens);
     }

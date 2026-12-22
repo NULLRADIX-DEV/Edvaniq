@@ -4,9 +4,10 @@
 @inject IJSRuntime JS
 @using Microsoft.JSInterop
 
-@if (sent is not null)
-{
-    <div role="status">
+@* Always there: a screen reader announces the outcome. *@
+<div role="status">
+    @if (sent is not null)
+    {
         <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Registration.SentTitle" class="registration-sent">
             <p>@(sent.Note ?? FeedbackTexts.Registration.Sent)</p>
             @if (sent.MailDelayed)
@@ -15,8 +16,11 @@
             }
             <p>@FeedbackTexts.Registration.Minors</p>
         </Notice>
-    </div>
+    }
+</div>
 
+@if (sent is not null)
+{
     <div class="registration-resend" role="status">
         @if (resendNote is not null)
         {
@@ -178,6 +182,8 @@ else
                 sent = outcome.Value ?? new MailSent();
                 sentTo = address;
                 password = "";
+                StateHasChanged();
+                await LostFocus.RescueAsync(JS);
                 break;
             case CallResult.Rejected when outcome.FieldErrors is { Count: > 0 } errors:
                 foreach (var (field, message) in errors)

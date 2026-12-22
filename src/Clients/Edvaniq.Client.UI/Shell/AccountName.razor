@@ -3,7 +3,7 @@
 @* Plain text only. Without a name there is nothing to show and no hint either. *@
 @if (name is not null)
 {
-    <li class="shell-nav-name"><span>@name</span></li>
+    <li class="shell-nav-name"><span class="visually-hidden">@($"{FeedbackTexts.Login.SignedInAs} ")</span><span>@name</span></li>
 }
 
 @code {

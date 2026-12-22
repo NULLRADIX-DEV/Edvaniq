@@ -24,6 +24,7 @@ public sealed class RegistrationTests : BunitContext
         Services.AddSingleton<IAccountConfirmations>(confirmations);
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         JSInterop.Mode = JSRuntimeMode.Strict;
+        JSInterop.AllowFocusRescue();
         JSInterop.SetupModule(LoginForm.FormValuesModule).Setup<string?[]?>("read", _ => true).SetResult(null);
     }
 

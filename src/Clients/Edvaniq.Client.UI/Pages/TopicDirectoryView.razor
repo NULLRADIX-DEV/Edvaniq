@@ -3,6 +3,7 @@
 @inject ITopicDirectory Directory
 @inject ITopicEntries Entries
 @inject ILearningGoals Goals
+@inject IJSRuntime JS
 
 @* All topics on two levels, each opens to its key terms, its sources and what the user can do with it (#295). Hidden ones
    sit apart at the end and can come back from there. A new topic goes in at the top. *@
@@ -24,11 +25,13 @@
     }
 </div>
 
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryLoadAsync" />
+}
+
 @switch (state)
 {
-    case ViewState.LoadFailed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => LoadAsync(quiet: false)" />
-        break;
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
         <StateActions Href="themen" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
         break;
@@ -106,7 +109,7 @@
             }
             @if (editProblem == CallResult.NotFound)
             {
-                <button type="button" class="button" @onclick="() => LoadAsync(quiet: false)">@FeedbackTexts.TopicEditing.Reload</button>
+                <button type="button" class="button" @onclick="ReloadAsync">@FeedbackTexts.TopicEditing.Reload</button>
             }
         </div>
     }
@@ -121,7 +124,7 @@
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
-                                        OnEdited="EditedAsync" OnReload="() => LoadAsync(quiet: false)" />
+                                        OnEdited="EditedAsync" OnReload="ReloadAsync" />
                         </Tools>
                         <ChildContent>
                             @if (topic.Subtopics.Count > 0)
@@ -134,7 +137,7 @@
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                 OnHide="() => HideAsync(subtopic.Id, subtopic.Name, 0)"
-                                                                OnEdited="EditedAsync" OnReload="() => LoadAsync(quiet: false)" />
+                                                                OnEdited="EditedAsync" OnReload="ReloadAsync" />
                                                 </Tools>
                                             </TopicEntry>
                                         </li>
@@ -166,7 +169,7 @@
                             <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Loader="loader" Life="life.Token">
                                 <Tools>
                                     <TopicTools TopicId="entry.Id" Name="@entry.Name" OnShow="() => ShowAsync(entry.Id, entry.Name)"
-                                                OnEdited="EditedAsync" OnReload="() => LoadAsync(quiet: false)" />
+                                                OnEdited="EditedAsync" OnReload="ReloadAsync" />
                                 </Tools>
                                 <ChildContent>
                                     @if (entry.Subtopics.Count > 0)
@@ -179,7 +182,7 @@
                                                     <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Loader="loader" Life="life.Token">
                                                         <Tools>
                                                             <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
-                                                                        OnEdited="EditedAsync" OnReload="() => LoadAsync(quiet: false)" />
+                                                                        OnEdited="EditedAsync" OnReload="ReloadAsync" />
                                                         </Tools>
                                                     </TopicEntry>
                                                 </li>
@@ -212,6 +215,7 @@
     private IReadOnlyList<LearningGoalInfo> goals = [];
     private TopicDetailsLoader? loader;
     private bool showHidden;
+    private bool retrying;
 
     private string newName = "";
     private string? newGoal;
@@ -240,6 +244,22 @@
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
     protected override Task OnInitializedAsync() => LoadAsync(quiet: false);
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryLoadAsync()
+    {
+        retrying = true;
+        await LoadAsync(quiet: false);
+        retrying = false;
+    }
+
+    // The button to it goes away with the list.
+    private async Task ReloadAsync()
+    {
+        await LoadAsync(quiet: false);
+        StateHasChanged();
+        await LostFocus.RescueAsync(JS);
+    }
 
     // Quiet keeps the list on screen while it loads anew after a change, so open topics stay open and the focus stays.
     private async Task LoadAsync(bool quiet)

@@ -80,7 +80,7 @@ public sealed class UploadTests : BunitContext
         await page.Find("#upload-heading ~ button").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
-        Assert.Contains(FeedbackTexts.Upload.TooLarge, Alert(page).TextContent);
+        Assert.Contains(FeedbackTexts.Upload.TooLarge, page.Find("#upload-error").TextContent);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class UploadTests : BunitContext
         await page.Find("#upload-heading ~ button").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
-        Assert.Contains(FeedbackTexts.Upload.Unsupported, Alert(page).TextContent);
+        Assert.Contains(FeedbackTexts.Upload.Unsupported, page.Find("#upload-error").TextContent);
     }
 
     // Content's own verdict on the bytes shows as it is.
@@ -160,7 +160,7 @@ public sealed class UploadTests : BunitContext
         await page.Find("#upload-heading ~ button").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
-        Assert.Contains(FeedbackTexts.Upload.NothingChosen, Alert(page).TextContent);
+        Assert.Contains(FeedbackTexts.Upload.NothingChosen, page.Find("#upload-error").TextContent);
     }
 
     private static void Choose(IRenderedComponent<Topics> page, InputFileContent file) =>

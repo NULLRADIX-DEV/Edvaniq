@@ -20,11 +20,13 @@
         }
     </div>
 
+    @if (state == ViewState.LoadFailed || retrying)
+    {
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+    }
+
     @switch (state)
     {
-        case ViewState.LoadFailed:
-            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
-            break;
         case ViewState.Shown:
             @if (saved is not null)
             {
@@ -71,6 +73,7 @@
     private TextField? field;
     private string input = "";
     private string? error;
+    private bool retrying;
     private bool saving;
     private bool failed;
     private int? saved;
@@ -105,6 +108,14 @@
                 state = ViewState.LoadFailed;
                 break;
         }
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
     }
 
     private void Show(DailyBudgetInfo shown)

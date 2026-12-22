@@ -221,6 +221,7 @@ public sealed class SessionResultViewTests : BunitContext
 
     private IRenderedComponent<SessionResultView> Render(FakeSessionResults results, FakeLearningMaterial? material = null, bool aborted = false)
     {
+        JSInterop.AllowFocusRescue();
         Services.AddSingleton<ISessionResults>(results);
         Services.AddSingleton<ILearningMaterial>(material ?? Material());
         return Render<SessionResultView>(parameters => parameters.Add(p => p.SessionId, Session).Add(p => p.Aborted, aborted));

@@ -83,7 +83,7 @@ public sealed class PlainTextTests
         var expected = RenderAccountName(plain, Harmless);
         var name = RenderAccountName(hostile, text);
 
-        Assert.Equal(text, name.Find(".shell-nav-name").TextContent);
+        Assert.Equal(text, name.Find(".shell-nav-name > span:last-child").TextContent);
         AssertSameElements(expected.Nodes, name.Nodes);
     }
 

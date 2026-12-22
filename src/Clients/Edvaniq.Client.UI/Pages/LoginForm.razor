@@ -9,13 +9,21 @@
     <div class="login-field">
         <label for="login-name">E-Mail oder Name</label>
         <input id="login-name" name="username" type="text" autocomplete="username" autocapitalize="none"
-               spellcheck="false" required @bind="name" />
+               spellcheck="false" required @bind="name" aria-invalid="@Invalid(nameMissing)" aria-describedby="@DescribedBy(nameMissing)"
+               @ref="nameField" />
     </div>
     <div class="login-field">
         <label for="login-password">Passwort</label>
         <input id="login-password" name="password" type="password" autocomplete="current-password" required
-               @bind="password" />
+               @bind="password" aria-invalid="@Invalid(passwordMissing)" aria-describedby="@DescribedBy(passwordMissing)"
+               @ref="passwordField" />
     </div>
+
+    @* No live region: the field with the focus reads it out already. *@
+    @if (nameMissing || passwordMissing)
+    {
+        <div id="login-missing" class="login-hint"><p>@FeedbackTexts.Login.Missing</p></div>
+    }
 
     @* Always there, so a screen reader announces each hint. *@
     <div role="alert">
@@ -30,17 +38,6 @@
             case SignInResult.Unconfirmed:
                 <Notice Kind="NoticeKind.Warning" class="login-unconfirmed">
                     <p>@hint</p>
-                    @if (resendTo is not null)
-                    {
-                        @if (resendNote is not null)
-                        {
-                            <p class="login-resend-note">@resendNote</p>
-                        }
-                        @* Stays enabled while it runs, for the same reason as the login button. *@
-                        <button type="button" class="button button-secondary" @onclick="ResendAsync">
-                            @(resending ? FeedbackTexts.Login.Resending : FeedbackTexts.Login.Resend)
-                        </button>
-                    }
                 </Notice>
                 break;
             default:
@@ -54,6 +51,22 @@
                 break;
         }
     </div>
+
+    <div role="status">
+        @if (resendNote is not null)
+        {
+            <p class="login-resend-note">@resendNote</p>
+        }
+    </div>
+    @if (resendTo is not null)
+    {
+        @* Stays enabled while it runs, for the same reason as the login button. *@
+        <p>
+            <button type="button" class="button button-secondary login-resend" @onclick="ResendAsync">
+                @(resending ? FeedbackTexts.Login.Resending : FeedbackTexts.Login.Resend)
+            </button>
+        </p>
+    }
 
     @* Stays enabled while a login runs: a disabled button would lose the keyboard focus. *@
     <button type="submit" class="button">@(signingIn ? "Anmeldung läuft …" : "Anmelden")</button>
@@ -74,6 +87,10 @@
     private string? traceId;
     private SignInResult? refusal;
     private bool signingIn;
+    private bool nameMissing;
+    private bool passwordMissing;
+    private ElementReference nameField;
+    private ElementReference passwordField;
 
     // Where a new confirmation link goes, only if an address was typed.
     private string? resendTo;
@@ -89,10 +106,14 @@
 
         signingIn = true;
         await TakeWhatTheFieldsShowAsync();
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrEmpty(password))
+        nameMissing = string.IsNullOrWhiteSpace(name);
+        passwordMissing = string.IsNullOrEmpty(password);
+        if (nameMissing || passwordMissing)
         {
             signingIn = false;
-            Show(FeedbackTexts.Login.Missing);
+            Show(null);
+            StateHasChanged();
+            await (nameMissing ? nameField : passwordField).FocusAsync();
             return;
         }
 
@@ -155,7 +176,11 @@
         }
     }
 
-    private void Show(string text, string? trace = null, SignInResult? result = null)
+    private static string? Invalid(bool missing) => missing ? "true" : null;
+
+    private static string? DescribedBy(bool missing) => missing ? "login-missing" : null;
+
+    private void Show(string? text, string? trace = null, SignInResult? result = null)
     {
         hint = text;
         traceId = trace;

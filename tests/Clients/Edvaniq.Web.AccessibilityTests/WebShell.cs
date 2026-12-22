@@ -41,6 +41,8 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/knowledge/topics", Material.Topics);
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
+        gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });
+        gateway.Answer("GET", "/planning/daily-budget", new { monday = 60, tuesday = 60, wednesday = 60, thursday = 60, friday = 60, saturday = 60, sunday = 60, isDefault = true });
         gateway.Answer("GET", "/identity/accounts/me", new { name = "Lernfuchs" });
 
         (healthyHost, Address) = Start(gateway.Address);
