@@ -78,6 +78,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Testcontainers.Nats` | MIT | NATS in den Integrationstests |
 | `xunit.v3.extensibility.core` | Apache-2.0 | Tests |
 | `xunit.v3.mtp-v2` | Apache-2.0 | Tests |
+| `YamlDotNet` | MIT | über Aspire, nur im AppHost und in Tests. Fest auf eine Version ab 18.1.2 gesetzt wegen GHSA-r5w3-c3gf-w53h. |
 | `Yarp.ReverseProxy` | MIT | Gateway, Web-Host |
 
 ### Indirekte NuGet-Pakete
