@@ -38,6 +38,6 @@ Weggelassen sind die Lernschritte von wenigen Minuten, die zufällige Streuung d
 
 Die Intervalle wachsen schnell. Den Deckel bis zur Prüfung setzt #441 auf das fertige Intervall. Die nächste Bewertung rechnet mit den Tagen, die wirklich vergangen sind, ein gekürztes Intervall verfälscht sie also nicht.
 
-## Offen
+## Nochmal
 
-Kommt eine Karte nach Nochmal noch am selben Lerntag wieder oder erst am nächsten? `Fsrs` nennt mindestens einen Tag, kann aber mehrere Bewertungen am selben Tag verrechnen. Das entscheidet #439.
+Nach Nochmal kommt eine Karte am selben Lerntag wieder, in derselben Wiederholung. `Fsrs` nennt mindestens einen Tag, das Wiederbringen regelt deshalb #439.

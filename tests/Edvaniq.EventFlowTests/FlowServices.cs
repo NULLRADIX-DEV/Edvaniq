@@ -110,7 +110,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         Planning = planningHost;
         var learningEngineHost = await StartAsync<learningengine::Program, LearningEngineInfra.LearningEngineDbContext>(LearningEngineInfra.InfrastructureExtensions.DatabaseName);
         learningEngine = learningEngineHost;
-        Flashcards = await StartAsync<flashcards::Program, FlashcardsInfra.FlashcardsDbContext>(FlashcardsInfra.InfrastructureExtensions.DatabaseName);
+        Flashcards = await StartAsync<flashcards::Program, FlashcardsInfra.FlashcardsDbContext>(
+            FlashcardsInfra.InfrastructureExtensions.DatabaseName,
+            services => services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicSource, FlashcardsInfra.KnowledgeTopicSource>()
+                .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler()),
+            new() { ["services:knowledge-api:http:0"] = "http://knowledge-api" });
 
         Receivers =
         [
@@ -126,6 +130,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 (db, user) => db.TopicsSnapshots.IgnoreQueryFilters().Where(snapshot => snapshot.OwnerId == user).Max(snapshot => (DateTime?)snapshot.ChangedAt)),
             Receiver.For<LearningEngineInfra.LearningEngineDbContext>(
                 LearningEngineInfra.InfrastructureExtensions.ServiceKey, learningEngineHost.Services,
+                (db, user) => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == user).Select(topic => topic.TopicId).ToList(),
+                (db, user) => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == user).Select(topic => topic.LearningGoalId).Distinct().ToList(),
+                (db, user) => db.TopicsSnapshots.IgnoreQueryFilters().Where(snapshot => snapshot.OwnerId == user).Max(snapshot => (DateTime?)snapshot.ChangedAt)),
+            Receiver.For<FlashcardsInfra.FlashcardsDbContext>(
+                FlashcardsInfra.InfrastructureExtensions.ServiceKey, Flashcards.Services,
                 (db, user) => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == user).Select(topic => topic.TopicId).ToList(),
                 (db, user) => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == user).Select(topic => topic.LearningGoalId).Distinct().ToList(),
                 (db, user) => db.TopicsSnapshots.IgnoreQueryFilters().Where(snapshot => snapshot.OwnerId == user).Max(snapshot => (DateTime?)snapshot.ChangedAt)),

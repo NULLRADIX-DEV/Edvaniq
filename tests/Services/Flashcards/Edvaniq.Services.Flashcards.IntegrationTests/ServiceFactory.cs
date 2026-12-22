@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Infrastructure;
 using Edvaniq.Testing;
 
@@ -19,6 +20,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
 {
     public string ConnectionString { get; private set; } = "";
 
+    // Knowledge, behind the real client.
+    public KnowledgeStub Knowledge { get; } = new();
+
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
@@ -34,6 +38,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("services:knowledge-api:http:0", "http://knowledge-api")
             .ConfigureTestServices(services =>
             {
                 services.PostConfigure<JwtBearerOptions>(
@@ -47,6 +52,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                     });
                 services.AddInMemoryTransport();
                 services.AddTestResilience();
+                services.AddHttpClient<ITopicSource, KnowledgeTopicSource>().ConfigurePrimaryHttpMessageHandler(() => Knowledge);
                 services.AddSingleton<ILoggerProvider>(Logs);
             });
 }

@@ -13,11 +13,26 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 {
     public DbSet<Card> Cards => Set<Card>();
 
+    public DbSet<KnownTopic> KnownTopics => Set<KnownTopic>();
+
+    public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var card = modelBuilder.Entity<Card>();
         card.Property(entry => entry.Id).ValueGeneratedNever();
         card.Property(entry => entry.Front).HasMaxLength(Card.FrontMaxLength);
         card.Property(entry => entry.Back).HasMaxLength(Card.BackMaxLength);
+        card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
+
+        var topic = modelBuilder.Entity<KnownTopic>();
+        topic.HasKey(entry => entry.TopicId);
+        topic.Property(entry => entry.TopicId).ValueGeneratedNever();
+        topic.Property(entry => entry.AsOf).IsConcurrencyToken();
+        topic.HasIndex(entry => new { entry.OwnerId, entry.LearningGoalId });
+
+        var snapshot = modelBuilder.Entity<TopicsSnapshot>();
+        snapshot.HasKey(entry => new { entry.OwnerId, entry.LearningGoalId });
+        snapshot.Property(entry => entry.ChangedAt).IsConcurrencyToken();
     }
 }

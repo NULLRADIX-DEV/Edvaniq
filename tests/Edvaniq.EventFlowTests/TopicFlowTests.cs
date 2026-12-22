@@ -12,8 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Edvaniq.EventFlowTests;
 
-// The whole way of TopicsChanged over NATS: Knowledge takes topics over from an analysis or renames one, stores the
-// event with the change, its dispatcher sends it, and Planning, Assessment and LearningEngine each know the topics after.
+// The whole way of TopicsChanged over NATS, from a change in Knowledge to every receiver.
 [Collection(FlowCollection.Name)]
 public sealed class TopicFlowTests(FlowServices services)
 {
@@ -124,6 +123,28 @@ public sealed class TopicFlowTests(FlowServices services)
         Assert.Equal(
             [("Zelle", 0, 2), ("Kern", 1, 3), ("Gewebe", 2, 1)],
             known.OrderBy(topic => topic.Rank).Select(topic => (names[topic.TopicId], topic.Rank!.Value, topic.Size)));
+    }
+
+    // #432: Flashcards asks the real Knowledge whose topic it is.
+    [Fact]
+    public async Task Card_GoesToTheOwnTopic_NotToAForeignOne()
+    {
+        var alice = NewUser("alice");
+        await AnalyseAsync(alice, "Zelle");
+        var topic = (await WaitForTopicsAsync(alice, 1))[0];
+
+        Assert.Equal(HttpStatusCode.Created, await AddCardAsync(alice, topic));
+        Assert.Equal(HttpStatusCode.NotFound, await AddCardAsync(NewUser("bob"), topic));
+        var card = services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Single(entry => entry.TopicId == topic));
+        Assert.Equal(alice, card.OwnerId);
+    }
+
+    private async Task<HttpStatusCode> AddCardAsync(string user, Guid topicId)
+    {
+        using var client = services.Flashcards.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
+        using var response = await client.PostAsJsonAsync("/cards", new { topicId, front = "Frage", back = "Antwort" }, TestContext.Current.CancellationToken);
+        return response.StatusCode;
     }
 
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";

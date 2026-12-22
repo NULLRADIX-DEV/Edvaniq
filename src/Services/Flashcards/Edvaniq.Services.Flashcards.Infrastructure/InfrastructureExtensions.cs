@@ -2,6 +2,7 @@ using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Identity.Contracts;
+using Edvaniq.Services.Knowledge.Contracts;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -20,11 +21,13 @@ public static class InfrastructureExtensions
     {
         builder.Services.AddMySqlDbContext<FlashcardsDbContext>(DatabaseName);
         builder.Services.AddScoped<ICards, Cards>();
+        builder.Services.AddScoped<IKnownTopics, KnownTopics>();
 
         // Outbox, dispatcher and consumers. They only run when a broker is configured (ConnectionStrings:nats).
         builder.Services.AddMessaging<FlashcardsDbContext>(ServiceKey);
         builder.Services.AddUserDeletion<FlashcardsDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+        builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

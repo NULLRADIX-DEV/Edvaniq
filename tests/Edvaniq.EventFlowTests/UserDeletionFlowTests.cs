@@ -10,7 +10,6 @@ using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
-using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Identity.Contracts;
 using Edvaniq.Services.Knowledge.Contracts;
 using Edvaniq.Testing;
@@ -216,12 +215,14 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             () => Task.FromResult(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Any(record => record.OwnerId == user))),
             "LearningEngine has no learning record of the answer.");
 
-        // No endpoint creates cards yet.
-        services.QueryFlashcards(db =>
-        {
-            db.Cards.Add(Card.Create(Guid.NewGuid(), user, topic, "Was spaltet Licht?", "Wasser", DateTime.UtcNow));
-            return db.SaveChanges();
-        });
+        // The topics arrive with an event of their own, and the rows have to stop growing here.
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryFlashcards(db => db.TopicsSnapshots.IgnoreQueryFilters().Any(snapshot => snapshot.OwnerId == user))),
+            "Flashcards did not take the topics over.");
+        using var flashcards = Client(services.Flashcards.CreateClient(), token);
+        using var card = await flashcards.PostAsJsonAsync(
+            "/cards", new { topicId = topic, front = "Was spaltet Licht?", back = "Wasser" }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, card.StatusCode);
     }
 
     // Into Identity's stream, like its dispatcher would.

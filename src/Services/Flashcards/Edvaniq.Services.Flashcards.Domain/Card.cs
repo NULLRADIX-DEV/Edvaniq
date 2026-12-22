@@ -10,7 +10,7 @@ public sealed class Card : IOwnedByUser
 
     public const int BackMaxLength = 1000;
 
-    private Card(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt)
+    private Card(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt, Guid? pairId)
     {
         Id = id;
         OwnerId = ownerId;
@@ -18,6 +18,7 @@ public sealed class Card : IOwnedByUser
         Front = front;
         Back = back;
         CreatedAt = createdAt;
+        PairId = pairId;
     }
 
     public Guid Id { get; private set; }
@@ -34,6 +35,20 @@ public sealed class Card : IOwnedByUser
     // UTC.
     public DateTime CreatedAt { get; private set; }
 
+    // The same for the two directions of one card, null for a card with one direction.
+    public Guid? PairId { get; private set; }
+
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
-        new(id, ownerId, topicId, front, back, createdAt);
+        new(id, ownerId, topicId, front, back, createdAt, null);
+
+    // Each direction is a card of its own and gets learned on its own.
+    public static IReadOnlyList<Card> CreateBothDirections(string ownerId, Guid topicId, string front, string back, DateTime createdAt)
+    {
+        var pairId = Guid.NewGuid();
+        return
+        [
+            new(Guid.NewGuid(), ownerId, topicId, front, back, createdAt, pairId),
+            new(Guid.NewGuid(), ownerId, topicId, back, front, createdAt, pairId),
+        ];
+    }
 }

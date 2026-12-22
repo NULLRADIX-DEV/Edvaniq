@@ -127,6 +127,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<Guid?>("PairId")
+                        .HasColumnType("char(36)");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
 
@@ -134,7 +137,60 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("OwnerId", "TopicId");
+
                     b.ToTable("Cards");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.KnownTopic", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("AsOf")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.HasKey("TopicId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "LearningGoalId");
+
+                    b.ToTable("KnownTopics");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.TopicsSnapshot", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OwnerId", "LearningGoalId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("TopicsSnapshots");
                 });
 #pragma warning restore 612, 618
         }

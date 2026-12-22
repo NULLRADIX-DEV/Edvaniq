@@ -56,7 +56,11 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
-    private Task SeedEveryTableAsync(string user) => service.AddCardAsync(user);
+    private async Task SeedEveryTableAsync(string user)
+    {
+        await service.AddCardAsync(user);
+        await service.AddKnownTopicAsync(user);
+    }
 
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.
     [Fact]

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 
 using Edvaniq.Testing;
 
@@ -10,6 +12,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
 {
     private static IsolationCheck Check() => new IsolationCheck()
         .Exempt("GET", "/me", "Only the caller's own id from the token.")
+        .Exempt("POST", "/cards", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Item("GET", "/cards/{id:guid}");
 
     [Fact]
@@ -17,6 +20,21 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
 
     [Fact]
     public Task OtherUser_CannotSeeTheCards() => Check().RunAsync(service, SeedAsync);
+
+    // A foreign topic gets exactly the answer of one that doesn't exist.
+    [Fact]
+    public async Task OtherUser_CannotUseAForeignTopicInABody()
+    {
+        var topic = service.Knowledge.AddTopic($"alice-{Guid.NewGuid():N}");
+        using var bob = service.CreateClient();
+        bob.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create($"bob-{Guid.NewGuid():N}"));
+
+        var foreign = await PostAsync(bob, topic);
+        var missing = await PostAsync(bob, Guid.NewGuid());
+
+        Assert.Equal(HttpStatusCode.NotFound, foreign.Status);
+        Assert.Equal(missing, foreign);
+    }
 
     // "Alice" and "alice" are two users, the id is compared byte for byte.
     [Fact]
@@ -33,6 +51,20 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     {
         var card = await service.AddCardAsync(owner, $"Frage {Guid.NewGuid():N}");
         return new OwnedResource(card.Id, $"/cards/{card.Id}", card.Front);
+    }
+
+    // The answer without the trace, it differs on every request.
+    private static async Task<(HttpStatusCode Status, string Body)> PostAsync(HttpClient client, Guid topicId)
+    {
+        using var response = await client.PostAsJsonAsync("/cards", new { topicId, front = "Frage", back = "Antwort" }, TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        if (text.Length > 0 && JsonNode.Parse(text) is JsonObject problem)
+        {
+            problem.Remove("traceId");
+            text = problem.ToJsonString();
+        }
+
+        return (response.StatusCode, text);
     }
 
     private async Task<HttpStatusCode> StatusAsync(string user, Guid card)
