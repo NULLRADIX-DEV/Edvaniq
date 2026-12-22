@@ -127,9 +127,7 @@ public sealed class SafeMarkdown : ComponentBase
                     Element(builder, "blockquote", Blocks(quote, tight: false, depth + 1));
                     break;
                 case CodeBlock code:
-                    builder.OpenElement(1, "pre");
-                    Element(builder, "code", Lines(code));
-                    builder.CloseElement();
+                    CodeElement(builder, code);
                     break;
                 case ThematicBreakBlock:
                     builder.OpenElement(2, "hr");
@@ -163,6 +161,42 @@ public sealed class SafeMarkdown : ComponentBase
 
             builder.CloseElement();
         }
+
+        private static void CodeElement(RenderTreeBuilder builder, CodeBlock code)
+        {
+            // Long lines scroll inside the block, the focus lets a keyboard do it too.
+            builder.OpenElement(0, "pre");
+            builder.AddAttribute(1, "role", "group");
+            builder.AddAttribute(2, "aria-label", "Code");
+            builder.AddAttribute(3, "tabindex", "0");
+            builder.OpenElement(4, "code");
+            foreach (var piece in CodeHighlight.Of(code.Lines.ToString(), (code as FencedCodeBlock)?.Info))
+            {
+                if (ClassOf(piece.Kind) is { } name)
+                {
+                    builder.OpenElement(5, "span");
+                    builder.AddAttribute(6, "class", name);
+                    builder.AddContent(7, piece.Text);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(8, piece.Text);
+                }
+            }
+
+            builder.CloseElement();
+            builder.CloseElement();
+        }
+
+        private static string? ClassOf(CodeKind kind) => kind switch
+        {
+            CodeKind.Keyword => "code-keyword",
+            CodeKind.Text => "code-text",
+            CodeKind.Comment => "code-comment",
+            CodeKind.Number => "code-number",
+            _ => null,
+        };
 
         private void TableElement(RenderTreeBuilder builder, Table table, int depth)
         {

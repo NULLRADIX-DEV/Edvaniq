@@ -9,7 +9,7 @@ namespace Edvaniq.Services.Content.UnitTests;
 // #411: the demo answers hold up as the worker reads them, for every prompt the demo material brings: the topics of each
 // document, at least a full pool of questions for each topic, mixed as the prompt asks, and a summary in every length.
 // The prompts are built like the worker builds them, a section order of Knowledge doesn't matter.
-public class DemoReplayTests
+public partial class DemoReplayTests
 {
     private static readonly LearnerProfile Profile = LearnerProfile.Default;
 
@@ -127,6 +127,24 @@ public class DemoReplayTests
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
+
+    // #353: the code of the material reaches the summary with its lines and its indentation
+    [Fact]
+    public void BinarySearch_ShowsItsCode_InTheDetailedSummary()
+    {
+        var (_, texts) = TopicMaterial().Single(topic => topic.Name == "Binäre Suche");
+        var words = texts.Sum(TopicSummaryGeneration.WordCount);
+        var answer = DemoReplay.Answer(TopicSummaryGeneration.System(Profile, SummaryLength.Detailed, words), TopicSummaryGeneration.User(texts))!;
+
+        var summary = TopicSummaryGeneration.Read(answer, texts.Count, SummaryLength.Detailed, words)!.Text;
+
+        var code = CodeBlock().Match(string.Join("\n", texts).ReplaceLineEndings("\n")).Value;
+        Assert.Contains("\n    while links <= rechts:\n        mitte", code, StringComparison.Ordinal);
+        Assert.Contains($"\n\n{code}\n\n", summary, StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex("```python\n.*?\n```", RegexOptions.Singleline)]
+    private static partial Regex CodeBlock();
 
     // A top-up round, other material and an unknown task get nothing: the worker fails them, nothing is made up.
     [Fact]

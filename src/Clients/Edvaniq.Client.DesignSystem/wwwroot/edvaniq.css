@@ -21,6 +21,10 @@
     --color-right: #1d6b35;
     --color-right-surface: #eaf6ee;
     --color-on-right-surface: #134a24;
+    --color-code-keyword: #7a1f8a;
+    --color-code-text: #1d6b35;
+    --color-code-comment: #4b5568;
+    --color-code-number: #8a3b00;
 
     --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 
@@ -184,6 +188,24 @@ a.button:hover {
     background: var(--color-paper);
     border: 1px solid var(--color-line);
     border-radius: var(--radius);
+}
+
+/* Only a help for the eye, the code reads the same without. */
+.code-keyword {
+    color: var(--color-code-keyword);
+}
+
+.code-text {
+    color: var(--color-code-text);
+}
+
+.code-comment {
+    color: var(--color-code-comment);
+    font-style: italic;
+}
+
+.code-number {
+    color: var(--color-code-number);
 }
 
 .markdown-table {
