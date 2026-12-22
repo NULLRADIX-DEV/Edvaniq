@@ -11,6 +11,11 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
 
     public List<string> Calls { get; } = [];
 
+    // #399: apart from Calls, the signals come beside them
+    public List<Guid> Activity { get; } = [];
+
+    public Func<Guid, CancellationToken, Task>? OnActivity { get; set; }
+
     // While set, every call waits until the test opens it, or only the one named in GatedCall.
     public TaskCompletionSource? Gate { get; set; }
 
@@ -55,6 +60,12 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
 
     public Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         AnswerAsync("abort", "abort", () => Session.Running ? Session with { Outcome = SessionOutcome.Aborted } : Session);
+
+    public Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        Activity.Add(sessionId);
+        return OnActivity?.Invoke(sessionId, cancellationToken) ?? Task.CompletedTask;
+    }
 
     private async Task<CallOutcome<SessionInfo>> AnswerAsync(string call, string record, Func<SessionInfo> change)
     {

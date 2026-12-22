@@ -133,6 +133,37 @@ public sealed class HttpSessionsTests
         Assert.False(outcome.Value.Running);
     }
 
+    [Fact]
+    public async Task Activity_PostsWithoutBody()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        await Sessions(requests, () => new HttpResponseMessage(HttpStatusCode.NoContent))
+            .ReportActivityAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        var (request, body) = Assert.Single(requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(new Uri($"https://edvaniq.test/api/planning/sessions/{Session}/activity"), request.RequestUri);
+        Assert.Null(body);
+    }
+
+    // #399: lost for good, sent once and never thrown
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(null)]
+    public async Task Activity_ThatFails_IsDropped(HttpStatusCode? status)
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        var sessions = Sessions(requests, () => new HttpResponseMessage(status ?? throw new HttpRequestException("down")));
+
+        await sessions.ReportActivityAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        Assert.Single(requests);
+    }
+
     // Planning's sentence for a done block or an ended session is for the user
     [Fact]
     public async Task Conflict_IsRejected_WithPlanningsSentence()
