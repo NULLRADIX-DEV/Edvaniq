@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Assessment.Infrastructure;
 
-// Logs how many reports are still open, after a start and once a day. A lost line for a new one is made up for here.
+// Logs the number of open reports after a start and once a day, a single line can get lost
 public sealed class ReportReminder(IServiceScopeFactory scopes, TimeProvider time, ILogger<ReportReminder> logger) : BackgroundService
 {
     private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(1);

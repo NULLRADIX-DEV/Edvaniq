@@ -409,7 +409,7 @@ Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte
 
 ## Karten melden
 
-Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war.
+Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team (#477), aber weder den Nutzer noch den Text der Karte, denn den hat der Nutzer selbst geschrieben.
 
 ## Fragen in Assessment
 

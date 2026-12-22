@@ -5,8 +5,7 @@ using Edvaniq.Services.Assessment.Infrastructure;
 
 namespace Edvaniq.Services.Assessment.Api;
 
-// dotnet Edvaniq.Services.Assessment.Api.dll reports list|done <id>, run by the operator on the server (#477). There is
-// no HTTP way to this. Prints what the team needs to judge a question and never whose it is.
+// reports list|done <id>, run by the operator on the server, never prints whose question it is (#477)
 internal static partial class ReportCommand
 {
     public const int Ok = 0;

@@ -23,6 +23,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<ICards, Cards>();
         builder.Services.AddScoped<IFlaggedCards, FlaggedCards>();
         builder.Services.AddScoped<CardFlagging>();
+        builder.Services.AddSingleton<ReportReminder>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
         builder.Services.AddScoped<IAnswers, Answers>();
         builder.Services.AddScoped<CardReviews>();
@@ -46,6 +48,9 @@ public static class InfrastructureExtensions
 
         return builder;
     }
+
+    // Only for the operator's command.
+    public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
 
     // Brings the database to the latest migration and returns the exit code.
     public static int RunMigrations(this IHost host) => host.RunMigrations<FlashcardsDbContext>();
