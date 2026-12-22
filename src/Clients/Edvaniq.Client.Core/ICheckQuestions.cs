@@ -4,10 +4,15 @@ namespace Edvaniq.Client.Core;
 // through IQuiz like any other.
 public interface ICheckQuestions
 {
-    // Every call makes new attempts, so a unit calls it once. Ready false while the topic has no questions yet: a status,
-    // not an error. NotFound for a topic the user doesn't have. SessionId is the session of the unit, if there is one.
+    // With a session every call brings the same questions (#1164), without one new ones.
     Task<CallOutcome<CheckQuestions>> StartAsync(Guid topicId, Guid? sessionId, CancellationToken cancellationToken = default);
+
+    // Only what the session already has. Null without any or when asking failed.
+    Task<CheckQuestions?> StartedAsync(Guid topicId, Guid sessionId, CancellationToken cancellationToken = default);
 }
 
-// Questions has two or three when Ready, none otherwise.
-public sealed record CheckQuestions(Guid TopicId, bool Ready, IReadOnlyList<AskedQuestion> Questions);
+// Questions has up to three when Ready, none otherwise.
+public sealed record CheckQuestions(Guid TopicId, bool Ready, IReadOnlyList<CheckQuestion> Questions);
+
+// Answered: the user gave an answer already, Correct is how it was graded.
+public sealed record CheckQuestion(AskedQuestion Asked, bool Answered = false, bool? Correct = null);

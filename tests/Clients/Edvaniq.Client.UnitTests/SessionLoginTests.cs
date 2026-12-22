@@ -157,12 +157,12 @@ public sealed class SessionLoginTests : BunitContext
         Assert.True(after.Find("#option-1").HasAttribute("checked"));
     }
 
-    // New check questions would ask the answered one a second time
+    // Assessment brings the same questions again, the answered one marked
     [Fact]
     public async Task Unit_GoesOnAtTheOpenQuestion_WithTheSameAttempts()
     {
         await StartAsync(UnitStep, QuizStep);
-        checks.Start(ChecksOf());
+        checks.Start(ChecksOf()).Start(ChecksOf(firstAnswered: true));
         answers.Answer(Graded(First, 1)).Answer(Graded(Second, 1));
         var before = RenderRunner();
         before.Find(".unit-actions button").Click();
@@ -181,7 +181,9 @@ public sealed class SessionLoginTests : BunitContext
         after.Find("form").Submit();
         MoveOn(after);
 
-        Assert.Single(checks.Started);
+        Assert.Equal(2, checks.Started.Count);
+        Assert.Single(checks.Started.Distinct());
+        Assert.Single(checks.LookedFor);
         Assert.Equal([First, Second], answers.Answered.Select(answer => answer.AttemptId));
         Assert.Equal("2 von 2 Checkfragen richtig.", after.Find(".unit-tally").TextContent);
         Assert.Null(Kept);
@@ -219,7 +221,7 @@ public sealed class SessionLoginTests : BunitContext
     public async Task Unit_LeftOnTheFeedback_GoesOnAtTheNextQuestion()
     {
         await StartAsync(UnitStep, QuizStep);
-        checks.Start(ChecksOf());
+        checks.Start(ChecksOf()).Start(ChecksOf(firstAnswered: true));
         answers.Answer(Graded(First, 1));
         var before = RenderRunner();
         before.Find(".unit-actions button").Click();
@@ -238,7 +240,8 @@ public sealed class SessionLoginTests : BunitContext
     public async Task Unit_LeftOnItsResult_ShowsItAgain()
     {
         await StartAsync(UnitStep, QuizStep);
-        checks.Start(new CheckQuestions(Topic, true, [Asked(First, "Erste Frage?")]));
+        var asked = Asked(First, "Erste Frage?");
+        checks.Start(new CheckQuestions(Topic, true, [new(asked)])).Start(new CheckQuestions(Topic, true, [new(asked, true, true)]));
         answers.Answer(Graded(First, 1));
         var before = RenderRunner();
         before.Find(".unit-actions button").Click();
@@ -252,7 +255,25 @@ public sealed class SessionLoginTests : BunitContext
 
         Assert.Equal("1 von 1 Checkfragen richtig.", after.Find(".unit-tally").TextContent);
         Assert.NotNull(after.Find(".runner-go-on"));
-        Assert.Single(checks.Started);
+        Assert.Equal(FeedbackTexts.NewTopicUnit.SummaryRead, after.Find(".unit-summary-line").TextContent);
+    }
+
+    [Fact]
+    public async Task Unit_NotLoadedAfterTheLogin_KeepsTheAnswerForTheRetry()
+    {
+        await StartAsync(UnitStep, QuizStep);
+        checks.Start(ChecksOf()).Start(CallOutcome<CheckQuestions>.Failed()).Start(ChecksOf());
+        var before = RenderRunner();
+        before.Find(".unit-actions button").Click();
+        before.Find("#option-1").Change("1");
+        watch.Report();
+
+        await SignInAgainAsync();
+        var after = RenderRunner();
+        after.Find(".runner-content .state-actions button").Click();
+
+        Assert.True(after.Find("#option-1").HasAttribute("checked"));
+        AssertFocusOnQuestion(after);
     }
 
     [Fact]
@@ -367,7 +388,8 @@ public sealed class SessionLoginTests : BunitContext
 
     private static AskedQuestion Asked(Guid id, string text) => new(id, Topic, Guid.NewGuid(), text, ["Nein", "Ja"], 1);
 
-    private static CheckQuestions ChecksOf() => new(Topic, true, [Asked(First, "Erste Frage?"), Asked(Second, "Zweite Frage?")]);
+    private static CheckQuestions ChecksOf(bool firstAnswered = false) =>
+        new(Topic, true, [new(Asked(First, "Erste Frage?"), firstAnswered, firstAnswered ? true : null), new(Asked(Second, "Zweite Frage?"))]);
 
     // What is right is always option 1
     private static GradedAnswer Graded(Guid id, int option) => new(id, option, option == 1, 1, "Erklärung", 1000);

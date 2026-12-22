@@ -16,9 +16,10 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
 
     public const string CheckQuestionsPath = "api/assessment/check-questions";
 
-    // Assessment's two words. Any other status, or "ready" without questions, didn't really get through.
+    // Assessment's words. Any other status, or "ready" without questions, didn't really get through.
     private const string Ready = "ready";
     private const string NotReady = "notReady";
+    private const string NotStarted = "notStarted";
 
     public Task<CallOutcome<BlockQuiz>> OpenAsync(Guid topicId, Guid blockId, int size, CancellationToken cancellationToken = default) =>
         CallAsync(
@@ -28,15 +29,32 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
 
     public async Task<CallOutcome<CheckQuestions>> StartAsync(Guid topicId, Guid? sessionId, CancellationToken cancellationToken = default)
     {
-        var outcome = await CallAsync(
-            token => http.PostAsync(
-                CheckQuestionsPath, JsonContent.Create(new CheckBody(topicId, sessionId), QuizJson.Default.CheckBody), token),
-            QuizJson.Default.CheckResponse,
-            cancellationToken);
+        var outcome = await CheckAsync(new CheckBody(topicId, sessionId), cancellationToken);
         return outcome is { Result: CallResult.Ok, Value: { } check }
-            ? CallOutcome<CheckQuestions>.Ok(new CheckQuestions(check.TopicId, check.Status == Ready, check.Status == Ready ? check.Questions : []))
+            ? CallOutcome<CheckQuestions>.Ok(ChecksOf(check))
             : new CallOutcome<CheckQuestions>(outcome.Result, TraceId: outcome.TraceId, Messages: outcome.Messages, RetryAfter: outcome.RetryAfter);
     }
+
+    public async Task<CheckQuestions?> StartedAsync(Guid topicId, Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        var outcome = await CheckAsync(new CheckBody(topicId, sessionId, true), cancellationToken);
+
+        // An older server knows no startedOnly and makes new questions, told by the missing "answered"
+        return outcome is { Result: CallResult.Ok, Value: { Status: Ready } check } && check.Questions.All(question => question.Answered is not null)
+            ? ChecksOf(check)
+            : null;
+    }
+
+    private Task<CallOutcome<CheckResponse>> CheckAsync(CheckBody body, CancellationToken cancellationToken) =>
+        CallAsync(
+            token => http.PostAsync(CheckQuestionsPath, JsonContent.Create(body, QuizJson.Default.CheckBody), token),
+            QuizJson.Default.CheckResponse,
+            cancellationToken);
+
+    private static CheckQuestions ChecksOf(CheckResponse check) =>
+        check.Status == Ready
+            ? new(check.TopicId, true, [.. check.Questions.Select(question => new CheckQuestion(question.Asked, question.Answered == true, question.Correct))])
+            : new(check.TopicId, false, []);
 
     public Task<CallOutcome<AskedQuestion>> AskAsync(Guid topicId, CancellationToken cancellationToken = default) =>
         CallAsync(
@@ -107,7 +125,7 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
         CheckResponse check => check.Status switch
         {
             Ready => check.Questions is { Count: > 0 } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
-            NotReady => true,
+            NotReady or NotStarted => true,
             _ => false,
         },
         GradedAnswer graded => (graded.Option is { } option ? option >= 0
@@ -132,9 +150,27 @@ internal sealed record RevealBody(bool ShowSolution, int ResponseTimeMs);
 
 internal sealed record QuizBody(Guid TopicId, Guid BlockId, int Size);
 
-internal sealed record CheckBody(Guid TopicId, Guid? SessionId);
+internal sealed record CheckBody(
+    Guid TopicId, Guid? SessionId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? StartedOnly = null);
 
-internal sealed record CheckResponse(Guid TopicId, string Status, IReadOnlyList<AskedQuestion> Questions);
+internal sealed record CheckResponse(Guid TopicId, string Status, IReadOnlyList<CheckedQuestion> Questions);
+
+// Answered is null from an older server.
+internal sealed record CheckedQuestion(
+    Guid Id,
+    Guid TopicId,
+    Guid QuestionId,
+    MarkdownText Text,
+    IReadOnlyList<MarkdownText> Options,
+    int Difficulty,
+    string? Type = null,
+    QuestionSource? Source = null,
+    bool? Answered = null,
+    bool? Correct = null)
+{
+    [JsonIgnore]
+    public AskedQuestion Asked => new(Id, TopicId, QuestionId, Text, Options, Difficulty, Type, Source);
+}
 
 // Source-generated for the trimmed browser app. An answer without the fields that make a question or a grade fails.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true)]

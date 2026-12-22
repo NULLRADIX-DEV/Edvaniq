@@ -15,6 +15,8 @@ namespace Edvaniq.Services.Assessment.Infrastructure;
 public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> options, ICurrentUser currentUser)
     : ServiceDbContext(options, currentUser)
 {
+    public const string CheckIndex = "IX_Attempts_CheckPosition";
+
     // Option indexes as a json array. Null stays null in the column.
     private static readonly ValueConverter<IReadOnlyList<int>?, string> IndexesConverter = new(
         indexes => JsonSerializer.Serialize(indexes, JsonSerializerOptions.Web),
@@ -43,6 +45,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
     // Playable questions of a known, shown topic: what quizzes and the mistakes list ask.
     public IQueryable<Question> DeliverableQuestions =>
         PlayableQuestions.Where(question => KnownTopics.Any(topic => topic.TopicId == question.TopicId && !topic.Hidden));
+
+    // A flagged question goes while it is open and stays once answered.
+    public IQueryable<AskedRow> AskedQuestions(IQueryable<Attempt> attempts) =>
+        attempts.Join(Questions, attempt => attempt.QuestionId, question => question.Id, (attempt, question) => new AskedRow { Attempt = attempt, Question = question })
+            .Where(row => row.Question.FlaggedAt == null || row.Attempt.Answered);
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -80,6 +87,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         attempt.Property(entry => entry.Answered).IsConcurrencyToken();
         attempt.HasIndex(entry => entry.OwnerId);
 
+        // One set of check questions per session and topic (#1164). Null positions never collide.
+        attempt.HasIndex(entry => new { entry.OwnerId, entry.SessionId, entry.TopicId, entry.CheckPosition })
+            .IsUnique()
+            .HasDatabaseName(CheckIndex);
+
         // The retention finds the old ones by these (#962).
         attempt.HasIndex(entry => entry.AskedAt);
 
@@ -104,4 +116,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         deleted.HasKey(item => new { item.OwnerId, item.DocumentId });
         deleted.Property(item => item.DocumentId).ValueGeneratedNever();
     }
+}
+
+public sealed class AskedRow
+{
+    public required Attempt Attempt { get; init; }
+
+    public required Question Question { get; init; }
 }

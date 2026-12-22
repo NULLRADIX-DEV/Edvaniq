@@ -31,17 +31,26 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
         return new(AskOutcome.Asked, attempt, question, selection.PoolTooSmall);
     }
 
-    // Asks the check questions in one save. Asking again brings a new set and leaves the open ones unanswered, keeping
-    // one unit together across reloads is the session's job in Planning. The session goes with every answer, so
-    // LearningEngine counts the check questions once the session has introduced the topic.
+    // One set of check questions per session and topic, without a session a new one on every call.
     public Task<Checked> CheckAsync(Guid topicId, CancellationToken cancellationToken) =>
-        CheckAsync(topicId, null, cancellationToken);
+        CheckAsync(topicId, null, false, cancellationToken);
 
-    public async Task<Checked> CheckAsync(Guid topicId, Guid? sessionId, CancellationToken cancellationToken)
+    // startedOnly looks for a set without making one.
+    public async Task<Checked> CheckAsync(Guid topicId, Guid? sessionId, bool startedOnly, CancellationToken cancellationToken)
     {
         if (!await attempts.AsksTopicAsync(topicId, cancellationToken))
         {
             return new(CheckOutcome.UnknownTopic, []);
+        }
+
+        if (sessionId is { } started && await attempts.ChecksOfAsync(started, topicId, cancellationToken) is { } existing)
+        {
+            return Again(existing);
+        }
+
+        if (startedOnly)
+        {
+            return new(CheckOutcome.NotStarted, []);
         }
 
         if (CheckQuestions.Pick(await attempts.QuestionsOfAsync(topicId, cancellationToken), Random.Shared) is not { } picked)
@@ -50,7 +59,21 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var asked = picked.Select(question => (Attempt.Ask(question, topicId, now, sessionId), question)).ToList();
+        if (sessionId is { } session)
+        {
+            var checks = Attempt.AskChecks(picked, topicId, now, session);
+            if (await attempts.TryAddChecksAsync(checks, cancellationToken))
+            {
+                return new(CheckOutcome.Ready, [.. checks.Zip(picked)]);
+            }
+
+            // Another call for the same unit was first, its questions count.
+            return await attempts.ChecksOfAsync(session, topicId, cancellationToken) is { } winner
+                ? Again(winner)
+                : throw new InvalidOperationException("Check questions lost against a set of the same unit that is gone.");
+        }
+
+        var asked = picked.Select(question => (Attempt.Ask(question, topicId, now), question)).ToList();
         foreach (var (attempt, _) in asked)
         {
             attempts.Add(attempt);
@@ -59,6 +82,10 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
         await attempts.SaveAsync(cancellationToken);
         return new(CheckOutcome.Ready, asked);
     }
+
+    // Empty when all of them were flagged while open.
+    private static Checked Again(IReadOnlyList<(Attempt Attempt, Question Question)> checks) =>
+        new(checks.Count > 0 ? CheckOutcome.Ready : CheckOutcome.NotReady, checks);
 
     public Task<Graded> AnswerAsync(Guid attemptId, int option, int responseTimeMs, CancellationToken cancellationToken) =>
         AnswerAsync(attemptId, [option], responseTimeMs, cancellationToken);

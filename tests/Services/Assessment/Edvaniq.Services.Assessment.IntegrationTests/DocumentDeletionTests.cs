@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Messaging;
@@ -87,6 +89,39 @@ public sealed class DocumentDeletionTests(ServiceFactory service) : IClassFixtur
         await DeliverAsync(new ItemsGenerated(alice, document, 0, [Item(document), Item(document)], topic));
 
         Assert.Equal(0, QuestionsOf(alice));
+    }
+
+    // #1164: the whole set went with the document, the session gets a new one from what is left
+    [Fact]
+    public async Task CheckQuestionsOfASession_GoneWithTheDocument_BringANewSet()
+    {
+        var alice = NewUser("alice");
+        var topic = Guid.NewGuid();
+        var session = Guid.NewGuid();
+        var deleted = Guid.NewGuid();
+        await service.AddKnownTopicAsync(alice, topic);
+        await AddQuestionAsync(alice, topic, deleted);
+        await AddQuestionAsync(alice, topic, deleted);
+        var before = await CheckAsync(alice, topic, session);
+
+        await DeliverAsync(new DocumentDeleted(alice, deleted, Guid.NewGuid()));
+        var kept = new[] { await AddQuestionAsync(alice, topic, Guid.NewGuid()), await AddQuestionAsync(alice, topic, Guid.NewGuid()) };
+        var after = await CheckAsync(alice, topic, session);
+
+        Assert.Equal((2, 2), (before.Count, after.Count));
+        Assert.Empty(before.Select(check => check.Id).Intersect(after.Select(check => check.Id)));
+        Assert.Equal(kept.Select(question => question.Id).Order(), after.Select(check => check.QuestionId).Order());
+        Assert.Equal(after, await CheckAsync(alice, topic, session));
+    }
+
+    private async Task<List<(Guid Id, Guid QuestionId)>> CheckAsync(string user, Guid topicId, Guid sessionId)
+    {
+        using var client = service.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
+        using var response = await client.PostAsJsonAsync("/check-questions", new { topicId, sessionId }, TestContext.Current.CancellationToken);
+        var check = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal("ready", check.GetProperty("status").GetString());
+        return [.. check.GetProperty("questions").EnumerateArray().Select(question => (question.GetProperty("id").GetGuid(), question.GetProperty("questionId").GetGuid()))];
     }
 
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";

@@ -42,15 +42,6 @@ public sealed class QuestionRun
 
     public void MoveOn() => Index = NextOpen(Index + 1);
 
-    // #398: back from the login, a question already graded is not asked again
-    public void SkipGraded()
-    {
-        if (!IsDone && outcomes[Index] is not null)
-        {
-            MoveOn();
-        }
-    }
-
     // The first question from here not answered yet, or the end.
     private int NextOpen(int from)
     {

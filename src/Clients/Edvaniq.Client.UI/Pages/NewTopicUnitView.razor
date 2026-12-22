@@ -11,7 +11,7 @@
    topic and puts its way on into AfterDone. *@
 
 @* A new element for each step, read out as new. *@
-@if (State is not ViewState.Gone and not ViewState.SignedOut)
+@if (State is not ViewState.Opening and not ViewState.Gone and not ViewState.SignedOut)
 {
     <p class="unit-step" tabindex="-1" @key="StepText" @ref="stepText">@StepText</p>
 }
@@ -19,6 +19,7 @@
 <div class="quiz-status" role="status">
     @switch (State)
     {
+        case ViewState.Opening:
         case ViewState.LoadingChecks:
             <Loading Text="@FeedbackTexts.NewTopicUnit.LoadingChecks" />
             break;
@@ -52,7 +53,7 @@
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.BackToTopics" />
         break;
     case ViewState.Questions:
-        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow
+        <QuestionSteps Run="run!" TopicId="TopicId" Documents="documents" FocusOnShow="!reopened"
                        Resume="resume" Draft="Draft" OnMoved="MovedAsync" OnGone="Gone" />
         break;
     case ViewState.NoChecks:
@@ -67,7 +68,10 @@
     case ViewState.Done:
         <section class="unit-done" aria-labelledby="unit-done-heading">
             <h2 id="unit-done-heading" tabindex="-1" @ref="doneHeading">@FeedbackTexts.NewTopicUnit.Done</h2>
-            <p class="unit-summary-line">@(result!.SummaryShown ? FeedbackTexts.NewTopicUnit.SummaryRead : FeedbackTexts.NewTopicUnit.SummaryMissing)</p>
+            @if (result!.SummaryShown is { } shown)
+            {
+                <p class="unit-summary-line">@(shown ? FeedbackTexts.NewTopicUnit.SummaryRead : FeedbackTexts.NewTopicUnit.SummaryMissing)</p>
+            }
             <p class="unit-tally"><strong>@TallyText</strong></p>
             <p>@FeedbackTexts.NewTopicUnit.DoneHint</p>
         </section>
@@ -100,14 +104,18 @@
 
     private readonly CancellationTokenSource life = new();
     private DocumentLookup documents = default!;
-    private Guid? loaded;
+    private (Guid Topic, Guid? Session)? loaded;
 
     private SummaryState summary = SummaryState.Pending;
-    private bool summaryShown;
+    private bool? summaryShown;
     private bool onChecks;
 
-    // Every call to check-questions makes new attempts: one per unit, again only after a failure. A retry after a timeout
-    // that got through at the server leaves its attempts open, they just stay unanswered.
+    // Looking for check questions begun before a reload (#1164).
+    private bool opening;
+
+    // The page just loaded, nothing takes the focus.
+    private bool reopened;
+
     private bool loadingChecks;
 
     // The button stays while the call it started runs, and keeps the focus.
@@ -117,6 +125,7 @@
     private CallProblem? checksTrace;
     private QuestionRun? run;
     private QuestionDraft? resume;
+    private QuestionDraft? kept;
     private bool gone;
     private NewTopicUnitResult? result;
 
@@ -129,6 +138,7 @@
 
     private enum ViewState
     {
+        Opening,
         Summary,
         LoadingChecks,
         ChecksFailed,
@@ -142,6 +152,7 @@
     private ViewState State => this switch
     {
         { gone: true } => ViewState.Gone,
+        { opening: true } => ViewState.Opening,
         { result: not null } => ViewState.Done,
         { onChecks: false } => ViewState.Summary,
         { loadingChecks: true } => ViewState.LoadingChecks,
@@ -170,52 +181,80 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (loaded == TopicId)
+        if (loaded == (TopicId, SessionId))
         {
             return;
         }
 
-        // Another topic is another unit.
-        loaded = TopicId;
+        // Another topic or session is another unit.
+        loaded = (TopicId, SessionId);
         summary = SummaryState.Pending;
-        summaryShown = onChecks = loadingChecks = gone = false;
+        summaryShown = null;
+        onChecks = opening = reopened = loadingChecks = gone = false;
         checks = null;
         checksFailure = null;
         checksTrace = null;
         run = null;
-        resume = null;
+        resume = kept = null;
         result = null;
         if (Draft?.Take() is { Unit: { } unit } draft)
         {
-            await GoOnFromAsync(unit, draft.Question);
+            onChecks = true;
+            summaryShown = unit.SummaryShown;
+            kept = draft.Question;
+            await LoadChecksAsync();
+        }
+        else if (SessionId is { } session)
+        {
+            await ReopenAsync(session);
         }
     }
 
-    // Same attempts as before the login, new ones would count answered questions twice
-    private async Task GoOnFromAsync(UnitDraft unit, QuestionDraft? open)
+    // Straight to the open check question of a unit begun before, otherwise the summary.
+    private async Task ReopenAsync(Guid session)
     {
-        onChecks = true;
-        summaryShown = unit.SummaryShown;
-        checks = unit.Checks;
-        run = unit.Run;
-        resume = open;
-        result = unit.Result;
-        if (checks is null)
+        var unit = loaded;
+        opening = true;
+        CheckQuestions? begun;
+        try
         {
-            await LoadChecksAsync();
+            begun = await Checks.StartedAsync(TopicId, session, life.Token);
         }
-        else if (result is not null)
+        catch (OperationCanceledException)
         {
-            focusDone = true;
+            return;
         }
-        else if (run is null)
+
+        if (loaded != unit)
+        {
+            return;
+        }
+
+        opening = false;
+        if (begun is { Questions.Count: > 0 })
+        {
+            onChecks = reopened = true;
+            await ShowAsync(begun);
+        }
+    }
+
+    private async Task ShowAsync(CheckQuestions check)
+    {
+        checks = check;
+        if (!check.Ready || check.Questions.Count == 0)
         {
             focusNoChecks = true;
+            return;
         }
-        else
+
+        run = new QuestionRun(check.Questions.Select(question => new RunQuestion(question.Asked, question.Answered, question.Correct)));
+
+        // Only for the question still open, a sent one counts already
+        resume = !run.IsDone && kept is { } open && open.Asked.Id == run.Current.Id ? open with { Asked = run.Current } : null;
+        kept = null;
+        if (run.IsDone)
         {
-            run.SkipGraded();
-            await MovedAsync();
+            await FinishAsync(run.Tally, focus: !reopened);
         }
     }
 
@@ -302,16 +341,7 @@
             case { Result: CallResult.Ok, Value: { } check }:
                 // The card or the hint takes the focus from here.
                 focusStep = false;
-                checks = check;
-                if (check.Ready && check.Questions.Count > 0)
-                {
-                    run = new QuestionRun(check.Questions.Select(question => new RunQuestion(question)));
-                }
-                else
-                {
-                    focusNoChecks = true;
-                }
-
+                await ShowAsync(check);
                 break;
             case { Result: CallResult.NotFound }:
                 await Gone();
@@ -331,10 +361,10 @@
         }
     }
 
-    private async Task FinishAsync(QuizTally? check)
+    private async Task FinishAsync(QuizTally? check, bool focus = true)
     {
         result = new NewTopicUnitResult(summaryShown, check);
-        focusDone = true;
+        focusDone = focus;
         await OnFinished.InvokeAsync(result);
     }
 
@@ -348,7 +378,11 @@
     {
         if (onChecks && !gone && Services.GetService<SessionWatch>() is { Ended: true })
         {
-            Draft?.Keep(new UnitDraft(summaryShown, checks, run, result));
+            Draft?.Keep(new UnitDraft(summaryShown));
+            if (kept is not null)
+            {
+                Draft?.Keep(kept);
+            }
         }
 
         life.Cancel();

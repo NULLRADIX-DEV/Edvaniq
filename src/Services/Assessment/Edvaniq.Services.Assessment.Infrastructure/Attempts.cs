@@ -3,11 +3,17 @@ using Edvaniq.Services.Assessment.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.Services.Assessment.Infrastructure;
 
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them.
 internal sealed class Attempts(AssessmentDbContext db) : IAttempts
 {
+    private const int DuplicateKey = 1062;
+    private const int Deadlock = 1213;
+    private const int DeadlockRetries = 2;
+
     public Task<bool> AsksTopicAsync(Guid topicId, CancellationToken cancellationToken) =>
         db.KnownTopics.AnyAsync(topic => topic.TopicId == topicId && !topic.Hidden, cancellationToken);
 
@@ -81,6 +87,50 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
             .ThenByDescending(last => last.Id)
             .Take(limit)
             .Select(last => new Mistake(last.QuestionId, last.TopicId, last.Id, last.AnsweredAt, last.SavedAsCardAt != null))];
+    }
+
+    public async Task<IReadOnlyList<(Attempt Attempt, Question Question)>?> ChecksOfAsync(
+        Guid sessionId, Guid topicId, CancellationToken cancellationToken)
+    {
+        var checks = db.Attempts.Where(attempt => attempt.SessionId == sessionId && attempt.TopicId == topicId && attempt.CheckPosition != null);
+
+        // Checked first, a set saved in between would look empty otherwise
+        if (!await checks.AnyAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        var rows = await db.AskedQuestions(checks)
+            .AsNoTracking()
+            .OrderBy(row => row.Attempt.CheckPosition)
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(row => (row.Attempt, row.Question))];
+    }
+
+    public async Task<bool> TryAddChecksAsync(IReadOnlyList<Attempt> checks, CancellationToken cancellationToken)
+    {
+        for (var retries = 0; ; retries++)
+        {
+            db.Attempts.AddRange(checks);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is MySqlException { Number: DuplicateKey } duplicate
+                && duplicate.Message.Contains(AssessmentDbContext.CheckIndex, StringComparison.Ordinal))
+            {
+                db.ChangeTracker.Clear();
+                return false;
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is MySqlException { Number: Deadlock } && retries < DeadlockRetries)
+            {
+                // MySQL rolled the whole save back
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
     public void Add(Attempt attempt) => db.Attempts.Add(attempt);

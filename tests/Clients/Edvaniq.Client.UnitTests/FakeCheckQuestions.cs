@@ -9,6 +9,14 @@ internal sealed class FakeCheckQuestions : ICheckQuestions
 
     public List<(Guid TopicId, Guid? SessionId)> Started { get; } = [];
 
+    // What the session already has, null for nothing begun or a failed call.
+    public CheckQuestions? Begun { get; set; }
+
+    public List<(Guid TopicId, Guid SessionId)> LookedFor { get; } = [];
+
+    // While set, looking for begun questions waits until the test opens it.
+    public TaskCompletionSource? BegunGate { get; set; }
+
     // While set, every start waits until the test opens it.
     public TaskCompletionSource? Gate { get; set; }
 
@@ -19,6 +27,17 @@ internal sealed class FakeCheckQuestions : ICheckQuestions
     }
 
     public FakeCheckQuestions Start(CheckQuestions checks) => Start(CallOutcome<CheckQuestions>.Ok(checks));
+
+    public async Task<CheckQuestions?> StartedAsync(Guid topicId, Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        LookedFor.Add((topicId, sessionId));
+        if (BegunGate is not null)
+        {
+            await BegunGate.Task;
+        }
+
+        return Begun;
+    }
 
     public async Task<CallOutcome<CheckQuestions>> StartAsync(Guid topicId, Guid? sessionId, CancellationToken cancellationToken = default)
     {

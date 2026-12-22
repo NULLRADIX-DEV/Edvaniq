@@ -32,6 +32,9 @@ public sealed class Attempt : IOwnedByUser
     // The block's quiz the question belongs to (#393), null for one asked on its own.
     public Guid? QuizId { get; private set; }
 
+    // The place in its set of check questions (#1164), null for any other attempt.
+    public int? CheckPosition { get; private set; }
+
     // UTC.
     public DateTime AskedAt { get; private set; }
 
@@ -72,6 +75,16 @@ public sealed class Attempt : IOwnedByUser
         attempt.QuizId = quiz.Id;
         return attempt;
     }
+
+    // EF inserts by id, ascending ids keep parallel sets from deadlocking (#1164).
+    public static IReadOnlyList<Attempt> AskChecks(IReadOnlyCollection<Question> questions, Guid topicId, DateTime askedAt, Guid sessionId) =>
+        [.. questions.Zip(questions.Select(_ => Guid.NewGuid()).Order(), (question, id) => (question, id)).Select((check, position) =>
+        {
+            var attempt = Ask(check.question, topicId, askedAt, sessionId);
+            attempt.Id = check.id;
+            attempt.CheckPosition = position;
+            return attempt;
+        })];
 
     public static bool IsOption(Question question, int option) => option >= 0 && option < question.Options.Count;
 
