@@ -28,7 +28,7 @@ Ein committetes Secret ist verbrannt. Wechsle den Wert sofort beim Anbieter oder
 
 ## Wie geprüft wird
 
-Bei jedem Pull Request und jedem Push auf `main` durchsucht der CI-Job `secret-scan` die ganze Git-History, Merge-Commits eingeschlossen, mit [gitleaks](https://github.com/gitleaks/gitleaks), und ein Fund macht die CI rot. Die `.gitleaks.toml` nimmt die Standardregeln und findet zusätzlich private Schlüssel als blankes Base64, Connection Strings mit einem Passwort ab 8 Zeichen und Adressen mit Benutzer und Passwort. Sie verbietet auch öffentliche IPv4-Adressen, weil Server-Adressen nicht ins Repo gehören. Private Netze, Loopback und die Adressen für Doku-Beispiele sind erlaubt. Vor jedem Scan prüft der Job mit erfundenen Secrets, dass die Regeln noch anschlagen.
+Bei jedem Pull Request und jedem Push auf `main` durchsucht der CI-Job `secret-scan` die ganze Git-History, Merge-Commits eingeschlossen, mit [gitleaks](https://github.com/gitleaks/gitleaks), und ein Fund macht die CI rot. Die `.gitleaks.toml` nimmt die Standardregeln und findet zusätzlich private Schlüssel als blankes Base64, Connection Strings mit Passwort und Adressen mit Benutzer und Passwort. Sie verbietet auch öffentliche IPv4-Adressen, weil Server-Adressen nicht ins Repo gehören. Private Netze, Loopback und die Adressen für Doku-Beispiele sind erlaubt. Vor jedem Scan prüft der Job mit erfundenen Secrets, dass die Regeln noch anschlagen.
 
 Funde aus der Zeit vor dem Scan stehen mit ihrem Fingerprint in `.gitleaksignore`. Ein neuer Fund kommt dort nie hinein. Entferne stattdessen den Wert, und wechsle ihn, wenn es ein Secret war.
 
@@ -42,4 +42,6 @@ dotnet publish src/Clients/Edvaniq.Web -c Release -o out           # alles, was 
 gitleaks dir --redact out                                          # … durchsuchen
 ```
 
-Ob ein Service beim Start etwas ausplaudert, zeigt ein Kanarienwert. Starte ihn mit `ConnectionStrings__planningdb="...;Password=CANARY_123"`, und durchsuche danach die Logs nach `CANARY`.
+Bevor die CI Images veröffentlicht, sucht sie auch in ihnen: in jeder Schicht, in der Konfiguration und in den Texten der Assemblies, auch in denen für den Browser. Danach startet sie jeden Prozess aus `deploy/compose.yml` mit erfundenen Secrets und ohne erreichbare Nachbarn. Taucht einer der Werte in einem Log oder einer Antwort auf, ist der Lauf rot. Er nennt dann die Einstellung, nie den Wert. Ein neues Secret trägst du dafür in `deploy/canary.py` ein.
+
+Mit der KI spricht nur das Backend. Ein Architekturtest wird rot, sobald ein Projekt unter `src/Clients` eine KI-Bibliothek oder einen Service erreicht oder einen KI-Anbieter nennt.
