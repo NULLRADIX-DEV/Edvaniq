@@ -252,6 +252,20 @@ public sealed class HttpSessionsTests
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
 
+    // #402: Planning fills it only when asked for the session, everywhere else it is missing or null
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("\"topicRemoved\":null,", false)]
+    [InlineData("\"topicRemoved\":true,", true)]
+    public async Task TopicRemoved_IsOnlyWhatPlanningSays(string field, bool expected)
+    {
+        var body = string.Concat("{", field, Body().Trim().AsSpan(1));
+
+        var outcome = await Sessions([], Answer(HttpStatusCode.OK, body)).GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome.Value!.TopicRemoved);
+    }
+
     [Fact]
     public async Task NoConnection_Fails()
     {

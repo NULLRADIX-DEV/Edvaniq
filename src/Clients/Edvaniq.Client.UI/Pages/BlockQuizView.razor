@@ -90,6 +90,10 @@
     [Parameter]
     public RenderFragment? AfterDone { get; set; }
 
+    // #402: the topic or its questions are gone, the session runner finds out why
+    [Parameter]
+    public EventCallback OnTopicGone { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private DocumentLookup documents = default!;
     private (Guid Topic, Guid Block)? loaded;
@@ -199,6 +203,10 @@
 
         openFailure = outcome.Result is CallResult.SignedOut or CallResult.NotReady or CallResult.NotFound ? outcome.Result : CallResult.Failed;
         loadTrace = outcome.TraceId;
+        if (openFailure == CallResult.NotFound)
+        {
+            await OnTopicGone.InvokeAsync();
+        }
     }
 
     private async Task MovedAsync()
@@ -215,11 +223,12 @@
         await OnFinished.InvokeAsync(run!.Tally);
     }
 
-    private void Gone()
+    private Task Gone()
     {
         run = null;
         poolTooSmall = false;
         openFailure = CallResult.NotFound;
+        return OnTopicGone.InvokeAsync();
     }
 
     public void Dispose()

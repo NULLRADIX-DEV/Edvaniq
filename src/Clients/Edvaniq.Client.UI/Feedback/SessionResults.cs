@@ -9,6 +9,7 @@ public static class SessionResults
     {
         { Completed: false } => SessionResult.Cancelled,
         { Answered: <= 0 } => SessionResult.NoQuestions,
+        _ when report.Correct >= report.Answered => SessionResult.AllRight,
         _ when report.Correct * 10 >= report.Answered * 9 => SessionResult.VeryGood,
         _ when report.Correct * 10 >= report.Answered * 7 => SessionResult.Good,
         _ when report.Correct * 10 >= report.Answered * 4 => SessionResult.Mixed,

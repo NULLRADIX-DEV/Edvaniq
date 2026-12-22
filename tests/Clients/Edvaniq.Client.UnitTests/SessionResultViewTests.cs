@@ -95,6 +95,14 @@ public sealed class SessionResultViewTests : BunitContext
         gate.SetResult();
     }
 
+    [Fact]
+    public void AllRight_SaysSo()
+    {
+        var page = Render(Ok(Report(correct: 5)));
+
+        Assert.Equal("Stark, alles richtig.", page.Find(".session-result-title").TextContent);
+    }
+
     // AC2 of #406: while waiting counts and next step show, the mastery never as a number
     [Fact]
     public void Waiting_ShowsCountsAndLoading_NoMastery()
@@ -161,7 +169,9 @@ public sealed class SessionResultViewTests : BunitContext
 
     // Thresholds of docs/ux-texts.md at their edges.
     [Theory]
-    [InlineData(true, 10, 10, SessionResult.VeryGood)]
+    [InlineData(true, 5, 5, SessionResult.AllRight)]
+    [InlineData(true, 1, 1, SessionResult.AllRight)]
+    [InlineData(true, 10, 10, SessionResult.AllRight)]
     [InlineData(true, 10, 9, SessionResult.VeryGood)]
     [InlineData(true, 10, 8, SessionResult.Good)]
     [InlineData(true, 10, 7, SessionResult.Good)]
