@@ -12,4 +12,8 @@ internal sealed class FakeAccountProfile(string? name = null) : IAccountProfile
         Asked.Add(account);
         return Task.FromResult(name);
     }
+
+    public int Forgotten { get; private set; }
+
+    public void Forget() => Forgotten++;
 }

@@ -17,7 +17,7 @@ public sealed class CookiePageTests(WebShell shell)
 
     private static readonly string[] SignedInPages =
     [
-        "/", "/systemstatus", "/themen", "/themen/verzeichnis", "/lernziele", "/lernziele/neu", "/plan", "/einstellungen",
+        "/", "/systemstatus", "/themen", "/themen/verzeichnis", "/lernziele", "/lernziele/neu", "/plan", "/einstellungen", "/einstellungen/konto-loeschen",
     ];
 
     [Fact]

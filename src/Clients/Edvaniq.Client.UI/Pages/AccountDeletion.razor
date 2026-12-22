@@ -1,0 +1,16 @@
+@page "/einstellungen/konto-loeschen"
+@attribute [Authorize]
+
+<PageTitle>Konto löschen – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.Deletion.Heading</h1>
+
+@* Only the browser can delete, the prerender just waits. *@
+@if (RendererInfo.IsInteractive)
+{
+    <AccountDeletionView />
+}
+else
+{
+    <PageLoading />
+}

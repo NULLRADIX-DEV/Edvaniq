@@ -7,7 +7,7 @@ public sealed class ThirdPartyTests(WebShell shell)
 {
     public static readonly string[] PublicPages =
     [
-        "/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu",
+        "/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung",
         "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", "/there-is-no-such-page",
     ];
 

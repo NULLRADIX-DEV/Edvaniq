@@ -25,7 +25,7 @@ public sealed class ContentSecurityPolicyTests(WebShell shell)
         "/lernziele",
         "/lernziele/neu",
         "/plan",
-        "/einstellungen",
+        "/einstellungen", "/einstellungen/konto-loeschen",
         "/systemstatus",
     ];
 

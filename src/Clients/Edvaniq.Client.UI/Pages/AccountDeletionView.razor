@@ -1,0 +1,101 @@
+@implements IDisposable
+@inject AccountDeletionFlow Flow
+
+<Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.Deletion.WhatGoes" class="deletion-warning">
+    <ul>
+        @foreach (var item in FeedbackTexts.Deletion.Items)
+        {
+            <li>@item</li>
+        }
+    </ul>
+    <p>@FeedbackTexts.Deletion.Consequences</p>
+    <p>@FeedbackTexts.Deletion.NewAccount</p>
+</Notice>
+
+<form class="deletion-form" @onsubmit="DeleteAsync" novalidate>
+    <TextField @ref="passwordField" Id="deletion-password" Label="@FeedbackTexts.Deletion.PasswordLabel"
+               Hint="@FeedbackTexts.Deletion.PasswordHint" Value="@password" ValueChanged="value => password = value"
+               Error="@passwordError" Immediate="true" Required="true"
+               type="password" name="current-password" autocomplete="current-password" />
+
+    @* Always there, else a screen reader stays silent. *@
+    <div role="alert">
+        @switch (Flow.Last?.Result)
+        {
+            case AccountDeletionResult.TeamAccount:
+                <Notice Kind="NoticeKind.Warning" class="deletion-team"><p>@(Flow.Last.Message ?? FeedbackTexts.Deletion.TeamAccount)</p></Notice>
+                break;
+            case AccountDeletionResult.Locked:
+                <Notice Kind="NoticeKind.Warning" class="deletion-locked"><p>@(Flow.Last.Message ?? FeedbackTexts.Deletion.Locked)</p></Notice>
+                break;
+            case AccountDeletionResult.Refused:
+                <Notice Kind="NoticeKind.Error" class="deletion-refused">
+                    <p>@FeedbackTexts.Deletion.Refused</p>
+                    <RequestId Value="@Flow.Last.TraceId" />
+                </Notice>
+                break;
+            case AccountDeletionResult.Unknown:
+                <Notice Kind="NoticeKind.Warning" class="deletion-unclear">
+                    <p>@FeedbackTexts.Deletion.Unclear</p>
+                    <RequestId Value="@Flow.Last.TraceId" />
+                </Notice>
+                break;
+        }
+    </div>
+
+    @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+    <button type="submit" class="button">@(Flow.Running ? FeedbackTexts.Deletion.Deleting : FeedbackTexts.Deletion.Confirm)</button>
+</form>
+
+@* Gone once the request is out, there is nothing left to cancel. *@
+@if (!Flow.Running)
+{
+    <p><a class="deletion-cancel" href="einstellungen">@FeedbackTexts.Deletion.Cancel</a></p>
+}
+
+@code {
+    private TextField? passwordField;
+    private string password = "";
+    private bool missing;
+    private bool disposed;
+
+    private string? passwordError =>
+        missing ? FeedbackTexts.Deletion.PasswordMissing
+        : Flow.Last is { Result: AccountDeletionResult.PasswordInvalid } refusal ? refusal.Message ?? FeedbackTexts.Deletion.PasswordInvalid
+        : null;
+
+    protected override void OnInitialized() => Flow.Changed += Update;
+
+    private async Task DeleteAsync()
+    {
+        if (Flow.Running)
+        {
+            return;
+        }
+
+        missing = password.Length == 0;
+        if (!missing)
+        {
+            // Out of the field and the component as soon as it is on its way.
+            var confirmed = password;
+            password = "";
+            await Flow.StartAsync(confirmed);
+        }
+
+        if (passwordError is not null && !disposed && passwordField is not null)
+        {
+            StateHasChanged();
+            await passwordField.FocusAsync();
+        }
+    }
+
+    private void Update() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        disposed = true;
+        password = "";
+        Flow.Changed -= Update;
+        Flow.Seen();
+    }
+}

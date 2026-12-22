@@ -1,0 +1,9 @@
+.deletion-section {
+    margin-top: var(--space-6);
+}
+
+.deletion-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}

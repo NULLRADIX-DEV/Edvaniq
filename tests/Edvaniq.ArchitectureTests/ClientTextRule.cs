@@ -25,6 +25,7 @@ internal static class ClientTextRule
         "SectionSource.Text",
 
         // sentences of the services
+        "AccountDeletionOutcome.Message",
         "CallOutcome.FieldErrors",
         "CallOutcome.Messages",
         "CallProblem.Limit",
@@ -37,6 +38,7 @@ internal static class ClientTextRule
         "TopicSummary.FailureReason",
 
         // fixed values, versions and trace ids
+        "AccountDeletionOutcome.TraceId",
         "AskedQuestion.Type",
         "BlockQuizQuestion.Type",
         "CallOutcome.TraceId",

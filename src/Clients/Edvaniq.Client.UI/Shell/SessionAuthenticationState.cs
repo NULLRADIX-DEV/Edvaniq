@@ -27,6 +27,15 @@ public sealed class SessionAuthenticationState(IWebSession session, Drafts? draf
         return state;
     }
 
+    // The login is over for sure, no need to ask the host.
+    public void End()
+    {
+        drafts?.Claim(null);
+        watch?.Reset();
+        state = Task.FromResult(SignedOut);
+        NotifyAuthenticationStateChanged(state);
+    }
+
     private async Task<AuthenticationState> LoadAsync()
     {
         var account = await session.AccountAsync();
