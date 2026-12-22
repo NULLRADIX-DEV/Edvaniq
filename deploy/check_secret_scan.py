@@ -31,6 +31,7 @@ def texts():
         "a client secret": f"BackendToken__ClientSecret={word}",
     }, {
         "a placeholder": "Server=db;User ID=planning;Password={password};Database=planningdb",
+        "a placeholder in an address": "mysql://planning:{password}@db:3306/planningdb",
         "an address without a password": "https://edvaniq.example.org:8080/planning",
     }
 

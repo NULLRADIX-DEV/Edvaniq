@@ -43,6 +43,6 @@ keywords = ["password", "pwd"]
 [[rules]]
 id = "url-password"
 description = "Address with user and password"
-regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@"'<>]{1,60}:([^\s:/@"'<>]{4,})@[a-z0-9]'''
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@"'<>]{1,60}:([^\s:/@"'<>{}]{4,})@[a-z0-9]'''
 secretGroup = 1
 keywords = ["://"]
