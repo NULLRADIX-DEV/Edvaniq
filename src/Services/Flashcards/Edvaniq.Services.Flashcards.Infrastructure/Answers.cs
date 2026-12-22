@@ -12,6 +12,9 @@ internal sealed class Answers(FlashcardsDbContext db) : IAnswers
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
 
+    // The card was deleted in the meantime.
+    private const int NoReferencedRow = 1452;
+
     public Task<Card?> FindCardAsync(Guid cardId, CancellationToken cancellationToken) =>
         db.Cards.FirstOrDefaultAsync(card => card.Id == cardId, cancellationToken);
 
@@ -39,5 +42,5 @@ internal sealed class Answers(FlashcardsDbContext db) : IAnswers
     }
 
     private static bool IsConflict(DbUpdateException exception) =>
-        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey or Deadlock };
+        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey or Deadlock or NoReferencedRow };
 }

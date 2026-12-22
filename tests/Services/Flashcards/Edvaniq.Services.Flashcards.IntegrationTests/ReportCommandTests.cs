@@ -49,6 +49,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         await FlagAsync(alice, pair[0].Id);
         var listed = pair.Single(card => card.Id == pair.Min(entry => entry.Id));
         var other = pair.Single(card => card.Id != listed.Id);
+        var version = Stored(other.Id).Version;
 
         var before = (await RunAsync("reports", "list")).Output;
         var (exitCode, output, error) = await RunAsync("reports", "done", $"{other.Id}");
@@ -60,6 +61,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.DoesNotContain($"{listed.Id:D}", after, StringComparison.Ordinal);
         Assert.All(pair, card => Assert.NotNull(Stored(card.Id).ReportHandledAt));
         Assert.All(pair, card => Assert.NotNull(Stored(card.Id).FlaggedAt));
+        Assert.All(pair, card => Assert.Equal(version + 1, Stored(card.Id).Version));
     }
 
     [Fact]

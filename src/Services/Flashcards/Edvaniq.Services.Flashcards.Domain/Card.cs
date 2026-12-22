@@ -54,6 +54,12 @@ public sealed class Card : IOwnedByUser
 
     public int NextReviewNumber => ReviewCount + 1;
 
+    // Set aside by the user until they take it up again.
+    public bool Suspended { get; private set; }
+
+    // Goes up with every change. Of two changes at once the later one looks again.
+    public int Version { get; private set; }
+
     private CardMemory? Memory =>
         Stability is { } stability && Difficulty is { } difficulty && LastReviewOn is { } lastReview
             ? new CardMemory(stability, difficulty, lastReview)
@@ -91,6 +97,7 @@ public sealed class Card : IOwnedByUser
         // Fsrs never goes below a day, but a forgotten card comes back today.
         DueOn = rating == CardRating.Again ? today : today.AddDays(Fsrs.IntervalDays(memory));
         ReviewCount++;
+        Version++;
     }
 
     // A typo looks like a new question, so every changed text starts over.
@@ -104,6 +111,26 @@ public sealed class Card : IOwnedByUser
 
         (Front, Back) = (front, back);
         (Stability, Difficulty, LastReviewOn, DueOn) = (null, null, null, null);
+        Version++;
+    }
+
+    // The same question under another topic keeps its history.
+    public void MoveTo(Guid topicId)
+    {
+        if (topicId != TopicId)
+        {
+            TopicId = topicId;
+            Version++;
+        }
+    }
+
+    public void SetSuspended(bool suspended)
+    {
+        if (suspended != Suspended)
+        {
+            Suspended = suspended;
+            Version++;
+        }
     }
 
     // Only the first flag counts, false if the card already has one.
@@ -116,6 +143,7 @@ public sealed class Card : IOwnedByUser
 
         FlaggedAt = Microseconds.Of(now);
         ReportReason = reason;
+        Version++;
         return true;
     }
 }
