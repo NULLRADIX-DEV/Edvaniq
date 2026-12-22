@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Domain;
+using Edvaniq.SharedKernel;
 
 namespace Edvaniq.Services.Flashcards.Domain;
 
@@ -38,6 +39,21 @@ public sealed class Card : IOwnedByUser
     // The same for the two directions of one card, null for a card with one direction.
     public Guid? PairId { get; private set; }
 
+    // What FSRS remembers, all null until the first review.
+    public double? Stability { get; private set; }
+
+    public double? Difficulty { get; private set; }
+
+    public DateOnly? LastReviewOn { get; private set; }
+
+    // The study day it is due from. Null is a new card, due right away.
+    public DateOnly? DueOn { get; private set; }
+
+    private CardMemory? Memory =>
+        Stability is { } stability && Difficulty is { } difficulty && LastReviewOn is { } lastReview
+            ? new CardMemory(stability, difficulty, lastReview)
+            : null;
+
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
         new(id, ownerId, topicId, front, back, createdAt, null);
 
@@ -50,5 +66,28 @@ public sealed class Card : IOwnedByUser
             new(Guid.NewGuid(), ownerId, topicId, front, back, createdAt, pairId),
             new(Guid.NewGuid(), ownerId, topicId, back, front, createdAt, pairId),
         ];
+    }
+
+    public void Review(CardRating rating, DateTime utcNow)
+    {
+        var today = StudyDay.Of(utcNow);
+        var memory = Fsrs.Review(Memory, rating, today);
+        (Stability, Difficulty, LastReviewOn) = memory;
+
+        // Fsrs never goes below a day, but a forgotten card comes back today.
+        DueOn = rating == CardRating.Again ? today : today.AddDays(Fsrs.IntervalDays(memory));
+    }
+
+    // A typo looks like a new question, so every changed text starts over.
+    public void ChangeText(string front, string back)
+    {
+        (front, back) = (front.Trim(), back.Trim());
+        if (front == Front.Trim() && back == Back.Trim())
+        {
+            return;
+        }
+
+        (Front, Back) = (front, back);
+        (Stability, Difficulty, LastReviewOn, DueOn) = (null, null, null, null);
     }
 }

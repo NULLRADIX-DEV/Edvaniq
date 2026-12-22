@@ -17,6 +17,14 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
     public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
 
+    // Own cards that may be learned. Without a known, shown topic a card pauses.
+    public IQueryable<Card> LearnableCards =>
+        Cards.Where(card => KnownTopics.Any(topic => topic.TopicId == card.TopicId && !topic.Hidden));
+
+    // New cards and those whose day has come.
+    public IQueryable<Card> DueCards(DateOnly studyDay) =>
+        LearnableCards.Where(card => card.DueOn == null || card.DueOn <= studyDay);
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var card = modelBuilder.Entity<Card>();
@@ -24,6 +32,7 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         card.Property(entry => entry.Front).HasMaxLength(Card.FrontMaxLength);
         card.Property(entry => entry.Back).HasMaxLength(Card.BackMaxLength);
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
+        card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
 
         var topic = modelBuilder.Entity<KnownTopic>();
         topic.HasKey(entry => entry.TopicId);

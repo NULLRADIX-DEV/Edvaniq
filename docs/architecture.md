@@ -387,9 +387,11 @@ Planning, Assessment, Flashcards und LearningEngine übernehmen den Stand gleich
 
 Eine Karte legt der Nutzer mit `POST /cards` zu einem seiner Themen an. Ob das Thema ihm gehört, fragt Flashcards bei Knowledge nach (`GET /topics/{id}`), mit dem Token des Nutzers. Ein fremdes oder unbekanntes Thema ergibt 404, ein ausgeblendetes 409. Antwortet Knowledge nicht, kommt 503, und gespeichert wird nichts. Auf `TopicsChanged` allein verlässt sich Flashcards dabei nicht, weil es Themen von vor seinem Start daraus nicht unbedingt kennt.
 
-Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). Es gilt immer der neuere Stand: Ein älteres `TopicsChanged` ändert ein so gemerktes Thema nicht, und eine Antwort, die ein neueres Ereignis überholt hat, holt ein entferntes Thema nicht zurück. Verschwindet ein Thema später, bleiben die eigenen Karten des Nutzers erhalten. Mit `UserDeleted` gehen sie wie alles andere.
+Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). Es gilt immer der neuere Stand: Ein älteres `TopicsChanged` ändert ein so gemerktes Thema nicht, und eine Antwort, die ein neueres Ereignis überholt hat, holt ein entferntes Thema nicht zurück. Verschwindet ein Thema später oder blendet der Nutzer es aus, bleiben seine eigenen Karten samt Verlauf erhalten, pausieren aber. Kommt das Thema zurück, geht es mit ihrem alten Verlauf weiter. Mit `UserDeleted` gehen sie wie alles andere.
 
 Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im selben Speichern. Jede wird für sich gelernt, die gemeinsame `PairId` hält fest, dass sie zusammengehören.
+
+Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
 
 ## Fragen in Assessment
 
