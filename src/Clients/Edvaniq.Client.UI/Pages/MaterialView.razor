@@ -554,6 +554,8 @@ else if (FixedGoal is null && goals is [var only])
         {
             if (await RefreshAsync(everything: true, life.Token))
             {
+                // the first poll can run right away, a limit there is a pause and no failed load
+                loading = false;
                 StartFollowing();
             }
         }

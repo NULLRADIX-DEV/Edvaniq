@@ -45,6 +45,10 @@
                     <ConnectionProblem Title="@FeedbackTexts.CardList.TopicLoadFailed" Problem="@problem" />
                 }
             </div>
+            @if (CanAdd)
+            {
+                <p><NewCardLink TopicId="TopicId" Name="@Name" /></p>
+            }
             @if (failed || next is not null || pressed)
             {
                 <StateActions ActionText="@(failed ? FeedbackTexts.Connection.Retry : FeedbackTexts.CardList.More)" OnAction="MoreAsync" />
@@ -86,6 +90,10 @@
 
     [Parameter]
     public int Suspended { get; set; }
+
+    // Not to a hidden topic
+    [Parameter]
+    public bool CanAdd { get; set; }
 
     // Null for cards of every origin
     [Parameter]

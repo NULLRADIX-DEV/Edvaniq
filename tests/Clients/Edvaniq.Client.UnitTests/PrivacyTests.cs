@@ -96,7 +96,9 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains(
             "Karteikarten speichert Edvaniq in deinem Konto, mit Frage, Antwort, Erklärung und der Stelle in deinem Material. "
             + "Der KI-Dienst erstellt sie aus deinem Material, oder du speicherst eine falsch beantwortete Frage als Karte. "
-            + "Löschst du das Material, löscht Edvaniq auch die Karten daraus.",
+            + "Löschst du das Material, löscht Edvaniq auch die Karten daraus. "
+            + "Karten, die du selbst schreibst, gehen nicht an den KI-Dienst. "
+            + "Löschst du Material und fällt damit ihr Thema weg, entscheidest du, ob sie bleiben.",
             text);
     }
 
