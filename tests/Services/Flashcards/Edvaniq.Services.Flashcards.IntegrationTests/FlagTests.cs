@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Application;
@@ -50,6 +51,40 @@ public sealed class FlagTests(ServiceFactory service) : IClassFixture<ServiceFac
 
         Assert.Equal(first, Stored(card.Id).FlaggedAt);
         Assert.Single(Sent(card.Id));
+    }
+
+    // #477: the reason is optional and stays here, the event has no field for it.
+    [Theory]
+    [InlineData("{\"reason\":\"wrong\"}", ReportReason.Wrong)]
+    [InlineData("{\"reason\":\"inappropriate\"}", ReportReason.Inappropriate)]
+    [InlineData("{\"reason\":null}", null)]
+    [InlineData("{}", null)]
+    public async Task Reason_IsStored_AndASecondFlagKeepsIt(string body, ReportReason? expected)
+    {
+        var alice = NewUser("alice");
+        var card = await AddCardAsync(alice);
+
+        Assert.Equal(HttpStatusCode.NoContent, await FlagAsync(alice, card.Id, body));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagAsync(alice, card.Id, "{\"reason\":\"wrong\"}"));
+
+        Assert.Equal(expected, Stored(card.Id).ReportReason);
+        Assert.Single(Sent(card.Id));
+    }
+
+    [Theory]
+    [InlineData("spam")]
+    [InlineData("0")]
+    [InlineData("Wrong")]
+    [InlineData("")]
+    public async Task UnknownReason_IsInvalid_AndFlagsNothing(string reason)
+    {
+        var alice = NewUser("alice");
+        var card = await AddCardAsync(alice);
+
+        Assert.Equal(HttpStatusCode.BadRequest, await FlagAsync(alice, card.Id, JsonSerializer.Serialize(new { reason })));
+
+        Assert.Null(Stored(card.Id).FlaggedAt);
+        Assert.Empty(Sent(card.Id));
     }
 
     // Both show the same content, each has records of its own in LearningEngine.
@@ -110,10 +145,11 @@ public sealed class FlagTests(ServiceFactory service) : IClassFixture<ServiceFac
         return pair;
     }
 
-    private async Task<HttpStatusCode> FlagAsync(string user, Guid cardId)
+    private async Task<HttpStatusCode> FlagAsync(string user, Guid cardId, string? body = null)
     {
         using var client = ClientFor(user);
-        using var response = await client.PostAsync($"/cards/{cardId}/flag", null, TestContext.Current.CancellationToken);
+        using var content = body is null ? null : new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync($"/cards/{cardId}/flag", content, TestContext.Current.CancellationToken);
         return response.StatusCode;
     }
 

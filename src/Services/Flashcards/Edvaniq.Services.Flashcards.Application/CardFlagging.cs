@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Flashcards.Contracts;
+using Edvaniq.Services.Flashcards.Domain;
 
 using Microsoft.Extensions.Logging;
 
@@ -12,7 +13,7 @@ public sealed partial class CardFlagging(
     private const int Tries = 5;
 
     // False for a card the user doesn't have
-    public async Task<bool> FlagAsync(Guid cardId, CancellationToken cancellationToken)
+    public async Task<bool> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken)
     {
         for (var attempt = 1; attempt <= Tries; attempt++)
         {
@@ -23,7 +24,7 @@ public sealed partial class CardFlagging(
             }
 
             var now = time.GetUtcNow().UtcDateTime;
-            var flagged = found.Where(card => card.Flag(now)).ToList();
+            var flagged = found.Where(card => card.Flag(now, reason)).ToList();
             foreach (var card in flagged)
             {
                 outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, card.FlaggedAt!.Value));

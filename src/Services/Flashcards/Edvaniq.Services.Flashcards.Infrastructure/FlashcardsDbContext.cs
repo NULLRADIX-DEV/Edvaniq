@@ -36,6 +36,7 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
         // Two flags at once: the later one updates no row and sends no second ItemFlagged.
         card.Property(entry => entry.FlaggedAt).IsConcurrencyToken();
+        card.Property(entry => entry.ReportReason).HasConversion<string>().HasMaxLength(16);
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
         card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
 

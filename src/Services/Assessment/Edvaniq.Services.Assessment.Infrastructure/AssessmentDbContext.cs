@@ -78,6 +78,7 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
         // Two flags at once: the later one updates no row and sends no second ItemFlagged.
         question.Property(entry => entry.FlaggedAt).IsConcurrencyToken();
+        question.Property(entry => entry.ReportReason).HasConversion<string>().HasMaxLength(16);
 
         var attempt = modelBuilder.Entity<Attempt>();
         attempt.Property(entry => entry.Id).ValueGeneratedNever();

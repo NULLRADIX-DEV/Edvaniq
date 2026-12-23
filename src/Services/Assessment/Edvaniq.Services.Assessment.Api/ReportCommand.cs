@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Edvaniq.Services.Assessment.Application;
+using Edvaniq.Services.Assessment.Domain;
 using Edvaniq.Services.Assessment.Infrastructure;
 
 namespace Edvaniq.Services.Assessment.Api;
@@ -62,7 +63,7 @@ internal static partial class ReportCommand
         {
             await output.WriteLineAsync();
             await output.WriteLineAsync(
-                $"question {report.QuestionId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC");
+                $"question {report.QuestionId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, reason: {Name(report.Reason)}");
             await output.WriteLineAsync($"  {Line(report.Text)}");
             foreach (var (index, option) in report.Options.Index())
             {
@@ -77,6 +78,13 @@ internal static partial class ReportCommand
     // Generated text must not steer the operator's terminal.
     private static string Line(string text) =>
         string.Concat(text.Select(character => char.IsControl(character) ? ' ' : character));
+
+    private static string Name(ReportReason? reason) => reason switch
+    {
+        ReportReason.Wrong => "wrong",
+        ReportReason.Inappropriate => "inappropriate",
+        _ => "not given",
+    };
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The reports command failed")]
     private static partial void LogFailed(ILogger logger, Exception exception);

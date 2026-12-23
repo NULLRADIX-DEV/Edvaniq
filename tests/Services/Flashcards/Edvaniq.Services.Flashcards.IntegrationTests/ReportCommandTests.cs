@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 using Edvaniq.Services.Flashcards.Api;
 using Edvaniq.Services.Flashcards.Application;
@@ -25,7 +26,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         var ofAlice = await service.AddCardAsync(alice, front, back);
         var ofBob = await service.AddCardAsync(bob);
         var unflagged = await service.AddCardAsync(alice);
-        await FlagAsync(alice, ofAlice.Id);
+        await FlagAsync(alice, ofAlice.Id, "wrong");
         await FlagAsync(bob, ofBob.Id);
 
         var (exitCode, output, error) = await RunAsync("reports", "list");
@@ -33,7 +34,8 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal((ReportCommand.Ok, ""), (exitCode, error));
         var flaggedAt = Stored(ofAlice.Id).FlaggedAt!.Value;
         Assert.Contains(
-            $"card {ofAlice.Id:D} flagged {flaggedAt:yyyy-MM-dd HH:mm:ss} UTC, written by the user, text not shown", output, StringComparison.Ordinal);
+            $"card {ofAlice.Id:D} flagged {flaggedAt:yyyy-MM-dd HH:mm:ss} UTC, reason: wrong, written by the user, text not shown", output, StringComparison.Ordinal);
+        Assert.Contains($"card {ofBob.Id:D} flagged {Stored(ofBob.Id).FlaggedAt:yyyy-MM-dd HH:mm:ss} UTC, reason: not given,", output, StringComparison.Ordinal);
         Assert.True(output.IndexOf($"{ofAlice.Id:D}", StringComparison.Ordinal) < output.IndexOf($"{ofBob.Id:D}", StringComparison.Ordinal));
         string[] hidden = [alice, bob, front, back, $"{ofAlice.TopicId:D}", $"{unflagged.Id:D}"];
         Assert.All(hidden, value => Assert.DoesNotContain(value, output, StringComparison.OrdinalIgnoreCase));
@@ -144,11 +146,11 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
 
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";
 
-    private async Task FlagAsync(string user, Guid cardId)
+    private async Task FlagAsync(string user, Guid cardId, string? reason = null)
     {
         using var client = service.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
-        using var response = await client.PostAsync($"/cards/{cardId}/flag", null, TestContext.Current.CancellationToken);
+        using var response = await client.PostAsJsonAsync($"/cards/{cardId}/flag", new { reason }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 

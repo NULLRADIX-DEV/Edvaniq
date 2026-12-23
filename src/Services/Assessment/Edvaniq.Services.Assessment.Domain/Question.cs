@@ -63,6 +63,9 @@ public sealed class Question : IOwnedByUser
     // Set when its user flags it, a flagged question is never asked again
     public DateTime? FlaggedAt { get; private set; }
 
+    // #477: why it was flagged, null if the user gave no reason
+    public ReportReason? ReportReason { get; private set; }
+
     // #477: when the team was done with the report, null while it is open
     public DateTime? ReportHandledAt { get; private set; }
 
@@ -147,8 +150,8 @@ public sealed class Question : IOwnedByUser
     // A second card from the same question keeps the first time.
     public void MarkSavedAsCard(DateTime savedAt) => SavedAsCardAt ??= DateTime.SpecifyKind(savedAt, DateTimeKind.Utc);
 
-    // True only for the first flag, a later one keeps the first time
-    public bool Flag(DateTime now)
+    // True only for the first flag, a later one keeps the first time and reason
+    public bool Flag(DateTime now, ReportReason? reason = null)
     {
         if (FlaggedAt is not null)
         {
@@ -156,6 +159,7 @@ public sealed class Question : IOwnedByUser
         }
 
         FlaggedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc);
+        ReportReason = reason;
         return true;
     }
 

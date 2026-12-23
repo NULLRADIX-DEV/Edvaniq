@@ -19,9 +19,16 @@ internal static class CardEndpoints
 
         app.MapPost("/cards", CreateAsync);
 
-        // No reason in the body, the event has no field for one.
-        app.MapPost("/cards/{id:guid}/flag", async (Guid id, CardFlagging flagging, CancellationToken cancellationToken) =>
-            await flagging.FlagAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
+        // The reason stays in this service, the event has no field for one.
+        app.MapPost("/cards/{id:guid}/flag", async (Guid id, FlagRequest? request, CardFlagging flagging, CancellationToken cancellationToken) =>
+        {
+            if (!FlagRequest.TryGetReason(request, out var reason))
+            {
+                return FlagRequest.Invalid();
+            }
+
+            return await flagging.FlagAsync(id, reason, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        });
 
         return app;
     }

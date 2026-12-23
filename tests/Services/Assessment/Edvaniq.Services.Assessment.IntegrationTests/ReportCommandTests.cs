@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 
 using Edvaniq.Services.Assessment.Api;
 using Edvaniq.Services.Assessment.Application;
@@ -26,7 +27,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         var ofAlice = await AddAsync(alice);
         var ofBob = await AddAsync(bob);
         var unflagged = await AddAsync(alice);
-        await FlagAsync(alice, ofAlice.Id);
+        await FlagAsync(alice, ofAlice.Id, "inappropriate");
         await FlagAsync(bob, ofBob.Id);
 
         var (exitCode, output, error) = await RunAsync("reports", "list");
@@ -37,7 +38,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.Contains(
             string.Join(
                 Environment.NewLine,
-                $"question {ofAlice.Id:D} flagged {flaggedAt:yyyy-MM-dd HH:mm:ss} UTC",
+                $"question {ofAlice.Id:D} flagged {flaggedAt:yyyy-MM-dd HH:mm:ss} UTC, reason: inappropriate",
                 $"  {ofAlice.Text}",
                 "  [ ] drei",
                 "  [x] vier",
@@ -45,6 +46,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
                 "  made by: simulated, questions-1"),
             output,
             StringComparison.Ordinal);
+        Assert.Contains($"question {ofBob.Id:D} flagged {Stored(ofBob.Id).FlaggedAt:yyyy-MM-dd HH:mm:ss} UTC, reason: not given", output, StringComparison.Ordinal);
         Assert.True(output.IndexOf($"{ofAlice.Id:D}", StringComparison.Ordinal) < output.IndexOf($"{ofBob.Id:D}", StringComparison.Ordinal));
         Assert.DoesNotContain($"{unflagged.Id:D}", output, StringComparison.Ordinal);
     }
@@ -181,11 +183,11 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         return question;
     }
 
-    private async Task FlagAsync(string user, Guid questionId)
+    private async Task FlagAsync(string user, Guid questionId, string? reason = null)
     {
         using var client = service.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
-        using var response = await client.PostAsync($"/questions/{questionId}/flag", null, Cancel);
+        using var response = await client.PostAsJsonAsync($"/questions/{questionId}/flag", new { reason }, Cancel);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
