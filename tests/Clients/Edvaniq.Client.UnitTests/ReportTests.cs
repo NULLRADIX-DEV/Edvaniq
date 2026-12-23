@@ -56,6 +56,23 @@ public sealed class ReportTests : BunitContext
     }
 
     [Theory]
+    [InlineData(false, "Wir prüfen sie. Bis dahin blenden wir sie aus. Du kannst das nicht zurücknehmen.")]
+    [InlineData(true, "Wir prüfen sie. Bis dahin blenden wir sie aus, auch die Gegenrichtung. Du kannst das nicht zurücknehmen.")]
+    public void Card_HasItsOwnWords_AndNamesTheOtherDirection(bool bothDirections, string consequence)
+    {
+        var button = Render<ReportButton>(parameters => parameters
+            .Add(report => report.Kind, ReportKind.Card)
+            .Add(report => report.BothDirections, bothDirections)
+            .Add(report => report.Send, _ => Task.FromResult(CallOutcome<bool>.Ok(true))));
+        Assert.Equal("Karte melden", button.Find(".report-open").GetAttribute("aria-label"));
+
+        button.Find(".report-open").Click();
+
+        Assert.Equal("Was stimmt mit dieser Karte nicht?", button.Find(".report-heading").TextContent);
+        Assert.Contains(consequence, button.Find(".report").TextContent);
+    }
+
+    [Theory]
     [InlineData("wrong", ReportReason.Wrong)]
     [InlineData("inappropriate", ReportReason.Inappropriate)]
     [InlineData("none", null)]

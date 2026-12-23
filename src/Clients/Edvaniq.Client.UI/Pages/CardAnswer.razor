@@ -1,0 +1,70 @@
+@implements IDisposable
+
+@* What's behind a card: the answer, then explanation and source if there are any. *@
+<div class="card-answer">
+    @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Card.Answer</text>)
+    <CardTextView Text="Card.Back" HeadingOffset="Level" />
+    @if (Card.Explanation is { } explanation)
+    {
+        @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Card.Explanation</text>)
+        <CardTextView Text="explanation" HeadingOffset="Level" />
+    }
+    @if (Card.Source is { } source)
+    {
+        @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Sources.Heading</text>)
+        <SourceView Lookup="Documents" DocumentId="source.DocumentId" SectionId="source.SectionId" PageFrom="@place?.PageFrom" PageTo="@place?.PageTo" />
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private CardSource? asked;
+    private DocumentSectionInfo? place;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    // The headings of the parts, one below the card's own
+    [Parameter]
+    public int Level { get; set; } = 4;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Card.Source == asked)
+        {
+            return;
+        }
+
+        asked = Card.Source;
+        place = null;
+        if (asked is not { } source)
+        {
+            return;
+        }
+
+        try
+        {
+            // Only adds the page, the source opens without it too
+            var outcome = await Sections.ListAsync(source.DocumentId, life.Token);
+            if (asked == source)
+            {
+                place = outcome.Value?.FirstOrDefault(section => section.SectionId == source.SectionId);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -10,9 +10,10 @@ public sealed class DocumentLookup(ILearningMaterial material)
 
     public async Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListAsync(CancellationToken cancellationToken)
     {
-        documents ??= material.ListDocumentsAsync(cancellationToken);
-        var outcome = await documents;
-        if (outcome.Result != CallResult.Ok)
+        // Several cards share the call, one that closes only stops waiting
+        var call = documents ??= material.ListDocumentsAsync(CancellationToken.None);
+        var outcome = await call.WaitAsync(cancellationToken);
+        if (outcome.Result != CallResult.Ok && documents == call)
         {
             documents = null;
         }

@@ -1,0 +1,8 @@
+.card-answer {
+    overflow-wrap: anywhere;
+}
+
+.card-answer ::deep .card-part {
+    margin: var(--space-3) 0 var(--space-2);
+    font-size: 1rem;
+}
