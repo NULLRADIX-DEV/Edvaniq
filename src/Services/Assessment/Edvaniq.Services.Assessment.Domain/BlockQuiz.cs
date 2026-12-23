@@ -2,10 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Assessment.Domain;
 
-// The fixed questions of the quiz of one block of Planning's plan (#393). Made on the first call and the same on every
-// later one, so a session broken off and started again on the block only gets the questions not answered yet. Its
-// questions are attempts with this QuizId. BlockId is only a reference, Assessment never checks it: with the owner it
-// is the key, so someone else's block id only ever gives the caller their own quiz.
+// The fixed questions of a block, the same on every call. Nobody checks the block id.
 public sealed class BlockQuiz : IOwnedByUser
 {
     private BlockQuiz(Guid id, string ownerId, Guid blockId, Guid topicId, DateTime createdAt)
@@ -23,6 +20,10 @@ public sealed class BlockQuiz : IOwnedByUser
 
     public Guid BlockId { get; private set; }
 
+    // A block has at most one of each.
+    public BlockQuizKind Kind { get; private set; }
+
+    // Empty for a review, each attempt names its own topic.
     public Guid TopicId { get; private set; }
 
     // UTC.
@@ -32,9 +33,19 @@ public sealed class BlockQuiz : IOwnedByUser
     // questions than asked for. Null for quizzes from before.
     public bool? PoolTooSmall { get; private set; }
 
+    public static BlockQuiz CreateReview(string ownerId, Guid blockId, DateTime createdAt) =>
+        new(Guid.CreateVersion7(createdAt), ownerId, blockId, Guid.Empty, createdAt) { Kind = BlockQuizKind.Review };
+
     public static BlockQuiz Create(string ownerId, Guid blockId, Guid topicId, DateTime createdAt, bool poolTooSmall = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(ownerId);
         return new BlockQuiz(Guid.CreateVersion7(createdAt), ownerId, blockId, topicId, createdAt) { PoolTooSmall = poolTooSmall };
     }
+}
+
+// Stored by name.
+public enum BlockQuizKind
+{
+    Topic,
+    Review,
 }

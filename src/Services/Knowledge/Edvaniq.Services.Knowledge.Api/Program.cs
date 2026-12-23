@@ -46,6 +46,7 @@ app.UseAuthorization();
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
 app.MapTopicEndpoints();
 app.MapDocumentTopicEndpoints();
+app.MapRemovedTopicEndpoints();
 
 app.Run();
 

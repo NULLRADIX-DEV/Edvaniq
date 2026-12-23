@@ -50,7 +50,7 @@ public sealed class AnswerTests(ServiceFactory service) : IClassFixture<ServiceF
 
         Assert.Equal(["answers"], body.EnumerateObject().Select(property => property.Name));
         Assert.Equal(
-            new[] { "answerId", "answeredAt", "correct", "topicId" }.Order(StringComparer.Ordinal),
+            new[] { "answerId", "answeredAt", "correct", "kind", "topicId" }.Order(StringComparer.Ordinal),
             body.GetProperty("answers")[0].EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 
