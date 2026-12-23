@@ -88,6 +88,9 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
         // Two answers at once: the later one updates no row and gets the stored answer instead.
         attempt.Property(entry => entry.Answered).IsConcurrencyToken();
+
+        // An answer and the end of its short test at once: the later one starts over.
+        attempt.Property(entry => entry.Finished).IsConcurrencyToken();
         attempt.HasIndex(entry => entry.OwnerId);
 
         // One set of check questions per session and topic (#1164). Null positions never collide.

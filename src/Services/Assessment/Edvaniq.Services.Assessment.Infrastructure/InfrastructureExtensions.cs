@@ -28,6 +28,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<BlockQuizOpener>();
         builder.Services.AddScoped<ReviewQuizOpener>();
         builder.Services.AddScoped<PlacementQuizOpener>();
+        builder.Services.AddScoped<PlacementQuizAnswers>();
         builder.Services.AddScoped<WeaknessQuiz>();
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
