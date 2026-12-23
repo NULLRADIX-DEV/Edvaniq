@@ -1,0 +1,17 @@
+.start-access {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+/* a flex item never gets narrower than its longest word on its own */
+.start-access .button {
+    max-width: 100%;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+}
+
+/* Forced colors drop the background, the border keeps the shape of a button. */
+.start-access .button:not(.button-secondary) {
+    border: 2px solid transparent;
+}

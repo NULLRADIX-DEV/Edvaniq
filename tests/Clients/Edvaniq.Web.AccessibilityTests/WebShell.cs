@@ -81,6 +81,21 @@ public sealed class WebShell : IAsyncLifetime
         }
     }
 
+    // only the prerendered page, the browser runs no script
+    public async Task<IPage> OpenWithoutScriptAsync(string path, int width)
+    {
+        var context = await browser!.NewContextAsync(new BrowserNewContextOptions
+        {
+            ViewportSize = new ViewportSize { Width = width, Height = 800 },
+            Locale = "de-DE",
+            JavaScriptEnabled = false,
+            ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(Address + path);
+        return page;
+    }
+
     // A page that wants a login, opened by a team member who has signed in. The login goes to the web host from the
     // page's own browser context, so the context keeps the session cookie for the page.
     // A prepare step runs before the page loads, to intercept what the page asks for.

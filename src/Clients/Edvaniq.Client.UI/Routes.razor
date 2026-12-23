@@ -9,6 +9,17 @@
                 <PageLoading />
             </Authorizing>
         </AuthorizeRouteView>
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        @* no focus on the first load, the skip link has to stay the first stop *@
+        @if (!RendererInfo.IsInteractive || HasLeftFirstPage(routeData))
+        {
+            <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        }
     </Found>
 </Router>
+
+@code {
+    private Type? firstPage;
+    private bool left;
+
+    private bool HasLeftFirstPage(RouteData route) => left |= route.PageType != (firstPage ??= route.PageType);
+}

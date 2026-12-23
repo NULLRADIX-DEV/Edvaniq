@@ -1,11 +1,11 @@
 @page "/"
 
-<PageTitle>Start – Edvaniq</PageTitle>
-
-<h1>Start</h1>
-
 <AuthorizeView>
     <Authorized>
+        <PageTitle>Start – Edvaniq</PageTitle>
+
+        <h1>Start</h1>
+
         @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
         @if (RendererInfo.IsInteractive)
         {
@@ -20,7 +20,7 @@
         }
     </Authorized>
     <NotAuthorized>
-        <p>Edvaniq ist noch im Aufbau. Bald planst du hier deine Lernziele und siehst, was heute dran ist.</p>
+        <StartPage />
     </NotAuthorized>
 </AuthorizeView>
 

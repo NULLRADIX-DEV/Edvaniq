@@ -44,7 +44,7 @@ public sealed class ReflowTests(WebShell shell)
         """;
 
     private static readonly string[] Public =
-        ["/registrieren", "/konto/bestaetigen", "/login", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source"];
+        ["/", "/registrieren", "/konto/bestaetigen", "/login", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source"];
 
     private static readonly string[] SignedIn = ["/lernziele/neu", "/lernziele", "/themen", "/themen/verzeichnis", "/einstellungen", "/einstellungen/konto-loeschen"];
 
