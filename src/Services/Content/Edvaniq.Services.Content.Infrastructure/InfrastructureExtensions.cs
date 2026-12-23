@@ -38,6 +38,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
+        builder.Services.AddSingleton<ReportDecisionRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportDecisionRetention>());
         builder.Services.AddScoped<ITopicOutlines, TopicOutlines>();
         builder.Services.AddFileStore();
         builder.Services.AddScoped<StoredFiles>();

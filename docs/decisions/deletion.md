@@ -76,11 +76,11 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 | gelöschter Nutzer (`DeletedUser`) | jeder Service mit Messaging | Hash der Nutzer-ID, Zeitpunkt | 30 Tage |
 | Vorgang einer Kontolöschung (`DeletionOperation`) | Identity | Nutzer-ID bis zur letzten Bestätigung, Hash, Zeitpunkte, Stand je Service | bis 30 Tage nach der letzten Bestätigung |
 | gelöschtes Dokument (`DeletedDocument`) | Knowledge, Assessment, Flashcards | Dokument-ID, Nutzer-ID, Zeitpunkt | bis zur Kontolöschung |
-| vom Team gelöschter Inhalt (`ReportDecision`) | Content, Assessment, Flashcards | Item-ID, bei Fehlerkarten in Flashcards auch die ID der Frage, Nutzer-ID, Entscheidung, Meldegrund, Zeitpunkte | bis zur Kontolöschung |
+| Entscheidung des Teams zu einer Meldung (`ReportDecision`) | Assessment, Content, Flashcards | Item-ID, Nutzer-ID, Entscheidung, Meldegrund, Zeitpunkte, in Flashcards auch Frage-ID und Dokument-ID | 30 Tage nach der Entscheidung. Hat das Team in Flashcards eine Karte aus einer falsch beantworteten Frage gelöscht, bleibt der Eintrag ohne Meldegrund und Zeitpunkte bis zur Löschung des Dokuments |
 | gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, die Wahl zu eigenen Karten, bei Planning dazu der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
 | gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
 
-Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto, nur der Vorgang in Identity behält sie bis zur letzten Bestätigung. Übrig bleibt dann der Hash in `DeletedUser` und im Vorgang, bis auch er abläuft.
+Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Eine offene Meldung hat keine Frist, sie steht am Item und bleibt, bis das Team entscheidet oder das Item gelöscht wird. Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto, nur der Vorgang in Identity behält sie bis zur letzten Bestätigung. Übrig bleibt dann der Hash in `DeletedUser` und im Vorgang, bis auch er abläuft.
 
 ## Gesendete Ereignisse
 
