@@ -4,7 +4,7 @@ using Edvaniq.Services.Content.Domain;
 
 namespace Edvaniq.Services.Content.Api;
 
-// A topic outline for a goal without material. POST asks, the worker writes, GET reads it.
+// Topic outlines for goals without material
 internal static class OutlineEndpoints
 {
     public const string AiPaused = "Themengerüste sind gerade pausiert. Versuch es später noch einmal.";
@@ -12,6 +12,16 @@ internal static class OutlineEndpoints
     public const string PlanningUnavailable = "Die Lernziele sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
     public const string NoWeeks = "Gib an, wie viele Wochen du Zeit hast, oder trag beim Lernziel einen Prüfungstermin ein.";
+
+    public const string NoGoal = "Wähle ein Lernziel.";
+
+    public const string LessonsPaused = "Lerntexte sind gerade pausiert. Versuch es später noch einmal.";
+
+    public const string NotReady = "Dieses Themengerüst ist noch nicht fertig oder gescheitert.";
+
+    public const string AlreadyConfirmed = "Dieses Themengerüst ist schon mit anderen Themen bestätigt.";
+
+    public const string GoalHasLessons = "Zu diesem Lernziel gibt es schon Lerntexte. Lösche sie, bevor du ein neues Themengerüst bestätigst.";
 
     public static IEndpointRouteBuilder MapOutlineEndpoints(this IEndpointRouteBuilder app)
     {
@@ -21,6 +31,63 @@ internal static class OutlineEndpoints
             await outlines.FindAsync(id, cancellationToken) is { } outline
                 ? Results.Ok(OutlineResponse.From(outline))
                 : Results.NotFound());
+
+        // The newest outline of a goal, so the page finds it again
+        outlines.MapGet("/", async (Guid? learningGoalId, ITopicOutlines outlines, CancellationToken cancellationToken) =>
+            learningGoalId is not { } goalId
+                ? Results.ValidationProblem(new Dictionary<string, string[]> { ["learningGoalId"] = [NoGoal] })
+                : await outlines.NewestAsync(goalId, cancellationToken) is { } outline
+                    ? Results.Ok(OutlineResponse.From(outline))
+                    : Results.NotFound());
+
+        // A used up daily quota doesn't matter here, the learning texts wait for it.
+        outlines.MapPut("/{id:guid}/confirmation", async (
+            Guid id,
+            OutlineConfirmationRequest request,
+            ITopicOutlines outlines,
+            IAiSwitch aiSwitch,
+            IAiBudget budget,
+            CancellationToken cancellationToken) =>
+        {
+            var check = OutlineConfirmation.Check(request.Topics);
+            if (check.Topics is not { } topics)
+            {
+                return Results.ValidationProblem(
+                    new Dictionary<string, string[]>(check.Errors),
+                    extensions: check.Code is { } code ? new Dictionary<string, object?> { ["code"] = code } : null);
+            }
+
+            // Repeating a confirmation starts nothing new, so it works while the AI is paused
+            if (await outlines.FindAsync(id, cancellationToken) is { Outline: { Status: OutlineStatus.Ready, ConfirmedAt: null } })
+            {
+                if (await aiSwitch.IsPausedAsync(cancellationToken))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: LessonsPaused);
+                }
+
+                if (await BudgetRefusal.OfAsync(budget, cancellationToken) is { } refused)
+                {
+                    return refused;
+                }
+            }
+
+            try
+            {
+                var (result, outline) = await outlines.ConfirmAsync(id, topics, cancellationToken);
+                return result switch
+                {
+                    OutlineConfirmResult.Confirmed => Results.Ok(OutlineResponse.From(outline!)),
+                    OutlineConfirmResult.NotReady => Conflict(NotReady, "notReady"),
+                    OutlineConfirmResult.AlreadyConfirmed => Conflict(AlreadyConfirmed, "alreadyConfirmed"),
+                    OutlineConfirmResult.GoalHasLessons => Conflict(GoalHasLessons, "goalHasLessons"),
+                    _ => Results.NotFound(),
+                };
+            }
+            catch (LearningGoalDeletedException)
+            {
+                return Results.NotFound();
+            }
+        });
 
         // Weeks sent along win, else the time to the exam of the goal counts.
         outlines.MapPost("/", async (
@@ -40,7 +107,7 @@ internal static class OutlineEndpoints
             var errors = new Dictionary<string, string[]>();
             if (request.LearningGoalId is not { } goalId || goalId == Guid.Empty)
             {
-                errors["learningGoalId"] = ["Wähle ein Lernziel."];
+                errors["learningGoalId"] = [NoGoal];
             }
 
             if (subject.Length is 0 or > TopicOutline.SubjectMaxLength)
@@ -114,7 +181,7 @@ internal static class OutlineEndpoints
             try
             {
                 var outline = await outlines.RequestAsync(found.Id, subject, goal, duration, cancellationToken);
-                return Results.Json(OutlineResponse.From(outline), statusCode: StatusCodes.Status202Accepted);
+                return Results.Json(OutlineResponse.From(new OutlineView(outline, [])), statusCode: StatusCodes.Status202Accepted);
             }
             catch (LearningGoalDeletedException)
             {
@@ -124,11 +191,17 @@ internal static class OutlineEndpoints
 
         return app;
     }
+
+    private static IResult Conflict(string title, string code) =>
+        Results.Problem(
+            statusCode: StatusCodes.Status409Conflict, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 }
 
 internal sealed record OutlineRequest(Guid? LearningGoalId, string? Subject, string? Goal, int? Weeks);
 
-// Status is pending, ready or failed. A failed one names code and text from the fixed list.
+internal sealed record OutlineConfirmationRequest(IReadOnlyList<ConfirmedTopic?>? Topics);
+
+// Topics are the confirmed ones once ConfirmedAt is set. Status is pending, ready or failed.
 internal sealed record OutlineResponse(
     Guid Id,
     Guid LearningGoalId,
@@ -143,23 +216,48 @@ internal sealed record OutlineResponse(
     string? Model,
     string? PromptVersion,
     DateTime CreatedAt,
-    DateTime? ReadyAt)
+    DateTime? ReadyAt,
+    DateTime? ConfirmedAt)
 {
-    public static OutlineResponse From(TopicOutline outline) => new(
+    public static OutlineResponse From(OutlineView view) => From(view.Outline, view.Lessons.ToDictionary(lesson => lesson.Position));
+
+    private static OutlineResponse From(TopicOutline outline, Dictionary<int, LessonState> lessons) => new(
         outline.Id,
         outline.LearningGoalId,
         outline.Subject,
         outline.Goal,
         outline.Weeks,
         outline.Status.ToString().ToLowerInvariant(),
-        [.. outline.TopicList().Select(topic => new OutlineTopicResponse(topic.Name, topic.Subtopics))],
+        [.. outline.TopicList().Select((topic, position) => new OutlineTopicResponse(
+            topic.Name, topic.Subtopics, Lesson.GenerationsFor(topic), LessonResponse.From(lessons.GetValueOrDefault(position))))],
         outline.FailureCode?.ToString(),
         outline.FailureReason,
         AiGenerated: true,
         outline.Model,
         outline.PromptVersion,
         outline.CreatedAt,
-        outline.ReadyAt);
+        outline.ReadyAt,
+        outline.ConfirmedAt);
 }
 
-internal sealed record OutlineTopicResponse(string Name, IReadOnlyList<string> Subtopics);
+// Generations is what the learning text and its questions take from the daily quota.
+internal sealed record OutlineTopicResponse(string Name, IReadOnlyList<string> Subtopics, int Generations, LessonResponse? Lesson);
+
+// Status is waiting, questions, ready or failed. WaitsFor is only set while waiting
+internal sealed record LessonResponse(
+    Guid DocumentId, string Status, string? WaitsFor, DateTime? StartsAt, string? FailureCode, string? FailureReason)
+{
+    public static LessonResponse? From(LessonState? lesson) => lesson is null ? null : new(
+        lesson.DocumentId,
+        lesson.Status switch
+        {
+            DocumentStatus.Uploaded => "waiting",
+            DocumentStatus.Analyzing => "questions",
+            DocumentStatus.Ready => "ready",
+            _ => "failed",
+        },
+        lesson.Status == DocumentStatus.Uploaded ? "turn" : null,
+        StartsAt: null,
+        lesson.FailureCode?.ToString(),
+        lesson.FailureReason);
+}

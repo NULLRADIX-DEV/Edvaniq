@@ -51,6 +51,7 @@ public sealed class Document : IOwnedByUser
         "Die Datei hat mehr als 100 Seiten. Teile sie in kleinere Dateien auf, etwa nach Kapiteln, und lade sie einzeln hoch.";
 
     // How many documents a learning goal may hold, every status counts until the document is deleted (#277).
+    // Learning texts don't count, their outline has its own limit.
     public const int MaxDocumentsPerGoal = 10;
 
     public const string GoalFull =
@@ -117,7 +118,6 @@ public sealed class Document : IOwnedByUser
 
     public bool IsFromFile => FileId is not null;
 
-    // Every document is material until synthetic ones come with M5.
     public DocumentOrigin Origin { get; private set; } = DocumentOrigin.Material;
 
     // When the worker read the text out of the file, UTC. Null for a pasted text and while the file waits for it.
