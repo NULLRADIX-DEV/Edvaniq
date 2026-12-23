@@ -19,6 +19,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+using FlaggedAnswers = Edvaniq.Services.Content.Infrastructure.Migrations.FlaggedAnswers;
+
 namespace Edvaniq.Services.Content.IntegrationTests;
 
 // #298: material is checked before any of it goes to the AI for topics. Unfit material fails with the reason of the
@@ -47,10 +49,11 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
     // AC1: unfit material fails with the reason the user reads, and nothing of it reaches the AI for topics.
     [Theory]
-    [InlineData("S12")]
-    [InlineData("S4")]
-    [InlineData("S10")]
-    public async Task FlaggedMaterial_FailsAsInappropriate_WithoutTopics(string code)
+    [InlineData("S12", "sexuelle Inhalte")]
+    [InlineData("S4", "sexuelle Inhalte")]
+    [InlineData("S10", "Hass gegen Menschen")]
+    [InlineData("S11", "Gewalt oder Selbstverletzung")]
+    public async Task FlaggedMaterial_FailsWithItsRule_WithoutTopics(string code, string rule)
     {
         using var client = ClientFor(NewUser());
         var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker(code)} am Ende.");
@@ -59,7 +62,12 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         var found = await client.GetFromJsonAsync<JsonElement>($"/documents/{id}", Cancel);
         Assert.Equal(("Failed", "Inappropriate"), (found.GetProperty("status").GetString(), found.GetProperty("failureCode").GetString()));
-        Assert.Equal(DocumentFailures.Inappropriate.Text, found.GetProperty("failureReason").GetString());
+        var reason = found.GetProperty("failureReason").GetString();
+        Assert.Equal(ModerationCheck.FailureOf([code]).Text, reason);
+        Assert.Contains(rule, reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(code, found.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(code == "S11", found.GetProperty("offersHelp").GetBoolean());
+        Assert.All(ChecksOf(id), answer => Assert.DoesNotContain(code, answer, StringComparison.OrdinalIgnoreCase));
         Assert.Empty(await ReportedAsync(id));
         Assert.Equal([ModerationCheck.Task], asked);
         Assert.Contains(service.Logs.Entries, entry => entry.EventName == "ModerationFlagged" && entry.Message.EndsWith(code, StringComparison.Ordinal));
@@ -104,6 +112,83 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Equal([ModerationCheck.Task, ContentAi.TopicsTask, ModerationCheck.Task], asked);
     }
 
+    // #1277: else retrying until the AI says safe gets the material through
+    [Fact]
+    public async Task FlaggedMaterial_Retried_StaysRejected_WithoutAskingAgain()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.");
+        await AnalyzeAsync(id);
+        using var retried = await client.PostAsync($"/documents/{id}/retry", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
+
+        await AnalyzeAsync(id);
+
+        Assert.Equal([ModerationCheck.Task], asked);
+        Assert.Equal(DocumentFailures.RejectedForHarm.Text, Stored(id).FailureReason);
+        Assert.Equal(["unsafe\nrule:harm"], ChecksOf(id));
+    }
+
+    // A row from before the migration
+    [Fact]
+    public async Task StoredAnswerWithACode_StillRejects()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.");
+        await AnalyzeAsync(id);
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().AiAnswers.IgnoreQueryFilters()
+                .Where(answer => answer.DocumentId == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(answer => answer.Answer, "unsafe\nS11"), Cancel);
+        }
+
+        using var retried = await client.PostAsync($"/documents/{id}/retry", null, Cancel);
+        await AnalyzeAsync(id);
+
+        Assert.Equal([ModerationCheck.Task], asked);
+        Assert.Equal((DocumentStatus.Failed, DocumentFailures.RejectedForHarm.Text), (Stored(id).Status, Stored(id).FailureReason));
+        Assert.Empty(await ReportedAsync(id));
+    }
+
+    [Fact]
+    public async Task Migration_DeletesOnlyFlaggedAnswers()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+        var document = Stored(id);
+        foreach (var (purpose, text) in new[]
+        {
+            (AiAttempt.Moderation, "\n\nsafe"), (AiAttempt.Moderation, "safe"), (AiAttempt.Moderation, "\n\nunsafe\nS11"),
+            (AiAttempt.Topics, "unsafe"),
+        })
+        {
+            db.AiAnswers.Add(AiAnswer.Of(document, $"{Guid.NewGuid():N}{Guid.NewGuid():N}", purpose, "test-1", "test", text, DateTime.UnixEpoch));
+        }
+
+        await db.SaveChangesAsync(Cancel);
+
+        await db.Database.ExecuteSqlRawAsync(FlaggedAnswers.DeleteFlagged, Cancel);
+
+        var left = Query(context => context.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).Select(answer => answer.Answer).ToList());
+        Assert.Equal(["\n\nsafe", "safe", "unsafe"], left.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task SafeMaterial_KeepsTheAnswerOfTheCheck()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson);
+
+        await AnalyzeAsync(id);
+
+        var kept = ChecksOf(id);
+        Assert.NotEmpty(kept);
+        Assert.All(kept, answer => Assert.Equal("safe", answer));
+    }
+
     // The local list catches a plain insult before any AI is asked.
     [Fact]
     public async Task InsultOfTheLocalList_FailsWithoutAskingTheAi()
@@ -115,6 +200,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         Assert.Equal(DocumentStatus.Failed, Stored(id).Status);
         Assert.Equal(FailureCode.Inappropriate, Stored(id).FailureCode);
+        Assert.Equal(DocumentFailures.RejectedForInsults.Text, Stored(id).FailureReason);
         Assert.Empty(asked);
         Assert.Empty(AttemptsOf(id));
     }
@@ -180,6 +266,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         await AnalyzeAsync(id);
 
         Assert.Equal((DocumentStatus.Failed, FailureCode.Inappropriate), (Stored(id).Status, Stored(id).FailureCode));
+        Assert.Equal(DocumentFailures.AiOutputRejected.Text, Stored(id).FailureReason);
         Assert.Empty(await ReportedAsync(id));
     }
 
@@ -196,6 +283,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         await Pools().FinishAsync(id, Cancel);
 
         Assert.Equal((DocumentStatus.Failed, FailureCode.Inappropriate), (Stored(id).Status, Stored(id).FailureCode));
+        Assert.Equal(DocumentFailures.AiOutputRejected.Text, Stored(id).FailureReason);
         Assert.Empty(await OutboxAsync<ItemsGenerated>(id));
         Assert.Empty(Query(db => db.QuestionPools.IgnoreQueryFilters().Where(pool => pool.DocumentId == id).ToList()));
     }
@@ -274,6 +362,10 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         using var scope = service.Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<ContentDbContext>());
     }
+
+    private List<string> ChecksOf(Guid id) =>
+        Query(db => db.AiAnswers.IgnoreQueryFilters()
+            .Where(answer => answer.DocumentId == id && answer.Purpose == AiAttempt.Moderation).Select(answer => answer.Answer).ToList());
 
     private async Task AnalyzeAsync(Guid id)
     {

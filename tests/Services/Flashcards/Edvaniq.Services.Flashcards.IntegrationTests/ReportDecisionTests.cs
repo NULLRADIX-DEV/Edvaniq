@@ -206,6 +206,63 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
     }
 
     [Fact]
+    public async Task Decisions_AreForgottenAfterThirtyDays_OpenReportsStay()
+    {
+        var (old, deleted, recent, open) = (
+            await service.AddGeneratedCardAsync(_alice), await service.AddGeneratedCardAsync(_alice),
+            await service.AddGeneratedCardAsync(_alice), await service.AddGeneratedCardAsync(_alice));
+        foreach (var (card, command) in new[] { (old, "release"), (deleted, "delete"), (recent, "release") })
+        {
+            await FlagAsync(card.Id);
+            await service.RunReportsAsync("reports", command, $"{card.Id}");
+        }
+
+        await FlagAsync(open.Id);
+        var limit = DateTime.UtcNow.AddDays(-ReportDecision.RetentionDays);
+        await DecidedAtAsync(old.Id, limit.AddHours(-1));
+        await DecidedAtAsync(deleted.Id, limit.AddHours(-1));
+        await DecidedAtAsync(recent.Id, limit.AddHours(1));
+
+        service.Services.GetRequiredService<ReportDecisionRetention>().RunOnce();
+
+        Assert.Empty(Decisions(old.Id));
+        Assert.Empty(Decisions(deleted.Id));
+        Assert.Single(Decisions(recent.Id));
+        Assert.NotNull(Stored(open.Id)!.FlaggedAt);
+        await FlagAsync(old.Id);
+        Assert.NotNull(Stored(old.Id)!.FlaggedAt);
+    }
+
+    [Fact]
+    public async Task DeletedMistakeCard_StaysAwayAfterThirtyDays_WithoutReasonAndTimes()
+    {
+        var (answer, id) = await DeletedMistakeAsync();
+        await DecidedAtAsync(id, DateTime.UtcNow.AddDays(-ReportDecision.RetentionDays).AddHours(-1));
+
+        // Twice, the emptied row must survive the next round too
+        service.Services.GetRequiredService<ReportDecisionRetention>().RunOnce();
+        service.Services.GetRequiredService<ReportDecisionRetention>().RunOnce();
+
+        var left = Assert.Single(Decisions(id));
+        Assert.Equal((answer.Question, answer.Document), (left.QuestionId, left.DocumentId));
+        Assert.Equal((null, null, null), (left.Reason, left.FlaggedAt, left.DecidedAt));
+        Assert.Equal(HttpStatusCode.Conflict, await SaveAsync(answer.Id));
+    }
+
+    [Fact]
+    public async Task DeletedMistakeCard_IsForgottenWithItsDocument_AndStillStaysAway()
+    {
+        var (answer, id) = await DeletedMistakeAsync();
+        var (_, other) = await DeletedMistakeAsync();
+
+        await DeliverAsync(new DocumentDeleted(_alice, answer.Document));
+
+        Assert.Empty(Decisions(id));
+        Assert.Single(Decisions(other));
+        Assert.Equal(HttpStatusCode.NotFound, await SaveAsync(answer.Id));
+    }
+
+    [Fact]
     public async Task DeletedMistakeCard_CannotBeSavedAgain()
     {
         var answer = service.Assessment.AddAnswer(_alice);
@@ -270,6 +327,31 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
     private static GeneratedItem Item(Guid documentId) =>
         new(Guid.NewGuid(), ItemKind.Card, documentId, Guid.NewGuid(), "simulated", "questions-9", null, new GeneratedCard("Was spaltet Licht?", "Wasser"));
 
+    private async Task<(AssessmentStub.Answered Answer, Guid Card)> DeletedMistakeAsync()
+    {
+        var answer = service.Assessment.AddAnswer(_alice);
+        Assert.Equal(HttpStatusCode.Created, await SaveAsync(answer.Id));
+        var id = Query(db => db.Cards.IgnoreQueryFilters().Single(card => card.QuestionId == answer.Question).Id);
+        await FlagAsync(id, "wrong");
+        Assert.Equal(ReportCommand.Ok, (await service.RunReportsAsync("reports", "delete", $"{id}")).ExitCode);
+        return (answer, id);
+    }
+
+    private async Task<HttpStatusCode> SaveAsync(Guid answerId)
+    {
+        using var client = Client();
+        using var response = await client.PostAsJsonAsync("/cards/from-answer", new { answerId }, Cancel);
+        return response.StatusCode;
+    }
+
+    private async Task DecidedAtAsync(Guid itemId, DateTime decidedAt)
+    {
+        using var scope = service.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>().ReportDecisions.IgnoreQueryFilters()
+            .Where(decision => decision.ItemId == itemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(decision => decision.DecidedAt, decidedAt), Cancel);
+    }
+
     private async Task FlagAsync(Guid cardId, string? reason = null)
     {
         using var client = Client();
@@ -309,7 +391,7 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
         db.ReportDecisions.Add(decision);
         card.Release();
         await db.SaveChangesAsync(Cancel);
-        return decision.DecidedAt;
+        return decision.DecidedAt!.Value;
     }
 
     // Like the old reports done left it.
@@ -321,11 +403,11 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
             .ExecuteUpdateAsync(update => update.SetProperty(card => card.ReportHandledAt, Seed.Now), Cancel);
     }
 
-    private async Task DeliverAsync(ItemsGenerated integrationEvent)
+    private async Task DeliverAsync<T>(T integrationEvent)
     {
         var id = Guid.NewGuid();
         await service.Services.GetRequiredService<InMemoryTransport>().PublishAsync(
-            new OutgoingMessage(EventRoute.For(typeof(ItemsGenerated)).Subject, id, JsonSerializer.Serialize(integrationEvent, JsonSerializerOptions.Web), null),
+            new OutgoingMessage(EventRoute.For(typeof(T)).Subject, id, JsonSerializer.Serialize(integrationEvent, JsonSerializerOptions.Web), null),
             Cancel);
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (Query(db => db.Set<InboxMessage>().Count(entry => entry.MessageId == id)) == 0)

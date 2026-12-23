@@ -48,6 +48,56 @@ internal sealed class FakeCards : ICards
         return this;
     }
 
+    private readonly Queue<CallOutcome<TodaysCards>> todays = new();
+    private readonly Queue<CallOutcome<ReviewedCard>> reviews = new();
+
+    public List<(Guid? Topic, int? Limit)> Listed { get; } = [];
+
+    public List<CardReview> Reviewed { get; } = [];
+
+    public Queue<TaskCompletionSource> ListGates { get; } = new();
+
+    public TaskCompletionSource? ReviewGate { get; set; }
+
+    public FakeCards Today(int remaining, params CardInfo[] cards) => Today(CallOutcome<TodaysCards>.Ok(new TodaysCards(cards, remaining)));
+
+    public FakeCards Today(CallOutcome<TodaysCards> outcome)
+    {
+        todays.Enqueue(outcome);
+        return this;
+    }
+
+    public FakeCards Review(CallOutcome<ReviewedCard> outcome)
+    {
+        reviews.Enqueue(outcome);
+        return this;
+    }
+
+    // Nothing due once the queue is empty
+    public async Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default)
+    {
+        Listed.Add((topicId, limit));
+        var outcome = todays.Count > 0 ? todays.Dequeue() : CallOutcome<TodaysCards>.Ok(new TodaysCards([], 0));
+        if (ListGates.Count > 0)
+        {
+            await ListGates.Dequeue().Task;
+        }
+
+        return outcome;
+    }
+
+    // Stores what was sent once the queue is empty
+    public async Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default)
+    {
+        Reviewed.Add(review);
+        if (ReviewGate is not null)
+        {
+            await ReviewGate.Task;
+        }
+
+        return reviews.Count > 0 ? reviews.Dequeue() : CallOutcome<ReviewedCard>.Ok(new ReviewedCard(review.Rating, review.Number + 1));
+    }
+
     public async Task<CallOutcome<SavedCard>> SaveAnswerAsync(Guid answerId, CancellationToken cancellationToken = default)
     {
         Saved.Add(answerId);
@@ -113,6 +163,46 @@ internal sealed class FakeCards : ICards
     {
         Moved.Add((card, topicId));
         return Task.FromResult(moves.Count > 0 ? moves.Dequeue() : CallOutcome<MovedCards>.Ok(new MovedCards(1)));
+    }
+
+    private readonly Queue<CallOutcome<CardInfo>> changes = new();
+    private readonly Queue<CallResult> deletions = new();
+
+    public List<(Guid CardId, EditedCard Card)> Edited { get; } = [];
+
+    public List<(Guid CardId, bool Suspended)> SuspensionsAsked { get; } = [];
+
+    public List<Guid> Deleted { get; } = [];
+
+    public FakeCards Change(CallOutcome<CardInfo> outcome)
+    {
+        changes.Enqueue(outcome);
+        return this;
+    }
+
+    // Every deletion after these works
+    public FakeCards Deletion(CallResult result)
+    {
+        deletions.Enqueue(result);
+        return this;
+    }
+
+    public Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default)
+    {
+        Edited.Add((cardId, card));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<CardInfo>> SuspendAsync(Guid cardId, bool suspended, CancellationToken cancellationToken = default)
+    {
+        SuspensionsAsked.Add((cardId, suspended));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(cardId);
+        return Task.FromResult(new CallOutcome<bool>(deletions.Count > 0 ? deletions.Dequeue() : CallResult.Ok));
     }
 
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)

@@ -13,6 +13,7 @@ public sealed class QuizRouteTests
     [Theory]
     [InlineData("/api/assessment/attempts", "/assessment/attempts")]
     [InlineData("/api/assessment/quizzes", "/assessment/quizzes")]
+    [InlineData("/api/assessment/quizzes/placement", "/assessment/quizzes/placement")]
     [InlineData("/api/assessment/check-questions", "/assessment/check-questions")]
     [InlineData($"/api/assessment/attempts/{Attempt}/answer", $"/assessment/attempts/{Attempt}/answer")]
     [InlineData($"/api/assessment/questions/{Attempt}/flag", $"/assessment/questions/{Attempt}/flag")]
@@ -35,9 +36,26 @@ public sealed class QuizRouteTests
         Assert.Equal(0, gateway.TokenRequests);
     }
 
+    [Fact]
+    public async Task PlacementLookup_KeepsItsQuery()
+    {
+        await using var gateway = await StubService.StartAsync("gateway-stub");
+        await using var web = new WebFactory(gateway.Address);
+        using var browser = web.CreateBrowser();
+        await LoginTests.LoginCookieAsync(browser);
+
+        using var response = await browser.GetAsync($"/api/assessment/quizzes/placement?learningGoalId={Attempt}", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var echo = (await response.Content.ReadFromJsonAsync<Echo>(TestContext.Current.CancellationToken))!;
+        Assert.Equal(("GET", "/assessment/quizzes/placement"), (echo.Method, echo.Path));
+        Assert.Equal($"?learningGoalId={Attempt}", echo.Query);
+    }
+
     [Theory]
     [InlineData("/api/assessment/attempts")]
     [InlineData("/api/assessment/quizzes")]
+    [InlineData("/api/assessment/quizzes/placement")]
     [InlineData("/api/assessment/check-questions")]
     [InlineData($"/api/assessment/attempts/{Attempt}/answer")]
     [InlineData($"/api/assessment/questions/{Attempt}/flag")]
@@ -84,6 +102,8 @@ public sealed class QuizRouteTests
     [InlineData("POST", "/api/content/topics/not-a-guid/summaries/short/flag")]
     [InlineData("GET", "/api/assessment/quizzes")]
     [InlineData("POST", "/api/assessment/quizzes/weaknesses")]
+    [InlineData("PUT", "/api/assessment/quizzes/placement")]
+    [InlineData("POST", "/api/assessment/quizzes/placement/more")]
     [InlineData("POST", $"/api/assessment/quizzes/{Attempt}")]
     [InlineData("GET", "/api/assessment/check-questions")]
     [InlineData("PUT", "/api/assessment/check-questions")]

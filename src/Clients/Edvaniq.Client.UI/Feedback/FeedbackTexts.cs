@@ -149,6 +149,65 @@ public static class FeedbackTexts
         }
     }
 
+    // #435: what the user can do with an open card
+    public static class CardEditing
+    {
+        public const string Edit = "Bearbeiten";
+
+        public const string EditCard = "Karte bearbeiten";
+
+        public const string Suspend = "Aussetzen";
+
+        public const string SuspendCard = "Karte aussetzen";
+
+        public const string Resume = "Wieder aufnehmen";
+
+        public const string ResumeCard = "Karte wieder aufnehmen";
+
+        public const string Delete = "Löschen";
+
+        public const string DeleteCard = "Karte löschen";
+
+        public const string Front = "Frage";
+
+        public const string Back = "Antwort";
+
+        public const string Explanation = "Erklärung";
+
+        public const string ExplanationHint = "Lässt du das Feld leer, verschwindet die Erklärung.";
+
+        public const string StartsAnew =
+            "Änderst du Frage oder Antwort, beginnt der Lernverlauf dieser Karte neu. Die Erklärung zählt nicht dazu.";
+
+        public const string PairStays = "Die Gegenrichtung bleibt, wie sie ist.";
+
+        public const string Save = "Speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Saved = "Die Karte ist gespeichert.";
+
+        public const string NotSaved = "Die Karte wurde nicht gespeichert.";
+
+        public const string SuspendedNow = "Die Karte ist ausgesetzt. Sie kommt erst wieder dran, wenn du sie wieder aufnimmst.";
+
+        public const string ResumedNow = "Die Karte ist wieder dabei.";
+
+        public const string NotChanged = "Das hat nicht geklappt.";
+
+        public const string AskDelete = "Diese Karte löschen?";
+
+        public const string DeleteConsequence = "Ihr Lernverlauf geht mit. Das lässt sich nicht rückgängig machen.";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Deleted = "Karte gelöscht.";
+
+        public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
+    }
+
     // #1218: the user's own cards whose topic was deleted
     public static class LooseCards
     {
@@ -429,6 +488,72 @@ public static class FeedbackTexts
         public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
 
         public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
+    }
+
+    // #443: learning the cards that are due
+    public static class LearnCards
+    {
+        public const string Heading = "Karten lernen";
+
+        public const string HeadingOf = "Karten zu „{0}“";
+
+        public const string Loading = "Karten werden geladen …";
+
+        public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
+
+        public const string OneLeft = "Noch 1 Karte";
+
+        public const string Left = "Noch {0} Karten";
+
+        public const string Front = "Frage";
+
+        public const string Reveal = "Antwort zeigen";
+
+        public const string Rate = "Wie gut wusstest du es?";
+
+        public const string Again = "Nochmal";
+
+        public const string Hard = "Schwer";
+
+        public const string Good = "Gut";
+
+        public const string Easy = "Leicht";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string NotSaved = "Deine Bewertung ist nicht angekommen.";
+
+        public const string NotSavedHint = "Wähl noch einmal, sie zählt nur einmal.";
+
+        public const string NextCard = "Nächste Karte";
+
+        public const string RoundDone = "Runde geschafft.";
+
+        public const string OneLearned = "Du hast 1 Karte gelernt.";
+
+        public const string Learned = "Du hast {0} Karten gelernt.";
+
+        public const string NoneLeft = "Keine Karte mehr übrig.";
+
+        public const string GoOn = "Weiter";
+
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
+        public const string AllDone = "Alles erledigt.";
+
+        public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";
+
+        public const string Enough = "Für heute genug.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder. Wenn du magst, lern jetzt schon weiter.";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+
+        public const string ToPlan = "Zum Tagesplan";
     }
 
     // Hints on the practice page around the question.
@@ -1581,6 +1706,88 @@ public static class FeedbackTexts
         public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
 
         public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
+    }
+
+    // #548: the user's own rating before the first answer.
+    public static class SelfAssessment
+    {
+        public const string Heading = "Vorwissen einschätzen";
+
+        public const string Intro =
+            "Wie gut kennst du diese Themen schon? Deine Einschätzung bestimmt, wo dein Lernstand anfängt. Danach zählen deine Antworten.";
+
+        public const string Voluntary = "Das ist freiwillig. Du kannst Themen auslassen und später hier weitermachen.";
+
+        public const string ScaleHeading = "So ist die Skala gemeint";
+
+        // From 1 to 5, in this order.
+        public static readonly IReadOnlyList<string> Levels =
+            ["noch nie gehört", "schon mal gehört", "teilweise verstanden", "gut verstanden", "sicher beherrscht"];
+
+        public const string OpenHeading = "Noch nicht eingeschätzt";
+
+        public const string RatedHeading = "Schon eingeschätzt";
+
+        public const string AddedHeading = "Neu dazugekommen";
+
+        public const string TopicsHeading = "Deine Themen";
+
+        public const string LockedHeading = "Hier zählen jetzt deine Antworten";
+
+        public const string NotRated = "keine Einschätzung";
+
+        public const string Save = "Speichern";
+
+        public const string SaveAndNext = "Speichern und weiter";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Skip = "Überspringen";
+
+        public const string Next = "Weiter";
+
+        public const string StillNew = "Einige Themen sind ganz neu. Edvaniq versucht es gleich noch einmal.";
+
+        public const string NotYet =
+            "Einige Themen sind ganz neu und ließen sich noch nicht speichern. Deine Auswahl bleibt stehen, versuch es gleich noch einmal.";
+
+        public const string NowLocked = "Bei diesen Themen zählen schon deine Antworten, deine Auswahl ist dort nicht gespeichert:";
+
+        public const string TopicsGone = "Diese Themen gibt es nicht mehr:";
+
+        public const string SaveFailed = "Deine Einschätzung ließ sich gerade nicht speichern.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
+
+        public const string Kept = "Deine Einschätzung ist noch nicht gespeichert. Sie bleibt hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Auswahl von vorhin ist noch da. Prüf sie und speichere sie.";
+
+        public const string LeaveHint = "Deine Einschätzung ist noch nicht gespeichert.";
+
+        public const string Analyzing = "Eine Analyse läuft noch. Neue Themen erscheinen hier von selbst.";
+
+        public const string Added = "Neue Themen sind dazugekommen. Sie stehen am Ende der Liste.";
+
+        public const string Waiting = "Deine Themen entstehen gerade.";
+
+        public const string WaitingHint = "Sobald sie da sind, erscheinen sie hier von selbst.";
+
+        public const string Slow = "Die Analyse dauert länger als sonst.";
+
+        public const string SlowHint = "Du kannst noch einmal prüfen oder die Themen später einschätzen.";
+
+        public const string Empty = "Hier gibt es noch keine Themen.";
+
+        public const string EmptyHint = "Füge Material hinzu, dann kannst du die Themen daraus einschätzen.";
+
+        public static string Level(int rating) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, {1}", rating, Levels[rating - 1]);
+
+        public static string RatedAs(int rating) => $"Deine Einschätzung: {Level(rating)}";
+
+        // Behind the link, topics without a rating.
+        public static string Open(int count) => count == 1 ? "1 Thema offen" : $"{count} Themen offen";
     }
 
     // The topic directory (#294).

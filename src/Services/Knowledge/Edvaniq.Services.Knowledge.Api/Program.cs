@@ -15,6 +15,11 @@ if (TopicCommand.Matches(args))
     TopicCommand.Register(builder.Services);
 }
 
+if (ExportCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -30,6 +35,15 @@ if (TopicCommand.Matches(args))
     await using (app)
     {
         return await TopicCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
     }
 }
 

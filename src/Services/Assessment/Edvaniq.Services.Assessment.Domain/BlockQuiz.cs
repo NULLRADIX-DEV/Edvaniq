@@ -36,6 +36,10 @@ public sealed class BlockQuiz : IOwnedByUser
     public static BlockQuiz CreateReview(string ownerId, Guid blockId, DateTime createdAt) =>
         new(Guid.CreateVersion7(createdAt), ownerId, blockId, Guid.Empty, createdAt) { Kind = BlockQuizKind.Review };
 
+    // The short test of a learning goal, the goal takes the place of the block
+    public static BlockQuiz CreatePlacement(string ownerId, Guid learningGoalId, DateTime createdAt) =>
+        new(Guid.CreateVersion7(createdAt), ownerId, learningGoalId, Guid.Empty, createdAt) { Kind = BlockQuizKind.Placement };
+
     public static BlockQuiz Create(string ownerId, Guid blockId, Guid topicId, DateTime createdAt, bool poolTooSmall = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(ownerId);
@@ -48,4 +52,5 @@ public enum BlockQuizKind
 {
     Topic,
     Review,
+    Placement,
 }

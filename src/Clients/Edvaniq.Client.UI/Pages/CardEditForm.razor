@@ -1,0 +1,172 @@
+@using Edvaniq.Client.UI.Shell
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject IServiceProvider Services
+
+<form class="card-edit-form" @onsubmit="SaveAsync" novalidate>
+    <p id="@noteId">@Note</p>
+    <TextField @ref="frontField" Id="@($"front-{Card.Id:N}")" Label="@FeedbackTexts.CardEditing.Front" Required="true" Multiline="true" Rows="3"
+               Value="@front" ValueChanged="value => front = value" Error="@ErrorOf(CardFields.Front)" AlsoDescribedBy="@noteId" />
+    <TextField @ref="backField" Id="@($"back-{Card.Id:N}")" Label="@FeedbackTexts.CardEditing.Back" Required="true" Multiline="true" Rows="4"
+               Value="@back" ValueChanged="value => back = value" Error="@ErrorOf(CardFields.Back)" AlsoDescribedBy="@noteId" />
+    @if (Card.Explanation is not null)
+    {
+        <TextField @ref="explanationField" Id="@($"explanation-{Card.Id:N}")" Label="@FeedbackTexts.CardEditing.Explanation" Multiline="true" Rows="4"
+                   Hint="@FeedbackTexts.CardEditing.ExplanationHint"
+                   Value="@explanation" ValueChanged="value => explanation = value" Error="@ErrorOf(CardFields.Explanation)" />
+    }
+    <div role="alert">
+        @if (failure is not null)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.CardEditing.NotSaved" Problem="@failure.Problem" />
+        }
+    </div>
+    <div class="card-edit-ways">
+        <button type="submit" class="button">@(saving ? FeedbackTexts.CardEditing.Saving : FeedbackTexts.CardEditing.Save)</button>
+        @if (!saving)
+        {
+            <button type="button" class="button-secondary" @onclick="CancelAsync">@FeedbackTexts.CardEditing.Cancel</button>
+        }
+    </div>
+</form>
+
+@code {
+    private readonly string noteId = $"card-note-{Guid.NewGuid():N}";
+    private TextField frontField = default!;
+    private TextField backField = default!;
+    private TextField? explanationField;
+    private string front = "";
+    private string back = "";
+    private string explanation = "";
+    private bool saving;
+    private bool finished;
+    private bool focusFront = true;
+    private IReadOnlyDictionary<string, string>? errors;
+    private CallOutcome<CardInfo>? failure;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    // Null when nothing was changed
+    [Parameter]
+    public EventCallback<CardInfo?> OnDone { get; set; }
+
+    [Parameter]
+    public EventCallback<CardExit> OnGone { get; set; }
+
+    // Where a text waits if the login runs out
+    public static string DraftKey(Guid cardId) => $"{nameof(CardEditForm)}:{cardId}";
+
+    private string Note => Card.PairId is null
+        ? FeedbackTexts.CardEditing.StartsAnew
+        : $"{FeedbackTexts.CardEditing.StartsAnew} {FeedbackTexts.CardEditing.PairStays}";
+
+    private bool Changed =>
+        front.Trim() != Card.Front.Raw.Trim() || back.Trim() != Card.Back.Raw.Trim() || explanation.Trim() != (Card.Explanation?.Raw.Trim() ?? "");
+
+    protected override void OnInitialized()
+    {
+        var draft = Services.GetService<Drafts>()?.Take<EditedCard>(DraftKey(Card.Id));
+        front = draft?.Front ?? Card.Front.Raw;
+        back = draft?.Back ?? Card.Back.Raw;
+        explanation = draft?.Explanation ?? Card.Explanation?.Raw ?? "";
+    }
+
+    private string? ErrorOf(string field) => errors?.GetValueOrDefault(field);
+
+    private Task CancelAsync()
+    {
+        finished = true;
+        return OnDone.InvokeAsync(null);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        if (!Changed)
+        {
+            await CancelAsync();
+            return;
+        }
+
+        saving = true;
+        errors = null;
+        failure = null;
+        CallOutcome<CardInfo> outcome;
+        try
+        {
+            outcome = await Cards.EditAsync(Card.Id, new EditedCard(front, back, Card.Explanation is null ? null : explanation), Life);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                finished = true;
+                await OnDone.InvokeAsync(outcome.Value);
+                break;
+            case CallResult.NotFound:
+                finished = true;
+                await OnGone.InvokeAsync(CardExit.Missing);
+                break;
+            case CallResult.Rejected:
+                errors = outcome.FieldErrors;
+                var field = ErrorOf(CardFields.Front) is not null ? frontField
+                    : ErrorOf(CardFields.Back) is not null ? backField
+                    : explanationField;
+                await FocusAsync(field);
+                break;
+            case CallResult.SignedOut:
+                // The shell says so and leads to the login
+                break;
+            default:
+                failure = outcome;
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusFront)
+        {
+            focusFront = false;
+            await FocusAsync(frontField);
+        }
+    }
+
+    private static async Task FocusAsync(TextField? field)
+    {
+        try
+        {
+            await (field?.FocusAsync() ?? ValueTask.CompletedTask);
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+
+    public void Dispose()
+    {
+        if (!finished && Changed && Services.GetService<SessionWatch>()?.Ended == true)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey(Card.Id), new EditedCard(front, back, explanation));
+        }
+    }
+}

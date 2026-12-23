@@ -105,6 +105,21 @@ public sealed class GoalDirectoryTests : BunitContext
         Assert.Equal("Schleifen", page.Find("button.disclosure[aria-expanded=true]").TextContent.Trim());
     }
 
+    // #548: a goal has to be chosen, and the page there leads back here.
+    [Fact]
+    public void SelfAssessment_IsLinkedForTheChosenGoal()
+    {
+        Services.AddSingleton<ISelfAssessments>(new FakeSelfAssessments().With(new TopicRating(Loops.Id, null, false)));
+        var page = Open("themen/verzeichnis");
+        Assert.Empty(page.FindAll(".assessment-link"));
+
+        page.Find("#directory-goal").Change(Csharp.Id.ToString());
+
+        var link = page.Find(".assessment-link");
+        Assert.Equal($"lernziele/{Csharp.Id}/einschaetzung?von=verzeichnis", link.GetAttribute("href"));
+        Assert.Equal("Vorwissen einschätzen (1 Thema offen)", link.TextContent);
+    }
+
     private IRenderedComponent<TopicDirectory> Open(string address)
     {
         var progress = new FakeLearningProgress();

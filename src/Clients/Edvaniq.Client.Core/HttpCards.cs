@@ -55,6 +55,58 @@ public sealed class HttpCards(HttpClient http) : ICards
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default) =>
         ContentFlag.SendAsync(http, $"{Path}/{cardId:D}/flag", reason, cancellationToken);
 
+    public async Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default)
+    {
+        var outcome = await GetAsync(TodayPath(topicId, limit), CardJson.Default.SentToday, cancellationToken);
+        return outcome is { Result: CallResult.Ok, Value.Cards: null }
+            ? CallOutcome<TodaysCards>.Failed()
+            : Map(outcome, today => new TodaysCards([.. today.Cards.Select(ToCard)], today.RemainingDue));
+    }
+
+    public Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                var body = new ReviewToSend(review.Number, NameOf(review.Rating), review.ResponseTimeMs, review.SessionId);
+                using var response = await http.PostAsJsonAsync($"{Path}/{review.CardId:D}/reviews", body, CardJson.Default.ReviewToSend, cancellationToken);
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.OK => await response.Content.ReadFromJsonAsync(CardJson.Default.StoredReview, cancellationToken) is { } stored
+                        && RatingOf(stored.Rating) is { } rating
+                            ? CallOutcome<ReviewedCard>.Ok(new ReviewedCard(rating, stored.NextReviewNumber))
+                            : CallOutcome<ReviewedCard>.Failed(),
+                    HttpStatusCode.Unauthorized => CallOutcome<ReviewedCard>.SignedOut,
+                    HttpStatusCode.NotFound => new CallOutcome<ReviewedCard>(CallResult.NotFound),
+                    HttpStatusCode.Conflict => new CallOutcome<ReviewedCard>(CallResult.Rejected),
+                    HttpStatusCode.TooManyRequests => await LimitAnswer.ReadAsync<ReviewedCard>(response, cancellationToken),
+                    _ => CallOutcome<ReviewedCard>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken)),
+                };
+            },
+            cancellationToken);
+
+    private static string TodayPath(Guid? topicId, int? limit)
+    {
+        string[] query = [.. topicId is { } topic ? [$"topicId={topic:D}"] : Array.Empty<string>(), .. limit is { } most ? [$"limit={most}"] : Array.Empty<string>()];
+        return query.Length == 0 ? $"{Path}/today" : $"{Path}/today?{string.Join('&', query)}";
+    }
+
+    private static string NameOf(CardRating rating) => rating switch
+    {
+        CardRating.Again => "again",
+        CardRating.Hard => "hard",
+        CardRating.Good => "good",
+        _ => "easy",
+    };
+
+    private static CardRating? RatingOf(string? name) => name switch
+    {
+        "again" => CardRating.Again,
+        "hard" => CardRating.Hard,
+        "good" => CardRating.Good,
+        "easy" => CardRating.Easy,
+        _ => null,
+    };
+
     public async Task<CallOutcome<CardsWithoutTopic>> WithoutTopicAsync(CancellationToken cancellationToken = default) =>
         Map(
             await GetAsync($"{Path}/without-topic", CardJson.Default.SentCardsWithoutTopic, cancellationToken),
@@ -66,19 +118,67 @@ public sealed class HttpCards(HttpClient http) : ICards
             async response => (await response.Content.ReadFromJsonAsync(CardJson.Default.AssignedCards, cancellationToken))?.Assigned,
             cancellationToken);
 
-    public Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default)
-    {
-        // Any other text would start its history anew
-        if (card is not { Front.Plain: { } front, Back.Plain: { } back })
-        {
-            throw new ArgumentException("Only a card the user wrote can move.", nameof(card));
-        }
-
-        return MoveAsync(
-            () => http.PutAsJsonAsync($"{Path}/{card.Id:D}", new CardToMove(front, back, topicId), CardJson.Default.CardToMove, cancellationToken),
+    // Any other text would start its history anew
+    public Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default) =>
+        MoveAsync(
+            () => http.PutAsJsonAsync(
+                $"{Path}/{card.Id:D}", new CardToMove(card.Front.Raw, card.Back.Raw, topicId), CardJson.Default.CardToMove, cancellationToken),
             async response => await response.Content.ReadFromJsonAsync(CardJson.Default.SentCard, cancellationToken) is null ? null : 1,
             cancellationToken);
-    }
+
+    public Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default) =>
+        ChangeAsync(() => http.PutAsJsonAsync($"{Path}/{cardId:D}", card, CardJson.Default.EditedCard, cancellationToken), cancellationToken);
+
+    public Task<CallOutcome<CardInfo>> SuspendAsync(Guid cardId, bool suspended, CancellationToken cancellationToken = default) =>
+        ChangeAsync(
+            () => suspended
+                ? http.PutAsync($"{Path}/{cardId:D}/suspended", content: null, cancellationToken)
+                : http.DeleteAsync($"{Path}/{cardId:D}/suspended", cancellationToken),
+            cancellationToken);
+
+    public Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                using var response = await http.DeleteAsync($"{Path}/{cardId:D}", cancellationToken);
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.NoContent => CallOutcome<bool>.Ok(true),
+                    HttpStatusCode.Unauthorized => CallOutcome<bool>.SignedOut,
+                    HttpStatusCode.TooManyRequests => await LimitAnswer.ReadAsync<bool>(response, cancellationToken),
+                    HttpStatusCode.NotFound => new CallOutcome<bool>(CallResult.NotFound),
+                    _ => CallOutcome<bool>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken)),
+                };
+            },
+            cancellationToken);
+
+    private static Task<CallOutcome<CardInfo>> ChangeAsync(Func<Task<HttpResponseMessage>> call, CancellationToken cancellationToken) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                using var response = await call();
+                switch (response.StatusCode)
+                {
+                    case HttpStatusCode.OK:
+                        return await response.Content.ReadFromJsonAsync(CardJson.Default.SentCard, cancellationToken) is { } card
+                            ? CallOutcome<CardInfo>.Ok(ToCard(card))
+                            : CallOutcome<CardInfo>.Failed();
+                    case HttpStatusCode.Unauthorized:
+                        return CallOutcome<CardInfo>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<CardInfo>(response, cancellationToken);
+                    case HttpStatusCode.NotFound:
+                        return new CallOutcome<CardInfo>(CallResult.NotFound);
+                    case HttpStatusCode.BadRequest:
+                        var (fields, traceId) = await FieldErrors.ReadAsync(response, CardFields.All, cancellationToken);
+                        return fields.Count > 0
+                            ? new CallOutcome<CardInfo>(CallResult.Rejected, FieldErrors: fields, Messages: [.. fields.Values])
+                            : CallOutcome<CardInfo>.Failed(traceId);
+                    default:
+                        return CallOutcome<CardInfo>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));
+                }
+            },
+            cancellationToken);
 
     private static Task<CallOutcome<MovedCards>> MoveAsync(
         Func<Task<HttpResponseMessage>> call, Func<HttpResponseMessage, Task<int?>> read, CancellationToken cancellationToken) =>
@@ -199,6 +299,12 @@ internal sealed record CardCounts(IReadOnlyList<TopicCardCount> Topics);
 
 internal sealed record SentCardPage(IReadOnlyList<SentCard> Cards, string? NextCursor = null);
 
+internal sealed record SentToday(IReadOnlyList<SentCard> Cards, int RemainingDue);
+
+internal sealed record ReviewToSend(int Number, string Rating, int ResponseTimeMs, Guid? SessionId);
+
+internal sealed record StoredReview(string Rating, int NextReviewNumber);
+
 internal sealed record SentCardsWithoutTopic(int Count, IReadOnlyList<SentCard> Cards);
 
 internal sealed record TopicToAssign(Guid TopicId);
@@ -217,8 +323,13 @@ internal sealed record SentCard(
 [JsonSerializable(typeof(CardProblem))]
 [JsonSerializable(typeof(CardCounts))]
 [JsonSerializable(typeof(SentCardPage))]
+[JsonSerializable(typeof(SentToday))]
+[JsonSerializable(typeof(ReviewToSend))]
+[JsonSerializable(typeof(StoredReview))]
 [JsonSerializable(typeof(SentCardsWithoutTopic))]
 [JsonSerializable(typeof(TopicToAssign))]
 [JsonSerializable(typeof(AssignedCards))]
 [JsonSerializable(typeof(CardToMove))]
+[JsonSerializable(typeof(EditedCard))]
+[JsonSerializable(typeof(SentCard))]
 internal sealed partial class CardJson : JsonSerializerContext;
