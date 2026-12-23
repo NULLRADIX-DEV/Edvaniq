@@ -1,5 +1,6 @@
 using Edvaniq.Services.Identity.Api.Accounts;
 using Edvaniq.Services.Identity.Api.Tokens;
+using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +9,7 @@ builder.AddServiceDefaults();
 builder.AddTokenIssuer();
 builder.AddUserTokenCheck();
 builder.AddInfrastructure();
+builder.Services.AddSingleton<IDeletionConfirmations, ServiceDeletionConfirmations>();
 
 var app = builder.Build();
 
@@ -33,6 +35,15 @@ if (InviteCommand.Matches(args))
     await using (app)
     {
         return await InviteCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Shows the operator which services have confirmed a deletion. Never starts the web server.
+if (DeletionCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
     }
 }
 

@@ -16,6 +16,9 @@ public interface ILearningMaterial
     // (any more) comes back as Failed, the newest state tells what happened.
     Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default);
 
+    // Ok also for one that is gone already. The topics follow a moment later.
+    Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default);
+
     // All of the user's topics on both levels, oldest first.
     Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default);
 }

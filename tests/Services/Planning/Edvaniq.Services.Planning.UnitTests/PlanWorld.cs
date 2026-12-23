@@ -1,0 +1,128 @@
+using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.Services.Planning.Application;
+using Edvaniq.Services.Planning.Domain;
+
+namespace Edvaniq.Services.Planning.UnitTests;
+
+// everything TodayPlans asks for, in memory
+internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, IQuestionPoolSource, IDailyBudgets, IDoneBlocks, IStartedBlocks, ICurrentUser
+{
+    public const string Owner = "alice";
+
+    public static readonly Guid DefaultGoal = LearningGoal.DefaultIdFor(Owner);
+
+    public DateTime Now { get; set; } = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
+
+    public List<LearningGoal> Goals { get; } = [];
+
+    public List<KnownTopic> Topics { get; } = [];
+
+    public Dictionary<Guid, TopicStanding>? Standings { get; set; } = [];
+
+    // null like a source that is down
+    public HashSet<Guid>? Ready { get; set; } = [];
+
+    public List<DoneBlock> Done { get; } = [];
+
+    public List<StartedBlock> Started { get; } = [];
+
+    public DailyBudget Default { get; set; } = DailyBudget.Uniform(30);
+
+    public int MasteryCalls { get; private set; }
+
+    public int PoolCalls { get; private set; }
+
+    public int DefaultGoalCalls { get; private set; }
+
+    public string Id => Owner;
+
+    public TimeProvider Time => new FixedTime(Now);
+
+    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, Time);
+
+    public Guid AddGoal(string name, DateOnly? exam = null)
+    {
+        var fields = new LearningGoalFields(
+            exam is null ? LearningGoalKind.FreeLearning : LearningGoalKind.ExamPreparation, name, null, exam, null, LearningGoalFields.DefaultOutputLanguage, null);
+        var goal = LearningGoal.Create(Guid.NewGuid(), Owner, fields, Now);
+        Goals.Add(goal);
+        return goal.Id;
+    }
+
+    public Guid AddTopic(Guid goal, int mastery = 20, TopicState state = TopicState.Building, bool ready = true)
+    {
+        var topic = KnownTopic.Create(Owner, Guid.NewGuid(), goal, false, false, Topics.Count, 1);
+        Topics.Add(topic);
+        Standings![topic.TopicId] = new(mastery, state);
+        if (ready)
+        {
+            Ready!.Add(topic.TopicId);
+        }
+
+        return topic.TopicId;
+    }
+
+    public Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<LearningGoal>>(Goals);
+
+    public Task<LearningGoal> DefaultAsync(CancellationToken cancellationToken)
+    {
+        DefaultGoalCalls++;
+        return Task.FromResult(LearningGoal.CreateDefault(Owner, Now));
+    }
+
+    public Task<IReadOnlyList<KnownTopic>> ActiveAsync(string ownerId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<KnownTopic>>([.. Topics.OrderBy(topic => topic.Rank)]);
+
+    public Task<IReadOnlyList<KnownTopic>> ListAsync(
+        string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<KnownTopic>>([.. Topics.Where(topic => topic.LearningGoalId == learningGoalId || topicIds.Contains(topic.TopicId))]);
+
+    public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfAllTopicsAsync(CancellationToken cancellationToken)
+    {
+        MasteryCalls++;
+        return Task.FromResult<IReadOnlyDictionary<Guid, TopicStanding>?>(Standings);
+    }
+
+    public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(CancellationToken cancellationToken)
+    {
+        PoolCalls++;
+        return Task.FromResult<IReadOnlySet<Guid>?>(Ready);
+    }
+
+    public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken) => Task.FromResult(Default);
+
+    Task<IReadOnlyList<DoneBlock>> IDoneBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DoneBlock>>(Done);
+
+    Task<IReadOnlyList<StartedBlock>> IStartedBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<StartedBlock>>(Started);
+
+    public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LearningGoal?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LearningGoal?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<DailyBudget?> StoredAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task SetAsync(DailyBudget budget, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public void Add(TopicsSnapshot snapshot) => throw new NotSupportedException();
+
+    public void Add(KnownTopic topic) => throw new NotSupportedException();
+
+    public void Remove(KnownTopic topic) => throw new NotSupportedException();
+
+    public void Add(DoneBlock block) => throw new NotSupportedException();
+
+    private sealed class FixedTime(DateTime now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}

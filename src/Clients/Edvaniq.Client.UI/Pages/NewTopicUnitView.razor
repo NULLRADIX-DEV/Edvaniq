@@ -40,7 +40,7 @@
 @switch (State)
 {
     case ViewState.Summary:
-        <SummaryView TopicId="TopicId" Embedded OnStateChanged="state => summary = state" />
+        <SummaryView TopicId="TopicId" Embedded OnStateChanged="SummaryChanged" />
         <div class="unit-actions">
             <button type="button" class="button" @onclick="GoOnAsync">@FeedbackTexts.NewTopicUnit.ToChecks</button>
         </div>
@@ -58,7 +58,7 @@
         break;
     case ViewState.NoChecks:
         <section class="unit-no-checks" aria-labelledby="unit-no-checks-heading">
-            <h2 id="unit-no-checks-heading" tabindex="-1" @ref="noChecksHeading">@FeedbackTexts.NewTopicUnit.NoChecks</h2>
+            <h2 id="unit-no-checks-heading" tabindex="-1" @ref="noChecksHeading">@(checksReported ? FeedbackTexts.Report.ChecksEmpty : FeedbackTexts.NewTopicUnit.NoChecks)</h2>
             <p>@FeedbackTexts.NewTopicUnit.NoChecksHint</p>
             <div class="unit-actions">
                 <button type="button" class="button" @onclick="() => FinishAsync(null)">@FeedbackTexts.NewTopicUnit.Finish</button>
@@ -72,7 +72,10 @@
             {
                 <p class="unit-summary-line">@(shown ? FeedbackTexts.NewTopicUnit.SummaryRead : FeedbackTexts.NewTopicUnit.SummaryMissing)</p>
             }
-            <p class="unit-tally"><strong>@TallyText</strong></p>
+            @if (!checksReported)
+            {
+                <p class="unit-tally"><strong>@TallyText</strong></p>
+            }
             <p>@FeedbackTexts.NewTopicUnit.DoneHint</p>
         </section>
         @AfterDone
@@ -108,6 +111,12 @@
 
     private SummaryState summary = SummaryState.Pending;
     private bool? summaryShown;
+
+    // #475: read before it was reported still counts as read
+    private bool summaryRead;
+
+    // All check questions were reported before an answer
+    private bool checksReported;
     private bool onChecks;
 
     // Looking for check questions begun before a reload (#1164).
@@ -190,7 +199,7 @@
         loaded = (TopicId, SessionId);
         summary = SummaryState.Pending;
         summaryShown = null;
-        onChecks = opening = reopened = loadingChecks = gone = false;
+        onChecks = opening = reopened = loadingChecks = gone = summaryRead = checksReported = false;
         checks = null;
         checksFailure = null;
         checksTrace = null;
@@ -285,6 +294,12 @@
         }
     }
 
+    private void SummaryChanged(SummaryState state)
+    {
+        summary = state;
+        summaryRead |= state == SummaryState.Ready;
+    }
+
     // The way on is always there, also while the summary is still coming or can't come: the unit never gets stuck on it.
     private async Task GoOnAsync()
     {
@@ -293,7 +308,7 @@
             return;
         }
 
-        summaryShown = summary == SummaryState.Ready;
+        summaryShown = summary == SummaryState.Ready || (summary == SummaryState.Reported && summaryRead);
         onChecks = true;
         await LoadChecksAsync();
     }
@@ -355,10 +370,19 @@
 
     private async Task MovedAsync()
     {
-        if (run!.IsDone)
+        if (!run!.IsDone)
         {
-            await FinishAsync(run.Tally);
+            return;
         }
+
+        if (run.Count == 0)
+        {
+            run = null;
+            checksReported = focusNoChecks = true;
+            return;
+        }
+
+        await FinishAsync(run.Tally);
     }
 
     private async Task FinishAsync(QuizTally? check, bool focus = true)

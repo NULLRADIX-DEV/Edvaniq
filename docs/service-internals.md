@@ -170,9 +170,10 @@ Der Broker hält die Reihenfolge nur innerhalb eines Stream, nicht zwischen Abse
 | LearningEngine | `ItemFlagged` vor `AnswerRecorded` oder `CardReviewed` zum selben Item | Die Meldung wird gespeichert. Der Lern-Nachweis kommt später dazu, zählt aber erst nach einer Freigabe. |
 | LearningEngine | Freigabe vor der Meldung zum selben Item | Die Freigabe wird mit dem Zeitpunkt der Meldung gespeichert, die Antworten zählen. Kommt die Meldung danach an, ändert sie nichts. |
 | LearningEngine | `SessionCompleted` vor `TopicsChanged` | Die Einführung wird gespeichert und zählt, sobald das Thema bekannt ist. |
-| Planning, Assessment, Flashcards, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). |
+| Planning, Assessment, Flashcards, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). LearningEngine löscht trotzdem, was `deletedTopics` nennt. |
+| LearningEngine | `TopicsChanged` mit einem gelöschten Thema vor einem Ereignis dazu | Das Ereignis wird bestätigt und legt zu diesem Thema nichts an (`DeletedTopic`). Eine neue Tabelle mit Themenbezug gehört in `DeletedTopics.RemoveAsync`, und ihr Handler fragt vorher nach dem Merker. |
 
-`OrderFlowTests` in `Edvaniq.EventFlowTests` schickt dieselben Ereignisse einmal in der richtigen und einmal in umgekehrter Reihenfolge über NATS und vergleicht Fragen und Mastery. Ein Ereignis eines gelöschten Nutzers, das nach `UserDeleted` ankommt, legt heute noch Daten an, das regelt [#944](https://github.com/NULLRADIX-DEV/Edvaniq/issues/944).
+`OrderFlowTests` in `Edvaniq.EventFlowTests` schickt dieselben Ereignisse einmal in der richtigen und einmal in umgekehrter Reihenfolge über NATS und vergleicht Fragen und Mastery. Ein Ereignis eines gelöschten Nutzers, das nach `UserDeleted` ankommt, bestätigt der Consumer ohne Wirkung ([Späte Ereignisse](#späte-ereignisse)).
 
 ### Wenn ein Ereignis dauerhaft scheitert
 
@@ -208,7 +209,7 @@ Die Tabelle nennt diesen Test je Consumer als `Klasse.Methode` aus den Integrati
 | LearningEngine | `CardReviewed` | `CardReviewedTests.ReviewDeliveredTwice_OrSentTwice_MovesItOnce` |
 | LearningEngine | `ItemFlagged` | `ItemFlaggedTests.FlagDeliveredTwice_OrSentTwice_ChangesNothingMore` |
 | LearningEngine | `SessionCompleted` | `IntroductionTests.SessionDeliveredAgain_OrALaterSession_KeepsTheFirstIntroduction` |
-| LearningEngine | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
+| LearningEngine | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing`, `DeletedTopicTests.DeletionDeliveredTwice_OrSentTwice_ChangesNothingMore` |
 | LearningEngine | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Planning | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Planning | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
@@ -221,7 +222,7 @@ Ein Service arbeitet ohne Broker weiter, er sendet nur später. Jedes Event lieg
 
 ### Ohne Broker und in Tests
 
-Die Adresse von NATS kommt nur von außen, als `ConnectionStrings:nats`. Lokal setzt sie der AppHost mit `WithMessaging(nats)`, auf dem Server der Anker `x-messaging-environment` in `deploy/compose.yml`. Fehlt die Adresse, starten weder Dispatcher noch Consumer, und der Service verhält sich, als gäbe es keine Nachrichten: Die Events bleiben in der Outbox, bis ein Broker da ist. Gesendete Outbox-Zeilen und Inbox-Einträge löscht der Service nach 14 Tagen (`Messaging:Retention`), ungesendete bleiben.
+Die Adresse von NATS kommt nur von außen, als `ConnectionStrings:nats`. Lokal setzt sie der AppHost mit `WithMessaging(nats)`, auf dem Server der Anker `x-messaging-environment` in `deploy/compose.yml`. Fehlt die Adresse, starten weder Dispatcher noch Consumer, und der Service verhält sich, als gäbe es keine Nachrichten: Die Events bleiben in der Outbox, bis ein Broker da ist. Gesendete Outbox-Zeilen löscht der Service nach 6 Tagen (`Messaging:SentRetention`), Inbox-Einträge nach 14 (`Messaging:InboxRetention`), ungesendete Events bleiben. Liegt die Frist der Outbox nicht unter der des Streams (`Messaging:StreamMaxAge`) oder die der Inbox nicht darüber, startet der Service nicht. Warum die Fristen so liegen, steht bei der [Outbox](decisions/outbox.md#aufbewahrung).
 
 `ServiceFactory` tauscht den Broker mit `AddInMemoryTransport()` gegen `InMemoryTransport` aus, die Tests der Services brauchen also kein NATS. `MessagingTests` legt ein Item an und wartet, bis das Event gesendet ist und der Handler es in die Inbox eingetragen hat. Die Garantien des Bausteins selbst prüfen die Tests in `tests/BuildingBlocks`: Outbox, Inbox und ein Event zwischen zwei Services über NATS. `Edvaniq.BuildingBlocks.Messaging.UnitTests` laufen ohne Docker, die `IntegrationTests` brauchen Docker für MySQL und NATS.
 
@@ -239,6 +240,8 @@ builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 Der Remover geht jede Entity mit `IOwnedByUser` im Modell durch und markiert alle Zeilen des Nutzers zum Löschen, auch solche, die ein eigener Query-Filter versteckt. Eine neue Entity mit `IOwnedByUser` ist damit ohne weiteren Code dabei. Eine Entity ohne `IOwnedByUser` lässt `UserDataTests` in `Edvaniq.ArchitectureTests` nur mit einem Grund auf seiner Ausnahmeliste zu, etwa Summen ohne Nutzer. Den Weg durch alle Services prüft `UserDeletionFlowTests` in `Edvaniq.EventFlowTests`. Zeilen ohne `OwnerId` gehen per Cascade Delete mit, deshalb muss ihre Beziehung Pflicht sein (`IsRequired`). Bei einer optionalen Beziehung scheitert das Löschen am Fremdschlüssel, und die Nachricht kommt immer wieder.
 
 Gespeichert wird wie bei jedem Handler vom Consumer, zusammen mit dem Inbox-Eintrag. Ob ein Service die Daten entfernt hat, zeigen dieser Eintrag für `<name>-UserDeletedHandler` und die Logzeile „Consumer <name>-UserDeletedHandler has handled message <MessageId>“. Die Zeile trägt die `TraceId` der Anfrage, die den Nutzer gelöscht hat, aber nicht seine `UserId`. Mit dieser Kennung findet man die Bestätigung jedes Service ([Ereignis empfangen](#ereignis-empfangen)).
+
+Identity fragt außerdem jeden Service, bis alle fertig sind ([Bestätigung](decisions/deletion.md#bestätigung)). Die Antwort gibt `MapDeletedUserStatus` aus `BuildingBlocks.Web`, die Vorlage bringt den Aufruf mit. Nur Identity darf dort fragen.
 
 ### Späte Ereignisse
 
@@ -310,7 +313,7 @@ dotnet Edvaniq.Services.Content.Api.dll ai budget none
 
 Ohne Budget gibt es kein Limit, der Worker schreibt dann beim Start eine Warnung ins Log. `ai status` zeigt, was im laufenden Monat schon ausgegeben ist, und das Budget. Beträge stehen nur in dieser Ausgabe, nie im Log. Die Summe beginnt jeden Monat bei 0, weil nur Versuche aus dem laufenden Monat zählen. Versuche ohne Preis zählen 0.
 
-Ist das Budget aufgebraucht, lehnt die Content-Api Einfügen, Upload und Neustart mit 429 und „Das KI-Kontingent für diesen Monat ist aufgebraucht. Versuch es im nächsten Monat noch einmal.“ ab, ohne etwas zu speichern. Der Worker lässt Dokumente, die die KI noch bräuchten, mit derselben Meldung scheitern. Ein Aufruf, der gerade läuft, kann das Budget um seine eigenen Kosten überschreiten.
+Ist das Budget aufgebraucht, lehnt die Content-Api Einfügen, Upload, Neustart, neue Zusammenfassungen und neue Themengerüste mit 429 und „Das KI-Kontingent für diesen Monat ist aufgebraucht. Versuch es im nächsten Monat noch einmal.“ ab, ohne etwas zu speichern. Der Worker lässt Dokumente, Zusammenfassungen und Themengerüste, die die KI noch bräuchten, mit derselben Meldung scheitern. Ein Aufruf, der gerade läuft, kann das Budget um seine eigenen Kosten überschreiten.
 
 Der erste KI-Aufruf eines Monats, der 80 % des Budgets verbraucht findet, schreibt einmal eine Warnung ins Log, der erste, der es aufgebraucht findet, einmal einen Fehler. Beide nennen nur den Prozentsatz. Für den Betrieb bestimmt sind alle Zeilen, deren Text mit „AI budget:“ beginnt. Dieser Anfang, die Stufe und die Event-IDs bleiben, auch wenn sich der übrige Text ändert:
 
@@ -325,9 +328,9 @@ Schalter und Budget sitzen vor dem `IChatClient` des Content-Workers (`AiGate`),
 
 ## Logzeilen des Workers
 
-Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
+Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
 
-Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline` mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
+Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline`, bei seiner Prüfung `moderation`, mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
 
 ## Zeitgrenzen der Analyse
 
@@ -353,13 +356,15 @@ Die Content-Api lehnt früher ab, wo sie kann, mit 429, der Meldung in `title` u
 
 ## Tageskontingent an Generierungen
 
-Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
+Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Ein Themengerüst ist ebenfalls eine Generierung (#561). Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
 
 Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema und Runde, der Pool ist Runde 0). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
 
+Ein Themengerüst bucht mit seiner eigenen ID statt der eines Themas und `Guid.Empty` als Dokument, im selben Speichern wie sein Ergebnis. Anders als ein Pool bucht es auch, wenn die Moderation es beanstandet oder die Antwort unbrauchbar ist: Jede neue Anforderung fragt dann wieder die KI. Nur ein Ausfall bucht nichts. Löscht der Nutzer das Lernziel, während die KI schreibt, geht das Gerüst weg, die Generierung bleibt gebucht.
+
 Ein Dokument kann bis zu 30 Themen haben, mehr als ein ganzer Tag erlaubt. Damit es nicht für immer scheitert, darf ein Dokument mit mehr Themen als dem Tageskontingent an einem Tag starten, an dem noch nichts verbraucht ist. Es bucht dann alle seine Themen, und der Tag ist aufgebraucht. `generationsLeftToday` zeigt dann 0, nie weniger.
 
-Einfügen, Upload und Neustart lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
+Einfügen, Upload, Neustart und ein neues Themengerüst lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
 
 ## Demo-Lernziel
 

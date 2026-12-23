@@ -37,7 +37,7 @@ public sealed class OutlineTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal(("ready", true, TopicOutlineGeneration.PromptVersion), (outline!.Status, outline.AiGenerated, outline.PromptVersion));
         Assert.Equal(TopicOutlineGeneration.TopicsFor(weeks), outline.Topics.Length);
         Assert.All(outline.Topics, topic => Assert.Equal(2, topic.Subtopics.Length));
-        var attempt = Assert.Single(Query(db => db.AiAttempts.IgnoreQueryFilters().Where(item => item.OutlineId == requested.Id).ToList()));
+        var attempt = Assert.Single(Query(db => db.AiAttempts.IgnoreQueryFilters().Where(item => item.OutlineId == requested.Id && item.Purpose == AiAttempt.Outline).ToList()));
         Assert.Equal((AiAttempt.Outline, Guid.Empty, alice), (attempt.Purpose, attempt.DocumentId, attempt.OwnerId));
     }
 
@@ -138,7 +138,7 @@ public sealed class OutlineTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal("ready", outline!.Status);
         Assert.Equal(
             [AiAttemptOutcome.Unusable, AiAttemptOutcome.Answered],
-            Query(db => db.AiAttempts.IgnoreQueryFilters().Where(item => item.OutlineId == requested.Id).OrderBy(item => item.Attempt).Select(item => item.Outcome).ToList()));
+            Query(db => db.AiAttempts.IgnoreQueryFilters().Where(item => item.OutlineId == requested.Id && item.Purpose == AiAttempt.Outline).OrderBy(item => item.Attempt).Select(item => item.Outcome).ToList()));
     }
 
     [Fact]

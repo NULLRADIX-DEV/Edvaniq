@@ -61,6 +61,15 @@ public sealed class TokenTests(ServiceFactory factory) : IClassFixture<ServiceFa
         Assert.Equal(Alice, await ReadUserIdAsync(response));
     }
 
+    // Only Identity's own token gets an answer there (docs/decisions/deletion.md#bestätigung).
+    [Fact]
+    public async Task DeletedUserStatus_IsNotForUsers()
+    {
+        using var response = await GetMeAsync(TestTokens.Create(Alice), $"/internal/deleted-users/{new string('a', 64)}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> GetMeAsync(string? token, string path = "/me", Action<HttpRequestMessage>? configure = null)
     {
         using var client = factory.CreateClient();

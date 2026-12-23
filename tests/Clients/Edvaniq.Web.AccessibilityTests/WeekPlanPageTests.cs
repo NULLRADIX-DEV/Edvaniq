@@ -22,6 +22,8 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await Assertions.Expect(days.Nth(0).Locator(".week-block")).ToHaveCountAsync(2);
         await Assertions.Expect(days.Nth(0).Locator(".week-block").Nth(1)).ToContainTextAsync(Material.LongWord);
         await Assertions.Expect(days.Nth(0).Locator(".week-block").Nth(1)).ToContainTextAsync("gekürzt");
+        await Assertions.Expect(days.Nth(0).Locator(".block-goal")).ToHaveTextAsync(
+            ["Lernziel: C# lernen", $"Lernziel: Biologie-Klausur {Material.LongWord}"]);
         await Assertions.Expect(days.Nth(1)).ToContainTextAsync("Nichts geplant.");
         await Assertions.Expect(page.Page.Locator(".plan-shortened")).ToContainTextAsync(Material.LongWord);
 

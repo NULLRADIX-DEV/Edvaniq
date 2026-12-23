@@ -122,7 +122,7 @@ public sealed class SessionLogTests
 
     private sealed class NoDoneBlocks : IDoneBlocks
     {
-        public Task<IReadOnlyList<DoneBlock>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<DoneBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public void Add(DoneBlock block)

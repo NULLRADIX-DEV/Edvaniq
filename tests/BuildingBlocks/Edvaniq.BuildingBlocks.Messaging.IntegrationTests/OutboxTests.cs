@@ -199,12 +199,12 @@ public sealed class OutboxTests(MySqlTestServer mysql) : IAsyncLifetime
         sender.Save((db, _) =>
         {
             db.Set<OutboxMessage>().AddRange(
-                OutboxRow("old and sent", sentAt: now.AddDays(-15)),
-                OutboxRow("recent and sent", sentAt: now.AddDays(-1)),
+                OutboxRow("old and sent", sentAt: now.AddDays(-6).AddMinutes(-1)),
+                OutboxRow("recent and sent", sentAt: now.AddDays(-6).AddMinutes(5)),
                 OutboxRow("old and unsent", sentAt: null));
             db.Set<InboxMessage>().AddRange(
-                new InboxMessage { MessageId = Guid.NewGuid(), Consumer = "sender-old", ReceivedAt = now.AddDays(-15) },
-                new InboxMessage { MessageId = Guid.NewGuid(), Consumer = "sender-recent", ReceivedAt = now.AddDays(-1) });
+                new InboxMessage { MessageId = Guid.NewGuid(), Consumer = "sender-old", ReceivedAt = now.AddDays(-14).AddMinutes(-1) },
+                new InboxMessage { MessageId = Guid.NewGuid(), Consumer = "sender-recent", ReceivedAt = now.AddDays(-14).AddMinutes(5) });
             db.Set<DeletedUser>().AddRange(
                 DeletedUser.Of("deleted 31 days ago", now.AddDays(-31)),
                 DeletedUser.Of("deleted 29 days ago", now.AddDays(-29)));

@@ -128,3 +128,15 @@
 .quiz-right-list {
     margin: 0 0 var(--space-3);
 }
+
+.quiz-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+}
+
+.quiz-reported {
+    margin-bottom: var(--space-4);
+    overflow-wrap: anywhere;
+}

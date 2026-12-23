@@ -1,0 +1,56 @@
+.report-open {
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+    background: none;
+    color: var(--color-accent);
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.report-open:hover {
+    color: var(--color-accent-hover);
+}
+
+.report {
+    flex-basis: 100%;
+    min-width: 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.report-heading {
+    margin-top: 0;
+    font-weight: 600;
+}
+
+.report-ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+}
+
+.report-way,
+.report-cancel {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    border: 2px solid var(--color-ink-muted);
+    font-weight: 600;
+}
+
+.report-way:hover,
+.report-cancel:hover {
+    border-color: var(--color-ink);
+}
+
+.report-cancel {
+    border-color: transparent;
+}

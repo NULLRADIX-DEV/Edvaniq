@@ -1,34 +1,6 @@
 namespace Edvaniq.Services.Planning.Domain;
 
-// Spreads the topics of one learning goal over the study days up to the exam (docs/spec/acceptance.md A22). A pure
-// function: no clock, no database, the same input always gives the same plan.
-//
-// - Weight of a topic = size × (100 - mastery). Size 0 or mastery 100 means no time.
-// - Study days run from today up to the day before the exam. The exam day itself is no study day, so the last block
-//   lies on the day before it. An exam today or earlier gives an empty plan.
-// - Without an exam (#371) the plan is rolling: RollingDays study days from today and no final phase, as there is nothing
-//   to finish towards. A day later the same input gives the same number of days, one day later.
-// - Review (#369): every study day starts with one review block for a topic that is already introduced, either from the
-//   input (IsNew false) or because it had a learn block on an earlier day of the plan. Topics take turns: fewest review
-//   blocks so far, then the heaviest, then by id. Its size is ReviewShareInPercent of the day, see ReviewMinutes. A day
-//   with nothing introduced yet has no review block, which can only be the first day when every topic is new.
-// - Final phase (#369, only with an exam): the last FinalPhaseDays study days only give learn time to introduced topics, never to a new one.
-// - The learn minutes before the final phase are shared out by weight among all topics, those of the final phase among
-//   the introduced ones, each in steps of 5 minutes (largest remainder). Whatever is left below 5 goes to the heaviest
-//   topic. So every day is full, and within new or introduced topics more weight never means fewer minutes. Review
-//   minutes don't count towards these shares.
-// - Day by day, each learn block goes to the topic with the largest share of its minutes still open, so topics take
-//   turns. A block is at most BlockMinutes long.
-// - Ties always go by weight, then by the place in the material (Rank, #380), then by topic id.
-// - Short of time (#370): every topic that can get learn time needs at least MinLearnMinutesPerTopic of it in the plan.
-//   If the learn minutes of the plan don't cover that, every weakness keeps its place, then the heaviest foundations
-//   (#909) and then the heaviest other topics as long as there is room, at least one. The rest is shortened: no learn
-//   time in this plan, but an introduced one still takes its turn for review. The kept topics share the learn time by
-//   weight as above, so a weakness never gets less than without shortening. New topics only count when the plan has
-//   learn minutes before the final phase.
-//
-// Known limit: on a first day without review a budget that isn't a multiple of 5 ends with a block of 1 to 4 minutes
-// for the heaviest topic. On every other day the review block takes up those minutes.
+// pure function, the rules are in docs/architecture.md#lernplan-eines-lernziels
 public static class StudyPlanner
 {
     public const int BlockMinutes = 15;
@@ -49,40 +21,64 @@ public static class StudyPlanner
     // A learning goal without an exam is planned for this many study days from today, see #371.
     public const int RollingDays = 7;
 
+    // an exam further away than this is planned like none, nobody needs a plan for ten years
+    public const int MaxPlannedDays = 365;
+
     // examDay null: no exam, so a rolling plan over RollingDays.
     public static StudyPlan Plan(IReadOnlyCollection<TopicToPlan> topics, DailyBudget budget, DateOnly today, DateOnly? examDay)
     {
-        ArgumentNullException.ThrowIfNull(topics);
         ArgumentNullException.ThrowIfNull(budget);
+        return Plan(topics, budget.MinutesOn, today, examDay);
+    }
+
+    // days without minutes are left out
+    public static StudyPlan Plan(IReadOnlyCollection<TopicToPlan> topics, Func<DateOnly, int> minutesOn, DateOnly today, DateOnly? examDay)
+    {
+        ArgumentNullException.ThrowIfNull(topics);
+        ArgumentNullException.ThrowIfNull(minutesOn);
         Validate(topics);
 
         var weighted = topics
-            .Select(topic => new Weighted(topic.TopicId, (long)topic.Size * (100 - topic.Mastery), topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank))
+            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank))
             .Where(topic => topic.Weight > 0)
             .OrderByDescending(topic => topic.Weight)
             .ThenBy(topic => topic.Rank)
             .ThenBy(topic => topic.TopicId)
             .ToList();
 
-        var lastDay = examDay ?? today.AddDays(RollingDays);
-        var days = new List<DateOnly>();
-        for (var day = today; day < lastDay; day = day.AddDays(1))
+        if (examDay > today.AddDays(MaxPlannedDays))
         {
-            days.Add(day);
+            examDay = null;
         }
 
-        var finalPhase = examDay is null ? 0 : FinalPhaseDays(days.Count);
-        var anyIntroduced = weighted.Any(topic => !topic.IsNew);
-        if (weighted.Count == 0 || days.Count == 0 || (!anyIntroduced && finalPhase == days.Count))
+        var lastDay = examDay ?? today.AddDays(RollingDays);
+        var days = new List<DateOnly>();
+        var dayMinutes = new List<int>();
+        for (var day = today; day < lastDay; day = day.AddDays(1))
+        {
+            if (minutesOn(day) is > 0 and var minutes)
+            {
+                days.Add(day);
+                dayMinutes.Add(minutes);
+            }
+        }
+
+        if (weighted.Count == 0 || days.Count == 0)
         {
             return StudyPlan.Empty;
         }
 
+        var finalPhase = examDay is null ? 0 : FinalPhaseDays(days.Count);
+        var anyIntroduced = weighted.Any(topic => !topic.IsNew);
+        if (!anyIntroduced && finalPhase == days.Count)
+        {
+            // with nothing to repeat yet, new topics right before the exam beat an empty plan
+            finalPhase = 0;
+        }
+
         // Day 0 has learn time whenever it has no review, so from day 1 on something is introduced.
         var hasReview = days.Select((_, i) => anyIntroduced || i > 0).ToList();
-        var learnMinutes = days
-            .Select((day, i) => budget.MinutesOn(day) - (hasReview[i] ? ReviewMinutes(budget.MinutesOn(day)) : 0))
-            .ToList();
+        var learnMinutes = dayMinutes.Select((minutes, i) => minutes - (hasReview[i] ? ReviewMinutes(minutes) : 0)).ToList();
 
         // Without a review block to take them, the minutes of day 0 that don't fill a step go to the heaviest topic.
         var leftOnDayZero = hasReview[0] ? 0 : learnMinutes[0] % Step;
@@ -103,7 +99,7 @@ public static class StudyPlanner
             learnMinutes.Skip(firstFinal).Sum(minutes => (long)minutes),
             learnWeights.Select((weight, i) => inFinal[i] ? weight : 0).ToList());
 
-        var plan = Fill(days, budget, weighted, hasReview, learnMinutes, leftOnDayZero, heaviest, firstFinal, before, final);
+        var plan = Fill(days, dayMinutes, weighted, hasReview, learnMinutes, leftOnDayZero, heaviest, firstFinal, before, final);
         return plan with
         {
             Shortened = [.. weighted.Where((_, i) => shortened[i]).Select(topic => topic.TopicId).Order()],
@@ -211,7 +207,7 @@ public static class StudyPlanner
 
     private static StudyPlan Fill(
         List<DateOnly> days,
-        DailyBudget budget,
+        List<int> dayMinutes,
         List<Weighted> topics,
         List<bool> hasReview,
         List<int> learnMinutes,
@@ -238,7 +234,7 @@ public static class StudyPlanner
             {
                 var next = NextReview(introduced, reviews);
                 reviews[next]++;
-                blocks.Add(new Block(topics[next].TopicId, budget.MinutesOn(days[d]) - learnMinutes[d], BlockKind.Review));
+                blocks.Add(new Block(topics[next].TopicId, dayMinutes[d] - learnMinutes[d], BlockKind.Review));
             }
 
             var dayLeft = (long)learnMinutes[d];

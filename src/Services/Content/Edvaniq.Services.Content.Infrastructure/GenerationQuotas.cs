@@ -22,4 +22,7 @@ internal sealed class GenerationQuotas(ContentDbContext db, TimeProvider time, I
 
     public void Charge(Document document, Guid topicId, int round = 0) =>
         db.GenerationCharges.Add(GenerationCharge.For(document, topicId, time.GetUtcNow().UtcDateTime, round));
+
+    public void Charge(TopicOutline outline) =>
+        db.GenerationCharges.Add(GenerationCharge.For(outline, time.GetUtcNow().UtcDateTime));
 }
