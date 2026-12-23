@@ -73,7 +73,7 @@ public class CardFlaggingTests
     private static IReadOnlyList<Card> Pair() => Card.CreateBothDirections("alice", Guid.NewGuid(), "Prisma", "prism", Now);
 
     private static Task<bool> FlagAsync(Store store, Guid id) =>
-        new CardFlagging(store, store, TimeProvider.System, NullLogger<CardFlagging>.Instance).FlagAsync(id, TestContext.Current.CancellationToken);
+        new CardFlagging(store, store, TimeProvider.System, NullLogger<CardFlagging>.Instance).FlagAsync(id, null, TestContext.Current.CancellationToken);
 
     // Loses the first save, then finds what the other request left.
     private sealed class Store(IReadOnlyList<Card> before, IReadOnlyList<Card> after) : IFlaggedCards, IEventOutbox

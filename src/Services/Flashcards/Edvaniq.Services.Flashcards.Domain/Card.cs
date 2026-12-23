@@ -62,6 +62,9 @@ public sealed class Card : IOwnedByUser
     // When the user flagged the card as wrong or inappropriate, UTC. It's paused from then on.
     public DateTime? FlaggedAt { get; private set; }
 
+    // Why it was flagged, null if the user gave no reason.
+    public ReportReason? ReportReason { get; private set; }
+
     // When the team was done with the report, UTC. Null while it is open.
     public DateTime? ReportHandledAt { get; private set; }
 
@@ -104,7 +107,7 @@ public sealed class Card : IOwnedByUser
     }
 
     // Only the first flag counts, false if the card already has one.
-    public bool Flag(DateTime now)
+    public bool Flag(DateTime now, ReportReason? reason = null)
     {
         if (FlaggedAt is not null)
         {
@@ -112,6 +115,7 @@ public sealed class Card : IOwnedByUser
         }
 
         FlaggedAt = Microseconds.Of(now);
+        ReportReason = reason;
         return true;
     }
 }

@@ -302,6 +302,10 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<DateTime?>("ReportHandledAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("ReportReason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<DateTime?>("SavedAsCardAt")
                         .HasColumnType("datetime(6)");
 

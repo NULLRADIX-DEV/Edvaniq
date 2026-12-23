@@ -16,6 +16,7 @@ public interface IReports
 public sealed record Report(
     Guid QuestionId,
     DateTime FlaggedAt,
+    ReportReason? Reason,
     string Text,
     IReadOnlyList<string> Options,
     IReadOnlyList<int> RightOptions,
@@ -26,6 +27,7 @@ public sealed record Report(
     public static Report Of(Question question) => new(
         question.Id,
         question.FlaggedAt ?? throw new ArgumentException("The question is not flagged.", nameof(question)),
+        question.ReportReason,
         question.Text,
         question.Options,
         question.RightOptions,

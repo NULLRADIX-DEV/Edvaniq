@@ -1,3 +1,5 @@
+using Edvaniq.Services.Flashcards.Domain;
+
 namespace Edvaniq.Services.Flashcards.Application;
 
 // The flagged cards of every user, for the operator's command only
@@ -11,4 +13,4 @@ public interface IReports
 }
 
 // Without the text, the user wrote it and nobody else sees the card
-public sealed record Report(Guid CardId, DateTime FlaggedAt);
+public sealed record Report(Guid CardId, DateTime FlaggedAt, ReportReason? Reason);

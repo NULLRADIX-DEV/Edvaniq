@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Assessment.Contracts;
+using Edvaniq.Services.Assessment.Domain;
 
 using Microsoft.Extensions.Logging;
 
@@ -10,14 +11,14 @@ public sealed partial class QuestionFlagging(
     IFlaggedQuestions questions, IEventOutbox outbox, TimeProvider time, ILogger<QuestionFlagging> logger)
 {
     // False for a question the user doesn't have or one without a topic
-    public async Task<bool> FlagAsync(Guid questionId, CancellationToken cancellationToken)
+    public async Task<bool> FlagAsync(Guid questionId, ReportReason? reason, CancellationToken cancellationToken)
     {
         if (await questions.FindAsync(questionId, cancellationToken) is not { TopicId: { } topicId } question)
         {
             return false;
         }
 
-        if (question.Flag(time.GetUtcNow().UtcDateTime))
+        if (question.Flag(time.GetUtcNow().UtcDateTime, reason))
         {
             outbox.Add(new ItemFlagged(question.OwnerId, question.Id, topicId, question.FlaggedAt!.Value));
 

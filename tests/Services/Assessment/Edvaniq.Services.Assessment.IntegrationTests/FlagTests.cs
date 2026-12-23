@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Messaging;
@@ -48,6 +49,40 @@ public sealed class FlagTests(ServiceFactory service) : IClassFixture<ServiceFac
 
         Assert.Equal(first, Stored(question.Id).FlaggedAt);
         Assert.Single(Sent(question.Id));
+    }
+
+    // #477: the reason is optional and stays here, the event has no field for it.
+    [Theory]
+    [InlineData("{\"reason\":\"wrong\"}", ReportReason.Wrong)]
+    [InlineData("{\"reason\":\"inappropriate\"}", ReportReason.Inappropriate)]
+    [InlineData("{\"reason\":null}", null)]
+    [InlineData("{}", null)]
+    public async Task Reason_IsStored_AndASecondFlagKeepsIt(string body, ReportReason? expected)
+    {
+        var alice = User.New("alice");
+        var (_, question) = await AddTopicAsync(alice);
+
+        Assert.Equal(HttpStatusCode.NoContent, await FlagAsync(alice, question.Id, body));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagAsync(alice, question.Id, "{\"reason\":\"wrong\"}"));
+
+        Assert.Equal(expected, Stored(question.Id).ReportReason);
+        Assert.Single(Sent(question.Id));
+    }
+
+    [Theory]
+    [InlineData("spam")]
+    [InlineData("0")]
+    [InlineData("Wrong")]
+    [InlineData("")]
+    public async Task UnknownReason_IsInvalid_AndFlagsNothing(string reason)
+    {
+        var alice = User.New("alice");
+        var (_, question) = await AddTopicAsync(alice);
+
+        Assert.Equal(HttpStatusCode.BadRequest, await FlagAsync(alice, question.Id, JsonSerializer.Serialize(new { reason })));
+
+        Assert.Null(Stored(question.Id).FlaggedAt);
+        Assert.Empty(Sent(question.Id));
     }
 
     [Fact]
@@ -247,10 +282,11 @@ public sealed class FlagTests(ServiceFactory service) : IClassFixture<ServiceFac
         return (topicId, questions);
     }
 
-    private async Task<HttpStatusCode> FlagAsync(User user, Guid questionId)
+    private async Task<HttpStatusCode> FlagAsync(User user, Guid questionId, string? body = null)
     {
         using var client = ClientFor(user);
-        using var response = await client.PostAsync($"/questions/{questionId}/flag", null, TestContext.Current.CancellationToken);
+        using var content = body is null ? null : new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync($"/questions/{questionId}/flag", content, TestContext.Current.CancellationToken);
         return response.StatusCode;
     }
 

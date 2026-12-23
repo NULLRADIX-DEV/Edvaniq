@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Edvaniq.Services.Flashcards.Application;
+using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Flashcards.Infrastructure;
 
 namespace Edvaniq.Services.Flashcards.Api;
@@ -62,9 +63,16 @@ internal static partial class ReportCommand
         foreach (var report in open)
         {
             await output.WriteLineAsync(
-                $"card {report.CardId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, written by the user, text not shown");
+                $"card {report.CardId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, reason: {Name(report.Reason)}, written by the user, text not shown");
         }
     }
+
+    private static string Name(ReportReason? reason) => reason switch
+    {
+        ReportReason.Wrong => "wrong",
+        ReportReason.Inappropriate => "inappropriate",
+        _ => "not given",
+    };
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The reports command failed")]
     private static partial void LogFailed(ILogger logger, Exception exception);
