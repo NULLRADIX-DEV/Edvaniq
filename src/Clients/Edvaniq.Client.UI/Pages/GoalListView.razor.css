@@ -26,8 +26,7 @@
     font-weight: 600;
 }
 
-.goal-exam,
-.goal-not-in-plan {
+.goal-exam {
     margin-bottom: var(--space-2);
     color: var(--color-ink-muted);
 }

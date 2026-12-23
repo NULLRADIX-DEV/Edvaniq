@@ -60,10 +60,11 @@ public sealed class DocumentFailureTests
         [
             DocumentFailures.PagesOverQuota(12, 3, Now),
             DocumentFailures.GenerationsOverQuota(3, 1, Now),
+            DocumentFailures.GenerationsUsedUp(Now),
         ];
 
         Assert.Equal(
-            [PageQuota.TooManyPages(12, 3, Now), GenerationQuota.TooMany(3, 1, Now)],
+            [PageQuota.TooManyPages(12, 3, Now), GenerationQuota.TooMany(3, 1, Now), GenerationQuota.UsedUp(Now)],
             failures.Select(failure => failure.Text));
         Assert.All(failures, failure => Assert.Equal(FailureCode.LimitReached, failure.Code));
         Assert.All(failures, failure => Assert.Equal(FailureCode.LimitReached, DocumentFailures.CodeOf(failure.Text)));

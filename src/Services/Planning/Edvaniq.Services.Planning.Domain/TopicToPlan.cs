@@ -7,4 +7,8 @@ namespace Edvaniq.Services.Planning.Domain;
 // (docs/spec/glossary.md#grundlage), kept after the weaknesses when the time is too short (#909). Rank: its place in the
 // material (#380), ties of the same weight go by it. Equal ranks fall back to the topic id.
 public sealed record TopicToPlan(
-    Guid TopicId, int Size, int Mastery, bool IsNew = false, bool IsWeakness = false, bool IsFoundation = false, int Rank = 0);
+    Guid TopicId, int Size, int Mastery, bool IsNew = false, bool IsWeakness = false, bool IsFoundation = false, int Rank = 0)
+{
+    // 0 means nothing to learn
+    public long Weight => (long)Size * (100 - Mastery);
+}

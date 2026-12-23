@@ -56,6 +56,21 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     public Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default) =>
         CallAsync(token => http.PostAsync($"{DocumentsPath}/{documentId}/retry", content: null, token), MaterialJson.Default.DocumentInfo, cancellationToken);
 
+    public Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                using var response = await http.DeleteAsync($"{DocumentsPath}/{documentId}", cancellationToken);
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.NoContent or HttpStatusCode.NotFound => CallOutcome<bool>.Ok(true),
+                    HttpStatusCode.Unauthorized => CallOutcome<bool>.SignedOut,
+                    HttpStatusCode.TooManyRequests => await LimitAnswer.ReadAsync<bool>(response, cancellationToken),
+                    _ => CallOutcome<bool>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken)),
+                };
+            },
+            cancellationToken);
+
     // The file streams up as it is read, as multipart under the name "file". Content judges it by its bytes. A file too
     // large comes back as TooLarge without a message, the page words it. The confirmation goes in the query, Content
     // checks it before it reads a byte; a missing one comes back as 422 with its message, Rejected like a 400.

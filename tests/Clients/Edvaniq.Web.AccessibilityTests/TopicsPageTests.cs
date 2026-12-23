@@ -162,7 +162,7 @@ public sealed class TopicsPageTests(WebShell shell)
         await page.Page.Keyboard.PressAsync("Enter");
 
         await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Bereit", new LocatorAssertionsToContainTextOptions { Timeout = 15_000 });
-        await Assertions.Expect(items.Nth(1).GetByRole(AriaRole.Button)).ToHaveCountAsync(0);
+        await Assertions.Expect(retry).ToHaveCountAsync(0);
         Assert.Equal([olderId.ToString()], retried);
     }
 

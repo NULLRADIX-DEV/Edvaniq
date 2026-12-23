@@ -56,10 +56,6 @@
                     <a class="goal-material" href="@GoalEdit.PathOf(goal.Id)" aria-label="@($"{FeedbackTexts.GoalList.Edit}: {goal.Name}")">
                         @FeedbackTexts.GoalList.Edit
                     </a>
-                    @if (!goal.InPlan)
-                    {
-                        <p class="goal-not-in-plan">@FeedbackTexts.Goal.NotFirst</p>
-                    }
                 </li>
             }
         </ul>

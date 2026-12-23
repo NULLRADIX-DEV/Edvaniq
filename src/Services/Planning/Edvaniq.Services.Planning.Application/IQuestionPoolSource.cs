@@ -4,6 +4,6 @@ namespace Edvaniq.Services.Planning.Application;
 // is Assessment's rule, Planning only takes its answer. Infrastructure implements it with the caller's own token.
 public interface IQuestionPoolSource
 {
-    // The ids of the learning goal's topics whose pool is ready, null when Assessment can't be asked.
-    Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(Guid learningGoalId, CancellationToken cancellationToken);
+    // null when Assessment can't be asked
+    Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(CancellationToken cancellationToken);
 }

@@ -81,6 +81,18 @@ public sealed class CardReviewedHandlerTests
         Assert.Empty(logs.Containing(review.UserId));
     }
 
+    [Fact]
+    public async Task ReviewOnADeletedTopic_IsDropped()
+    {
+        var records = new FakeRecords();
+        var review = Review();
+
+        await HandleAsync(records, review, review.TopicId);
+
+        Assert.Empty(records.Added);
+        Assert.Equal("DeletedTopicSkipped", Assert.Single(logs.Entries).EventName);
+    }
+
     // The numbers go over the broker, both sides must agree on every one
     [Fact]
     public void RatingsAndModes_HaveTheSameNamesAndNumbers()
@@ -96,10 +108,10 @@ public sealed class CardReviewedHandlerTests
         new(CardReviewed.CurrentVersion, $"alice-{Guid.NewGuid():N}", Guid.NewGuid(), Guid.NewGuid(), null, Guid.NewGuid(), true, null, 900, null,
             Flashcards.Contracts.Mode.Practice, new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc), Flashcards.Contracts.CardRating.Good);
 
-    private async Task HandleAsync(FakeRecords records, CardReviewed review)
+    private async Task HandleAsync(FakeRecords records, CardReviewed review, params Guid[] deletedTopics)
     {
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(logs));
-        await new CardReviewedHandler(records, factory.CreateLogger<CardReviewedHandler>()).HandleAsync(review, TestContext.Current.CancellationToken);
+        await new CardReviewedHandler(records, new FakeDeletedTopics(deletedTopics), factory.CreateLogger<CardReviewedHandler>()).HandleAsync(review, TestContext.Current.CancellationToken);
     }
 
     private sealed class FakeRecords : ILearningRecords
