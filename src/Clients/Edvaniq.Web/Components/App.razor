@@ -1,3 +1,6 @@
+@using Edvaniq.Client.UI.Shell
+@inject PersistentComponentState Prerendered
+
 <!DOCTYPE html>
 <html lang="de">
 
@@ -31,6 +34,21 @@
 @code {
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
+
+    // Same check as /session/user, saves visitors the loading page.
+    protected override void OnInitialized()
+    {
+        if (PageRenderMode is { } mode && !WebSession.IsUser(HttpContext.User))
+        {
+            Prerendered.RegisterOnPersisting(
+                () =>
+                {
+                    Prerendered.PersistAsJson(SessionAuthenticationState.NobodySignedIn, true);
+                    return Task.CompletedTask;
+                },
+                mode);
+        }
+    }
 
     // The error page renders on the server only. If the runtime took it over, its router would not know the page.
     private IComponentRenderMode? PageRenderMode => HttpContext.AcceptsInteractiveRouting() ? InteractiveWebAssembly : null;

@@ -1,3 +1,5 @@
+using Edvaniq.Testing;
+
 using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
@@ -133,5 +135,94 @@ public sealed class StartPageTests(WebShell shell)
         var headings = await page.Page.EvaluateAsync<string[]>("() => window.headings");
         Assert.Contains("Start", headings);
         Assert.DoesNotContain(Heading, headings);
+    }
+
+    // The page came for nobody, but someone signed in in another tab before the app was up.
+    [Fact]
+    public async Task LoginInAnotherTab_WhileTheAppLoads_LeadsHome()
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/datenschutz", WebShell.PhoneWidth);
+        await Material.AnswerPlanAsync(page.Page, Material.Plan());
+        await page.Page.RouteAsync("**/session/user", async route =>
+        {
+            await SignInElsewhereAsync(page.Page);
+            await route.ContinueAsync();
+        });
+
+        await page.LoadAsync(shell.Address + "/");
+
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator(".plan-blocks")).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task BackAndReload_AfterTheLogin_ShowHome()
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.PhoneWidth);
+        await Material.AnswerPlanAsync(page.Page, Material.Plan());
+        await page.Page.Locator(".start-access a[href=login]").ClickAsync();
+        await page.Page.FillAsync("#login-name", StubService.UserName);
+        await page.Page.FillAsync("#login-password", StubService.Password);
+        await page.Page.Locator("form button[type=submit]").ClickAsync();
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+
+        await page.Page.GoBackAsync();
+        await page.Page.GoBackAsync();
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+
+        await page.Page.ReloadAsync();
+        await page.WaitUntilInteractiveAsync();
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+    }
+
+    // The visitor's page lies in the history while another tab signs in.
+    [Fact]
+    public async Task BackToTheStartPage_AfterALoginInAnotherTab_ShowsHome()
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.PhoneWidth);
+        await Material.AnswerPlanAsync(page.Page, Material.Plan());
+        await page.LoadAsync(shell.Address + "/datenschutz");
+        await SignInElsewhereAsync(page.Page);
+
+        await page.Page.GoBackAsync();
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/login")]
+    [InlineData("/registrieren")]
+    [InlineData("/datenschutz")]
+    public async Task FirstTab_AfterLoading_IsTheSkipLink(string path)
+    {
+        await using var page = await shell.OpenAsync(shell.Address, path, WebShell.PhoneWidth);
+
+        await page.Page.Keyboard.PressAsync("Tab");
+
+        await Assertions.Expect(page.Page.Locator(".skip-link")).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task ProtectedPage_LeadsToTheLogin_WithTheFocusOnItsHeading()
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.DesktopWidth);
+
+        await page.Page.Locator("#shell-nav a[href=themen]").ClickAsync();
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/login?returnUrl=%2Fthemen");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Anmelden");
+        await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
+    }
+
+    private async Task SignInElsewhereAsync(IPage page)
+    {
+        var login = await page.Context.APIRequest.PostAsync(shell.Address + "/session/login", new APIRequestContextOptions
+        {
+            DataObject = new { name = StubService.UserName, password = StubService.Password },
+        });
+        Assert.Equal(204, login.Status);
     }
 }
