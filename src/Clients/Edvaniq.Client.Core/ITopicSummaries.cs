@@ -24,6 +24,9 @@ public enum SummaryStatus
     Pending,
     Ready,
     Failed,
+
+    // Its user reported it, without text until the team is done (#474)
+    Flagged,
 }
 
 // Text comes once it is ready. FailureReason is Content's sentence for a failed one, if it has one. Sources are for the

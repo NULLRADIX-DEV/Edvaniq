@@ -52,6 +52,11 @@ if (DocumentCommand.Matches(args))
     DocumentCommand.Register(builder.Services);
 }
 
+if (ReportCommand.Matches(args))
+{
+    ReportCommand.Register(builder.Services);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -76,6 +81,15 @@ if (AiCommand.Matches(args))
     await using (app)
     {
         return await AiCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Lists the reported summaries for the operator on the server. Never starts the web server.
+if (ReportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await ReportCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
     }
 }
 

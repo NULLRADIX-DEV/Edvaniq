@@ -47,6 +47,11 @@ else
                 <p>@(Current!.FailureReason ?? FeedbackTexts.Summary.FailedHint)</p>
             </Notice>
             break;
+        case ViewState.Flagged:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Summary.Flagged" class="summary-flagged">
+                <p>@FeedbackTexts.Summary.FlaggedHint</p>
+            </Notice>
+            break;
         case ViewState.NotFound:
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Summary.TopicGone" class="summary-topic-gone" />
             break;
@@ -170,6 +175,7 @@ else
         Slow,
         Ready,
         Failed,
+        Flagged,
         NotFound,
         NoMaterial,
         Limited,
@@ -203,6 +209,7 @@ else
         {
             SummaryStatus.Ready => ViewState.Ready,
             SummaryStatus.Failed => ViewState.Failed,
+            SummaryStatus.Flagged => ViewState.Flagged,
             SummaryStatus.Pending => slow ? ViewState.Slow : ViewState.Writing,
             _ => ViewState.Loading,
         },

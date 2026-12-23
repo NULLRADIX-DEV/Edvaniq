@@ -177,6 +177,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         summary.Property(item => item.Text).HasMaxLength(TopicSummaryGeneration.TextMaxLength);
         summary.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
         summary.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        summary.Property(item => item.ReportReason).HasConversion<string>().HasMaxLength(16);
         summary.HasIndex(item => new { item.OwnerId, item.TopicId, item.Length }).IsUnique();
         summary.HasIndex(item => new { item.Status, item.NextAttemptAt });
         summary.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.SummaryId).OnDelete(DeleteBehavior.Cascade);

@@ -29,6 +29,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDocuments, Documents>();
         builder.Services.AddScoped<IDemo, Demo>();
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
+        builder.Services.AddSingleton<ReportReminder>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
         builder.Services.AddScoped<ITopicOutlines, TopicOutlines>();
         builder.Services.AddFileStore();
         builder.Services.AddScoped<StoredFiles>();
@@ -126,6 +128,9 @@ public static class InfrastructureExtensions
     // Only for the operator's document delete command, never in the running API.
     public static IServiceCollection AddDocumentOwners(this IServiceCollection services) =>
         services.AddScoped<IDocumentOwners, DocumentOwners>();
+
+    // Only for the operator's command.
+    public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
 
     // Without a directory neither process starts. The API writes to it, the worker only reads (FileStorage:Directory).
     private static void AddFileStore(this IServiceCollection services)

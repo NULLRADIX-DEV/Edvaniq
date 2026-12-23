@@ -1,7 +1,6 @@
 namespace Edvaniq.Client.UI.Pages;
 
-// What SummaryView tells a caller (#358): still coming, there, not there for now (failed, limited, no material, slow, no
-// connection) or the topic is gone.
+// What SummaryView tells a caller (#358), Unavailable also covers failed, flagged and limited ones
 public enum SummaryState
 {
     Pending,

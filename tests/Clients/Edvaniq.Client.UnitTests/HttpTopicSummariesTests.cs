@@ -65,6 +65,15 @@ public sealed class HttpTopicSummariesTests
     }
 
     [Fact]
+    public async Task Flagged_ComesWithoutText()
+    {
+        var outcome = await Summaries([], Answer(HttpStatusCode.OK, SummaryJson("flagged")))
+            .GetAsync(Guid.Parse(TopicId), SummaryLength.Standard, TestContext.Current.CancellationToken);
+
+        Assert.Equal((CallResult.Ok, SummaryStatus.Flagged, (string?)null), (outcome.Result, outcome.Value!.Status, outcome.Value.Text));
+    }
+
+    [Fact]
     public async Task NotFound_IsNotFound()
     {
         var outcome = await Summaries([], Problem(HttpStatusCode.NotFound, """{"status":404}"""))

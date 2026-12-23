@@ -80,6 +80,7 @@ internal sealed record SummaryBody(
             "pending" => SummaryStatus.Pending,
             "ready" => SummaryStatus.Ready,
             "failed" => SummaryStatus.Failed,
+            "flagged" => SummaryStatus.Flagged,
             _ => null,
         };
         if (length is null || status is null || (status == SummaryStatus.Ready && string.IsNullOrWhiteSpace(Text)))

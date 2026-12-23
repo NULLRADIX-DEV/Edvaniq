@@ -26,6 +26,9 @@ public interface ITopicSummaries
     // unless all its material is the demo, which needs no AI (#413).
     Task<(SummaryRequestResult Result, SummaryView? Summary)> RequestAsync(
         Guid topicId, SummaryLength length, AiState ai, CancellationToken cancellationToken);
+
+    // Hides a ready summary (#474), only the first flag counts. False if there is no ready one.
+    Task<bool> FlagAsync(Guid topicId, SummaryLength length, ReportReason? reason, CancellationToken cancellationToken);
 }
 
 public enum SummaryRequestResult

@@ -146,6 +146,25 @@ public sealed class SummaryTests : BunitContext
     }
 
     [Fact]
+    public async Task Flagged_SaysSo_WithoutAButton_AndTheOtherLengthsStay()
+    {
+        var summaries = new FakeTopicSummaries()
+            .OnRequest(new TopicSummary(Topic, SummaryLength.Standard, SummaryStatus.Flagged, null, null, true, []))
+            .OnRequest(Ready(SummaryLength.Short, "Kurztext."));
+        var page = RenderPage(summaries);
+
+        var status = page.Find("[role=status]").TextContent;
+        Assert.Contains("Du hast diese Zusammenfassung gemeldet.", status);
+        Assert.Contains("Wir prüfen sie. Bis dahin blenden wir sie aus.", status);
+        Assert.Empty(page.FindAll(".summary-text, .summary-meta"));
+        Assert.All(page.FindAll("button"), button => Assert.Contains("summary-length", button.ClassList));
+
+        await Button(page, "Kurz").ClickAsync(new());
+        Assert.Equal(["Kurztext."], Paragraphs(page));
+        Assert.Empty(summaries.Read);
+    }
+
+    [Fact]
     public void NoMaterial_SaysSo_AndLeadsToTheMaterial()
     {
         const string sentence = "Zu diesem Thema gibt es noch kein Material, aus dem eine Zusammenfassung entstehen kann.";
