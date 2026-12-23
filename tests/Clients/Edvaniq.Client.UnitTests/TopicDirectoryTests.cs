@@ -24,6 +24,7 @@ public sealed class TopicDirectoryTests : BunitContext
     private static readonly Guid Lichtreaktion = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     private static readonly Guid Dunkelreaktion = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
     private static readonly Guid Zellatmung = Guid.Parse("8c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f");
+    private static readonly Guid Glykolyse = Guid.Parse("9d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a");
 
     private static readonly Guid[] Sections = [.. Enumerable.Range(1, 6).Select(i => Guid.Parse($"00000000-0000-4000-8000-00000000000{i}"))];
 
@@ -103,6 +104,62 @@ public sealed class TopicDirectoryTests : BunitContext
         var link = Panel(page, "Photosynthese").QuerySelector("a.summary-link")!;
         Assert.Equal($"themen/{Photosynthese}/zusammenfassung", link.GetAttribute("href"));
         Assert.Equal("Zusammenfassung zu „Photosynthese“", link.TextContent);
+    }
+
+    [Theory]
+    [InlineData("Photosynthese")]
+    [InlineData("Lichtreaktion")]
+    public void OpenTopic_LeadsToSummaryPracticeAndCards(string name)
+    {
+        var page = RenderPage(Directory());
+        Toggle(page, "Photosynthese").Click();
+        if (name != "Photosynthese")
+        {
+            Toggle(page, name).Click();
+        }
+
+        var id = name == "Photosynthese" ? Photosynthese : Lichtreaktion;
+        Assert.Equal(
+            [
+                ($"themen/{id}/zusammenfassung", $"Zusammenfassung zu „{name}“"),
+                ($"themen/{id}/ueben", $"Üben zu „{name}“"),
+                ($"karten?thema={id}", $"Karten ansehen zu „{name}“"),
+            ],
+            Links(page, name));
+        Assert.Empty(page.FindAll(".topic-paused"));
+    }
+
+    [Fact]
+    public void ClosedTopic_HasNoLinks()
+    {
+        var page = RenderPage(Directory());
+
+        Assert.Empty(page.FindAll(".topic-links"));
+    }
+
+    [Theory]
+    [InlineData("Zellatmung")]
+    [InlineData("Glykolyse")]
+    [InlineData("Dunkelreaktion")]
+    public void HiddenTopic_CanBeReadButNotPractised(string name)
+    {
+        var directory = Directory();
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+        [
+            new(Photosynthese, "Photosynthese", [new(Dunkelreaktion, "Dunkelreaktion", Hidden: true)]),
+            new(Zellatmung, "Zellatmung", [new(Glykolyse, "Glykolyse")], Hidden: true),
+        ]);
+        var page = RenderPage(directory);
+        page.Find(".directory-hidden h2 button").Click();
+        if (name == "Glykolyse")
+        {
+            Toggle(page, "Zellatmung").Click();
+        }
+
+        Toggle(page, name).Click();
+
+        Assert.Equal([$"Zusammenfassung zu „{name}“", $"Karten ansehen zu „{name}“"], Links(page, name).Select(link => link.Text));
+        Assert.Equal(FeedbackTexts.TopicDirectory.HiddenPauses, Panel(page, name).QuerySelector(":scope > .topic-paused")!.TextContent);
     }
 
     [Fact]
@@ -371,6 +428,9 @@ public sealed class TopicDirectoryTests : BunitContext
 
     private static AngleSharp.Dom.IElement Toggle(IRenderedComponent<TopicDirectory> page, string name) =>
         page.FindAll("button.disclosure").Single(button => button.TextContent.Trim() == name);
+
+    private static IEnumerable<(string? Href, string Text)> Links(IRenderedComponent<TopicDirectory> page, string name) =>
+        Panel(page, name).QuerySelectorAll(":scope > .topic-links a").Select(link => (link.GetAttribute("href"), link.TextContent));
 
     private static AngleSharp.Dom.IElement Panel(IRenderedComponent<TopicDirectory> page, string name) =>
         page.Find($"#{Toggle(page, name).GetAttribute("aria-controls")}");

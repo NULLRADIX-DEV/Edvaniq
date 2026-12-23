@@ -1797,6 +1797,8 @@ public static class FeedbackTexts
 
         public const string HiddenHint = "Diese Themen hast du ausgeblendet.";
 
+        public const string HiddenPauses = "Üben und Karten lernen kannst du wieder, sobald das Thema eingeblendet ist.";
+
         // {0} is the name of the upper topic.
         public const string SubtopicOf = "Unterthema von {0}";
     }
