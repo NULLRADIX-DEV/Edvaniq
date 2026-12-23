@@ -37,7 +37,7 @@ public sealed class DeletedLearningGoalPollTests(ServiceFactory service) : IClas
         await RunAsync();
 
         Assert.Equal((0, 1), (Count(alice, goal), Count(alice, other)));
-        var deleted = Assert.Single(Events(alice), changed => changed.DeletedTopics is not null);
+        var deleted = Assert.Single(Events(alice), changed => changed.DeletedTopics is { Count: > 0 });
         Assert.Equal(goal, deleted.LearningGoalId);
         Assert.Equal(new DeletedTopic(topic, deleteOwnCards ?? false), Assert.Single(deleted.DeletedTopics!));
     }
