@@ -78,10 +78,10 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         }
     }
 
-    // Lost on the version or a topic gone meanwhile, or two first changes of one goal hit the key.
+    // The version changed, a topic went meanwhile, or two first changes hit the key.
     private bool IsTopicSetConflict(DbUpdateException exception) =>
         exception is DbUpdateConcurrencyException
-            ? exception.Entries.Any(entry => entry.Entity is TopicSet or Topic)
+            ? exception.Entries.Any(entry => entry.Entity is TopicSet or Topic or TopicSection or KeyTerm)
             : exception.InnerException is MySqlException { Number: MissingTopic }
                 || ChangeTracker.Entries<TopicSet>().Any(entry => entry.State == EntityState.Added)
                 && exception.InnerException?.Message.Contains("TopicSets.PRIMARY", StringComparison.Ordinal) == true;

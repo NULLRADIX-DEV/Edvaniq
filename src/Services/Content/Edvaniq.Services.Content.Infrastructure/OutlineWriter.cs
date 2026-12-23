@@ -139,7 +139,7 @@ public sealed partial class OutlineWriter(
             }
             else
             {
-                await db.SaveChangesAsync(cancellationToken);
+                await SavedAsync(db, outline, cancellationToken);
             }
 
             return;
@@ -158,8 +158,10 @@ public sealed partial class OutlineWriter(
         }
 
         outline.Finish(topics, ContentAi.ModelOf(chat, answer.ModelId), TopicOutlineGeneration.PromptVersion, time.GetUtcNow().UtcDateTime);
-        await db.SaveChangesAsync(cancellationToken);
-        LogReady(outline.Id, topics.Count, topics.Sum(topic => topic.Subtopics.Count), (long)time.GetElapsedTime(started).TotalMilliseconds);
+        if (await SavedAsync(db, outline, cancellationToken))
+        {
+            LogReady(outline.Id, topics.Count, topics.Sum(topic => topic.Subtopics.Count), (long)time.GetElapsedTime(started).TotalMilliseconds);
+        }
     }
 
     // Like SummaryWriter: null while it only waits, else the reason to fail with.
@@ -182,10 +184,31 @@ public sealed partial class OutlineWriter(
         return DocumentFailures.AiUnavailable;
     }
 
-    private static async Task FailAsync(ContentDbContext db, TopicOutline outline, DocumentFailure failure, CancellationToken cancellationToken)
+    private async Task FailAsync(ContentDbContext db, TopicOutline outline, DocumentFailure failure, CancellationToken cancellationToken)
     {
         outline.Fail(failure);
-        await db.SaveChangesAsync(cancellationToken);
+        await SavedAsync(db, outline, cancellationToken);
+    }
+
+    // #540: the outline went with its deleted learning goal meanwhile, no error, the round goes on
+    private async Task<bool> SavedAsync(ContentDbContext db, TopicOutline outline, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            if (await db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == outline.Id, cancellationToken))
+            {
+                throw;
+            }
+
+            LogRemovedMeanwhile(outline.Id);
+            return false;
+        }
     }
 
     [LoggerMessage(EventId = 33940, Level = LogLevel.Error, Message = "A round of outlines failed ({Error}), the next starts in {Interval}")]
@@ -211,4 +234,7 @@ public sealed partial class OutlineWriter(
 
     [LoggerMessage(EventId = 33947, Level = LogLevel.Error, Message = "The AI refused outline {OutlineId} ({Error}), it is marked as failed")]
     private partial void LogUnavailable(Guid outlineId, string error);
+
+    [LoggerMessage(EventId = 33948, Level = LogLevel.Information, Message = "Outline {OutlineId} went with its learning goal meanwhile, nothing of it was saved")]
+    private partial void LogRemovedMeanwhile(Guid outlineId);
 }
