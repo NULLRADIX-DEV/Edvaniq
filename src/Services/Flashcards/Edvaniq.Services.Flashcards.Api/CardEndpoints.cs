@@ -1,6 +1,8 @@
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Domain;
 
+using Microsoft.AspNetCore.Mvc;
+
 namespace Edvaniq.Services.Flashcards.Api;
 
 internal static class CardEndpoints
@@ -8,6 +10,9 @@ internal static class CardEndpoints
     public const string TopicMissing = "Wähle ein Thema für die Karte.";
     public const string CardsTopicMissing = "Wähle ein Thema für die Karten.";
     public const string TopicHidden = "Das Thema ist ausgeblendet. Blende es zuerst ein.";
+    public static readonly string MinutesInvalid = $"Gib zwischen 1 und {DailyCards.MaxMinutes} Minuten an.";
+    public static readonly string LimitInvalid = $"Gib zwischen 1 und {DailyCards.MaxLimit} Karten an.";
+    public static readonly string TooManyTopics = $"Gib höchstens {DailyCards.MaxTopics} Themen an.";
     public const string KnowledgeUnavailable = "Die Themen sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
     public const string AnswerMissing = "Es fehlt die Antwort, aus der die Karte entstehen soll.";
@@ -29,8 +34,10 @@ internal static class CardEndpoints
                 : Results.NotFound());
 
         // Planning asks this for the plan, so keep the fields.
-        app.MapGet("/cards/due", async (ICards cards, CancellationToken cancellationToken) =>
-            new DueCardsResponse(await cards.CountDueAsync(cancellationToken)));
+        app.MapGet("/cards/due", async (ICards cards, CardsForToday today, CancellationToken cancellationToken) =>
+            new DueCardsResponse(await cards.CountDueAsync(cancellationToken), await today.CountNewCardsLeftAsync(cancellationToken)));
+
+        app.MapGet("/cards/today", TodayAsync);
 
         app.MapGet("/cards/own-counts", async (ICards cards, CancellationToken cancellationToken) =>
             new OwnCardsResponse([.. (await cards.CountOwnAsync(cancellationToken)).Select(topic => new OwnCardsOfTopic(topic.TopicId, topic.Count))]));
@@ -67,6 +74,36 @@ internal static class CardEndpoints
         });
 
         return app;
+    }
+
+    // Planning gives the minutes of its block, the learning view the topics and a limit.
+    private static async Task<IResult> TodayAsync(
+        int? minutes, int? limit, [FromQuery(Name = "topicId")] Guid[] topicIds, CardsForToday today, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (minutes is < 1 or > DailyCards.MaxMinutes)
+        {
+            errors["minutes"] = [MinutesInvalid];
+        }
+
+        if (limit is < 1 or > DailyCards.MaxLimit)
+        {
+            errors["limit"] = [LimitInvalid];
+        }
+
+        if (topicIds.Length > DailyCards.MaxTopics)
+        {
+            errors["topicId"] = [TooManyTopics];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var (pick, masteryAvailable) = await today.PickAsync(new CardsWanted(topicIds, minutes, limit), cancellationToken);
+        return Results.Ok(new TodaysCardsResponse(
+            [.. pick.Cards.Select(CardResponse.From)], pick.RemainingDue, pick.NewCardLimitReached, masteryAvailable));
     }
 
     private static async Task<IResult> CreateAsync(NewCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
@@ -263,7 +300,10 @@ internal sealed record SavedCardResponse(CardResponse Card, bool AlreadySaved);
 // Without an explanation the old one stays, an empty one removes it.
 internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null, string? Explanation = null);
 
-internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics);
+internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics, int NewCardsLeft);
+
+internal sealed record TodaysCardsResponse(
+    IReadOnlyList<CardResponse> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
 
 internal sealed record OwnCardsResponse(IReadOnlyList<OwnCardsOfTopic> Topics);
 

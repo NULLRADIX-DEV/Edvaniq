@@ -10,21 +10,13 @@ builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInfrastructure();
 
-// The user waits while we ask Knowledge and Planning, hence the short limits.
+// The user waits while we ask the other services, hence the short limits.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<ForwardUserToken>();
+builder.Services.AddQuickQuery<IExamDates, PlanningExamDates>(PlanningExamDates.Address);
+builder.Services.AddQuickQuery<IDailyMinutes, PlanningDailyMinutes>(PlanningExamDates.Address);
+builder.Services.AddQuickQuery<ITopicMastery, LearningEngineMastery>(LearningEngineMastery.Address);
 #pragma warning disable EXTEXP0001
-builder.Services.AddHttpClient<IExamDates, PlanningExamDates>(client => client.BaseAddress = PlanningExamDates.Address)
-    .AddHttpMessageHandler<ForwardUserToken>()
-    .RemoveAllResilienceHandlers()
-    .AddStandardResilienceHandler(options =>
-    {
-        options.TotalRequestTimeout.Timeout = PlanningExamDates.TotalTimeout;
-        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(1);
-        options.Retry.MaxRetryAttempts = 1;
-        options.Retry.Delay = TimeSpan.FromMilliseconds(100);
-        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
-    });
 builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => client.BaseAddress = KnowledgeTopicSource.Address)
     .AddHttpMessageHandler<ForwardUserToken>()
     .RemoveAllResilienceHandlers()
