@@ -519,6 +519,38 @@ public static class FeedbackTexts
             DocumentStatus.Ready => "Bereit",
             _ => "Fehlgeschlagen",
         };
+
+        public const string Delete = "Löschen";
+
+        public static string DeleteQuestion(string title) => $"„{title}“ löschen?";
+
+        public const string WhatGoes = "Das wird mit gelöscht:";
+
+        public static readonly IReadOnlyList<string> Goes =
+        [
+            "Themen, zu denen du kein anderes Material hast",
+            "die Fragen aus diesem Material",
+            "Zusammenfassungen, die dieses Material nutzen",
+        ];
+
+        public const string Progress =
+            "Bleibt ein Thema, bleibt auch dein Lernstand dazu. Fällt ein Thema weg, ist auch dein Lernstand dazu verloren. " +
+            "Fügst du das Material später wieder hinzu, fängst du dort von vorn an.";
+
+        public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public const string ConfirmDelete = "Endgültig löschen";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Cancel = "Abbrechen";
+
+        public static string Deleted(string title) => $"„{title}“ ist gelöscht. Deine Themen werden gleich aktualisiert.";
+
+        public static string StillThere(string title) => $"„{title}“ ist noch da. Das Löschen hat nicht geklappt.";
+
+        public const string DeleteUnclear =
+            "Wir haben keine Antwort bekommen. Vielleicht ist das Material schon gelöscht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
     }
 
     public static class Session
