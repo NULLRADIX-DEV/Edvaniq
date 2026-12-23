@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Microsoft.Playwright;
 
@@ -598,6 +599,27 @@ internal static class Material
             level = (string?)null, outputLanguage = "en", goal = (string?)null, createdAt = DateTime.UnixEpoch, inPlan = false,
         },
     ];
+
+    // One goal to change (#517), what was sent lands in the list.
+    public static Task AnswerGoalAsync(IPage page, List<string> changed)
+    {
+        var goal = JsonSerializer.SerializeToNode(Goals[0])!.AsObject();
+        return page.RouteAsync("**/api/planning/learning-goals/*", route =>
+        {
+            if (route.Request.Method == "PUT")
+            {
+                changed.Add(route.Request.PostData ?? "");
+                foreach (var (field, value) in JsonNode.Parse(route.Request.PostData ?? "{}")!.AsObject())
+                {
+                    goal[field] = value?.DeepClone();
+                }
+
+                goal["updatedAt"] = new DateTime(2026, 12, 23, 8, 0, changed.Count, DateTimeKind.Utc);
+            }
+
+            return FulfillAsync(route, goal);
+        });
+    }
 
     public static Task AnswerGoalListAsync(IPage page, object[] goals) =>
         page.RouteAsync("**/api/planning/learning-goals", route => FulfillAsync(route, goals));

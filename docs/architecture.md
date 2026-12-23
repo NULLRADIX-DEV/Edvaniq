@@ -515,6 +515,12 @@ Bis der Lernziel-Assistent in M2 kommt, hat jeder Nutzer genau ein Lernziel, das
 
 Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID ab (`LearningGoal.DefaultIdFor`). Kommen zwei erste Aufrufe gleichzeitig, legen beide dieselbe Zeile an, die Datenbank lässt nur eine durch, und der andere liest sie danach. Weil jeder mit der Nutzer-ID die Id ausrechnen kann, schützt sie nichts. Wer ein Lernziel sieht, regelt allein der Owner-Filter. In M2 bekommt `LearningGoal` Name, Art und Prüfung dazu. Das Standard-Lernziel wird damit zu einem echten Lernziel mit derselben Id, und was darauf verweist, bleibt gleich. Es gehört dem Nutzer und geht mit `UserDeleted`.
 
+### Lernziel ändern
+
+`PUT /learning-goals/{id}` ändert alles außer der Art. Wer ein Lernziel auf zwei Geräten offen hat, soll mit dem älteren Stand nicht still den neueren überschreiben. Der Client schickt deshalb in `basedOn` den Zeitpunkt mit, den er gelesen hat: `updatedAt`, vor der ersten Änderung `createdAt`. Passt er nicht mehr, antwortet Planning mit 409 und speichert nichts. Die Seite behält dann die Eingaben und bietet an, den neuen Stand zu laden. Fehlt `basedOn`, prüft Planning nichts. Kommen zwei Änderungen im selben Augenblick an, können beide durchgehen, dann gilt die spätere.
+
+Ein neuer Prüfungstermin darf nicht in der Vergangenheit liegen. Ist die Prüfung schon vorbei, darf der Termin aber stehen bleiben, sonst ließe sich nicht einmal mehr der Name ändern.
+
 ### Beim Einfügen eines Textes
 
 Die Oberfläche nennt beim Einfügen und Hochladen das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
