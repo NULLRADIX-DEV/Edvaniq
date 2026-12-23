@@ -104,6 +104,41 @@ public sealed class LearningGoalConfirmationTests(ServiceFactory service) : ICla
         Assert.Contains(service.Logs.Entries, entry => entry.Message == "Learning goal deletions not confirmed within 24 hours: 2");
     }
 
+    // #546: a backup brings the goal back, its marker is new and nobody has confirmed it.
+    [Fact]
+    public async Task RepeatedDeletion_IsOpenForBothServices_UntilTheyConfirm()
+    {
+        var back = LearningGoal.CreateDefault($"alice-{Guid.NewGuid():N}", LongAgo.AddDays(-1));
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+            db.LearningGoals.Add(back);
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        await DeletionLists.RepeatAsync(service.Services, DeletionLists.Of(("learning-goal", $"{back.Id}", LongAgo, true)));
+
+        foreach (var client in new[] { "content", "knowledge" })
+        {
+            Assert.Equal([(back.Id, false)], await ListedAsync(client, DateTime.UtcNow));
+            Assert.Equal(HttpStatusCode.NoContent, await ConfirmAsync(TestTokens.CreateForClient(client), back.Id));
+            Assert.Equal([(back.Id, true)], await ListedAsync(client, LongAgo));
+        }
+    }
+
+    [Fact]
+    public async Task OwnerlessDeletion_IsNotListed_AndRaisesNoAlarm()
+    {
+        await DeletionLists.RepeatAsync(
+            service.Services, DeletionLists.Of(("learning-goal", $"{Guid.NewGuid()}", DateTime.UtcNow.AddDays(-2), null)));
+        var before = Alarms();
+
+        service.Services.GetServices<IHostedService>().OfType<DeletedLearningGoalRetention>().Single().RunOnce();
+
+        Assert.Equal(before, Alarms());
+        Assert.Empty(await ListedAsync("content", LongAgo));
+    }
+
     [Fact]
     public async Task Command_ShowsEachService_AndNothingOfTheUser()
     {
@@ -122,6 +157,9 @@ public sealed class LearningGoalConfirmationTests(ServiceFactory service) : ICla
         Assert.Equal(DeletionCommand.Invalid, await DeletionCommand.RunAsync(service.Services, ["deletions", "drop"], TextWriter.Null, error));
         Assert.Equal("Usage: deletions list.", error.ToString().Trim());
     }
+
+    private int Alarms() =>
+        service.Logs.Entries.Count(entry => entry.Message.StartsWith("Learning goal deletions not confirmed", StringComparison.Ordinal));
 
     private static DeletedLearningGoal Goal(DateTime deletedAt) => DeletedLearningGoal.Of($"alice-{Guid.NewGuid():N}", Guid.NewGuid(), deletedAt);
 
