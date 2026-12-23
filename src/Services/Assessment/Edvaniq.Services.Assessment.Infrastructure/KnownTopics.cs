@@ -50,4 +50,9 @@ internal sealed class KnownTopics(AssessmentDbContext db) : IKnownTopics
             .Where(quiz => quiz.OwnerId == ownerId && topicIds.Contains(quiz.TopicId))
             .ToListAsync(cancellationToken));
     }
+
+    public async Task DeletePlacementAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+        db.BlockQuizzes.RemoveRange(await db.BlockQuizzes.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(quiz => quiz.OwnerId == ownerId && quiz.BlockId == learningGoalId && quiz.Kind == BlockQuizKind.Placement)
+            .ToListAsync(cancellationToken));
 }

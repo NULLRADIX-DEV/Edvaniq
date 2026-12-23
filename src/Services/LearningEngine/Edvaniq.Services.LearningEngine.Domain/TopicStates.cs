@@ -61,11 +61,9 @@ public static class TopicStates
             : null;
     }
 
-    // Flagged items count for nothing, except for what the carry already holds
+    // Flagged items and short tests count for nothing, except for what the carry already holds
     internal static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
-        excludedItemIds is null or { Count: 0 }
-            ? records.ToList()
-            : records.Where(record => !excludedItemIds.Contains(record.ItemId)).ToList();
+        [.. records.Where(record => record.Source != Mode.Placement && excludedItemIds?.Contains(record.ItemId) != true)];
 
     // A carry without a value only held uncounted records, it introduces no more than they did
     internal static (bool Introduced, List<LearningRecord> Counted) Counted(
