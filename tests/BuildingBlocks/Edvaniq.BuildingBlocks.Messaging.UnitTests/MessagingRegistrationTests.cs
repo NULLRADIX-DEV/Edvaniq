@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Edvaniq.BuildingBlocks.Messaging.UnitTests;
 
@@ -88,6 +89,32 @@ public class MessagingRegistrationTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public void Defaults_KeepSentEventsShorterAndTheInboxLongerThanTheStream()
+    {
+        using var host = Build();
+
+        var options = host.Services.GetRequiredService<IOptions<MessagingOptions>>().Value;
+
+        Assert.Equal(TimeSpan.FromDays(6), options.SentRetention);
+        Assert.Equal(TimeSpan.FromDays(7), options.StreamMaxAge);
+        Assert.Equal(TimeSpan.FromDays(14), options.InboxRetention);
+    }
+
+    [Theory]
+    [InlineData("Messaging:InboxRetention", "7.00:00:00")]
+    [InlineData("Messaging:SentRetention", "7.00:00:00")]
+    [InlineData("Messaging:StreamMaxAge", "14.00:00:00")]
+    [InlineData("Messaging:StreamMaxAge", "6.00:00:00")]
+    public async Task RetentionOnTheWrongSideOfTheStream_StopsTheStart(string setting, string value)
+    {
+        using var host = Build(settings: new() { [setting] = value });
+
+        var failure = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("Messaging:StreamMaxAge", failure.Message);
+    }
+
     // The dispatcher fails on the unreachable database, says so in the log and keeps trying, and stops when the host does.
     [Fact]
     public async Task WithABrokerButNoDatabase_TheServiceStaysUpAndStopsInTime()
@@ -110,9 +137,11 @@ public class MessagingRegistrationTests
         string? address = null,
         Action<IServiceCollection>? configure = null,
         Action<IServiceCollection>? afterMessaging = null,
-        LogCollector? logs = null)
+        LogCollector? logs = null,
+        Dictionary<string, string?>? settings = null)
     {
         var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(settings);
         builder.Logging.ClearProviders();
         if (logs is not null)
         {

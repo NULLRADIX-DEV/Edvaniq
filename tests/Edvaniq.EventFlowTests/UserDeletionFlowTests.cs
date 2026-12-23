@@ -19,6 +19,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Edvaniq.EventFlowTests;
 
@@ -61,6 +62,50 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         Assert.All(Rows(alice).Values, count => Assert.Equal(0, count));
         Assert.Equal(ofBob, Rows(bob));
+    }
+
+    // #936: the sent rows carry topics and questions, and nothing deletes them with the account or the document
+    [Fact(Timeout = 240_000)]
+    public async Task SentEvents_OfADeletedAccountAndADeletedDocument_GoWithTheRetention()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var bob = $"bob-{Guid.NewGuid():N}";
+        await LearnAsync(alice);
+        await LearnAsync(bob);
+        await QuietAsync(alice, bob);
+        var document = services.QueryContent(db => db.Documents.IgnoreQueryFilters().Single(item => item.OwnerId == bob).Id);
+
+        await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
+        using (var content = Client(services.Content.CreateClient(), TestTokens.Create(bob)))
+        {
+            using var response = await content.DeleteAsync($"/documents/{document}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        await WaitForAsync(
+            () => Task.FromResult(Rows(alice).Values.All(count => count == 0)
+                && !services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Any(topic => topic.DocumentId == document))),
+            "The account or the document was not deleted.");
+        await QuietAsync(alice, bob);
+        await WaitForAsync(
+            () => Task.FromResult(Outboxes(alice).Concat(Outboxes(bob)).All(message => message.SentAt is not null)),
+            "Events of the users were not sent.");
+        Assert.Contains(Outboxes(alice), message => message.Payload.Contains("Photosynthese"));
+        Assert.Contains(Outboxes(bob), message => message.Payload.Contains("Photosynthese"));
+
+        InEveryService((provider, db) =>
+        {
+            var hours = (int)provider.GetRequiredService<IOptions<MessagingOptions>>().Value.SentRetention.TotalHours;
+            foreach (var user in new[] { alice, bob })
+            {
+                db.Database.ExecuteSql($"UPDATE outbox_messages SET SentAt = SentAt - INTERVAL {hours} HOUR WHERE LOCATE({user}, Payload) > 0");
+            }
+
+            provider.GetServices<IHostedService>().OfType<MessagingCleanup>().Single().RunOnce();
+        });
+
+        Assert.Empty(Outboxes(alice));
+        Assert.Empty(Outboxes(bob));
     }
 
     // #944: events of the user that come after the deletion, over the real broker, create nothing in any service. Bob's
@@ -245,6 +290,30 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         ["learningengine"] = services.QueryLearningEngine(db => OwnedRows(db, user)),
         ["flashcards"] = services.QueryFlashcards(db => OwnedRows(db, user)),
     };
+
+    // The events that name the user, of all services
+    private List<OutboxMessage> Outboxes(string user)
+    {
+        var messages = new List<OutboxMessage>();
+        InEveryService((_, db) => messages.AddRange(db.Set<OutboxMessage>().AsNoTracking().Where(message => message.Payload.Contains(user))));
+        return messages;
+    }
+
+    private void InEveryService(Action<IServiceProvider, DbContext> action)
+    {
+        services.QueryPlanning(db => Run(services.Planning.Services, db));
+        services.QueryContent(db => Run(services.Content.Services, db));
+        services.QueryKnowledge(db => Run(services.Knowledge.Services, db));
+        services.QueryAssessment(db => Run(services.Assessment.Services, db));
+        services.QueryLearningEngine(db => Run(services.LearningEngine.Services, db));
+        services.QueryFlashcards(db => Run(services.Flashcards.Services, db));
+
+        bool Run(IServiceProvider provider, DbContext db)
+        {
+            action(provider, db);
+            return true;
+        }
+    }
 
     private static int OwnedRows(DbContext db, string user) =>
         db.Model.GetEntityTypes()

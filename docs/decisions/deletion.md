@@ -80,6 +80,10 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 
 Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
 
+## Gesendete Ereignisse
+
+Die Ereignisse, die vor der Löschung hinausgingen, löscht niemand eigens. Sie tragen aber Inhalte: `DocumentAnalyzed` und `TopicsChanged` Themen, `ItemsGenerated` Fragen und Karten, und fast alle die Nutzer-ID. Sie verschwinden mit ihrer Frist, in der Outbox des Senders 6 Tage nach dem Senden, im Stream des Brokers nach 7 ([Aufbewahrung](outbox.md#aufbewahrung)). Diese Frist nennt der Datenschutzhinweis. Die Einträge der Inbox bleiben länger, enthalten aber nichts vom Nutzer.
+
 ## Bestätigung
 
 Ein Ereignis kennt keine Antwort ([Regeln für Ereignisse](../spec/events.md#regeln-für-ereignisse)). Wer eine Löschung ausgelöst hat, fragt deshalb nach, ob sie erledigt ist. Eine Abfrage lässt sich beliebig oft wiederholen, doppelte Bestätigungen können also keinen Schaden anrichten.
