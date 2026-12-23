@@ -51,7 +51,6 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public async ValueTask InitializeAsync()
     {
-        // Only the reports command adds AddReports, the running APIs never do
         Knowledge = await StartAsync<knowledge::Program, KnowledgeInfra.KnowledgeDbContext>(KnowledgeInfra.InfrastructureExtensions.DatabaseName);
         // Planning asks the LearningEngine and the Assessment below for the mastery and the ready question pools, with
         // the token of the user whose plan it is. Those hosts start later, so the handlers are only made on the first
@@ -76,6 +75,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 ["services:learningengine-api:http:0"] = "http://learningengine-api",
                 ["services:assessment-api:http:0"] = "http://assessment-api",
             });
+        // Only the reports command adds AddReports, the running APIs never do
         var assessmentHost = await StartAsync<assessment::Program, AssessmentInfra.AssessmentDbContext>(
             AssessmentInfra.InfrastructureExtensions.DatabaseName,
             services => AssessmentInfra.InfrastructureExtensions.AddReports(services));
