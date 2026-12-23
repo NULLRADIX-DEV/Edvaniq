@@ -893,13 +893,17 @@ public static class FeedbackTexts
 
         public const string SummaryLabel = "Heute";
 
-        // The countdown to the exam of the goal in the plan. {0} is the days, {1} the date.
-        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung am {1}";
+        // The countdown to the next exam. {0} is the days, {1} the date, {2} the learning goal.
+        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung „{2}“ am {1}";
 
-        // {0} is the date.
-        public const string ExamTomorrow = "Morgen ist die Prüfung, am {0}";
+        // {0} is the date, {1} the learning goal.
+        public const string ExamTomorrow = "Morgen ist die Prüfung „{1}“, am {0}";
 
-        public const string ExamToday = "Heute ist die Prüfung";
+        // {0} is the learning goal.
+        public const string ExamToday = "Heute ist die Prüfung „{0}“";
+
+        // Only for screen readers, in front of a block's learning goal.
+        public const string GoalLabel = "Lernziel:";
 
         // A block whose topic Knowledge doesn't name (yet).
         public const string UnnamedTopic = "Thema ohne Namen";
@@ -927,6 +931,17 @@ public static class FeedbackTexts
         public const string AllMasteredHint = "Deine Themen sitzen gerade. Mit einem neuen Text kommen neue Themen dazu.";
 
         public const string AllMasteredLink = "Neuen Text einfügen";
+
+        public const string ExamDay = "Heute ist deine Prüfung.";
+
+        public const string ExamDayHint = "Deshalb steht heute nichts im Plan. Viel Erfolg!";
+
+        public const string ExamOver = "Der Prüfungstermin ist vorbei.";
+
+        public const string ExamOverHint =
+            "Dafür ist nichts mehr geplant. Ändere den Termin oder leg ein neues Lernziel an, wenn du weiterlernen willst.";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
 
         // No blocks, for a reason this client doesn't know yet.
         public const string Nothing = "Für heute ist nichts geplant.";
@@ -969,7 +984,7 @@ public static class FeedbackTexts
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
         // Followed by the names of the topics.
-        public const string Shortened = "Diese Woche reicht die Zeit nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
+        public const string Shortened = "Die Zeit reicht gerade nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
@@ -1095,9 +1110,6 @@ public static class FeedbackTexts
         public const string MaterialSkip = "Überspringen";
 
         public const string ToTopics = "Weiter zu deinen Themen";
-
-        // Only goals after the first: plan, sessions and texts stay with the first one for now.
-        public const string NotFirst = "Dein Plan richtet sich vorerst nach deinem ersten Lernziel.";
 
         public const string SaveFailed = "Dein Lernziel ließ sich gerade nicht speichern.";
 

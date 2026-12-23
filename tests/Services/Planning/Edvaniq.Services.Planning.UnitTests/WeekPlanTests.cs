@@ -61,8 +61,12 @@ public class WeekPlanTests
     [InlineData(-2, 1)]
     [InlineData(7, 7)]
     [InlineData(30, 7)]
-    public void DaysShown_StopBeforeTheExamDay(int? examInDays, int expected) =>
-        Assert.Equal(expected, TodayPlanner.DaysShown(Monday, examInDays is { } days ? Monday.AddDays(days) : null));
+    public void DaysShown_StopBeforeTheExamDay(int? examInDays, int expected)
+    {
+        var goal = new GoalToPlan(Guid.NewGuid(), examInDays is { } days ? Monday.AddDays(days) : null, [A, B]);
+
+        Assert.Equal(expected, GoalsPlanner.Week([goal], Introduced(new() { [A] = 20, [B] = 30 }), DailyBudget.Uniform(30), Now).Plan.DaysShown);
+    }
 
     // #382: the countdown on Home, from the study day as Planning has it: 0 on the exam day, nothing without an exam or
     // after it.

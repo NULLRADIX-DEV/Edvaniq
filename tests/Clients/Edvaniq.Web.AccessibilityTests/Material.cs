@@ -93,14 +93,13 @@ internal static class Material
     public static object Plan(string? emptyReason = null, bool masteryAvailable = true, int? daysToExam = null, int done = 0) => new
     {
         studyDay = new DateOnly(2026, 11, 11),
-        learningGoalId = Guid.Empty,
         blocks = emptyReason is not null
             ? []
             : new[]
             {
-                new { id = ReviewBlockId, topicId = TopicId, minutes = 10, kind = "review", done = done > 0 },
-                new { id = BlockId, topicId = LightReactionId, minutes = 20, kind = "learn", done = done > 1 },
-                new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2 },
+                new { id = ReviewBlockId, topicId = TopicId, minutes = 10, kind = "review", done = done > 0, learningGoalId = ExamGoalId },
+                new { id = BlockId, topicId = LightReactionId, minutes = 20, kind = "learn", done = done > 1, learningGoalId = FreeGoalId },
+                new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2, learningGoalId = ExamGoalId },
             },
         dailyGoal = emptyReason is not null ? "none" : done >= 3 ? "reached" : "open",
         nextBlockId = emptyReason is not null || done >= 3 ? (Guid?)null : new[] { ReviewBlockId, BlockId, LongWordBlockId }[done],
@@ -111,7 +110,18 @@ internal static class Material
         notReadyTopicIds = Array.Empty<Guid>(),
         examDate = daysToExam is null ? (DateOnly?)null : new DateOnly(2027, 3, 1),
         daysToExam,
+        learningGoals = PlannedGoals(daysToExam),
     };
+
+    private static readonly Guid ExamGoalId = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
+    private static readonly Guid FreeGoalId = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6f");
+
+    // the goals of the plan's blocks, one with a name that is one long word
+    private static object[] PlannedGoals(int? daysToExam) =>
+    [
+        new { id = ExamGoalId, name = $"Biologie-Klausur {LongWord}", examDate = daysToExam is null ? (DateOnly?)null : new DateOnly(2027, 3, 1), daysToExam },
+        new { id = FreeGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null },
+    ];
 
     // Answers the plan and the topics in the browser, each call takes the next plan of the list and the last one stays.
     // The user has a goal and no material in the analysis.
@@ -137,13 +147,13 @@ internal static class Material
             ? []
             :
             [
-                new { topicId = TopicId, minutes = 10, kind = "review" },
-                new { topicId = longWord, minutes = 15, kind = "learn" },
+                new { topicId = TopicId, minutes = 10, kind = "review", learningGoalId = FreeGoalId },
+                new { topicId = longWord, minutes = 15, kind = "learn", learningGoalId = ExamGoalId },
             ];
-        object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn" }];
+        object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn", learningGoalId = FreeGoalId }];
         return new
         {
-            learningGoalId = Guid.Empty,
+            learningGoals = PlannedGoals(null),
             days = new[]
             {
                 new { studyDay = new DateOnly(2026, 11, 11), blocks = today },
