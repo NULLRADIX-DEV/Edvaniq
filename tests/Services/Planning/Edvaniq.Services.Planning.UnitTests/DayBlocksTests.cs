@@ -317,7 +317,7 @@ public class DayBlocksTests
     private static StudyPlan PlanOf(IEnumerable<(Guid Id, int Size, int Mastery)> topics, int minutes) =>
         StudyPlanner.Plan([.. topics.Select(topic => new TopicToPlan(topic.Id, topic.Size, topic.Mastery))], _ => minutes, Today, Today.AddDays(14));
 
-    // without standings every topic is new, so the order is the one given
+    // without standings every topic is new and the given order stays
     private static IReadOnlyList<DayBlock> Of(
         GoalsDay day,
         IReadOnlyList<DoneBlock> done,

@@ -81,7 +81,7 @@ public static class StudyPlanner
         var hasReview = days.Select((_, i) => anyIntroduced || i > 0).ToList();
         var learnMinutes = dayMinutes.Select((minutes, i) => minutes - (hasReview[i] ? ReviewMinutes(minutes) : 0)).ToList();
 
-        // Without a review block to take them, the minutes of day 0 that don't fill a step go to the first topic.
+        // without a review to take them, the minutes beside the steps go to the first topic
         var leftOnDayZero = hasReview[0] ? 0 : learnMinutes[0] % Step;
         learnMinutes[0] -= leftOnDayZero;
 

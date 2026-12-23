@@ -93,7 +93,7 @@ public class DayByRuleTests
         Assert.All(blocks, block => Assert.InRange(block.Block.Minutes, StudyPlanner.Step, StudyPlanner.BlockMinutes));
     }
 
-    // the first topic ever is learned, that must not bring a review or the final phase in the middle of the day
+    // the first topic ever is learned, no review and no final phase in the middle of that day
     [Theory]
     [InlineData(null)]
     [InlineData(2)]
@@ -111,7 +111,7 @@ public class DayByRuleTests
         Assert.All(after, block => Assert.Equal(BlockKind.Learn, block.Block.Kind));
     }
 
-    // introduced long ago, so learning it doesn't open the final phase for new topics
+    // introduced long ago, learning it again doesn't let new topics into the final phase
     [Fact]
     public void KnownTopicLearnedAfterItsReview_KeepsNewTopicsOutOfTheFinalPhase()
     {
@@ -121,6 +121,53 @@ public class DayByRuleTests
         day.Finish(day.Blocks()[1]);
 
         Assert.DoesNotContain(day.Blocks(), block => block.Block.TopicId == Second);
+    }
+
+    // the smoke test of the deploy waits for this after one right answer outside of a session
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void RightAnswerOnTheFirstTopic_GivesItLessTimeOrALaterPlace(int topics)
+    {
+        for (var mastery = 57; mastery <= 67; mastery++)
+        {
+            var day = new Day(30, Goal(1, [.. Enumerable.Range(1, topics).Select(topic => Topic(1, topic))]));
+            var before = Learn(day.Blocks());
+            Assert.Equal(First, before[0].TopicId);
+
+            day.Standings[First] = new TopicStanding(mastery, TopicState.Building);
+
+            var after = Learn(day.Blocks());
+            Assert.NotEmpty(after);
+            Assert.True(after[0].TopicId != First || Minutes(after) < Minutes(before), $"mastery {mastery}: {after.Count} blocks, the topic didn't move back");
+        }
+
+        static List<Block> Learn(IEnumerable<DayBlock> blocks) => [.. blocks.Select(block => block.Block).Where(block => block.Kind == BlockKind.Learn)];
+        static int Minutes(List<Block> blocks) => blocks.Where(block => block.TopicId == First).Sum(block => block.Minutes);
+    }
+
+    // the event flow tests compare the same after a session
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void HigherMasteryAfterASession_NeverGivesTheTopicMoreTime(int topics)
+    {
+        var goal = Goal(1, [.. Enumerable.Range(1, topics).Select(topic => Topic(1, topic))]) with { IntroducedToday = new HashSet<Guid> { First } };
+        for (var mastery = 51; mastery <= 100; mastery++)
+        {
+            var state = mastery >= 80 ? TopicState.Secure : TopicState.Building;
+            Assert.All(
+                new[] { TopicState.New, state },
+                old => Assert.True(LearnOf(new TopicStanding(mastery, state)) <= LearnOf(new TopicStanding(50, old)), $"mastery {mastery}, was {old}"));
+        }
+
+        int LearnOf(TopicStanding standing) => GoalsPlanner
+            .Week([goal], new Dictionary<Guid, TopicStanding> { [First] = standing }, DailyBudget.Uniform(30), Now)
+            .Plan.Today.Blocks.Where(block => block.Kind == BlockKind.Learn && block.TopicId == First).Sum(block => block.Minutes);
     }
 
     [Fact]
@@ -162,7 +209,7 @@ public class DayByRuleTests
         }
     }
 
-    // the mastery moves with every block, so open blocks may change
+    // the mastery moves with every block, open blocks may change then
     [Fact]
     public void AnyDay_WithMovingMastery_NeverGoesOverTheBudget_AndEnds()
     {

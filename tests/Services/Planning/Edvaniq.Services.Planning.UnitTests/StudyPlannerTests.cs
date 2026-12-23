@@ -729,7 +729,7 @@ public class StudyPlannerTests
             }
         }
 
-        // #370: weaknesses are never shortened, today they only come in another order (#462)
+        // #370, #462: weaknesses are never shortened, today they only come in another order
         var unshortened = StudyPlanner.Plan(AllWeaknesses(topics), budget, today, exam);
         Assert.True(unshortened.Shortened.Count == 0, $"{input}: a weakness was shortened");
         Assert.True(plan.Shortened.All(id => !isWeakness[id]), $"{input}: a weakness was shortened");
