@@ -5,7 +5,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// Learning goals through the web host, only signed in: list and create (#273), read and change (#517).
+// Learning goals through the web host, only signed in
 public sealed class LearningGoalRouteTests
 {
     private const string Path = "/api/planning/learning-goals";
@@ -17,6 +17,7 @@ public sealed class LearningGoalRouteTests
     [InlineData("POST", Path)]
     [InlineData("GET", One)]
     [InlineData("PUT", One)]
+    [InlineData("DELETE", One)]
     public async Task AfterLogin_TheCallReachesPlanning_WithTheUsersToken(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -25,7 +26,7 @@ public sealed class LearningGoalRouteTests
         await LoginTests.LoginCookieAsync(browser);
 
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
-        if (method != "GET")
+        if (method is "POST" or "PUT")
         {
             request.Content = JsonContent.Create(new { kind = "FreeLearning", name = "C#" });
         }
@@ -45,6 +46,7 @@ public sealed class LearningGoalRouteTests
     [InlineData("POST", Path)]
     [InlineData("GET", One)]
     [InlineData("PUT", One)]
+    [InlineData("DELETE", One)]
     public async Task WithoutLogin_IsRefused_AndNothingIsForwarded(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -63,7 +65,7 @@ public sealed class LearningGoalRouteTests
         async Task<HttpResponseMessage> SendAsync(HttpClient client)
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
-            request.Content = method == "GET" ? null : JsonContent.Create(new { });
+            request.Content = method is "POST" or "PUT" ? JsonContent.Create(new { }) : null;
             return await client.SendAsync(request, TestContext.Current.CancellationToken);
         }
     }
@@ -73,7 +75,6 @@ public sealed class LearningGoalRouteTests
     [InlineData("PUT", Path)]
     [InlineData("DELETE", Path)]
     [InlineData("POST", $"{Path}/default")]
-    [InlineData("DELETE", One)]
     [InlineData("POST", One)]
     [InlineData("GET", $"{One}/profile")]
     [InlineData("GET", $"{Path}/keine-id")]
