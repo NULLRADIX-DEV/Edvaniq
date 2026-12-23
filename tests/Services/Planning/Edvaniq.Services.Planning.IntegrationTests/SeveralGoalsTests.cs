@@ -61,7 +61,9 @@ public sealed class SeveralGoalsTests(ServiceFactory service) : IClassFixture<Se
             Assert.Equal(HttpStatusCode.Created, started.StatusCode);
             var session = (await started.Content.ReadFromJsonAsync<Session>(Cancel))!;
             Assert.Equal((block.Id, block.LearningGoalId), (session.BlockId, session.LearningGoalId));
-            Assert.Equal(blocks, (await GetAsync<Plan>(client, "/plan/today")).Blocks);
+            var now = (await GetAsync<Plan>(client, "/plan/today")).Blocks;
+            Assert.Equal(blocks.OrderBy(entry => entry.Id), now.OrderBy(entry => entry.Id));
+            Assert.Equal(block.Id, now.First(entry => !entry.Done).Id);
             using var aborted = await client.PostAsync($"/sessions/{session.Id}/abort", null, Cancel);
             Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
         }

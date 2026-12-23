@@ -173,7 +173,7 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.Equal([shown], plan.Blocks.Select(block => block.TopicId).Distinct());
     }
 
-    // #380: of two equally weak topics the one earlier in the material comes first, and a bigger topic gets more time.
+    // #380, #462: equally weak topics go by the material, a bigger one gets more time over the week
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -201,13 +201,14 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         service.LearningEngine.Set(bobsToken, small, 30, "building");
         service.LearningEngine.Set(bobsToken, big, 50, "building");
 
-        var bobsPlan = await PlanAsync(bobsToken);
+        var bobsWeek = await GetAsync<Week>(bobsToken, "/plan/week");
 
-        Assert.True(LearnMinutes(bobsPlan, big) > LearnMinutes(bobsPlan, small));
+        Assert.Equal(small, bobsWeek.Days[0].Blocks.First(block => block.Kind == "learn").TopicId);
+        Assert.True(LearnMinutes(bobsWeek, big) > LearnMinutes(bobsWeek, small));
     }
 
-    private static int LearnMinutes(Plan plan, Guid topic) =>
-        plan.Blocks.Where(block => block.TopicId == topic && block.Kind == "learn").Sum(block => block.Minutes);
+    private static int LearnMinutes(Week week, Guid topic) =>
+        week.Days.SelectMany(day => day.Blocks).Where(block => block.TopicId == topic && block.Kind == "learn").Sum(block => block.Minutes);
 
     [Fact]
     public async Task Plan_WithEveryTopicMastered_IsEmpty_WithTheAllMasteredHint()
@@ -529,15 +530,17 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
 
     private static DateOnly StudyDayNow() => SharedKernel.StudyDay.Of(DateTime.UtcNow);
 
-    private async Task<Plan> PlanAsync(string token)
+    private Task<Plan> PlanAsync(string token) => GetAsync<Plan>(token, "/plan/today");
+
+    private async Task<T> GetAsync<T>(string token, string path)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var client = service.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        using var response = await client.GetAsync("/plan/today", cancellationToken);
+        using var response = await client.GetAsync(path, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<Plan>(cancellationToken))!;
+        return (await response.Content.ReadFromJsonAsync<T>(cancellationToken))!;
     }
 
     private void Seed(KnownTopic topic, bool withQuestionPool = true)
@@ -561,6 +564,10 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         List<Guid> ShortenedTopicIds,
         bool QuestionPoolsAvailable,
         List<Guid> NotReadyTopicIds);
+
+    private sealed record Week(List<Day> Days);
+
+    private sealed record Day(List<PlannedBlock> Blocks);
 
     private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid LearningGoalId);
 }
