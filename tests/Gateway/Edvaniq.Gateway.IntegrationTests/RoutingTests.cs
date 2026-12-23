@@ -156,6 +156,7 @@ public sealed class RoutingTests
     [InlineData("GET", "/planning/internal/deleted-users/aaaa")]
     [InlineData("GET", "/planning/Internal/deleted-users/aaaa")]
     [InlineData("GET", "/planning/%69nternal/deleted-users/aaaa")]
+    [InlineData("PUT", "/planning/internal/deleted-learning-goals/8d3f2a54-1c55-4d0e-9a0b-2f6f0c9b7e11/confirmation")]
     [InlineData("GET", "/content/internal")]
     [InlineData("POST", "/content/internal/anything")]
     public async Task InternalPath_IsNotFoundProblem_AndNothingIsForwarded(string method, string path)

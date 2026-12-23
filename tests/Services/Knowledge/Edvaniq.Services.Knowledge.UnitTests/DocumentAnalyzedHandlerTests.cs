@@ -280,6 +280,9 @@ public class DocumentAnalyzedHandlerTests
         public Task<bool> DeleteAsync(string ownerId, Guid learningGoalId, bool deleteOwnCards, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never deletes.");
 
+        public Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The handler never confirms.");
+
         public Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never sweeps.");
     }

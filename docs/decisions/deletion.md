@@ -54,9 +54,9 @@ Ein Lernziel gehört Planning, seine Daten liegen aber vor allem bei Content und
 1. Planning löscht das Lernziel mit Blöcken und Sessions und schreibt im selben Speichern einen Merker. Ab da fehlt es in Plan und Listen. Ein zweites Löschen ändert nichts und ist kein Fehler.
 2. Content und Knowledge fragen Planning alle 30 Sekunden nach neuen Merkern, so wie Content heute Knowledge nach den Themen einer Analyse fragt. Ist Planning nicht erreichbar, fragen sie in der nächsten Runde wieder.
 
-   Die Abfrage ist `GET /internal/deleted-learning-goals?since=<UTC>`. Sie nennt je Merker `id`, `userId`, `deletedAt` und `deleteOwnCards`. `deletedAt` entsteht kurz vor dem Speichern, ein Merker kann also erst sichtbar werden, wenn schon ein späterer Zeitpunkt abgefragt ist. Deshalb geht jede Abfrage 5 Minuten hinter die letzte zurück, und ein Merker, der doppelt ankommt, ändert nichts.
+   Die Abfrage ist `GET /internal/deleted-learning-goals?since=<UTC>`. Sie nennt je Merker `id`, `userId`, `deletedAt`, `deleteOwnCards` und mit `confirmed`, ob der fragende Service die Löschung schon bestätigt hat. Unbestätigte Lernziele stehen immer darin, egal wie alt sie sind. `deletedAt` entsteht kurz vor dem Speichern, ein Merker kann also erst sichtbar werden, wenn schon ein späterer Zeitpunkt abgefragt ist. Deshalb geht jede Abfrage 5 Minuten hinter die letzte zurück, und ein Merker, der doppelt ankommt, ändert nichts.
 
-   Gelöscht ist nur, was in der Antwort steht. Ein Lernziel, das nie existiert hat, fehlt darin genauso wie eines, das es noch gibt, und nach 30 Tagen fehlt auch ein gelöschtes wieder. Die Abfragen nach einem einzelnen Lernziel antworten in beiden Fällen, nie angelegt und gelöscht, mit 404. Content und Knowledge löschen deshalb nie, weil ein Lernziel fehlt oder 404 kommt.
+   Gelöscht ist nur, was in der Antwort steht. Ein Lernziel, das nie existiert hat, fehlt darin genauso wie eines, das es noch gibt, und irgendwann fehlt auch ein gelöschtes wieder. Die Abfragen nach einem einzelnen Lernziel antworten in beiden Fällen, nie angelegt und gelöscht, mit 404. Content und Knowledge löschen deshalb nie, weil ein Lernziel fehlt oder 404 kommt.
 3. Content löscht die Dokumente des Lernziels auf demselben Weg wie ein einzelnes und schickt für jedes `DocumentDeleted` mit der Wahl zu eigenen Karten. Danach gehen Themengerüste und Demo-Eintrag.
 4. Knowledge löscht alle Themen des Lernziels und schickt ein `TopicsChanged` mit leeren Listen und allen Themen in `deletedTopics`. Es fragt selbst bei Planning, statt auf Content zu warten, weil ein Lernziel auch Themen ohne Dokument haben kann.
 5. Planning, Assessment, Flashcards und LearningEngine räumen auf, sobald diese Ereignisse ankommen.
@@ -77,7 +77,7 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 | Vorgang einer Kontolöschung (`DeletionOperation`) | Identity | Nutzer-ID bis zur letzten Bestätigung, Hash, Zeitpunkte, Stand je Service | bis 30 Tage nach der letzten Bestätigung |
 | gelöschtes Dokument (`DeletedDocument`) | Knowledge, Assessment, Flashcards | Dokument-ID, Nutzer-ID, Zeitpunkt | bis zur Kontolöschung |
 | vom Team gelöschter Inhalt (`ReportDecision`) | Content, Assessment, Flashcards | Item-ID, bei Fehlerkarten in Flashcards auch die ID der Frage, Nutzer-ID, Entscheidung, Meldegrund, Zeitpunkte | bis zur Kontolöschung |
-| gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, die Wahl zu eigenen Karten, bei Planning dazu der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
+| gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, die Wahl zu eigenen Karten, bei Planning dazu der Stand der Bestätigungen | 30 Tage, bei Planning 30 Tage ab der letzten Bestätigung |
 | gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
 
 Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto, nur der Vorgang in Identity behält sie bis zur letzten Bestätigung. Übrig bleibt dann der Hash in `DeletedUser` und im Vorgang, bis auch er abläuft.
@@ -98,11 +98,15 @@ Eine Bestätigung bleibt, auch wenn der Service den Nutzer nach 30 Tagen wieder 
 
 Mit der letzten Bestätigung verschwindet die Nutzer-ID aus dem Vorgang. Der Hash und die Zeitpunkte bleiben noch 30 Tage, so lange wie eine Sicherung höchstens leben soll. Nach einem Restore lässt sich damit erkennen, welche Konten noch einmal gelöscht werden müssen (#546). Danach löscht Identity den ganzen Vorgang.
 
-Bei einem Lernziel fragt Planning genauso Content und Knowledge, das ist noch nicht umgesetzt.
+Bei einem Lernziel ist es umgekehrt: Content und Knowledge melden Planning, dass sie fertig sind. Sie fragen dort ohnehin alle 30 Sekunden nach gelöschten Lernzielen, und Planning müsste sonst beide Services kennen und zurückfragen. Bei einem Konto geht das nicht so, weil die Services davon nur per Ereignis erfahren und Identity sonst nie ansprechen.
+
+Bestätigt wird mit `PUT /internal/deleted-learning-goals/{id}/confirmation`. Welcher Service bestätigt, sagt nur sein Token, keiner kann es für den anderen tun. Der Aufruf lässt sich wiederholen, es zählt der erste. Ein Service ruft ihn erst auf, wenn das zweite Nachsehen gespeichert ist und Planning das Lernziel noch als unbestätigt nennt. Nimmt Planning den Aufruf nicht an, versucht er es in der nächsten Runde wieder. Fehlt einem Service der eigene Merker, legt er ihn neu an, sieht noch einmal nach und bestätigt danach.
+
+Eine Antwort nennt höchstens 500 Lernziele, die unbestätigten zuerst und darunter die ältesten. Sind es mehr, rücken die übrigen nach, sobald ältere bestätigt sind. Fehlt eine Bestätigung nach 24 Stunden, gibt es wie bei einem Konto einen Alarm. Blieben 500 Löschungen dauerhaft offen, kämen neuere nicht mehr an die Reihe. Der Alarm kommt lange vorher. Den Stand zeigt `dotnet Edvaniq.Services.Planning.Api.dll deletions list`, je Lernziel mit `open` oder `confirmed` für beide Services und ohne den Nutzer.
 
 Für ein einzelnes Dokument und für die Empfänger hinter Content und Knowledge gibt es keinen eigenen Vorgang. Dort reichen Inbox und Log als Nachweis, und ein Consumer, der an einer Nachricht hängen bleibt, macht den Health-Check seines Service rot ([Wenn ein Ereignis dauerhaft scheitert](../service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)).
 
-Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identity ein internes Token ([Interne Tokens](../tokens.md#interne-tokens)). Identity stellt sich seines selbst aus.
+Für diese Aufrufe brauchen außer Content auch Knowledge, Planning und Identity ein internes Token ([Interne Tokens](../tokens.md#interne-tokens)). Identity stellt sich seines selbst aus.
 
 ## Sicherungen
 

@@ -19,6 +19,9 @@ internal sealed class DeletedLearningGoals(ContentDbContext db, DocumentDeletion
         }
     }
 
+    public async Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+        await FindAsync(ownerId, learningGoalId, cancellationToken) is { Swept: true };
+
     public async Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken)
     {
         if (await FindAsync(ownerId, learningGoalId, cancellationToken) is not { } marker)

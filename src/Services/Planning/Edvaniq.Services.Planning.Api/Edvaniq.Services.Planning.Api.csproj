@@ -11,4 +11,9 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
 
+  <!-- LearningGoalConfirmationTests run the deletions command. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Edvaniq.Services.Planning.IntegrationTests" />
+  </ItemGroup>
+
 </Project>

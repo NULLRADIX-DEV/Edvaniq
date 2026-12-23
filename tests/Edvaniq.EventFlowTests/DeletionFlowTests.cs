@@ -159,6 +159,7 @@ public sealed class DeletionFlowTests(FlowServices services, BrowserServices bro
 
         AssertComplete(alice, kept);
         AssertComplete(bob, ofBob);
+        await ConfirmedAsync(goal);
 
         using var again = await browser.DeleteAsync($"{Goals}/{goal}?deleteOwnCards={!deleteOwnCards}", Cancel);
         Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
@@ -167,6 +168,19 @@ public sealed class DeletionFlowTests(FlowServices services, BrowserServices bro
         var next = await CreateGoalAsync(browser, "Zellbiologie");
         Assert.NotEqual(goal, next);
         await LearnAsync(alice, Next, next);
+    }
+
+    // #1243: both services look a second time, then their next question brings the confirmation
+    private async Task ConfirmedAsync(Guid goal)
+    {
+        var later = new TestTime();
+        later.Advance(TimeSpan.FromMinutes(3));
+        await ActivatorUtilities.CreateInstance<Edvaniq.Services.Content.Infrastructure.DeletedLearningGoalSweep>(services.Content.Services, later).RunOnceAsync(Cancel);
+        await ActivatorUtilities.CreateInstance<Edvaniq.Services.Knowledge.Infrastructure.DeletedLearningGoalSweep>(services.Knowledge.Services, later).RunOnceAsync(Cancel);
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryPlanning(db => db.DeletedLearningGoals.IgnoreQueryFilters().Single(marker => marker.LearningGoalId == goal))
+                is { ContentConfirmedAt: not null, KnowledgeConfirmedAt: not null }),
+            "Content or Knowledge did not confirm the deleted learning goal.");
     }
 
     public void Dispose() => ai.Dispose();
