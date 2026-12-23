@@ -16,6 +16,9 @@ internal sealed class FakeTopicSummaries : ITopicSummaries
     // While set, every request waits until the test opens it.
     public TaskCompletionSource? RequestGate { get; set; }
 
+    // The same for every read.
+    public TaskCompletionSource? ReadGate { get; set; }
+
     public FakeTopicSummaries OnRequest(SummaryLength length, CallOutcome<TopicSummary> outcome)
     {
         Queue(requests, length).Enqueue(outcome);
@@ -49,6 +52,11 @@ internal sealed class FakeTopicSummaries : ITopicSummaries
         cancellationToken.ThrowIfCancellationRequested();
         Read.Add(length);
         await Task.Yield();
+        if (ReadGate is not null)
+        {
+            await ReadGate.Task;
+        }
+
         return Next(reads, length);
     }
 
