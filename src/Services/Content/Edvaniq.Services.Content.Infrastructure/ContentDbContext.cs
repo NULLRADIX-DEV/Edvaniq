@@ -44,6 +44,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
+    public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
+
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
 
     public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
@@ -169,6 +171,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
         // #344: one summary per topic and length. Its sections go with it, and with every document they come from.
         modelBuilder.Entity<DemoGoal>().HasKey(item => item.OwnerId);
+
+        var deletedGoal = modelBuilder.Entity<DeletedLearningGoal>();
+        deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
+        deletedGoal.HasIndex(item => item.DeletedAt);
 
         var summary = modelBuilder.Entity<TopicSummary>();
         summary.Property(item => item.Id).ValueGeneratedNever();
