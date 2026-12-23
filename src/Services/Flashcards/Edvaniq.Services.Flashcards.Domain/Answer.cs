@@ -43,10 +43,10 @@ public sealed class Answer : IOwnedByUser
     public bool Correct => Rating != CardRating.Again;
 
     // Rates the card too, so there's no answer without a new date.
-    public static Answer Give(Card card, CardRating rating, int measuredMs, Guid? sessionId, DateTime utcNow)
+    public static Answer Give(Card card, CardRating rating, int measuredMs, Guid? sessionId, DateTime utcNow, DateOnly? examDate = null)
     {
         var answeredAt = Microseconds.Of(utcNow);
-        card.Review(rating, answeredAt);
+        card.Review(rating, answeredAt, examDate);
         return new()
         {
             Id = Guid.NewGuid(),

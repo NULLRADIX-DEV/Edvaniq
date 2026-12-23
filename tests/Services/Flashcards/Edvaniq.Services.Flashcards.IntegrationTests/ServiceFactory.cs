@@ -26,6 +26,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // Assessment, behind the real client.
     public AssessmentStub Assessment { get; } = new();
 
+    // Planning, behind the real client. Without a goal it answers 404 and nothing is capped.
+    public PlanningStub Planning { get; } = new();
+
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
@@ -43,6 +46,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
             .UseSetting("services:knowledge-api:http:0", "http://knowledge-api")
             .UseSetting("services:assessment-api:http:0", "http://assessment-api")
+            .UseSetting("services:planning-api:http:0", "http://planning-api")
             .ConfigureTestServices(services =>
             {
                 services.PostConfigure<JwtBearerOptions>(
@@ -58,6 +62,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddTestResilience();
                 services.AddHttpClient<ITopicSource, KnowledgeTopicSource>().ConfigurePrimaryHttpMessageHandler(() => Knowledge);
                 services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>().ConfigurePrimaryHttpMessageHandler(() => Assessment);
+                services.AddHttpClient<IExamDates, PlanningExamDates>().ConfigurePrimaryHttpMessageHandler(() => Planning);
                 services.AddSingleton<ILoggerProvider>(Logs);
             });
 }

@@ -100,7 +100,7 @@ internal static class LearningGoalEndpoints
     public const string ContentClient = "content";
 }
 
-// Content reads this (PlanningLearningGoals), keep the fields.
+// Content (PlanningLearningGoals) and Flashcards (PlanningExamDates) read this, keep the fields.
 internal sealed record LearningGoalProfileResponse(Guid Id, string? Level, string? OutputLanguage, DateOnly? ExamDate)
 {
     public static LearningGoalProfileResponse From(LearningGoal goal) =>
