@@ -49,6 +49,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<TodayPlans>();
         builder.Services.AddScoped<WeekPlans>();
         builder.Services.AddScoped<ISessions, Sessions>();
+        builder.Services.AddScoped<SessionReviews>();
         builder.Services.AddScoped<SessionStarts>();
         builder.Services.AddScoped<SessionChanges>();
         builder.Services.AddScoped<SessionResults>();

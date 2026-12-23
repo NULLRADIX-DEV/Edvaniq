@@ -13,6 +13,7 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
     private readonly ConcurrentDictionary<string, Failure> failures = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, StubChange>> changes = new();
     private readonly ConcurrentDictionary<string, int> missing = new();
+    private readonly ConcurrentDictionary<(string Token, Guid Goal), Guid[]> decayed = new();
 
     public ConcurrentQueue<(string? Token, string PathAndQuery)> Requests { get; } = new();
 
@@ -22,6 +23,9 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
     // GET /mastery/changes names the topic with these standings, when it is asked for.
     public void SetChange(string token, Guid topicId, StubStanding? before, StubStanding? after, bool introduced = false) =>
         changes.GetOrAdd(token, _ => new())[topicId] = new StubChange(topicId, before, after, introduced);
+
+    // GET /mastery/decayed names these topics for the goal.
+    public void SetDecayed(string token, Guid goal, params Guid[] topics) => decayed[(token, goal)] = topics;
 
     // GET /mastery/changes says this many of the answers haven't arrived.
     public void SetMissing(string token, int count) => missing[token] = count;
@@ -52,7 +56,7 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
         {
             var token = request.Headers.Authorization is { Scheme: "Bearer", Parameter: { } parameter } ? parameter : null;
             learningEngine.Requests.Enqueue((token, request.RequestUri!.PathAndQuery));
-            using var open = await calls.EnterAsync(token, cancellationToken);
+            using var open = await calls.EnterAsync(token, request.RequestUri.AbsolutePath, cancellationToken);
 
             if (token is not null && learningEngine.failures.TryGetValue(token, out var failure))
             {
@@ -76,6 +80,23 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
                 {
                     Content = JsonContent.Create(
                         new { ruleVersion = 4, missingAnswers = learningEngine.missing.GetValueOrDefault(token), topics = topicChanges },
+                        options: JsonSerializerOptions.Web),
+                };
+            }
+
+            if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/mastery/decayed" && token is not null)
+            {
+                var goal = Guid.Parse(System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["learningGoalId"]!);
+                var faded = learningEngine.decayed.TryGetValue((token, goal), out var named) ? named : [];
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(
+                        new
+                        {
+                            ruleVersion = 4,
+                            threshold = 80,
+                            topics = faded.Select(id => new { topicId = id, mastery = 70, masteryAtLastAnswer = 85, lastAnsweredAt = DateTime.UtcNow }),
+                        },
                         options: JsonSerializerOptions.Web),
                 };
             }

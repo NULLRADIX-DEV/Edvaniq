@@ -13,16 +13,17 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
     private const int DuplicateKey = 1062;
 
     public Task<Session?> ActiveAsync(CancellationToken cancellationToken) =>
-        db.Sessions.AsNoTracking().FirstOrDefaultAsync(session => session.EndedAt == null, cancellationToken);
+        db.Sessions.AsNoTracking().Include(session => session.Review).FirstOrDefaultAsync(session => session.EndedAt == null, cancellationToken);
 
     public Task<Session?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Sessions.AsNoTracking().FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
+        db.Sessions.AsNoTracking().Include(session => session.Review).FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
 
     public Task<Session?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Sessions.FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
+        db.Sessions.Include(session => session.Review).FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
 
     public Task<Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) =>
         db.Sessions.AsNoTracking()
+            .Include(session => session.Review)
             .Where(session => session.BlockId == blockId && session.Outcome == SessionOutcome.Aborted)
             .OrderByDescending(session => session.EndedAt)
             .ThenByDescending(session => session.Id)
@@ -60,6 +61,11 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
         catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
         {
             // The unique index on ActiveOwnerId: another start of the user was first.
+            if (session.Review is { } review)
+            {
+                db.Entry(review).State = EntityState.Detached;
+            }
+
             db.Entry(session).State = EntityState.Detached;
             return false;
         }
