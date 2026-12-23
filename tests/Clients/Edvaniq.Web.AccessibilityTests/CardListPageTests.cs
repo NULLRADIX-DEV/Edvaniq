@@ -134,6 +134,51 @@ public sealed class CardListPageTests(WebShell shell)
         await CheckAsync(open.Page, "no cards", SmallestPhone);
     }
 
+    // #435: from the topic to a card of one's own, the text stays when its answer got lost
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task NewCard_IsWrittenFromItsTopic(int width)
+    {
+        var lost = true;
+        await using var open = await shell.OpenSignedInAsync(Target, width, prepare: async browser =>
+        {
+            await AnswerAsync(browser);
+            await browser.RouteAsync(url => new Uri(url).AbsolutePath == "/api/flashcards/cards", route =>
+                route.Request.Method != "POST" ? route.FallbackAsync()
+                : lost ? route.AbortAsync()
+                : route.FulfillAsync(new RouteFulfillOptions
+                {
+                    Status = 201,
+                    ContentType = "application/json",
+                    Body = JsonSerializer.Serialize(new { cards = new[] { Card("Frage", "Antwort", "own") } }, JsonSerializerOptions.Web),
+                }));
+        });
+        var page = open.Page;
+        var link = page.Locator(".card-group-panel .new-card-link").First;
+        await AssertLargeEnoughAsync(link);
+        await link.PressAsync("Enter");
+
+        await Assertions.Expect(page.Locator("#new-card-topic")).ToHaveValueAsync(Material.TopicId.ToString());
+        await CheckAsync(page, "a new card", width);
+        await AssertLargeEnoughAsync(page.Locator(".new-card-both"));
+        await page.Locator("#new-card-front").FillAsync("Was ist " + Material.LongWord + "?");
+        await page.Locator("#new-card-back").FillAsync("Ein langes Wort");
+        var save = page.Locator(".new-card [type=submit]");
+        await AssertLargeEnoughAsync(save);
+        await save.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".new-card-unsure")).ToContainTextAsync("Wir wissen nicht, ob die Karte angelegt wurde.");
+        await Assertions.Expect(page.Locator("#new-card-back")).ToHaveValueAsync("Ein langes Wort");
+        await CheckAsync(page, "a new card without an answer", width);
+
+        lost = false;
+        await save.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".new-card-saved")).ToContainTextAsync("Die Karte ist gespeichert.");
+        await Assertions.Expect(page.Locator("#new-card-front")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("#new-card-front")).ToHaveValueAsync("");
+        await CheckAsync(page, "a saved new card", width);
+    }
+
     // #435: every step keeps the focus where the user goes on
     [Theory]
     [InlineData(SmallestPhone)]

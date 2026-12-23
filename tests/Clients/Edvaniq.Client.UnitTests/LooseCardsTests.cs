@@ -174,9 +174,9 @@ public sealed class LooseCardsTests : BunitContext
     }
 
     [Theory]
-    [InlineData(MoveRefusal.TopicGone, "Dieses Thema gibt es nicht mehr. Wähl ein anderes.")]
-    [InlineData(MoveRefusal.TopicHidden, "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.")]
-    public void RefusedTopic_SaysWhy_AndAnotherOneWorks(MoveRefusal refusal, string text)
+    [InlineData(TopicRefusal.TopicGone, "Dieses Thema gibt es nicht mehr. Wähl ein anderes.")]
+    [InlineData(TopicRefusal.TopicHidden, "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.")]
+    public void RefusedTopic_SaysWhy_AndAnotherOneWorks(TopicRefusal refusal, string text)
     {
         cards.Counts(new TopicCardCount(Gone, 1, 0, 0)).WithoutTopic(Own("Eins"))
             .Move(new CallOutcome<MovedCards>(CallResult.Rejected, new MovedCards(Refusal: refusal)));
@@ -196,7 +196,7 @@ public sealed class LooseCardsTests : BunitContext
     public void Failure_PromisesOnlyWhatIsKnown_AndCanBeRepeated(bool answered)
     {
         cards.Counts(new TopicCardCount(Gone, 1, 0, 0)).WithoutTopic(Own("Eins"))
-            .Move(new CallOutcome<MovedCards>(CallResult.Failed, answered ? new MovedCards(Refusal: MoveRefusal.Unavailable) : null, TraceId));
+            .Move(new CallOutcome<MovedCards>(CallResult.Failed, answered ? new MovedCards(Refusal: TopicRefusal.Unavailable) : null, TraceId));
         var page = Open();
         Assign(page, AssignAll(page), Vererbung);
 

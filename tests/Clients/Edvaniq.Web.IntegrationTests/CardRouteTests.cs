@@ -15,6 +15,7 @@ public sealed class CardRouteTests
     public static TheoryData<string, string> Calls => new()
     {
         { "GET", Cards },
+        { "POST", Cards },
         { "GET", Cards + "/counts" },
         { "GET", Cards + "/without-topic" },
         { "PUT", Cards + "/without-topic/topic" },
@@ -64,7 +65,7 @@ public sealed class CardRouteTests
     }
 
     [Theory]
-    [InlineData("POST", Cards)]
+    [InlineData("PUT", Cards)]
     [InlineData("POST", Cards + "/counts")]
     [InlineData("GET", $"{Cards}/{Card}/flag")]
     [InlineData("POST", Cards + "/not-a-guid/flag")]

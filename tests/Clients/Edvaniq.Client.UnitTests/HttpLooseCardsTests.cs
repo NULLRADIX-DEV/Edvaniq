@@ -69,15 +69,15 @@ public sealed class HttpLooseCardsTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound, "topicNotFound", CallResult.Rejected, MoveRefusal.TopicGone)]
-    [InlineData(HttpStatusCode.Conflict, "topicHidden", CallResult.Rejected, MoveRefusal.TopicHidden)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, null, CallResult.Failed, MoveRefusal.Unavailable)]
+    [InlineData(HttpStatusCode.NotFound, "topicNotFound", CallResult.Rejected, TopicRefusal.TopicGone)]
+    [InlineData(HttpStatusCode.Conflict, "topicHidden", CallResult.Rejected, TopicRefusal.TopicHidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null, CallResult.Failed, TopicRefusal.Unavailable)]
     [InlineData(HttpStatusCode.NotFound, null, CallResult.NotFound, null)]
     [InlineData(HttpStatusCode.Conflict, "somethingNew", CallResult.Failed, null)]
     [InlineData(HttpStatusCode.GatewayTimeout, null, CallResult.Failed, null)]
     [InlineData(HttpStatusCode.InternalServerError, null, CallResult.Failed, null)]
     [InlineData(HttpStatusCode.Unauthorized, null, CallResult.SignedOut, null)]
-    public async Task Refusal_IsToldByStatusAndCode(HttpStatusCode status, string? code, CallResult result, MoveRefusal? refusal)
+    public async Task Refusal_IsToldByStatusAndCode(HttpStatusCode status, string? code, CallResult result, TopicRefusal? refusal)
     {
         var body = $$"""{"title":"Text","code":{{(code is null ? "null" : $"\"{code}\"")}},"traceId":"{{TraceId}}"}""";
         var host = new Host(status, body, "application/problem+json");

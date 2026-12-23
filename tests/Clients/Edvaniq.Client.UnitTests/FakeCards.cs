@@ -115,6 +115,23 @@ internal sealed class FakeCards : ICards
         return Task.FromResult(moves.Count > 0 ? moves.Dequeue() : CallOutcome<MovedCards>.Ok(new MovedCards(1)));
     }
 
+    private readonly Queue<CallOutcome<CreatedCards>> creations = new();
+
+    public List<NewCard> Created { get; } = [];
+
+    // Every card after these is saved
+    public FakeCards Creation(CallOutcome<CreatedCards> outcome)
+    {
+        creations.Enqueue(outcome);
+        return this;
+    }
+
+    public Task<CallOutcome<CreatedCards>> CreateAsync(NewCard card, CancellationToken cancellationToken = default)
+    {
+        Created.Add(card);
+        return Task.FromResult(creations.Count > 0 ? creations.Dequeue() : CallOutcome<CreatedCards>.Ok(new CreatedCards(card.BothDirections ? 2 : 1)));
+    }
+
     private readonly Queue<CallOutcome<CardInfo>> changes = new();
     private readonly Queue<CallResult> deletions = new();
 

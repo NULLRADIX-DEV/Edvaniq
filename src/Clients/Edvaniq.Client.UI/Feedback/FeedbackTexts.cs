@@ -208,6 +208,33 @@ public static class FeedbackTexts
         public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
     }
 
+    // #435: a card the user writes
+    public static class NewCard
+    {
+        public const string Heading = "Neue Karte";
+
+        public const string Topic = "Thema";
+
+        public const string Both = "In beide Richtungen lernen";
+
+        public const string BothHint = "Dann fragt dich eine zweite Karte nach der Frage. Die Antwort darf dafür höchstens 500 Zeichen lang sein.";
+
+        public const string Create = "Karte anlegen";
+
+        public const string OneSaved = "Die Karte ist gespeichert.";
+
+        public const string BothSaved = "Beide Karten sind gespeichert.";
+
+        // The answer got lost, a second try could make a second card
+        public const string Unsure = "Wir wissen nicht, ob die Karte angelegt wurde. Sieh zuerst in deinen Karten nach.";
+
+        public const string ToCards = "Zu den Karten";
+
+        public const string NoTopic = "Eine Karte braucht ein Thema, und du hast noch keins.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
+    }
+
     // #1218: the user's own cards whose topic was deleted
     public static class LooseCards
     {

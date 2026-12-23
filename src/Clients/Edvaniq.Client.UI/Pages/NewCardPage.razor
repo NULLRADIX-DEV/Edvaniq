@@ -1,0 +1,25 @@
+@page "/karten/neu"
+@attribute [Authorize]
+
+<PageTitle>Neue Karte – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.NewCard.Heading</h1>
+
+@* Only the browser talks to the services, nobody to ask while prerendering *@
+@if (RendererInfo.IsInteractive)
+{
+    <NewCardView Topic="@(Guid.TryParse(Topic, out var id) ? id : null)" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    public const string Path = "karten/neu";
+
+    [SupplyParameterFromQuery(Name = CardList.TopicQuery)]
+    public string? Topic { get; set; }
+
+    public static string LinkTo(Guid? topicId) => topicId is { } id ? $"{Path}?{CardList.TopicQuery}={id:D}" : Path;
+}
