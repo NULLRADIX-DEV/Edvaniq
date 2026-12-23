@@ -135,6 +135,32 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
         Assert.Equal(completed, await GetAsync<Goal>(client, $"/learning-goals/{goal}"));
     }
 
+    // Both devices read the goal before either saves
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ANewDate_WinsOverCompletingAtTheSameTime(bool dateFirst)
+    {
+        var (user, token) = NewUser();
+        var goal = AddGoal(user, "Mathe", Today.AddDays(-1));
+        using var client = ClientFor(token);
+        using var phone = service.Services.CreateScope();
+        using var laptop = service.Services.CreateScope();
+        var (moving, moved) = await LoadAsync(phone, goal);
+        var (ending, ended) = await LoadAsync(laptop, goal);
+        moved.Update(Fields("Mathe", Today.AddDays(10)), DateTime.UtcNow);
+        Assert.True(ended.Complete(DateTime.UtcNow));
+
+        PlanningDbContext[] order = dateFirst ? [moving, ending] : [ending, moving];
+        foreach (var db in order)
+        {
+            Assert.Equal(1, await db.SaveChangesAsync(Cancel));
+        }
+
+        var stored = await GetAsync<Goal>(client, $"/learning-goals/{goal}");
+        Assert.Equal((Today.AddDays(10), "active"), (stored.ExamDate, stored.Status));
+    }
+
     // Breaking it off is #523
     [Fact]
     public async Task ARunningSession_GoesOn_WhenItsGoalIsCompleted()
@@ -195,6 +221,12 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
 
     private void MoveExam(Guid goal, DateOnly exam) =>
         Save(db => db.LearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Single(entry => entry.Id == goal).Update(Fields("Mathe", exam), DateTime.UtcNow));
+
+    private static async Task<(PlanningDbContext Db, LearningGoal Goal)> LoadAsync(IServiceScope scope, Guid goal)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+        return (db, await db.LearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).SingleAsync(entry => entry.Id == goal, Cancel));
+    }
 
     private static LearningGoalFields Fields(string name, DateOnly? exam) => new(
         exam is null ? LearningGoalKind.FreeLearning : LearningGoalKind.ExamPreparation, name, null, exam, null, LearningGoalFields.DefaultOutputLanguage, null);
