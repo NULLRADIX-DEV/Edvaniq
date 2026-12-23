@@ -163,7 +163,7 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         Assert.DoesNotContain(service.Planning.Requests, request => request.User == _alice && request.Path == "/daily-budget");
     }
 
-    // #459: four of ten are done, no other due cards move up. "Again" is still to do.
+    // #459: no other due cards move up, "again" is still to do
     [Fact]
     public async Task RatedInTheSession_ComesOffTheLimit_ButNotAgain()
     {

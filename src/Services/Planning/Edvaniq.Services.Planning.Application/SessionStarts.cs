@@ -156,7 +156,7 @@ public sealed class SessionStarts(
         return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
     }
 
-    // Broken off within the review it goes on there, unless other blocks have used up the time since
+    // Goes on with the review broken off, unless other blocks used up the time since
     private async Task<Review> ReviewAsync(
         Session session, DayBlock block, Session? previous, TodayPlanResult today, CancellationToken cancellationToken)
     {

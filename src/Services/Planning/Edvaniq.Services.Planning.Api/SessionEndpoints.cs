@@ -114,7 +114,7 @@ internal static class SessionEndpoints
             };
         });
 
-        // Asks the sources again that gave no answer at the start (#459). 200 with the session as it is when none came back.
+        // #459: asks the missing sources again, 200 without a change when none came back
         group.MapPost("/{id:guid}/review", async (Guid id, ReviewRenewals renewals, CancellationToken cancellationToken) =>
         {
             var (result, session) = await renewals.RenewAsync(id, cancellationToken);
@@ -224,7 +224,7 @@ internal sealed record ReviewResponse(
             [.. Names.Where(entry => review.Missing.HasFlag(entry.Source)).Select(entry => entry.Name)]);
 }
 
-// SessionIds: every session on the block with this review, cards rated there are off the limit
+// SessionIds: cards rated in any of them are off the limit
 internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds, IReadOnlyList<Guid> SessionIds);
 
 internal sealed record RefreshResponse(Guid TopicId, int Count);

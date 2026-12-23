@@ -1,9 +1,9 @@
 namespace Edvaniq.Services.Planning.Domain;
 
-// A goal has its review minutes once a day, whichever of its blocks takes them (#459)
+// #459: a goal has its review minutes once a day, whichever block takes them
 public static class ReviewTime
 {
-    // reviewed: every session of the goal that day past its review, a block started again counts once
+    // a block started again has several sessions but counts once
     public static int Left(int planned, IEnumerable<ReviewedBlock> reviewed)
     {
         ArgumentNullException.ThrowIfNull(reviewed);

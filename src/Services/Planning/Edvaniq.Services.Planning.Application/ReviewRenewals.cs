@@ -2,10 +2,10 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.Application;
 
-// Asks for the review again when a source gave no answer at the start (#459)
+// #459: asks again for a review with a source missing
 public sealed class ReviewRenewals(ISessions sessions, SessionChanges changes, TodayPlans plans, SessionReviews reviews)
 {
-    // Null for a session that isn't there or isn't the user's. Nobody is asked when nothing was missing.
+    // Null for a session that isn't there or isn't the user's
     public async Task<(ReviewRenewal? Result, Session? Session)> RenewAsync(Guid id, CancellationToken cancellationToken)
     {
         if (await sessions.FindAsync(id, cancellationToken) is not { } session)

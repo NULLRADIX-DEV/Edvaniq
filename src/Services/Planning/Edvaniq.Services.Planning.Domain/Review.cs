@@ -53,7 +53,7 @@ public sealed class Review : IOwnedByUser
     // sources that gave no answer when the session started
     public ReviewSources Missing { get; private set; }
 
-    // sessions broken off on the block that had this very review, oldest first
+    // broken off sessions with this very review, oldest first
     public IReadOnlyList<Guid> EarlierSessionIds { get; private set; }
 
     // cards rated in any of them are off the limit
@@ -74,7 +74,7 @@ public sealed class Review : IOwnedByUser
         new(
             sessionId, OwnerId, BudgetMinutes, Minutes, CardLimit, CardTopicIds, QuestionIds, Refresh, Missing, [.. SessionIds.TakeLast(MaxSessions - 1)]);
 
-    // False when it wouldn't get better: no source came back, or another one went away
+    // False when no source came back or another one went away
     internal bool TryRenew(Review next)
     {
         if (!CanBeRenewed || next.Missing == Missing || (next.Missing & ~Missing) != ReviewSources.None)

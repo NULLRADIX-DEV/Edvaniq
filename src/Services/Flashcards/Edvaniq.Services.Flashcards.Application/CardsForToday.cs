@@ -37,7 +37,7 @@ public sealed class CardsForToday(ICards cards, IDailyMinutes budget, ITopicMast
 // No topics means all of them. Of minutes and limit the smaller one counts.
 public sealed record CardsWanted(IReadOnlyCollection<Guid> TopicIds, int? Minutes = null, int? Limit = null)
 {
-    // #459: the limit is for all of these together, a card rated there and no longer due comes off.
+    // #459: the limit is for all of these together
     public IReadOnlyCollection<Guid> SessionIds { get; init; } = [];
 
     internal int? Room => Minutes is { } minutes

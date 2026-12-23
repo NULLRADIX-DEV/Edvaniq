@@ -27,7 +27,7 @@ public static class DailyCards
     public static int NewCardsLeft(int learnedToday) => Math.Max(0, NewCardsPerDay - learnedToday);
 
     // Reviews first, new cards fill what is left. Without mastery only the due day counts.
-    // begun: rated in this review already, still due after "again". The others don't push them out.
+    // begun: rated "again" in this review, older cards don't push them out
     public static DailyPick Pick(
         IReadOnlyCollection<DueCard> due, IReadOnlyDictionary<Guid, int>? mastery, int room, int newRoom, IReadOnlySet<Guid>? begun = null)
     {

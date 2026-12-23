@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Edvaniq.Services.Planning.UnitTests;
 
-// #459: a source that was down at the start is asked again while the user is at the review
+// #459: a source that was down at the start is asked again
 public sealed class ReviewRenewalsTests
 {
     private static readonly DateOnly Day = new(2026, 11, 16);
@@ -92,7 +92,7 @@ public sealed class ReviewRenewalsTests
         Assert.Equal((expected, asked), (result, world.CardCalls));
     }
 
-    // the step was stored first, so the save fails and the session is read again
+    // the step is stored first and the save fails
     [Fact]
     public async Task MovedOnMeanwhile_KeepsTheReviewAsItWas()
     {

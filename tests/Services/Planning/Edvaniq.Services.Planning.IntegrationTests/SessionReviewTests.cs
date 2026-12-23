@@ -186,7 +186,7 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         AssertSame(first.Review with { Cards = first.Review.Cards with { SessionIds = [first.Id, again.Id] } }, again.Review);
     }
 
-    // #459: the learn block took the review of the day, the review block goes straight to its quiz
+    // #459: the learn block took the review of the day
     [Fact]
     public async Task ReviewedInTheLearnBlock_IsEmptyInTheReviewBlock()
     {

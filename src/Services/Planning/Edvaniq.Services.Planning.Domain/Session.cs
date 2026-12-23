@@ -137,14 +137,14 @@ public sealed class Session : IOwnedByUser
         Review = review;
     }
 
-    // Null when the review can be put together again (#459), else why not
+    // #459: null when the review can be put together again
     public ReviewRenewal? RenewalRefused =>
         !IsActive ? ReviewRenewal.Ended
         : CurrentStep > 0 ? ReviewRenewal.Passed
         : Review is { CanBeRenewed: true } ? null
         : ReviewRenewal.Unchanged;
 
-    // Counts as activity, so LastActivityAt moves on and guards against a step taken at the same time
+    // Counts as activity, LastActivityAt guards against a step taken at the same time
     public ReviewRenewal RenewReview(Review next, DateTime at)
     {
         ArgumentNullException.ThrowIfNull(next);
