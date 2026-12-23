@@ -89,18 +89,22 @@ public sealed class OutlineConfirmationTests(GenerationQuotaFactory service) : I
         Assert.All(first.Topics, topic => Assert.Single(AnnouncedAsync(topic.Lesson!.DocumentId).GetAwaiter().GetResult()));
     }
 
+    // Where the requests meet is up to chance, so it takes a few rounds
     [Fact]
     public async Task ConfirmedTwiceAtOnce_CreatesTheTextsOnce()
     {
-        var alice = NewUser();
-        using var client = ClientFor(alice);
-        var id = await ReadyAsync(alice);
+        for (var round = 0; round < 10; round++)
+        {
+            var alice = NewUser();
+            using var client = ClientFor(alice);
+            var id = await ReadyAsync(alice);
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PutAsync(client, id, Edited)));
+            var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PutAsync(client, id, Edited)));
 
-        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
-        Assert.Equal(2, LessonsOf(alice).Count);
-        Assert.Equal(2, DocumentsOf(alice));
+            Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+            Assert.Equal(2, LessonsOf(alice).Count);
+            Assert.Equal(2, DocumentsOf(alice));
+        }
     }
 
     [Theory]

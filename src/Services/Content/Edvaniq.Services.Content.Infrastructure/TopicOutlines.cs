@@ -56,9 +56,7 @@ internal sealed class TopicOutlines(
 
             if (outline.ConfirmedAt is not null)
             {
-                return outline.IsConfirmedWith(topics)
-                    ? (OutlineConfirmResult.Confirmed, await ViewAsync(outline, cancellationToken))
-                    : (OutlineConfirmResult.AlreadyConfirmed, null);
+                return await RepeatedAsync(outline, topics, cancellationToken);
             }
 
             if (outline.Status != OutlineStatus.Ready)
@@ -67,7 +65,19 @@ internal sealed class TopicOutlines(
             }
 
             await db.RefuseDeletedGoalAsync(outline.LearningGoalId, cancellationToken);
-            if (await db.Lessons.AnyAsync(lesson => lesson.LearningGoalId == outline.LearningGoalId, cancellationToken))
+            var confirmed = await db.Lessons.AsNoTracking()
+                .Where(lesson => lesson.LearningGoalId == outline.LearningGoalId)
+                .Select(lesson => (Guid?)lesson.OutlineId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (confirmed == id)
+            {
+                // Another request confirmed it since the read above, only the database knows with which topics
+                return await db.TopicOutlines.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, cancellationToken) is { } saved
+                    ? await RepeatedAsync(saved, topics, cancellationToken)
+                    : (OutlineConfirmResult.NotFound, null);
+            }
+
+            if (confirmed is not null)
             {
                 return (OutlineConfirmResult.GoalHasLessons, null);
             }
@@ -85,6 +95,12 @@ internal sealed class TopicOutlines(
             }
         }
     }
+
+    private async Task<(OutlineConfirmResult Result, OutlineView? Outline)> RepeatedAsync(
+        TopicOutline confirmed, IReadOnlyList<OutlineTopic> topics, CancellationToken cancellationToken) =>
+        confirmed.IsConfirmedWith(topics)
+            ? (OutlineConfirmResult.Confirmed, await ViewAsync(confirmed, cancellationToken))
+            : (OutlineConfirmResult.AlreadyConfirmed, null);
 
     // The topics go out now, the texts fill the announced sections later
     private void Confirm(TopicOutline outline, IReadOnlyList<OutlineTopic> topics)
