@@ -92,6 +92,64 @@ public sealed class CardPartsTests : BunitContext
         Assert.NotNull(answer.Find(".source-toggle"));
     }
 
+    // The learning view shows one card after the other in the same component
+    [Fact]
+    public async Task LateAnswerForTheCardBefore_DoesNotReachTheNextOne()
+    {
+        var otherDocument = Guid.NewGuid();
+        var otherSection = Guid.NewGuid();
+        directory.DocumentSections[Document] = CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([new(Section, 0, 3, 3)]);
+        directory.DocumentSections[otherDocument] = CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([new(otherSection, 0, 8, 8)]);
+        var gate = directory.SectionGates[Document] = new TaskCompletionSource();
+        var answer = Answer(Card(CardOrigins.Generated) with { Source = Source });
+
+        answer.Render(parameters => parameters.Add(view => view.Card, Card(CardOrigins.Generated) with { Source = new(otherDocument, otherSection) }));
+        Assert.Equal((8, 8), Pages(answer));
+        await answer.InvokeAsync(gate.SetResult);
+        answer.Render();
+
+        Assert.Equal((8, 8), Pages(answer));
+    }
+
+    [Fact]
+    public async Task LateLabelOfTheCardBefore_DoesNotReachTheNextOne()
+    {
+        var gate = new TaskCompletionSource();
+        var material = new FakeLearningMaterial { ListGate = gate }.Documents(Skript(DocumentOrigins.Demo));
+        var note = Render<CardAiNote>(parameters => parameters
+            .Add(view => view.Card, Card(CardOrigins.Generated) with { Source = Source })
+            .Add(view => view.Documents, new DocumentLookup(material)));
+
+        note.Render(parameters => parameters.Add(view => view.Card, Card(CardOrigins.Generated)));
+        await note.InvokeAsync(gate.SetResult);
+        note.Render();
+
+        Assert.Equal(FeedbackTexts.Sources.AiGenerated, note.Find(".ai-label").TextContent);
+    }
+
+    // A card that closes while its call runs takes nothing away from the others
+    [Fact]
+    public async Task CallOfAClosedCard_StillAnswersTheNextOne()
+    {
+        var gate = directory.SectionGates[Document] = new TaskCompletionSource();
+        var documents = new TaskCompletionSource();
+        var sections = new SectionLookup(directory);
+        var lookup = new DocumentLookup(new FakeLearningMaterial { ListGate = documents }.Documents(Skript()));
+        using var closed = new CancellationTokenSource();
+        var firstPlace = sections.ListAsync(Document, closed.Token);
+        var firstTitle = lookup.ListAsync(closed.Token);
+
+        await closed.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstPlace);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstTitle);
+        gate.SetResult();
+        documents.SetResult();
+
+        Assert.Equal(CallResult.Ok, (await sections.ListAsync(Document, Xunit.TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(CallResult.Ok, (await lookup.ListAsync(Xunit.TestContext.Current.CancellationToken)).Result);
+        Assert.Equal([Document], directory.DocumentSectionCalls);
+    }
+
     [Fact]
     public async Task Sections_AreAskedOncePerDocument_AndAgainAfterAFailure()
     {
@@ -143,8 +201,16 @@ public sealed class CardPartsTests : BunitContext
         .Add(note => note.Card, card)
         .Add(note => note.Documents, Lookup(documentOrigin)));
 
-    private static DocumentLookup Lookup(string? origin = null) => new(new FakeLearningMaterial().Documents(
-        new DocumentInfo(Document, "Skript Biologie", DocumentStatus.Ready, DateTimeOffset.UnixEpoch, Source: DocumentSource.File) with { Origin = origin }));
+    private static (int?, int?) Pages(IRenderedComponent<CardAnswer> answer)
+    {
+        var source = answer.FindComponent<SourceView>().Instance;
+        return (source.PageFrom, source.PageTo);
+    }
+
+    private static DocumentLookup Lookup(string? origin = null) => new(new FakeLearningMaterial().Documents(Skript(origin)));
+
+    private static DocumentInfo Skript(string? origin = null) =>
+        new DocumentInfo(Document, "Skript Biologie", DocumentStatus.Ready, DateTimeOffset.UnixEpoch, Source: DocumentSource.File) with { Origin = origin };
 
     private static CardInfo Card(string origin) =>
         new(Guid.NewGuid(), Guid.NewGuid(), CardText.Markdown("Vorne"), CardText.Markdown("Hinten"), origin);

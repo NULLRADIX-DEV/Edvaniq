@@ -11,12 +11,13 @@ public sealed class SectionLookup(ITopicDirectory directory)
     {
         if (!sections.TryGetValue(documentId, out var call))
         {
-            call = directory.DocumentSectionsAsync(documentId, cancellationToken);
+            call = directory.DocumentSectionsAsync(documentId, CancellationToken.None);
             sections[documentId] = call;
         }
 
-        var outcome = await call;
-        if (outcome.Result is not (CallResult.Ok or CallResult.NotFound))
+        // Several cards share the call, one that closes only stops waiting
+        var outcome = await call.WaitAsync(cancellationToken);
+        if (outcome.Result is not (CallResult.Ok or CallResult.NotFound) && sections.GetValueOrDefault(documentId) == call)
         {
             sections.Remove(documentId);
         }

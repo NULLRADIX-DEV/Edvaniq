@@ -35,7 +35,10 @@
         {
             // Without an answer the plain label stays, that's never wrong
             var outcome = await Documents.ListAsync(life.Token);
-            origin = outcome.Value?.FirstOrDefault(document => document.Id == documentId)?.Origin;
+            if (asked == documentId)
+            {
+                origin = outcome.Value?.FirstOrDefault(document => document.Id == documentId)?.Origin;
+            }
         }
         catch (OperationCanceledException)
         {
