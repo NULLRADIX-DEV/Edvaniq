@@ -103,7 +103,7 @@ else if (FixedGoal is null && goals is [var only])
     case ViewState.Empty when goalId is not null:
         @* A jump within the page alone would leave the keyboard focus behind. *@
         <div class="state-actions material-review">
-            <a class="button" href="@Here("paste-text")" @onclick="() => FocusAsync(textField)" @onclick:preventDefault>@FeedbackTexts.Material.ToPaste</a>
+            <a id="material-to-paste" class="button" href="@Here("paste-text")" @onclick="() => FocusAsync(textField)" @onclick:preventDefault>@FeedbackTexts.Material.ToPaste</a>
             <a class="button" href="@Here("upload-file")" @onclick="() => FocusAsync(fileField?.Element)" @onclick:preventDefault>@FeedbackTexts.Material.ToUpload</a>
         </div>
         break;
@@ -114,6 +114,13 @@ else if (FixedGoal is null && goals is [var only])
         </div>
         break;
 }
+
+<LiveRegion class="material-deleted">
+    @if (deletedTitle is not null)
+    {
+        <Notice Kind="NoticeKind.Success"><p>@FeedbackTexts.MaterialList.Deleted(deletedTitle)</p></Notice>
+    }
+</LiveRegion>
 
 @* #285: every document with kind and status, only the newest one is announced above *@
 @if (answered && State is not ViewState.SignedOut)
@@ -309,6 +316,10 @@ else if (FixedGoal is null && goals is [var only])
     private string? formTrace;
     private bool formLimited;
 
+    // Content refused the text or the file, a goal with room again would take it.
+    private bool formRefused;
+    private bool uploadRefused;
+
     // Stays checked after a send, the user confirmed for this visit.
     private bool confirmed;
     private string? confirmMessage;
@@ -327,6 +338,19 @@ else if (FixedGoal is null && goals is [var only])
 
     // A limit holds the new try up: why, and when it goes on. The button stays for later.
     private IReadOnlyList<string> retryLimit = [];
+
+    // The document whose warning is open, and what the last try said.
+    private DocumentInfo? deletion;
+    private bool deleting;
+    private DeletionProblem? deletionProblem;
+    private string? deletedTitle;
+
+    // Set once the focused button went away with its document.
+    private bool rescueFocus;
+
+    // A list asked for before the deletion may still name them.
+    private readonly HashSet<Guid> deleted = [];
+    private CancellationTokenSource? topicsFollow;
 
     // Checked here only to spare the way up, Content judges the file by its bytes.
     public const long UploadMaxLength = 20L * 1024 * 1024;
@@ -452,6 +476,11 @@ else if (FixedGoal is null && goals is [var only])
                 // What Content said was about the other goal.
                 Show([]);
                 ShowUpload([]);
+                deletedTitle = null;
+                if (!deleting)
+                {
+                    CancelDeletion();
+                }
             }
 
             goalId = next;
@@ -543,8 +572,14 @@ else if (FixedGoal is null && goals is [var only])
             return false;
         }
 
-        allDocuments = list.Value!;
+        allDocuments = [.. list.Value!.Where(document => !deleted.Contains(document.Id))];
         Sort();
+        if (!deleting && deletion is { } open && allDocuments.All(document => document.Id != open.Id))
+        {
+            // Another tab was faster.
+            Forget(open);
+        }
+
         var finished = running.Any(id => allDocuments.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
 
         if (everything || finished || topicsDue)
@@ -622,7 +657,7 @@ else if (FixedGoal is null && goals is [var only])
     // page follows an analysis anyway, or loads or sends right now, there is nothing to add.
     private async Task RefreshOnReturnAsync()
     {
-        if (loading || refreshing || submitting || !following.IsCompleted)
+        if (loading || refreshing || submitting || deleting || !following.IsCompleted)
         {
             return;
         }
@@ -786,9 +821,155 @@ else if (FixedGoal is null && goals is [var only])
         await LostFocus.RescueAsync(JS);
     }
 
+    private void AskToDelete(DocumentInfo document)
+    {
+        if (deleting)
+        {
+            return;
+        }
+
+        deletion = document;
+        deletionProblem = null;
+        deletedTitle = null;
+    }
+
+    private void CancelDeletion()
+    {
+        deletion = null;
+        deletionProblem = null;
+    }
+
+    private async Task DeleteAsync(DocumentInfo document)
+    {
+        if (deleting)
+        {
+            return;
+        }
+
+        deleting = true;
+        deletionProblem = null;
+        try
+        {
+            var outcome = await Material.DeleteAsync(document.Id, life.Token);
+            switch (outcome.Result)
+            {
+                case CallResult.Ok:
+                    TakeAway(document);
+                    break;
+                case CallResult.SignedOut:
+                    signedOut = true;
+                    follow?.Cancel();
+                    break;
+                case CallResult.Limited:
+                    deletionProblem = new(DeletionProblemKind.Limited, FeedbackTexts.Limit.Or(outcome.Messages));
+                    break;
+                default:
+                    await CheckDeletionAsync(document, outcome.Problem);
+                    break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            deleting = false;
+        }
+    }
+
+    // Without a clear answer the list tells whether it worked.
+    private async Task CheckDeletionAsync(DocumentInfo document, CallProblem? problem)
+    {
+        var list = await Material.ListDocumentsAsync(life.Token);
+        switch (list.Result)
+        {
+            case CallResult.Ok when list.Value!.All(known => known.Id != document.Id):
+                TakeAway(document);
+                break;
+            case CallResult.Ok:
+                deletionProblem = new(DeletionProblemKind.StillThere, Trace: problem);
+                break;
+            case CallResult.SignedOut:
+                signedOut = true;
+                follow?.Cancel();
+                break;
+            default:
+                deletionProblem = new(DeletionProblemKind.Unclear, Trace: problem);
+                break;
+        }
+    }
+
+    private void TakeAway(DocumentInfo document)
+    {
+        Forget(document);
+        allDocuments = [.. allDocuments.Where(known => known.Id != document.Id)];
+        Sort();
+        if (formRefused)
+        {
+            Show([]);
+        }
+
+        if (uploadRefused)
+        {
+            ShowUpload([]);
+        }
+
+        StartFollowing();
+    }
+
+    private void Forget(DocumentInfo document)
+    {
+        deleted.Add(document.Id);
+        deletedTitle = document.Title;
+        CancelDeletion();
+        rescueFocus = true;
+        topicsFollow?.Cancel();
+        topicsFollow?.Dispose();
+        topicsFollow = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        _ = FollowTopicsAsync(topicsFollow.Token);
+    }
+
+    // Knowledge drops the topics a moment later and says nothing. This asks for a while, then stops.
+    private async Task FollowTopicsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            for (var waited = TimeSpan.Zero; waited < polling.TopicsFollowFor; waited += polling.Interval)
+            {
+                await Task.Delay(polling.Interval, cancellationToken);
+                var found = await Material.ListTopicsAsync(cancellationToken);
+                if (found.Result is CallResult.SignedOut or CallResult.Limited)
+                {
+                    return;
+                }
+
+                if (found.Result == CallResult.Ok)
+                {
+                    allTopics = found.Value!;
+                    Sort();
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // What is left where the deleted document stood, the page heading if nothing is.
+    private string? FocusAfterDeletion =>
+        documents.Count > 0 ? "material-list-heading"
+        : State == ViewState.Empty && goalId is not null ? "material-to-paste"
+        : null;
+
     // A new or changed document from Content, without asking for the whole list again.
     private void Keep(DocumentInfo document)
     {
+        if (deleted.Contains(document.Id))
+        {
+            return;
+        }
+
         pause = null;
         allDocuments = allDocuments.Any(known => known.Id == document.Id)
             ? [.. allDocuments.Select(known => known.Id == document.Id ? document : known)]
@@ -804,6 +985,7 @@ else if (FixedGoal is null && goals is [var only])
         }
 
         submitting = true;
+        deletedTitle = null;
         Show([]);
         CallOutcome<DocumentInfo> outcome;
         try
@@ -838,6 +1020,7 @@ else if (FixedGoal is null && goals is [var only])
             case CallResult.Rejected or CallResult.TooLarge:
                 // Also a learning goal that is full (#277): the text stays for another goal.
                 Show(TakeConfirmation(outcome.Messages ?? [NotThrough]));
+                formRefused = true;
                 await FocusRefusedConfirmationAsync();
                 break;
             case CallResult.Limited:
@@ -878,6 +1061,7 @@ else if (FixedGoal is null && goals is [var only])
         }
 
         uploading = true;
+        deletedTitle = null;
         ShowUpload([]);
         CallOutcome<DocumentInfo> outcome;
         try
@@ -917,6 +1101,7 @@ else if (FixedGoal is null && goals is [var only])
                 break;
             case CallResult.Rejected when outcome.Messages is { Count: > 0 } messages:
                 ShowUpload(TakeConfirmation(messages));
+                uploadRefused = true;
                 await FocusRefusedConfirmationAsync();
                 break;
             case CallResult.Limited:
@@ -973,6 +1158,7 @@ else if (FixedGoal is null && goals is [var only])
         uploadMessages = messages;
         uploadTrace = trace;
         uploadLimited = limited;
+        uploadRefused = false;
     }
 
     private void Show(IReadOnlyList<string> messages, string? trace = null, bool limited = false)
@@ -980,6 +1166,7 @@ else if (FixedGoal is null && goals is [var only])
         formMessages = messages;
         formTrace = trace;
         formLimited = limited;
+        formRefused = false;
     }
 
     private RenderFragment DocumentList(IReadOnlyList<DocumentInfo> list) =>
@@ -1011,6 +1198,8 @@ else if (FixedGoal is null && goals is [var only])
                             @retryText
                         </button>
                     }
+                    <MaterialDeletion Document="document" Open="deletion?.Id == document.Id" Running="deleting" Problem="@deletionProblem"
+                                      OnOpen="() => AskToDelete(document)" OnCancel="CancelDeletion" OnConfirm="() => DeleteAsync(document)" />
                 </li>
             }
         </ul>;
@@ -1047,6 +1236,12 @@ else if (FixedGoal is null && goals is [var only])
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (rescueFocus)
+        {
+            rescueFocus = false;
+            await LostFocus.RescueAsync(JS, FocusAfterDeletion);
+        }
+
         if (!focusTopics)
         {
             return;
@@ -1074,5 +1269,6 @@ else if (FixedGoal is null && goals is [var only])
         life.Cancel();
         life.Dispose();
         follow?.Dispose();
+        topicsFollow?.Dispose();
     }
 }
