@@ -54,7 +54,7 @@ public sealed class MaterialDeletionTests : BunitContext
         Assert.Equal("„Skript“ löschen?", warning.QuerySelector("h3")!.TextContent);
         Assert.Equal("Das wird mit gelöscht:", warning.QuerySelector(".notice-title")!.TextContent);
         Assert.Equal(
-            ["Themen, zu denen du kein anderes Material hast", "die Fragen aus diesem Material", "Zusammenfassungen, die dieses Material nutzen"],
+            ["Themen, zu denen du kein anderes Material hast", "die Fragen und Karteikarten aus diesem Material", "Zusammenfassungen, die dieses Material nutzen"],
             warning.QuerySelectorAll("li").Select(item => item.TextContent));
         Assert.Contains(
             "Bleibt ein Thema, bleibt auch dein Lernstand dazu. Fällt ein Thema weg, ist auch dein Lernstand dazu verloren. "

@@ -529,7 +529,7 @@ public static class FeedbackTexts
         public static readonly IReadOnlyList<string> Goes =
         [
             "Themen, zu denen du kein anderes Material hast",
-            "die Fragen aus diesem Material",
+            "die Fragen und Karteikarten aus diesem Material",
             "Zusammenfassungen, die dieses Material nutzen",
         ];
 
