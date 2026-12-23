@@ -1,0 +1,50 @@
+@implements IDisposable
+
+@* The AI label of a card, none on one the user wrote. *@
+@if (!Card.IsOwn)
+{
+    <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(origin)" FromDemo="DocumentOrigins.IsDemo(origin)" />
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private Guid? asked;
+    private string? origin;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Card.IsOwn || Card.Source?.DocumentId == asked)
+        {
+            return;
+        }
+
+        asked = Card.Source?.DocumentId;
+        origin = null;
+        if (asked is not { } documentId)
+        {
+            return;
+        }
+
+        try
+        {
+            // Without an answer the plain label stays, that's never wrong
+            var outcome = await Documents.ListAsync(life.Token);
+            origin = outcome.Value?.FirstOrDefault(document => document.Id == documentId)?.Origin;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -208,7 +208,15 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
-    // #475: reporting a question or a summary
+    // What a card says besides its own text
+    public static class Card
+    {
+        public const string Answer = "Antwort";
+
+        public const string Explanation = "Erklärung";
+    }
+
+    // #475: reporting a question, a summary or a card
     public static class Report
     {
         public const string Open = "Melden";
@@ -217,11 +225,18 @@ public static class FeedbackTexts
 
         public const string OpenSummary = "Zusammenfassung melden";
 
+        public const string OpenCard = "Karte melden";
+
         public const string AskQuestion = "Was stimmt mit dieser Frage nicht?";
 
         public const string AskSummary = "Was stimmt mit dieser Zusammenfassung nicht?";
 
+        public const string AskCard = "Was stimmt mit dieser Karte nicht?";
+
         public const string Consequence = "Wir prüfen sie. Bis dahin blenden wir sie aus. Du kannst das nicht zurücknehmen.";
+
+        public const string ConsequenceBoth =
+            "Wir prüfen sie. Bis dahin blenden wir sie aus, auch die Gegenrichtung. Du kannst das nicht zurücknehmen.";
 
         public const string Wrong = "Inhalt stimmt nicht";
 
@@ -244,6 +259,12 @@ public static class FeedbackTexts
         public const string QuestionGone = "Diese Frage gibt es nicht mehr.";
 
         public const string SummaryGone = "Diese Zusammenfassung gibt es nicht mehr.";
+
+        public const string CardDone = "Du hast diese Karte gemeldet.";
+
+        public const string CardDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string CardGone = "Diese Karte gibt es nicht mehr.";
 
         public const string QuizEmpty = "In diesem Quiz ist keine Frage mehr übrig.";
 

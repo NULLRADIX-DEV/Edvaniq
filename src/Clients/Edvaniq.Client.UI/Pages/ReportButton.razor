@@ -9,7 +9,7 @@ else
 {
     <div class="report" role="group" aria-labelledby="@headingId">
         <p class="report-heading" id="@headingId" tabindex="-1" @ref="heading">@Heading</p>
-        <p>@FeedbackTexts.Report.Consequence</p>
+        <p>@(BothDirections ? FeedbackTexts.Report.ConsequenceBoth : FeedbackTexts.Report.Consequence)</p>
         <div role="alert">
             @if (failure is { Result: CallResult.Limited })
             {
@@ -56,6 +56,10 @@ else
     [Parameter, EditorRequired]
     public Func<ReportReason?, Task<CallOutcome<bool>>> Send { get; set; } = default!;
 
+    // A card with a PairId, its other direction pauses too
+    [Parameter]
+    public bool BothDirections { get; set; }
+
     // Ok, or NotFound for content that is gone. The caller takes it away and moves the focus.
     [Parameter]
     public EventCallback<CallResult> OnReported { get; set; }
@@ -71,9 +75,19 @@ else
     private ElementReference heading;
     private ElementReference openButton;
 
-    private string OpenLabel => Kind == ReportKind.Summary ? FeedbackTexts.Report.OpenSummary : FeedbackTexts.Report.OpenQuestion;
+    private string OpenLabel => Kind switch
+    {
+        ReportKind.Summary => FeedbackTexts.Report.OpenSummary,
+        ReportKind.Card => FeedbackTexts.Report.OpenCard,
+        _ => FeedbackTexts.Report.OpenQuestion,
+    };
 
-    private string Heading => Kind == ReportKind.Summary ? FeedbackTexts.Report.AskSummary : FeedbackTexts.Report.AskQuestion;
+    private string Heading => Kind switch
+    {
+        ReportKind.Summary => FeedbackTexts.Report.AskSummary,
+        ReportKind.Card => FeedbackTexts.Report.AskCard,
+        _ => FeedbackTexts.Report.AskQuestion,
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
