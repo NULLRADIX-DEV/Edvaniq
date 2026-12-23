@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Bunit;
 
 using Edvaniq.Client.Core;
@@ -38,26 +40,32 @@ public sealed class LimitedPagesTests : BunitContext
             TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
     }
 
-    [Fact]
-    public void Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn()
+    // without an interval the second call runs before the first load has ended
+    [Theory]
+    [InlineData(10)]
+    [InlineData(0)]
+    public async Task Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn(int interval)
     {
+        Services.AddSingleton(new RetryTiming(
+            TimeSpan.FromMilliseconds(interval), TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
         var material = new FakeLearningMaterial()
             .Documents(Document(DocumentStatus.Analyzing))
             .Documents(Limited<IReadOnlyList<DocumentInfo>>(TimeSpan.FromSeconds(1)))
             .Documents(Document(DocumentStatus.Ready))
             .Topics()
             .Topics(Photosynthesis);
+        material.ListGate = new TaskCompletionSource();
+        material.GatedFrom = 3;
         Services.AddSingleton<ILearningMaterial>(material);
         var page = Show<Topics>();
 
-        page.WaitForAssertion(() => Assert.Equal(2, material.DocumentCalls), Wait);
-        Thread.Sleep(200);
-
-        // many intervals later it still waits, and shows what it showed before
-        Assert.Equal(2, material.DocumentCalls);
+        // the next call comes after the pause, until its answer the page shows what it showed before
+        await material.GateReached.Task.WaitAsync(Wait, Xunit.TestContext.Current.CancellationToken);
+        Assert.True(Stopwatch.GetElapsedTime(material.DocumentCallTimes[1], material.DocumentCallTimes[2]) > TimeSpan.FromMilliseconds(900));
         Assert.Contains("„Skript Bio“ wird analysiert", page.Find("[role=status]").TextContent);
         Assert.Empty(page.FindAll(".connection-problem"));
 
+        material.ListGate.SetResult();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".topic-list")), Wait);
         Assert.Empty(page.FindAll(".connection-problem"));
         Assert.DoesNotContain(FeedbackTexts.Connection.BackOnline, page.Markup);

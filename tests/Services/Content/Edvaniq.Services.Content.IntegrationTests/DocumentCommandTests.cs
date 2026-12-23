@@ -107,6 +107,9 @@ public sealed class DocumentCommandTests(ServiceFactory service) : IClassFixture
     [InlineData("document", "reopen")]
     [InlineData("document", "delete")]
     [InlineData("document", "delete", "not-a-guid")]
+    [InlineData("document", "rejected")]
+    [InlineData("document", "rejected", " ")]
+    [InlineData("document", "release", "not-a-guid")]
     [InlineData("document", "remove", "3f2b9c1e-8d4a-4e0f-9b6a-2c7d1e5f4a10")]
     public async Task OtherArguments_PrintTheUsage(params string[] args)
     {
@@ -127,6 +130,7 @@ public sealed class DocumentCommandTests(ServiceFactory service) : IClassFixture
 
         Assert.Null(scope.ServiceProvider.GetService<OperatorUser>());
         Assert.Null(scope.ServiceProvider.GetService<IDocumentOwners>());
+        Assert.Null(scope.ServiceProvider.GetService<IRejectedDocuments>());
         Assert.IsNotType<OperatorUser>(scope.ServiceProvider.GetRequiredService<ICurrentUser>());
     }
 

@@ -5,6 +5,7 @@ using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Content.Api;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Domain;
@@ -13,6 +14,8 @@ using Edvaniq.Services.Content.Infrastructure.Ai;
 using Edvaniq.Services.Content.UnitTests;
 using Edvaniq.Testing;
 
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -126,7 +129,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         Assert.Equal([ModerationCheck.Task], asked);
         Assert.Equal(DocumentFailures.RejectedForHarm.Text, Stored(id).FailureReason);
-        Assert.Equal(["unsafe\nrule:harm"], ChecksOf(id));
+        Assert.Equal(["unsafe\nrule:harm,review"], ChecksOf(id));
     }
 
     // A row from before the migration
@@ -189,9 +192,9 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.All(kept, answer => Assert.Equal("safe", answer));
     }
 
-    // The local list catches a plain insult before any AI is asked.
+    // The rest is checked too, a person may read all of it later
     [Fact]
-    public async Task InsultOfTheLocalList_FailsWithoutAskingTheAi()
+    public async Task InsultOfTheLocalList_Fails_WithoutTopics()
     {
         using var client = ClientFor(NewUser());
         var id = await PasteAsync(client, Lesson + "\n\nDer Lehrer ist ein Wichser.");
@@ -201,8 +204,125 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Equal(DocumentStatus.Failed, Stored(id).Status);
         Assert.Equal(FailureCode.Inappropriate, Stored(id).FailureCode);
         Assert.Equal(DocumentFailures.RejectedForInsults.Text, Stored(id).FailureReason);
-        Assert.Empty(asked);
-        Assert.Empty(AttemptsOf(id));
+        Assert.True(Stored(id).HumanReviewPossible);
+        Assert.Equal([ModerationCheck.Task], asked);
+    }
+
+    [Fact]
+    public async Task RejectedMaterial_FoundByItsTitle_GoesOnAfterItsRelease()
+    {
+        var (alice, title) = (NewUser(), $"Prävention {Guid.NewGuid():N}");
+        using var client = ClientFor(alice);
+        var material = Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.";
+        var id = await PasteAsync(client, material, title);
+        var other = await PasteAsync(client, material + " Und mehr.", title + "x");
+        using var bob = ClientFor(NewUser());
+        var passed = await PasteAsync(bob, Lesson, title);
+        foreach (var document in new[] { id, other, passed })
+        {
+            await AnalyzeAsync(document);
+        }
+
+        await using var host = CommandHost();
+        var (listed, list) = await RunAsync(host, "rejected", title);
+        var (shown, text) = await RunAsync(host, "rejected", id.ToString());
+        var response = await client.GetStringAsync($"/documents/{id}", Cancel);
+        var (released, output) = await RunAsync(host, "release", id.ToString());
+        asked.Clear();
+        await AnalyzeAsync(id);
+        await AnalyzeAsync(other);
+
+        Assert.Equal((DocumentCommand.Ok, DocumentCommand.Ok, DocumentCommand.Ok), (listed, shown, released));
+        Assert.StartsWith("rejected documents: 1", list, StringComparison.Ordinal);
+        Assert.Contains($"{id:D} from ", list, StringComparison.Ordinal);
+        Assert.Contains(DocumentFailures.RejectedForHarm.Text, list, StringComparison.Ordinal);
+        Assert.DoesNotContain("Licht spaltet", list, StringComparison.Ordinal);
+        Assert.Contains("Licht spaltet", text, StringComparison.Ordinal);
+        Assert.All(new[] { list, text, output }, printed =>
+        {
+            Assert.DoesNotContain(alice, printed, StringComparison.Ordinal);
+            Assert.DoesNotContain(title, printed, StringComparison.Ordinal);
+        });
+        Assert.DoesNotContain("review", response, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal($"released {id:D}", output.Trim());
+        Assert.Single(await ReportedAsync(id));
+        // Only its topics are new to the check
+        Assert.Equal([ContentAi.TopicsTask, ModerationCheck.Task], asked);
+        Assert.Equal(DocumentStatus.Failed, Stored(other).Status);
+        Assert.Empty(await ReportedAsync(other));
+    }
+
+    // Nothing of it reaches the operator, wherever in the document it is
+    [Theory]
+    [InlineData("S3", "")]
+    [InlineData("S4", "")]
+    [InlineData("S4", "S12")]
+    [InlineData("S4", "Wichser")]
+    public async Task LockedMaterial_ShowsNothing_AndStaysRejected(string code, string before)
+    {
+        using var client = ClientFor(NewUser());
+        var title = $"Aufklärung {Guid.NewGuid():N}";
+        var filler = string.Concat(Enumerable.Repeat("Ein Absatz mit ganzen Sätzen für die Prüfung.\n\n", 600));
+        var first = before.StartsWith('S') ? SimulatedModeration.Marker(before) : before;
+        var id = await PasteAsync(client, $"{Lesson}\n\nAnfang {first} hier.\n\n{filler}Ende {SimulatedModeration.Marker(code)} hier.", title);
+        await AnalyzeAsync(id);
+
+        await using var host = CommandHost();
+        var (listed, list) = await RunAsync(host, "rejected", title);
+        var (shown, text) = await RunAsync(host, "rejected", id.ToString());
+        var (released, output) = await RunAsync(host, "release", id.ToString());
+
+        Assert.Equal((DocumentCommand.Ok, DocumentCommand.Refused, DocumentCommand.Refused), (listed, shown, released));
+        Assert.Equal($"locked {id:D}", output.Trim());
+        Assert.EndsWith("UTC, locked", list.Trim(), StringComparison.Ordinal);
+        Assert.EndsWith("UTC, locked", text.Trim(), StringComparison.Ordinal);
+        Assert.Single(text.Trim().Split('\n'));
+        Assert.Equal((DocumentStatus.Failed, (DateTime?)null), (Stored(id).Status, Stored(id).ReleasedAt));
+    }
+
+    // A document from before the review counts as locked
+    [Fact]
+    public async Task RejectedBeforeTheReview_IsLocked_AndOtherFailuresAreNotRejected()
+    {
+        using var client = ClientFor(NewUser());
+        var (old, failed) = (await PasteAsync(client, Lesson), await PasteAsync(client, Lesson + "\n\nNoch ein Absatz."));
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+            db.Documents.IgnoreQueryFilters().Single(document => document.Id == old).Fail(DocumentFailures.RejectedForHarm);
+            db.Documents.IgnoreQueryFilters().Single(document => document.Id == failed).Fail(DocumentFailures.AnalysisFailed);
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        await using var host = CommandHost();
+
+        Assert.Equal((DocumentCommand.Refused, $"locked {old:D}"), Trimmed(await RunAsync(host, "release", old.ToString())));
+        Assert.Equal((DocumentCommand.Refused, $"not rejected {failed:D}"), Trimmed(await RunAsync(host, "release", failed.ToString())));
+        Assert.Equal((DocumentCommand.Refused, $"not rejected {failed:D}"), Trimmed(await RunAsync(host, "rejected", failed.ToString())));
+
+        static (int, string) Trimmed((int ExitCode, string Output) result) => (result.ExitCode, result.Output.Trim());
+    }
+
+    [Fact]
+    public async Task ReleasedDocument_GetsNewTopics_ThatAreCheckedAgain()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson);
+        marking = ContentAi.TopicsTask;
+        await AnalyzeAsync(id);
+        await using var host = CommandHost();
+
+        Assert.Equal(DocumentCommand.Ok, (await RunAsync(host, "release", id.ToString())).ExitCode);
+        await AnalyzeAsync(id);
+
+        Assert.Equal(DocumentFailures.AiOutputRejected.Text, Stored(id).FailureReason);
+        Assert.Equal(2, asked.Count(task => task == ContentAi.TopicsTask));
+
+        marking = null;
+        Assert.Equal(DocumentCommand.Ok, (await RunAsync(host, "release", id.ToString())).ExitCode);
+        await AnalyzeAsync(id);
+
+        Assert.Single(await ReportedAsync(id));
     }
 
     // AC3: a check that fails holds the document back like an outage of the AI, never lets it pass. After the last delay
@@ -406,9 +526,21 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         return [.. payloads.Select(payload => JsonSerializer.Deserialize<T>(payload, JsonSerializerOptions.Web)!)];
     }
 
-    private static async Task<Guid> PasteAsync(HttpClient client, string text)
+    private WebApplicationFactory<Program> CommandHost() =>
+        service.WithWebHostBuilder(builder => builder.ConfigureTestServices(DocumentCommand.Register));
+
+    private static async Task<(int ExitCode, string Output)> RunAsync(WebApplicationFactory<Program> host, params string[] args)
     {
-        using var response = await client.PostAsJsonAsync("/documents", new { text, confirmation = "material-1" }, Cancel);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await DocumentCommand.RunAsync(host.Services, ["document", .. args], output, error);
+        Assert.Empty(error.ToString());
+        return (exitCode, output.ToString());
+    }
+
+    private static async Task<Guid> PasteAsync(HttpClient client, string text, string? title = null)
+    {
+        using var response = await client.PostAsJsonAsync("/documents", new { title, text, confirmation = "material-1" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
     }

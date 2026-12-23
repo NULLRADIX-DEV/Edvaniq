@@ -143,6 +143,10 @@ public static class InfrastructureExtensions
         services.AddScoped<IDocumentOwners, DocumentOwners>();
 
     // Only for the operator's command.
+    public static IServiceCollection AddRejectedDocuments(this IServiceCollection services) =>
+        services.AddScoped<IRejectedDocuments, RejectedDocuments>();
+
+    // Only for the operator's command.
     public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
 
     // Without a directory neither process starts. The API writes to it, the worker only reads (FileStorage:Directory).

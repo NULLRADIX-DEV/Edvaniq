@@ -30,6 +30,38 @@ public sealed class HttpEditCardTests
         Assert.Equal(("Eins\nZwei", 2, true), (outcome.Value!.Back.Raw, outcome.Value.Back.Parts.Count, outcome.Value.TextChanged));
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task Create_SendsTheCard_AndCountsItsDirections(bool both, int count)
+    {
+        var host = new Host(HttpStatusCode.Created, $$"""{"cards":[{{string.Join(',', Enumerable.Repeat(Sent, count))}}]}""");
+
+        var outcome = await host.Cards().CreateAsync(new NewCard(Card, "Wo?", "Hier", both), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [$$"""POST /api/flashcards/cards {"topicId":"{{Card}}","front":"Wo?","back":"Hier","bothDirections":{{(both ? "true" : "false")}}}"""], host.Asked);
+        Assert.Equal(CallOutcome<CreatedCards>.Ok(new CreatedCards(count)), outcome);
+    }
+
+    // Without a refusal nobody knows if the card was saved
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, CallResult.Rejected, TopicRefusal.TopicGone)]
+    [InlineData(HttpStatusCode.Conflict, CallResult.Rejected, TopicRefusal.TopicHidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, CallResult.Failed, TopicRefusal.Unavailable)]
+    [InlineData(HttpStatusCode.BadRequest, CallResult.Failed, TopicRefusal.Unavailable)]
+    [InlineData(HttpStatusCode.Created, CallResult.Failed, null)]
+    [InlineData(HttpStatusCode.GatewayTimeout, CallResult.Failed, null)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut, null)]
+    public async Task RefusedCard_SaysWhatIsKnown(HttpStatusCode status, CallResult result, TopicRefusal? refusal)
+    {
+        var host = new Host(status, """{"title":"Text","cards":[]}""", "application/problem+json");
+
+        var outcome = await host.Cards().CreateAsync(new NewCard(Card, "Wo?", "Hier"), TestContext.Current.CancellationToken);
+
+        Assert.Equal((result, refusal), (outcome.Result, outcome.Value?.Refusal));
+    }
+
     [Fact]
     public async Task Suspend_AndResume_UseTheSameAddress()
     {

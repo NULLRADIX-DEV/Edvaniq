@@ -198,7 +198,7 @@
                     @foreach (var entry in hidden)
                     {
                         <li @key="entry.Id">
-                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Loader="loader" Life="life.Token">
+                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Hidden="true" Loader="loader" Life="life.Token">
                                 <Tools>
                                     <TopicTools TopicId="entry.Id" Name="@entry.Name" OnShow="() => ShowAsync(entry.Id, entry.Name)"
                                                 OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -211,7 +211,7 @@
                                             {
                                                 @* Comes back only with its topic, so it can be renamed but not shown on its own. *@
                                                 <li @key="subtopic.Id">
-                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Loader="loader" Life="life.Token">
+                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Hidden="true" Loader="loader" Life="life.Token">
                                                         <Tools>
                                                             <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                         OnEdited="EditedAsync" OnReload="ReloadAsync" />

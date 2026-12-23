@@ -298,6 +298,24 @@ dotnet Edvaniq.Services.Content.Api.dll document reopen <id>
 
 Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Das gilt auch für ein Dokument, das schon vor den Fragenpools fertig war und deshalb keinen Zeitpunkt der Analyse hat: Den bekommt es beim Öffnen, damit der Worker es nicht für eines hält, dessen Themen noch fehlen. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
+## Abgelehntes Material prüfen (Betreiber)
+
+Bittet ein Nutzer um eine Prüfung, nennt er den Titel seines Dokuments. Das Team sucht es damit, liest es und gibt es frei, mit drei Befehlen im Prozess der Content-Api:
+
+```bash
+dotnet Edvaniq.Services.Content.Api.dll document rejected "<Titel>"
+dotnet Edvaniq.Services.Content.Api.dll document rejected <id>
+dotnet Edvaniq.Services.Content.Api.dll document release <id>
+```
+
+Der erste listet nur abgelehnte Dokumente mit genau diesem Titel: ID, Zeitpunkt des Hochladens und den Grund, den auch der Nutzer liest. Der zweite zeigt dazu den Text dieses einen Dokuments. Wem es gehört, sagt keiner der Befehle. Andere Dokumente zeigen sie nicht, auch nicht über ihre ID (`not rejected <id>`).
+
+`document release` startet die Analyse neu und schreibt `released <id>`. Derselbe Treffer hält dieses Material dann nicht mehr auf. Das gilt nur für dieses Dokument, und was die KI daraus macht, wird weiter geprüft. Lag die Ablehnung an einem Ergebnis der KI, antwortet sie neu.
+
+Manche Ablehnungen gibt kein Mensch frei. Solche Dokumente sind gesperrt: Die Befehle zeigen nur ID, Zeitpunkt und `locked`, nie Grund oder Text, und `document release` ändert nichts (`locked <id>`). Fehlt an einem Dokument die Angabe, ob eine Prüfung möglich ist, gilt es als gesperrt. Das betrifft auch alles, was vor #1285 abgelehnt wurde.
+
+Die Suche endet mit 0, auch ohne Treffer. Ein gesperrtes oder nicht abgelehntes Dokument ergibt bei den anderen beiden 3, falsche Argumente ergeben 2, ein anderer Fehler 1.
+
 ## Themen nachsenden (Betreiber)
 
 Fehlt einem Empfänger der Stand der Themen, etwa weil er erst später dazukam, schickt ihn ein Befehl im Prozess der Knowledge-Api noch einmal:
@@ -406,7 +424,7 @@ Der Worker analysiert die Demo-Dokumente wie alle anderen, beantwortet ihre KI-A
 
 ## Aufbewahrung gestellter Fragen in Assessment
 
-Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
+Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Nur ein abgeschlossener Kurztest bleibt ohne seine Versuche stehen, weil es ihn je Lernziel nur einmal gibt. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
 
 ## Aufbewahrung der Bewertungen in Flashcards
 

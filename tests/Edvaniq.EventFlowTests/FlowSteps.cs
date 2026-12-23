@@ -220,16 +220,18 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         }
 
         var done = services.QueryPlanning(db => db.DoneBlocks.IgnoreQueryFilters().Where(entry => entry.OwnerId == user).ToList());
+        planned = planned with { IntroducedToday = PlanningDomain.DayBlocks.IntroducedToday(goal, before.StudyDay, done) };
         var withOld = new Dictionary<Guid, PlanningDomain.TopicStanding>(standingsAfter) { [topic] = standingsBefore[topic] };
         var ready = planned.TopicIds.Except(after.NotReadyTopicIds ?? []).ToHashSet();
-        IReadOnlyList<PlanningDomain.Block> Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
-            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready).Plan.Today.Blocks;
+        PlanningDomain.GoalsWeek Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
+            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready);
         var fresh = Fresh(standingsAfter);
-        var expected = PlanningDomain.DayBlocks.WithDone(user, goal, before.StudyDay, fresh, done, budget.MinutesOn(before.StudyDay))
+        var expected = PlanningDomain.DayBlocks
+            .Today(user, before.StudyDay, fresh.Today, standingsAfter, done, [], budget.MinutesOn(before.StudyDay))
             .Select(entry => (entry.Id, entry.Block.TopicId, entry.Block.Minutes, Kind: entry.Block.Kind.ToString().ToLowerInvariant(), entry.Done))
             .ToList();
-        int LearnOf(IReadOnlyList<PlanningDomain.Block> blocks) =>
-            blocks.Where(entry => entry.TopicId == topic && entry.Kind == PlanningDomain.BlockKind.Learn).Sum(entry => entry.Minutes);
+        int LearnOf(PlanningDomain.GoalsWeek week) =>
+            week.Plan.Today.Blocks.Where(entry => entry.TopicId == topic && entry.Kind == PlanningDomain.BlockKind.Learn).Sum(entry => entry.Minutes);
         return new ReplanCheck(expected, LearnOf(Fresh(withOld)), LearnOf(fresh));
     }
 

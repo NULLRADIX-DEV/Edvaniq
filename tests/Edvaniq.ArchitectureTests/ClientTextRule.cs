@@ -70,6 +70,8 @@ internal static class ClientTextRule
         "EditedCard.Back",
         "EditedCard.Explanation",
         "EditedCard.Front",
+        "NewCard.Back",
+        "NewCard.Front",
         "EditedLearningGoal.ExamDate",
         "EditedLearningGoal.ExamType",
         "EditedLearningGoal.Goal",

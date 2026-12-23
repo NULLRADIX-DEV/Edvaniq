@@ -17,6 +17,20 @@
     border-left: 2px solid var(--color-line);
 }
 
+/* The links bring their own margin on the left. */
+.topic-links {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.topic-paused {
+    margin: var(--space-2) 0;
+    color: var(--color-ink-muted);
+}
+
 .topic-part {
     margin: var(--space-3) 0 var(--space-2);
     font-size: 1rem;

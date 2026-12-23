@@ -180,8 +180,13 @@ public sealed class PlacementQuizTests(ServiceFactory service) : IClassFixture<S
         var id = question.GetProperty("id").GetGuid();
 
         Assert.Equal(
-            ["answered", "id", "options", "questionId", "text", "topicId", "type"],
+            ["answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, question.GetProperty("result").ValueKind);
+        var asked = question.GetProperty("questionId").GetGuid();
+        Assert.Equal(
+            Query(db => db.Questions.IgnoreQueryFilters().Single(entry => entry.Id == asked).DocumentId),
+            question.GetProperty("documentId").GetGuid());
         using var client = ClientFor(_alice);
         using var answer = await client.PostAsJsonAsync($"/attempts/{id}/answer", new { option = 1, responseTimeMs = 0 }, Cancel);
         using var solution = await client.PostAsJsonAsync($"/attempts/{id}/answer", new { showSolution = true, responseTimeMs = 0 }, Cancel);

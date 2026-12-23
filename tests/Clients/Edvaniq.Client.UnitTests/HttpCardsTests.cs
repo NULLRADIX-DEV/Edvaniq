@@ -27,6 +27,17 @@ public sealed class HttpCardsTests
         Assert.Equal(new TopicCardCount(Topic, 12, 2, 3), Assert.Single(outcome.Value!));
     }
 
+    [Fact]
+    public async Task OwnCounts_ComePerTopic()
+    {
+        var host = new Host(HttpStatusCode.OK, $$"""{"topics":[{"topicId":"{{Topic}}","ownCards":4}]}""");
+
+        var outcome = await host.Cards().CountOwnAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("/api/flashcards/cards/own-counts", Assert.Single(host.Asked));
+        Assert.Equal(new OwnCardsOfTopic(Topic, 4), Assert.Single(outcome.Value!));
+    }
+
     // The cursor goes back unchanged, whatever characters it has
     [Fact]
     public async Task Page_AsksForTopicOriginAndCursor()

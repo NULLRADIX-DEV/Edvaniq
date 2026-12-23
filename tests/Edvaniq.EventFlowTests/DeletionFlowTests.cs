@@ -44,14 +44,19 @@ public sealed class DeletionFlowTests(FlowServices services, BrowserServices bro
 
     private const string Next = """
         # Zellkern
-        Der Zellkern enthält die Erbinformation.
+        Der Zellkern enthält die Erbinformation und steuert alle Vorgänge der Zelle.
         """;
 
     private const string Goals = "/api/planning/learning-goals";
 
     // Markers, the time of the last state and the counted usage outlive a goal
     private static readonly string[] Remaining =
-        ["DeletedLearningGoal", "DeletedDocument", "DeletedTopic", "TopicsSnapshot", "PageCharge", "GenerationCharge", "AiAttempt"];
+    [
+        "DeletedLearningGoal", "DeletedDocument", "DeletedTopic", "TopicsSnapshot", "PageCharge", "GenerationCharge", "AiAttempt",
+
+        // Makes a running analysis lose, Knowledge's sweep removes it with the marker
+        "TopicSet",
+    ];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -351,14 +356,20 @@ public sealed class DeletionFlowTests(FlowServices services, BrowserServices bro
     private async Task<Guid> PassUnitAsync(string user, Guid goal)
     {
         using var client = Client(services.Planning.CreateClient(), TestTokens.Create(user));
+
+        // The default budget only has room for the topic already answered
+        using var budget = await client.PutAsJsonAsync("/daily-budget", Enum.GetNames<DayOfWeek>().ToDictionary(day => day, _ => 120), Cancel);
+        Assert.Equal(HttpStatusCode.OK, budget.StatusCode);
         var plan = await client.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
         var block = plan.GetProperty("blocks").EnumerateArray()
-            .First(item => item.GetProperty("learningGoalId").GetGuid() == goal && item.GetProperty("kind").GetString() == "learn");
+            .First(item => item.GetProperty("learningGoalId").GetGuid() == goal && item.GetProperty("kind").GetString() == "learn"
+                && RecordsOf(user, [item.GetProperty("topicId").GetGuid()]) == 0);
         using var started = await client.PostAsJsonAsync("/sessions", new { blockId = block.GetProperty("id").GetGuid() }, Cancel);
         Assert.Equal(HttpStatusCode.Created, started.StatusCode);
         var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
         var id = session.GetProperty("id").GetGuid();
         var unit = session.GetProperty("steps").EnumerateArray().ToList().FindIndex(step => step.GetProperty("kind").GetString() == "introductionUnit");
+        Assert.NotEqual(-1, unit);
         for (var step = 1; step <= unit + 1; step++)
         {
             using var advanced = await client.PostAsJsonAsync($"/sessions/{id}/advance", new { step }, Cancel);

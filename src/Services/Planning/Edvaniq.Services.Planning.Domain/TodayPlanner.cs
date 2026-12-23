@@ -76,6 +76,7 @@ public static class TodayPlanner
         var week = StudyPlanner.Plan(topics, minutesOn, today, goal.ExamDay);
         return WeekPlan.Of(today, week, TodayPlanEmpty.AllMastered) with
         {
+            Candidates = week.Candidates,
             Shortened = week.Shortened,
             NotReady = notReady,
         };
@@ -94,8 +95,11 @@ public static class TodayPlanner
                 IsFoundation = goal.Foundations?.Contains(id) == true,
                 Size = goal.Sizes?.GetValueOrDefault(id, DefaultSize) ?? DefaultSize,
                 Rank = rank,
+                IntroducedToday = goal.IntroducedToday?.Contains(id) == true,
             })
             .Where(topic => readyTopics?.Contains(topic.TopicId) != false)];
+
+    public static DateOnly TodayOf(DateTime utcNow) => StudyDay.Of(utcNow);
 
     // Days from the study day to the exam (#382): 0 on its day, null without one or once it is over. Only Planning knows
     // the study day, so the client takes the number as it is.
@@ -139,6 +143,9 @@ public sealed record WeekPlan(IReadOnlyList<DayPlan> Days, TodayPlanEmpty? Empty
     public IReadOnlyList<Guid> Shortened { get; init; } = [];
 
     public IReadOnlyList<Guid> NotReady { get; init; } = [];
+
+    // as in StudyPlan
+    public IReadOnlyList<Block> Candidates { get; init; } = [];
 
     public DateOnly StudyDay => Days[0].StudyDay;
 

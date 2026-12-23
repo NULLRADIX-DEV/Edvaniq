@@ -20,6 +20,7 @@ public sealed class HttpLimitTests
         ["goals"] = async http => Of(await new HttpLearningGoals(http).ListAsync()),
         ["goal new"] = async http => Of(await new HttpLearningGoals(http).CreateAsync(new("examPreparation", "Bio", null, null, null, "de", null))),
         ["cards"] = async http => Of(await new HttpCards(http).PageAsync(Id)),
+        ["new card"] = async http => Of(await new HttpCards(http).CreateAsync(new NewCard(Id, "Frage", "Antwort"))),
         ["edit card"] = async http => Of(await new HttpCards(http).EditAsync(Id, new EditedCard("Frage", "Antwort"))),
         ["suspend card"] = async http => Of(await new HttpCards(http).SuspendAsync(Id, true)),
         ["delete card"] = async http => Of(await new HttpCards(http).DeleteAsync(Id)),
@@ -30,6 +31,8 @@ public sealed class HttpLimitTests
         ["assign all cards"] = async http => Of(await new HttpCards(http).AssignAllAsync(Id)),
         ["move card"] = async http => Of(await new HttpCards(http).MoveAsync(
             new CardInfo(Id, Id, CardText.Own("Frage"), CardText.Own("Antwort"), CardOrigins.Own), Id)),
+        ["own cards"] = async http => Of(await new HttpCards(http).CountOwnAsync()),
+        ["removed topics"] = async http => Of(await new HttpLearningMaterial(http).RemovedTopicsAsync(Id)),
         ["documents"] = async http => Of(await new HttpLearningMaterial(http).ListDocumentsAsync()),
         ["topics"] = async http => Of(await new HttpLearningMaterial(http).ListTopicsAsync()),
         ["paste"] = async http => Of(await new HttpLearningMaterial(http).PasteAsync(null, "Text")),
