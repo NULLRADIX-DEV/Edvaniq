@@ -29,7 +29,7 @@ public sealed record TopicOutline(
     bool Inappropriate = false,
     bool Confirmed = false);
 
-// In the order to learn them. Only a confirmed topic has a lesson.
+// In the order to learn them. A confirmed topic has a lesson until the user deletes it.
 public sealed record OutlineTopic(string Name, IReadOnlyList<string> Subtopics, OutlineLesson? Lesson = null);
 
 // The text the AI writes for a topic. DocumentId is what a retry needs.

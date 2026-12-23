@@ -44,7 +44,7 @@
         var lesson = topic.Lesson;
         <li>
             <h3 class="lesson-topic">@topic.Name</h3>
-            <p class="lesson-state"><StatusSymbol Kind="@SymbolOf(StatusOf(topic))" />@FeedbackTexts.Outline.Lessons[StatusOf(topic)]</p>
+            <p class="lesson-state"><StatusSymbol Kind="@SymbolOf(lesson?.Status)" />@(lesson is null ? FeedbackTexts.Outline.LessonDeleted : FeedbackTexts.Outline.Lessons[lesson.Status])</p>
             @if (lesson is { Status: LessonStatus.Failed })
             {
                 @if (lesson.FailureReason is not null)
@@ -81,19 +81,22 @@
     [Parameter, EditorRequired]
     public TopicOutline Outline { get; set; } = default!;
 
-    private int Done => outline.Topics.Count(topic => StatusOf(topic) == LessonStatus.Ready);
+    // Without the texts the user deleted.
+    private IReadOnlyList<LessonStatus> Statuses => [.. outline.Topics.Select(topic => topic.Lesson?.Status).OfType<LessonStatus>()];
 
-    private bool AllDone => Done == outline.Topics.Count;
+    private int Done => Statuses.Count(status => status == LessonStatus.Ready);
+
+    private bool AllDone => Done == Statuses.Count;
 
     // Comes without the user, a failed one needs a retry.
-    private bool Unfinished => outline.Topics.Any(topic => StatusOf(topic) is not (LessonStatus.Ready or LessonStatus.Failed));
+    private bool Unfinished => Statuses.Any(status => status is not (LessonStatus.Ready or LessonStatus.Failed));
 
-    private string Progress => AllDone
-        ? FeedbackTexts.Outline.AllLessonsDone
-        : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Outline.LessonsDone, Done, outline.Topics.Count);
+    private string Progress => Statuses.Count == 0 ? FeedbackTexts.Outline.AllLessonsDeleted
+        : AllDone ? FeedbackTexts.Outline.AllLessonsDone
+        : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Outline.LessonsDone, Done, Statuses.Count);
 
     // Nothing moves while the rest waits for tomorrow or for the user.
-    private bool Moving => outline.Topics.Any(topic => StatusOf(topic) is LessonStatus.Waiting or LessonStatus.Writing or LessonStatus.Questions);
+    private bool Moving => Statuses.Any(status => status is LessonStatus.Waiting or LessonStatus.Writing or LessonStatus.Questions);
 
     protected override void OnInitialized()
     {
@@ -102,9 +105,7 @@
         _ = FollowAsync();
     }
 
-    private static LessonStatus StatusOf(OutlineTopic topic) => topic.Lesson?.Status ?? LessonStatus.Waiting;
-
-    private static NoticeKind SymbolOf(LessonStatus status) => status switch
+    private static NoticeKind SymbolOf(LessonStatus? status) => status switch
     {
         LessonStatus.Ready => NoticeKind.Success,
         LessonStatus.Failed => NoticeKind.Error,

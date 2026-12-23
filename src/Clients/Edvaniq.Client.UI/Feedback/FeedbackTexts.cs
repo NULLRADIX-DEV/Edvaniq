@@ -1764,6 +1764,10 @@ public static class FeedbackTexts
 
         public const string AllLessonsDone = "Alle Lerntexte sind fertig.";
 
+        public const string LessonDeleted = "Lerntext gelöscht";
+
+        public const string AllLessonsDeleted = "Du hast die Lerntexte zu diesem Themengerüst gelöscht.";
+
         public const string RetryFailed = "Der Lerntext ließ sich gerade nicht neu starten.";
 
         public static readonly IReadOnlyDictionary<LessonStatus, string> Lessons = new Dictionary<LessonStatus, string>

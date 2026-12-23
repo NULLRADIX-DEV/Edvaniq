@@ -269,20 +269,20 @@ public sealed class GoalEditTests : BunitContext
         Navigation.NavigateTo("themen");
 
         Assert.False(Navigation.Uri.EndsWith("/themen", StringComparison.Ordinal));
-        Assert.Equal(FeedbackTexts.GoalEdit.LeaveQuestion, page.Find("#goal-leave-heading").TextContent);
-        Assert.Contains(FeedbackTexts.GoalEdit.LeaveHint, page.Find(".goal-leave").TextContent);
+        Assert.Equal(FeedbackTexts.GoalEdit.LeaveQuestion, page.Find("#leave-heading").TextContent);
+        Assert.Contains(FeedbackTexts.GoalEdit.LeaveHint, page.Find(".leave-question").TextContent);
         Assert.NotEqual(nameField, Assert.IsType<ElementReference>(Assert.Single(Focused).Arguments[0]).Id);
 
         if (withEscape)
         {
-            page.Find(".goal-leave").KeyDown("Escape");
+            page.Find(".leave-question").KeyDown("Escape");
         }
         else
         {
-            page.Find(".goal-stay").Click();
+            page.Find(".leave-stay").Click();
         }
 
-        Assert.Empty(page.FindAll(".goal-leave"));
+        Assert.Empty(page.FindAll(".leave-question"));
         Assert.Equal("C# 2", Value(page, "#goal-name"));
         AssertFocused(nameField);
     }
@@ -294,7 +294,7 @@ public sealed class GoalEditTests : BunitContext
         page.Find("#goal-name").Input("C# 2");
         Navigation.NavigateTo("themen");
 
-        page.Find(".goal-discard").Click();
+        page.Find(".leave-discard").Click();
         Assert.EndsWith("/themen", Navigation.Uri, StringComparison.Ordinal);
 
         await DisposeComponentsAsync();
@@ -328,7 +328,7 @@ public sealed class GoalEditTests : BunitContext
         Navigation.NavigateTo("themen");
 
         Assert.EndsWith("/themen", Navigation.Uri, StringComparison.Ordinal);
-        Assert.Empty(page.FindAll(".goal-leave"));
+        Assert.Empty(page.FindAll(".leave-question"));
     }
 
     // What was typed while the save was on its way is not saved.
@@ -348,7 +348,7 @@ public sealed class GoalEditTests : BunitContext
         Assert.Single(goals.Changed);
         Assert.Equal("C# 3", Value(page, "#goal-name"));
         Navigation.NavigateTo("themen");
-        Assert.NotNull(page.Find(".goal-leave"));
+        Assert.NotNull(page.Find(".leave-question"));
     }
 
     // No question on the way to the login, the entries come back afterwards.
@@ -444,7 +444,7 @@ public sealed class GoalEditTests : BunitContext
 
         Navigation.NavigateTo("");
 
-        Assert.Empty(page.FindAll(".goal-leave"));
+        Assert.Empty(page.FindAll(".leave-question"));
         Assert.False(Lock(page).ConfirmExternalNavigation);
     }
 

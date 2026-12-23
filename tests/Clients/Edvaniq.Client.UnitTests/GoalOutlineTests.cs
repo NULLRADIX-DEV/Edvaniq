@@ -535,6 +535,45 @@ public sealed class GoalOutlineTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Outline.AllLessonsDone, page.Find(".lessons-done").TextContent));
     }
 
+    // Content names no lesson for a text the user deleted, nothing comes for it any more.
+    [Fact]
+    public void ADeletedLesson_IsNotWaitedFor()
+    {
+        outlines.Latest.Enqueue(Ok(WithLessons(null, LessonStatus.Ready)));
+
+        var page = Open();
+
+        Assert.Equal(
+            [FeedbackTexts.Outline.LessonDeleted, FeedbackTexts.Outline.Lessons[LessonStatus.Ready]],
+            page.FindAll(".lesson-state").Select(state => state.LastChild!.TextContent));
+        Assert.Equal(FeedbackTexts.Outline.AllLessonsDone, page.Find(".lessons-done").TextContent);
+        Assert.DoesNotContain(FeedbackTexts.Outline.GoesOn, page.Markup);
+        Thread.Sleep(50);
+        Assert.Equal(1, outlines.Looks);
+    }
+
+    [Fact]
+    public void AllLessonsDeleted_LeavesRoomForANewOutline()
+    {
+        outlines.Latest.Enqueue(Ok(WithLessons(null, null)));
+
+        var page = Open();
+
+        Assert.Empty(page.FindAll(".lessons-list"));
+        Assert.Equal(Proposal.Subject, page.Find("#outline-subject").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AllLessonsDeletedMeanwhile_SaysSo()
+    {
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Writing, null)));
+        outlines.Latest.Enqueue(Ok(WithLessons(null, null)));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Outline.AllLessonsDeleted, page.Find(".lessons-done").TextContent));
+    }
+
     [Fact]
     public void Lessons_AreFollowedWhileTheyAreWritten()
     {
@@ -634,14 +673,15 @@ public sealed class GoalOutlineTests : BunitContext
     private static CallOutcome<OutlineConfirmation> Taken() =>
         CallOutcome<OutlineConfirmation>.Ok(new(WithLessons(LessonStatus.WaitingForQuota, LessonStatus.WaitingForQuota)));
 
-    private static TopicOutline WithLessons(LessonStatus first, LessonStatus second) => Proposal with
+    private static TopicOutline WithLessons(LessonStatus? first, LessonStatus? second) => Proposal with
     {
         Confirmed = true,
         Topics = [new("Zelle", ["Kern"], Lesson(first)), new("Genetik", [], Lesson(second))],
     };
 
-    private static OutlineLesson Lesson(LessonStatus status) =>
-        new(status, Guid.NewGuid(), status == LessonStatus.Failed ? "Der Text passte nicht." : null);
+    private static OutlineLesson? Lesson(LessonStatus? status) => status is { } known
+        ? new(known, Guid.NewGuid(), known == LessonStatus.Failed ? "Der Text passte nicht." : null)
+        : null;
 
     private IRenderedComponent<GoalOutline> OpenProposal(TopicOutline? outline = null)
     {

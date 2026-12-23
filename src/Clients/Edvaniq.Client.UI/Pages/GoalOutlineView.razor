@@ -264,6 +264,11 @@
         problem = null;
         switch (outline)
         {
+            // Without its texts the goal is free for a new outline.
+            case { Confirmed: true } when outline.Topics.All(topic => topic.Lesson is null):
+                draft = null;
+                Show(ViewState.Form);
+                break;
             case { Confirmed: true }:
                 draft = null;
                 Show(ViewState.Lessons);

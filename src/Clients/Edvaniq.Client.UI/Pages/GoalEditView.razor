@@ -7,9 +7,6 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-@* Closing the tab is asked by the browser, every way inside the app by the question below. *@
-<NavigationLock ConfirmExternalNavigation="@(Unsaved && !leaving)" OnBeforeInternalNavigation="AskBeforeLeavingAsync" />
-
 <div class="goal-edit-status" role="status">
     @switch (state)
     {
@@ -40,17 +37,7 @@
 
 @if (state == ViewState.Shown)
 {
-    @if (target is not null)
-    {
-        <section class="goal-leave" aria-labelledby="goal-leave-heading" @onkeydown="LeaveKey">
-            <h2 id="goal-leave-heading" tabindex="-1" @ref="leaveHeading">@FeedbackTexts.GoalEdit.LeaveQuestion</h2>
-            <p>@FeedbackTexts.GoalEdit.LeaveHint</p>
-            <div class="goal-leave-way">
-                <button type="button" class="button goal-stay" @onclick="Stay">@FeedbackTexts.GoalEdit.Stay</button>
-                <button type="button" class="button-secondary goal-discard" @onclick="Discard">@FeedbackTexts.GoalEdit.Discard</button>
-            </div>
-        </section>
-    }
+    <LeaveQuestion @ref="leave" Unsaved="() => Unsaved" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.GoalEdit.LeaveHint" OnStay="Stay" />
 
     <p class="goal-edit-kind">@KindText</p>
 
@@ -162,14 +149,9 @@
     private Draft? draft;
     private bool draftBack;
 
-    // Where the user wanted to go while the question is open.
-    private string? target;
-    private bool targetFromLink;
-    private bool leaving;
-
     private Dictionary<string, string> errors = [];
     private string? focusNext;
-    private ElementReference leaveHeading;
+    private LeaveQuestion? leave;
     private TextField? nameField;
     private SelectField? examTypeField;
     private TextField? examDateField;
@@ -210,7 +192,6 @@
         {
             await (next switch
             {
-                LeaveFocus => leaveHeading.FocusAsync(),
                 Fields.Name when nameField is not null => nameField.FocusAsync(),
                 Fields.ExamType when examTypeField is not null => examTypeField.FocusAsync(),
                 Fields.ExamDate when examDateField is not null => examDateField.FocusAsync(),
@@ -351,7 +332,7 @@
             return;
         }
 
-        target = null;
+        leave?.Close();
         draftBack = false;
         errors = Check().ToDictionary();
         if (errors.Count > 0)
@@ -387,7 +368,7 @@
                 if (entry.Clean() == sent)
                 {
                     entry = stored;
-                    target = null;
+                    leave?.Close();
                 }
 
                 ending = Ending.Saved;
@@ -450,62 +431,10 @@
         return shown.FirstOrDefault(fields.Contains);
     }
 
-    private async Task AskBeforeLeavingAsync(LocationChangingContext context)
-    {
-        if (leaving || !Unsaved || SamePage(context.TargetLocation))
-        {
-            return;
-        }
-
-        // Nothing could be saved without a login, the entries go into the drafts instead.
-        if (LoginEnded || !await SignedInAsync())
-        {
-            leaving = true;
-            StateHasChanged();
-            return;
-        }
-
-        context.PreventNavigation();
-        target = context.TargetLocation;
-        targetFromLink = context.IsNavigationIntercepted;
-        focusNext = LeaveFocus;
-        StateHasChanged();
-    }
-
-    private async Task<bool> SignedInAsync() =>
-        Services.GetService<AuthenticationStateProvider>() is not { } provider
-        || (await provider.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
-
-    // A jump inside the page, to the main content for instance.
-    private bool SamePage(string location) =>
-        Navigation.ToAbsoluteUri(location).GetLeftPart(UriPartial.Query) == new Uri(Navigation.Uri).GetLeftPart(UriPartial.Query);
-
-    private void Stay()
-    {
-        target = null;
-        focusNext = Fields.Name;
-    }
-
-    // After a held Back the page is replaced, the next Back must not end here again.
-    private void Discard()
-    {
-        leaving = true;
-        Navigation.NavigateTo(target!, replace: !targetFromLink);
-    }
-
-    // Escape closes the question like any popup.
-    private void LeaveKey(KeyboardEventArgs key)
-    {
-        if (key.Key == "Escape")
-        {
-            Stay();
-        }
-    }
+    private void Stay() => focusNext = Fields.Name;
 
     private static IReadOnlyList<ChoiceOption> OptionsOf(IReadOnlyList<string> values, IReadOnlyDictionary<string, string> texts) =>
         [.. values.Select(value => new ChoiceOption(value, texts.GetValueOrDefault(value, value)))];
-
-    private const string LeaveFocus = "leave";
 
     // The fields as they stand in the form.
     private sealed record Entry(
