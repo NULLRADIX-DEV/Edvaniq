@@ -336,6 +336,24 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("LearningGoals");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.OwnerlessGoalDeletion", b =>
+                {
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("LearningGoalId");
+
+                    b.HasIndex("DeletedAt");
+
+                    b.ToTable("OwnerlessGoalDeletions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.PingRecord", b =>
                 {
                     b.Property<int>("Id")

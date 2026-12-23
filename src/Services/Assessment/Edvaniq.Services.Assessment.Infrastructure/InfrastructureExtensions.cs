@@ -59,6 +59,9 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<AssessmentDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal");
         builder.Services.AddUserDataExport<AssessmentDbContext, AssessmentExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.

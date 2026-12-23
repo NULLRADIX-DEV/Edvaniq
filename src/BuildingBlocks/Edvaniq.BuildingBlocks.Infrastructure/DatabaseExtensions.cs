@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Infrastructure.Deletions;
 using Edvaniq.BuildingBlocks.Infrastructure.Export;
 
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,27 @@ public static partial class DatabaseExtensions
         services.AddScoped<IUserDeletion, TDeletion>();
         services.AddScoped<IDeletedUsers, DeletedUsers<TContext>>();
         services.AddHostedService<DeletedUserSweep<TContext>>();
+        return services.AddDeletionReplay<UserDeletionReplay<TContext>>(DeletedUsersKind);
+    }
+
+    public const string DeletedUsersKind = "user";
+
+    // A kind of deletion this service repeats after a restore.
+    public static IServiceCollection AddDeletionReplay<TReplay>(this IServiceCollection services, string kind)
+        where TReplay : class, IDeletionReplay
+    {
+        services.AddSingleton(new DeletionKind(kind, Repeated: true));
+        return services.AddKeyedScoped<IDeletionReplay, TReplay>(kind);
+    }
+
+    // Kinds that leave nothing in this service. An unknown one stops the command.
+    public static IServiceCollection AddDeletionsElsewhere(this IServiceCollection services, params string[] kinds)
+    {
+        foreach (var kind in kinds)
+        {
+            services.AddSingleton(new DeletionKind(kind, Repeated: false));
+        }
+
         return services;
     }
 

@@ -278,6 +278,37 @@ Eine Entity mit `IOwnedByUser` braucht nur ihre Überschrift. Eine ohne `OwnerId
 
 Nicht im Export sind Passwort-Hash, Bestätigungs- und Reset-Links, Ereignisse auf dem Weg zu anderen Services, Logs und Sicherungen.
 
+## Löschungen nachholen
+
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Spielst du sie ein, ist alles wieder da, was Nutzer danach gelöscht haben. Deshalb merkt sich jeder Service, was er gelöscht hat, und kann diese Liste herausgeben und später noch einmal anwenden:
+
+```bash
+dotnet Edvaniq.Services.Knowledge.Api.dll deletions export > knowledge.jsonl
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat --dry-run
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat
+```
+
+Exportiert wird vor dem Restore und aus allen Services, denn nicht jeder merkt sich alles: Content kennt seine gelöschten Dokumente nicht mehr, Knowledge schon. Nach dem Restore bekommt jeder Service dieselbe zusammengefügte Liste. Mit `--dry-run` zeigt er nur, wie viel er löschen würde.
+
+Eine Zeile nennt die Art, einen Schlüssel, den Zeitpunkt und, wenn es sie gibt, die Wahl des Nutzers zu seinen eigenen Karten. Der Schlüssel ist bei einem Konto der Hash, sonst die zufällige ID des Lernziels, Dokuments oder Themas. Wem es gehörte, steht nicht in der Liste, das liest der Service aus den Zeilen, die wieder da sind.
+
+```json
+{"kind":"document","key":"0197a000-0000-7000-8000-000000000001","deletedAt":"2026-12-01T08:00:00Z","choice":true}
+{"kind":"end","count":1}
+```
+
+`repeat` liest zuerst die ganze Liste. Ist eine Zeile kaputt, fehlt die Endzeile eines Exports oder kennt der Service eine Art nicht, endet der Befehl mit 2 und hat nichts gelöscht. Bricht er mittendrin ab, endet er mit 1, und du startest ihn einfach noch einmal. Die Ausgabe enthält nur Anzahlen:
+
+```text
+document: 3 listed, 1 deleted, 1 without a choice
+```
+
+„without a choice“ sind Löschungen, bei denen die Wahl zu eigenen Karten unbekannt ist. Diese Karten bleiben dann stehen.
+
+Die Merker halten 30 Tage, eine ältere Sicherung lässt sich damit nicht mehr bereinigen. Welche Arten ein Service selbst löscht, trägt er mit `AddDeletionReplay` ein. Eine Art, von der bei ihm nichts liegt, nennt er mit `AddDeletionsElsewhere`. Fehlt eine, wird `DeletionKindsTests` rot. Konten sind über `AddUserDeletion` schon dabei.
+
+In Planning kann ein gelöschtes Lernziel jünger sein als die Sicherung. Dann ist dort keine Zeile mehr, die sagt, wem es gehörte. Planning merkt sich in diesem Fall nur die ID, den Zeitpunkt und die Wahl zu den Karten, ebenfalls 30 Tage. Würde ein Nutzer in dieser Zeit genau diese ID als Standard-Lernziel bekommen, trägt Planning die Löschung bei ihm nach und vergibt die nächste.
+
 ## Dokument löschen (Betreiber)
 
 Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein Dokument auch ohne Token des Nutzers löschen, etwa Testdaten, mit einem Befehl im Prozess der Content-Api:

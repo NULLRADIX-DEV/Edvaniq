@@ -8,11 +8,12 @@ public sealed class DeletedTopic : IOwnedByUser
     // The broker keeps an event for 7 days at most.
     public const int RetentionDays = 30;
 
-    private DeletedTopic(string ownerId, Guid topicId, DateTime deletedAt)
+    private DeletedTopic(string ownerId, Guid topicId, DateTime deletedAt, bool? deleteOwnCards)
     {
         OwnerId = ownerId;
         TopicId = topicId;
         DeletedAt = deletedAt;
+        DeleteOwnCards = deleteOwnCards;
     }
 
     public Guid TopicId { get; private set; }
@@ -22,5 +23,9 @@ public sealed class DeletedTopic : IOwnedByUser
     // UTC.
     public DateTime DeletedAt { get; private set; }
 
-    public static DeletedTopic Of(string ownerId, Guid topicId, DateTime deletedAt) => new(ownerId, topicId, deletedAt);
+    // The user's choice, needed again after a restore. Null for topics deleted before we kept it.
+    public bool? DeleteOwnCards { get; private set; }
+
+    public static DeletedTopic Of(string ownerId, Guid topicId, DateTime deletedAt, bool? deleteOwnCards = null) =>
+        new(ownerId, topicId, deletedAt, deleteOwnCards);
 }

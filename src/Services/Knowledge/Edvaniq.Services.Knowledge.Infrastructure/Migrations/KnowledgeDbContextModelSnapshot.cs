@@ -113,6 +113,9 @@ namespace Edvaniq.Services.Knowledge.Infrastructure.Migrations
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool?>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime>("DeletedAt")
                         .HasColumnType("datetime(6)");
 

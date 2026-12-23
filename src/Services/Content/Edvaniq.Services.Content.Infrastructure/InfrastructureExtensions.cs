@@ -62,6 +62,9 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IAiUsageArchive, AiUsageArchive>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionsElsewhere("topic");
         builder.Services.AddUserDataExport<ContentDbContext, ContentExport>(ServiceKey);
         builder.Services.AddScoped<IUserExportFiles, UserExportFiles>();
 

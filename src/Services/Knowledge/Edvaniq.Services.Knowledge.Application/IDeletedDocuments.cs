@@ -9,7 +9,8 @@ public interface IDeletedDocuments
 
     // Notes the document as deleted and removes its sections and the topics that go with them (DocumentRemoval). Returns
     // the removed topics, none if the document was deleted before. Only changes the context, the consumer saves it.
-    Task<IReadOnlyList<Topic>> RemoveAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Topic>> RemoveAsync(
+        string ownerId, Guid documentId, bool? deleteOwnCards, DateTime deletedAt, CancellationToken cancellationToken);
 
     // The topics RemoveAsync would take right now. Changes nothing.
     Task<IReadOnlyList<RemovedTopic>> PreviewAsync(string ownerId, Guid documentId, CancellationToken cancellationToken);

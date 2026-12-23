@@ -19,5 +19,6 @@ internal sealed class PlanningExport : ExportPlan
         Table<ExampleItem>("Beispieleinträge");
 
         LeaveOut<PingRecord>("the ping of the walking skeleton, written without a user");
+        LeaveOut<OwnerlessGoalDeletion>("a goal deleted before a restore, nobody knows whose");
     }
 }
