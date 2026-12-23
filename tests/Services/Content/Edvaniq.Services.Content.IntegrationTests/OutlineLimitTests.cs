@@ -224,18 +224,22 @@ public sealed class OutlineLimitTests(GenerationQuotaFactory service) : IClassFi
         Assert.Equal((AiAttempt.Moderation, Guid.Empty, alice), (attempt.Purpose, attempt.DocumentId, attempt.OwnerId));
     }
 
-    [Fact]
-    public async Task UnreadableCheck_Fails_AndTakesOneGeneration()
+    // The check of the request, then the one of the topics
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnreadableCheck_Fails_AndTakesOneGeneration(bool afterTheOutline)
     {
         var alice = NewUser();
         using var client = ClientFor(alice);
         Simulated.Fault = SimulatedFault.InvalidOutput;
-        Simulated.FaultWhen = prompt => IsFor(prompt, ModerationCheck.Task);
+        Simulated.FaultWhen = prompt => IsFor(prompt, ModerationCheck.Task) && asked.Contains(TopicOutlineGeneration.Task) == afterTheOutline;
 
         var outline = await WrittenAsync(client, alice, "Chemie");
+        await WriteAsync();
 
         Assert.Equal(("failed", "AiUnavailable"), (outline.Status, outline.FailureCode));
-        Assert.DoesNotContain(TopicOutlineGeneration.Task, asked);
+        Assert.Equal(afterTheOutline ? 1 : 0, asked.Count(task => task == TopicOutlineGeneration.Task));
         Assert.Equal(1, await LeftAsync(client));
     }
 
