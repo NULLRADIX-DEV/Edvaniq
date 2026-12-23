@@ -277,6 +277,28 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.ToTable("DeletedDocuments");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.DeletedTopic", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OwnerId", "TopicId");
+
+                    b.HasIndex("DeletedAt");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeletedTopics");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.KnownTopic", b =>
                 {
                     b.Property<Guid>("TopicId")

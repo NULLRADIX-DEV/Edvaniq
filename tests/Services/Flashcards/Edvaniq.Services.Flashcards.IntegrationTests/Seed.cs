@@ -45,6 +45,14 @@ internal static class Seed
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
+    public static async Task AddDeletedTopicAsync(this ServiceFactory service, string owner, DateTime? deletedAt = null)
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.DeletedTopics.Add(DeletedTopic.Of(owner, Guid.NewGuid(), deletedAt ?? Now));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     public static async Task AddAnswerAsync(this ServiceFactory service, string owner)
     {
         var card = Card.Create(Guid.NewGuid(), owner, Guid.NewGuid(), "Was spaltet Licht?", "Wasser", Now);

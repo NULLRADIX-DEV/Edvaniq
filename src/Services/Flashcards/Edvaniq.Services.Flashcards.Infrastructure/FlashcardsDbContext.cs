@@ -21,6 +21,8 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
+    public DbSet<DeletedTopic> DeletedTopics => Set<DeletedTopic>();
+
     // Own cards that may be learned. Flagged, suspended or without a known, shown topic a card pauses.
     public IQueryable<Card> LearnableCards => Cards.Where(card =>
         card.FlaggedAt == null && !card.Suspended && KnownTopics.Any(topic => topic.TopicId == card.TopicId && !topic.Hidden));
@@ -69,5 +71,9 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         snapshot.Property(entry => entry.ChangedAt).IsConcurrencyToken();
 
         modelBuilder.Entity<DeletedDocument>().HasKey(entry => new { entry.OwnerId, entry.DocumentId });
+
+        var deletedTopic = modelBuilder.Entity<DeletedTopic>();
+        deletedTopic.HasKey(entry => new { entry.OwnerId, entry.TopicId });
+        deletedTopic.HasIndex(entry => entry.DeletedAt);
     }
 }
