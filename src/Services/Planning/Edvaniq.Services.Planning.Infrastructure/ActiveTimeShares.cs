@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
-// Through the owner filter, so a user only ever reads their own sessions.
+// The owner filter leaves only the sessions of the user from the token
 internal sealed class ActiveTimeShares(PlanningDbContext db) : IActiveTimeShares
 {
     public async Task<IReadOnlyList<ActiveTimeShare>> SinceAsync(DateTime utc, CancellationToken cancellationToken)

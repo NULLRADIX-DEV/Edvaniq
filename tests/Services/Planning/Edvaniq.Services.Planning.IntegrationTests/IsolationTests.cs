@@ -23,6 +23,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/ping", "Writes and reads the caller's own ping.")
         .Exempt("GET", "/daily-budget", "Only the caller's own setting, no id in the request.", nameof(DailyBudgetTests.EachUser_ReadsAndChangesOnlyTheirOwnBudget))
         .Exempt("PUT", "/daily-budget", "Only the caller's own setting, no id in the request.", nameof(DailyBudgetTests.EachUser_ReadsAndChangesOnlyTheirOwnBudget))
+        .Exempt("GET", "/active-time", "Only the caller's own time, no id in the request.", nameof(ActiveTimeTotalsTests.WithoutSessions_BothAreZero_AndForeignOnesDoNotCount))
         .Exempt("GET", "/plan/today", "Only the caller's own state, no id in the request.", nameof(OtherUser_SeesNothingOfAForeignPlanOrSession))
         .Exempt("GET", "/plan/week", "Only the caller's own state, no id in the request.", nameof(OtherUser_SeesNothingOfAForeignPlanOrSession));
 
