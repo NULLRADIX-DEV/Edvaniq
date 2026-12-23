@@ -9,6 +9,9 @@ public interface ICards
     // Only topics with cards, also ones Knowledge no longer has
     Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default);
 
+    // #1220: only cards the user wrote, suspended ones included
+    Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default);
+
     // Oldest first and without subtopics, cursor is NextCursor of the page before
     Task<CallOutcome<CardPage>> PageAsync(Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default);
 
@@ -80,6 +83,8 @@ public sealed record CardReview(Guid CardId, int Number, CardRating Rating, int 
 
 // Rating is the stored one, another tab may have been faster
 public sealed record ReviewedCard(CardRating Rating, int NextReviewNumber);
+
+public sealed record OwnCardsOfTopic(Guid TopicId, int OwnCards);
 
 public sealed record TopicCardCount(Guid TopicId, int Cards, int Suspended, int Mistakes);
 

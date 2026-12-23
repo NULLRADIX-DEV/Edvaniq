@@ -885,6 +885,23 @@ public static class FeedbackTexts
 
         public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
 
+        public static string OwnCards(int count) => count == 1
+            ? "Zu den Themen, die wegfallen, gibt es eine Karte von dir. Was soll mit ihr passieren?"
+            : $"Zu den Themen, die wegfallen, gibt es {count} Karten von dir. Was soll mit ihnen passieren?";
+
+        public const string OwnCardsHint =
+            "Behaltene Karten pausieren, bis du sie einem anderen Thema zuordnest. Dein Lernverlauf dazu bleibt. Beim Mitlöschen geht er verloren.";
+
+        public const string KeepOwnCards = "Behalten";
+
+        public const string DeleteOwnCards = "Mitlöschen";
+
+        public const string LookingForOwnCards = "Wir schauen nach, ob Karten von dir betroffen sind …";
+
+        public const string OwnCardsStay = "Deine Karten bleiben.";
+
+        public const string OwnCardsGo = "Deine Karten werden mitgelöscht.";
+
         public const string ConfirmDelete = "Endgültig löschen";
 
         public const string Deleting = "Wird gelöscht …";

@@ -41,6 +41,9 @@ public sealed class HttpCards(HttpClient http) : ICards
     public async Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default) =>
         Map(await GetAsync($"{Path}/counts", CardJson.Default.CardCounts, cancellationToken), counts => counts.Topics);
 
+    public async Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default) =>
+        Map(await GetAsync($"{Path}/own-counts", CardJson.Default.OwnCardCounts, cancellationToken), counts => counts.Topics);
+
     public async Task<CallOutcome<CardPage>> PageAsync(
         Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default)
     {
@@ -297,6 +300,8 @@ internal sealed record CardProblem(string? Code = null, string? TraceId = null);
 
 internal sealed record CardCounts(IReadOnlyList<TopicCardCount> Topics);
 
+internal sealed record OwnCardCounts(IReadOnlyList<OwnCardsOfTopic> Topics);
+
 internal sealed record SentCardPage(IReadOnlyList<SentCard> Cards, string? NextCursor = null);
 
 internal sealed record SentToday(IReadOnlyList<SentCard> Cards, int RemainingDue);
@@ -322,6 +327,7 @@ internal sealed record SentCard(
 [JsonSerializable(typeof(SavedAnswer))]
 [JsonSerializable(typeof(CardProblem))]
 [JsonSerializable(typeof(CardCounts))]
+[JsonSerializable(typeof(OwnCardCounts))]
 [JsonSerializable(typeof(SentCardPage))]
 [JsonSerializable(typeof(SentToday))]
 [JsonSerializable(typeof(ReviewToSend))]

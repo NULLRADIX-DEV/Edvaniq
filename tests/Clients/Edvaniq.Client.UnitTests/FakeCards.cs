@@ -115,6 +115,21 @@ internal sealed class FakeCards : ICards
             : counts.Count == 1 ? counts.Peek()
             : CallOutcome<IReadOnlyList<TopicCardCount>>.Ok([]));
 
+    public CallOutcome<IReadOnlyList<OwnCardsOfTopic>> Own { get; set; } = CallOutcome<IReadOnlyList<OwnCardsOfTopic>>.Ok([]);
+
+    // While set, the count of own cards waits until the test opens it
+    public TaskCompletionSource? OwnGate { get; set; }
+
+    public async Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default)
+    {
+        if (OwnGate is not null)
+        {
+            await OwnGate.Task.WaitAsync(cancellationToken);
+        }
+
+        return Own;
+    }
+
     public Task<CallOutcome<CardPage>> PageAsync(
         Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default)
     {

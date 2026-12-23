@@ -30,6 +30,8 @@ public sealed class HttpLimitTests
         ["assign all cards"] = async http => Of(await new HttpCards(http).AssignAllAsync(Id)),
         ["move card"] = async http => Of(await new HttpCards(http).MoveAsync(
             new CardInfo(Id, Id, CardText.Own("Frage"), CardText.Own("Antwort"), CardOrigins.Own), Id)),
+        ["own cards"] = async http => Of(await new HttpCards(http).CountOwnAsync()),
+        ["removed topics"] = async http => Of(await new HttpLearningMaterial(http).RemovedTopicsAsync(Id)),
         ["documents"] = async http => Of(await new HttpLearningMaterial(http).ListDocumentsAsync()),
         ["topics"] = async http => Of(await new HttpLearningMaterial(http).ListTopicsAsync()),
         ["paste"] = async http => Of(await new HttpLearningMaterial(http).PasteAsync(null, "Text")),
