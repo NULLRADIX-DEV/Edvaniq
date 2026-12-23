@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
-// #477: the team lists flagged cards of every user without seeing whose they are or what is on them.
+// #477: the team sees flagged cards of every user, never whose they are and only generated text.
 public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     [Fact]
@@ -39,6 +39,26 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.True(output.IndexOf($"{ofAlice.Id:D}", StringComparison.Ordinal) < output.IndexOf($"{ofBob.Id:D}", StringComparison.Ordinal));
         string[] hidden = [alice, bob, front, back, $"{ofAlice.TopicId:D}", $"{unflagged.Id:D}"];
         Assert.All(hidden, value => Assert.DoesNotContain(value, output, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task List_ShowsTheTextOfAGeneratedCard_ButNotOnceTheUserChangedIt()
+    {
+        var alice = NewUser("alice");
+        var (front, back, changed) = ($"Frage {Guid.NewGuid():N}", $"Antwort {Guid.NewGuid():N}", $"Meine {Guid.NewGuid():N}");
+        var generated = await service.AddGeneratedCardAsync(alice, $"{front}\u001b[2J", back);
+        var edited = await service.AddGeneratedCardAsync(alice, back: $"{back} zwei", changedFront: changed);
+        await FlagAsync(alice, generated.Id);
+        await FlagAsync(alice, edited.Id);
+
+        var output = (await RunAsync("reports", "list")).Output;
+
+        Assert.Contains($"  front: {front} [2J", output, StringComparison.Ordinal);
+        Assert.Contains($"  back: {back}{Environment.NewLine}  made by: simulated, questions-9", output, StringComparison.Ordinal);
+        Assert.Matches($"card {edited.Id:D} flagged .* UTC, reason: not given, written by the user, text not shown", output);
+        Assert.DoesNotContain(changed, output, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{back} zwei", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(alice, output, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

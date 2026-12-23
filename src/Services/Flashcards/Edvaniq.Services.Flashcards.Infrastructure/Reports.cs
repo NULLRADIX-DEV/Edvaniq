@@ -9,16 +9,30 @@ namespace Edvaniq.Services.Flashcards.Infrastructure;
 // Across all users on purpose, the Api never registers it
 internal sealed class Reports(FlashcardsDbContext db, TimeProvider time) : IReports
 {
-    // Only these four columns, the text never leaves the database.
+    // Text the user wrote never leaves the database.
     public async Task<IReadOnlyList<Report>> ListOpenAsync(CancellationToken cancellationToken)
     {
         var cards = await Open(db)
-            .Select(card => new { card.Id, card.PairId, card.FlaggedAt, card.ReportReason })
+            .Select(card => new
+            {
+                card.Id,
+                card.PairId,
+                card.FlaggedAt,
+                card.ReportReason,
+                Front = card.Origin == CardOrigin.Generated && !card.TextChanged ? card.Front : null,
+                Back = card.Origin == CardOrigin.Generated && !card.TextChanged ? card.Back : null,
+                card.ModelId,
+                card.PromptVersion,
+            })
             .ToListAsync(cancellationToken);
         return [.. cards
             .GroupBy(card => card.PairId ?? card.Id)
             .Select(pair => pair.MinBy(card => card.Id)!)
-            .Select(card => new Report(card.Id, card.FlaggedAt!.Value, card.ReportReason))
+            .Select(card => new Report(
+                card.Id,
+                card.FlaggedAt!.Value,
+                card.ReportReason,
+                card.Front is null ? null : new GeneratedText(card.Front, card.Back!, card.ModelId!, card.PromptVersion!)))
             .OrderBy(report => report.FlaggedAt)
             .ThenBy(report => report.CardId)];
     }

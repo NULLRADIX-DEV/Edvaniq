@@ -7,7 +7,7 @@ using Edvaniq.Services.Flashcards.Infrastructure;
 namespace Edvaniq.Services.Flashcards.Api;
 
 // reports list|done <id>, run by the operator on the server, never prints whose card it is (#477)
-// No text either, every card is written by its user until #498 brings generated ones
+// Text only of generated cards the user never changed
 internal static partial class ReportCommand
 {
     public const int Ok = 0;
@@ -62,10 +62,23 @@ internal static partial class ReportCommand
         await output.WriteLineAsync($"open reports: {open.Count}");
         foreach (var report in open)
         {
-            await output.WriteLineAsync(
-                $"card {report.CardId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, reason: {Name(report.Reason)}, written by the user, text not shown");
+            var flagged = $"card {report.CardId:D} flagged {report.FlaggedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, reason: {Name(report.Reason)}";
+            if (report.Generated is not { } generated)
+            {
+                await output.WriteLineAsync($"{flagged}, written by the user, text not shown");
+                continue;
+            }
+
+            await output.WriteLineAsync(flagged);
+            await output.WriteLineAsync($"  front: {Line(generated.Front)}");
+            await output.WriteLineAsync($"  back: {Line(generated.Back)}");
+            await output.WriteLineAsync($"  made by: {Line(generated.ModelId)}, {Line(generated.PromptVersion)}");
         }
     }
+
+    // Generated text must not steer the operator's terminal.
+    private static string Line(string text) =>
+        string.Concat(text.Select(character => char.IsControl(character) ? ' ' : character));
 
     private static string Name(ReportReason? reason) => reason switch
     {

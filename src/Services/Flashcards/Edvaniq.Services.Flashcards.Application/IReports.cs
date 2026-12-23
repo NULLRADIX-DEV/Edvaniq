@@ -12,5 +12,7 @@ public interface IReports
     Task<bool> HandleAsync(Guid cardId, CancellationToken cancellationToken);
 }
 
-// Without the text, the user wrote it and nobody else sees the card
-public sealed record Report(Guid CardId, DateTime FlaggedAt, ReportReason? Reason);
+// Generated is null once the user wrote any of the text, that stays theirs.
+public sealed record Report(Guid CardId, DateTime FlaggedAt, ReportReason? Reason, GeneratedText? Generated);
+
+public sealed record GeneratedText(string Front, string Back, string ModelId, string PromptVersion);

@@ -412,6 +412,14 @@ Eine gemeldete Karte pausiert auch nach einer Änderung weiter.
 
 Jede Änderung an einer Karte zählt ihre `Version` hoch, das Concurrency-Token der Karte. Treffen zwei aufeinander, etwa eine Bewertung und eine neue Frage, liest die spätere die Karte neu und versucht es noch einmal. So geht keine verloren. Auch ein `ExecuteUpdate` auf Karten muss die `Version` deshalb hochzählen.
 
+## Erzeugte Karten in Flashcards
+
+Flashcards übernimmt die Karten aus `ItemsGenerated` und besitzt sie ab dann (`ItemsGeneratedHandler`). Der Schlüssel einer Karte ist die `itemId` von Content, dieselbe Karte entsteht also auch bei doppelter Zustellung nur einmal. Fragen überspringt der Handler, die gehören Assessment. Eine Karte, die den Vertrag verletzt, etwa ohne Antwort, lässt er mit einer Logzeile weg, die nur die IDs nennt, die übrigen kommen trotzdem an.
+
+`Origin` unterscheidet erzeugte Karten von eigenen. Eine erzeugte hält Dokument, Abschnitt, Modell und Promptversion fest, `GET /cards/{id}` nennt sie in `source` mit denselben Feldern wie bei einer Frage. Bei eigenen Karten ist `source` leer. Ändert der Nutzer den Text einer erzeugten Karte, bleibt ihre Quelle, aber `TextChanged` hält fest, dass der Text jetzt von ihm ist.
+
+Kommen die Karten vor dem `TopicsChanged` mit ihrem Thema an, speichert Flashcards sie trotzdem. Sie pausieren, bis das Thema bekannt ist. Mit `DocumentDeleted` gehen alle erzeugten Karten des Dokuments samt Verlauf, eigene bleiben ([Löschen](decisions/deletion.md#eigene-karten)). `DeletedDocument` verhindert, dass später eintreffende Karten des Dokuments noch entstehen. Laufen beide Ereignisse gleichzeitig, lässt eine Sperre in der Datenbank das eine auf das andere warten.
+
 ## Karten bewerten
 
 Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rating` (`again`, `hard`, `good` oder `easy`), die Antwortzeit `responseTimeMs` und in einer Session die `sessionId`. Die Nummer hat er mit der Karte als `nextReviewNumber` bekommen. Flashcards terminiert die Karte neu und speichert dabei die Bewertung (`Answer`) und `CardReviewed` im selben Speichern. Die Antwort nennt die Bewertung, den neuen Termin `dueOn` und die nächste Nummer.
@@ -426,7 +434,7 @@ Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte
 
 ## Karten melden
 
-Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Den Grund „falsch“ oder „unangemessen“ kann er mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team samt Grund (#477), aber weder den Nutzer noch den Text der Karte, denn den hat der Nutzer selbst geschrieben.
+Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Den Grund „falsch“ oder „unangemessen“ kann er mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team samt Grund (#477), aber nie den Nutzer. Den Text sieht es nur bei einer erzeugten Karte, die der Nutzer nicht geändert hat, zusammen mit Modell und Promptversion.
 
 ## Fragen in Assessment
 

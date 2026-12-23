@@ -161,8 +161,19 @@ internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics);
 
 internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
-internal sealed record CardResponse(Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber, bool Suspended)
+internal sealed record CardResponse(
+    Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber, bool Suspended,
+    CardSourceResponse? Source)
 {
     public static CardResponse From(Card card) =>
-        new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber, card.Suspended);
+        new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber, card.Suspended,
+            CardSourceResponse.Of(card));
+}
+
+// The same fields as the source of a question, null for a card the user wrote.
+internal sealed record CardSourceResponse(Guid DocumentId, Guid SectionId, string Model, string PromptVersion)
+{
+    public static CardSourceResponse? Of(Card card) => card.Source is { } source
+        ? new(source.DocumentId, source.SectionId, source.ModelId, source.PromptVersion)
+        : null;
 }

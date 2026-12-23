@@ -19,6 +19,8 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
     public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
 
+    public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
+
     // Own cards that may be learned. Flagged, suspended or without a known, shown topic a card pauses.
     public IQueryable<Card> LearnableCards => Cards.Where(card =>
         card.FlaggedAt == null && !card.Suspended && KnownTopics.Any(topic => topic.TopicId == card.TopicId && !topic.Hidden));
@@ -34,6 +36,12 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         card.Property(entry => entry.Front).HasMaxLength(Card.FrontMaxLength);
         card.Property(entry => entry.Back).HasMaxLength(Card.BackMaxLength);
         card.Property(entry => entry.ReportReason).HasConversion<string>().HasMaxLength(16);
+
+        card.Ignore(entry => entry.Source);
+        card.Property(entry => entry.Origin).HasConversion<string>().HasMaxLength(20);
+        card.Property(entry => entry.ModelId).HasMaxLength(Card.ModelIdMaxLength);
+        card.Property(entry => entry.PromptVersion).HasMaxLength(Card.PromptVersionMaxLength);
+        card.HasIndex(entry => new { entry.OwnerId, entry.DocumentId });
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
         card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
 
@@ -55,5 +63,7 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         var snapshot = modelBuilder.Entity<TopicsSnapshot>();
         snapshot.HasKey(entry => new { entry.OwnerId, entry.LearningGoalId });
         snapshot.Property(entry => entry.ChangedAt).IsConcurrencyToken();
+
+        modelBuilder.Entity<DeletedDocument>().HasKey(entry => new { entry.OwnerId, entry.DocumentId });
     }
 }

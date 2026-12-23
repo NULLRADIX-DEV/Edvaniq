@@ -11,6 +11,10 @@ public sealed class Card : IOwnedByUser
 
     public const int BackMaxLength = 1000;
 
+    public const int ModelIdMaxLength = 200;
+
+    public const int PromptVersionMaxLength = 50;
+
     private Card(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt, Guid? pairId)
     {
         Id = id;
@@ -38,6 +42,25 @@ public sealed class Card : IOwnedByUser
 
     // The same for the two directions of one card, null for a card with one direction.
     public Guid? PairId { get; private set; }
+
+    public CardOrigin Origin { get; private set; }
+
+    // Where Content made the card from, all null for a card the user wrote.
+    public Guid? DocumentId { get; private set; }
+
+    public Guid? SectionId { get; private set; }
+
+    public string? ModelId { get; private set; }
+
+    public string? PromptVersion { get; private set; }
+
+    public CardSource? Source =>
+        DocumentId is { } document && SectionId is { } section && ModelId is { } model && PromptVersion is { } prompt
+            ? new CardSource(document, section, model, prompt)
+            : null;
+
+    // Never goes back, not even with the old text.
+    public bool TextChanged { get; private set; }
 
     // What FSRS remembers, all null until the first review.
     public double? Stability { get; private set; }
@@ -77,6 +100,27 @@ public sealed class Card : IOwnedByUser
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
         new(id, ownerId, topicId, front, back, createdAt, null);
 
+    // Content's itemId as the id keeps the same card from being stored twice.
+    public static Card CreateGenerated(Guid id, string ownerId, Guid topicId, string front, string back, CardSource source, DateTime createdAt)
+    {
+        if (!IsValid(front, back, source.ModelId, source.PromptVersion))
+        {
+            throw new ArgumentException("The card is not valid, check it with IsValid first.");
+        }
+
+        return new(id, ownerId, topicId, front.Trim(), back.Trim(), createdAt, null)
+        {
+            Origin = CardOrigin.Generated,
+            DocumentId = source.DocumentId,
+            SectionId = source.SectionId,
+            ModelId = source.ModelId,
+            PromptVersion = source.PromptVersion,
+        };
+    }
+
+    public static bool IsValid(string? front, string? back, string? modelId, string? promptVersion) =>
+        Fits(front, FrontMaxLength) && Fits(back, BackMaxLength) && Fits(modelId, ModelIdMaxLength) && Fits(promptVersion, PromptVersionMaxLength);
+
     // Each direction is a card of its own and gets learned on its own.
     public static IReadOnlyList<Card> CreateBothDirections(string ownerId, Guid topicId, string front, string back, DateTime createdAt)
     {
@@ -110,6 +154,7 @@ public sealed class Card : IOwnedByUser
         }
 
         (Front, Back) = (front, back);
+        TextChanged = true;
         (Stability, Difficulty, LastReviewOn, DueOn) = (null, null, null, null);
         Version++;
     }
@@ -146,4 +191,6 @@ public sealed class Card : IOwnedByUser
         Version++;
         return true;
     }
+
+    private static bool Fits(string? value, int maxLength) => !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength;
 }
