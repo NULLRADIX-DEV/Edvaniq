@@ -63,6 +63,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         await service.AddKnownTopicAsync(user);
         await service.AddDeletedDocumentAsync(user);
         await service.AddDeletedTopicAsync(user);
+        await service.AddReportDecisionAsync(user);
     }
 
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.

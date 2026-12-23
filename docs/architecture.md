@@ -460,6 +460,7 @@ Je Nutzer und Frage gibt es höchstens eine Karte, dafür sorgt ein eindeutiger 
 | 404 | Die Antwort gehört einem anderen Nutzer oder es gibt sie nicht, oder ihr Dokument oder das Konto ist inzwischen gelöscht. |
 | 409 mit `code` `notWrong` | Die Frage ist noch offen oder richtig beantwortet. |
 | 409 mit `code` `flagged` | Der Nutzer hat die Frage oder ihre Karte gemeldet. |
+| 409 mit `code` `removed` | Das Team hat die Karte zu dieser Frage nach der Meldung des Nutzers gelöscht. |
 | 409 mit `code` `tooLong` | Frage oder Antworten passen nicht auf eine Karte. |
 | 503 | Assessment antwortet nicht innerhalb von 2 Sekunden, Wiederholungen eingeschlossen. |
 
@@ -509,7 +510,9 @@ Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte
 
 ## Karten melden
 
-Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Den Grund „falsch“ oder „unangemessen“ kann er mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team samt Grund (#477), aber nie den Nutzer. Den Text sieht es nur bei einer erzeugten Karte, die der Nutzer nicht geändert hat, zusammen mit Modell und Promptversion.
+Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Den Grund „falsch“ oder „unangemessen“ kann er mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team samt Grund (#477), aber nie den Nutzer. Den Text samt Erklärung sieht es nur bei erzeugten Karten und Karten aus falschen Antworten, die der Nutzer nicht geändert hat, zusammen mit Modell und Promptversion.
+
+Danach entscheidet das Team (#478). Gibt es die Karte frei, wird sie mit ihrem bisherigen Verlauf wieder fällig, bei zwei Richtungen beide. Im selben Speichern geht je Karte ein `ItemFlagged` mit `releasedAt` hinaus, damit ihre Antworten wieder zählen ([Meldung und Freigabe](spec/events.md#meldung-und-freigabe)). Hatte der Nutzer sie ausgesetzt, bleibt sie ausgesetzt. Er kann sie danach erneut melden. Löschen kann das Team nur erzeugte Karten und Karten aus falschen Antworten, deren Text der Nutzer nicht geändert hat. Eine gelöschte Karte verschwindet mit ihren Antworten und kommt nicht zurück, auch nicht, wenn Content sie noch einmal schickt oder der Nutzer dieselbe falsch beantwortete Frage wieder als Karte speichern will. Die Entscheidung bleibt ohne Inhalt als `ReportDecision` stehen, bis das Konto gelöscht wird.
 
 ## Fragen in Assessment
 

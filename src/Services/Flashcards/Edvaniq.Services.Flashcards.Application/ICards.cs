@@ -62,6 +62,9 @@ public enum MistakeOutcome
     // The document or the user is gone, the card would outlive them.
     NotFound,
     Flagged,
+
+    // By the team, after the user flagged the card.
+    Removed,
     TooLong,
 }
 

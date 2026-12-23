@@ -107,6 +107,13 @@ internal sealed class Cards(
             return existing.FlaggedAt is null ? new SavedMistake(MistakeOutcome.AlreadySaved, existing) : new(MistakeOutcome.Flagged);
         }
 
+        // The team deleted this card, the same text must not come back.
+        if (await db.ReportDecisions.AnyAsync(
+            decision => decision.QuestionId == question.QuestionId && decision.Verdict == ReportVerdict.Deleted, cancellationToken))
+        {
+            return new(MistakeOutcome.Removed);
+        }
+
         var (front, back) = (question.Text.Trim(), string.Join('\n', question.Answers.Select(answer => answer.Trim())));
         if (front.Length > Card.FrontMaxLength || back.Length > Card.BackMaxLength)
         {
