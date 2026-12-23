@@ -99,7 +99,7 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
 
     private async Task<Graded> GradeAsync(Guid attemptId, IReadOnlyCollection<int>? chosen, int responseTimeMs, CancellationToken cancellationToken)
     {
-        if (await attempts.FindAsync(attemptId, cancellationToken) is not { } attempt
+        if (await attempts.FindAsync(attemptId, cancellationToken) is not { Placement: false } attempt
             || await attempts.FindQuestionAsync(attempt.QuestionId, cancellationToken) is not { } question)
         {
             return new(GradeOutcome.NotFound, null, null);

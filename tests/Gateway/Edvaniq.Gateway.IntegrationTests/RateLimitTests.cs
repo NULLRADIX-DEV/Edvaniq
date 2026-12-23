@@ -39,6 +39,7 @@ public sealed partial class RateLimitTests
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/card", "answers" },
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement", "answers" },
         { "assessment", "POST", "/assessment/quizzes/review", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
 
