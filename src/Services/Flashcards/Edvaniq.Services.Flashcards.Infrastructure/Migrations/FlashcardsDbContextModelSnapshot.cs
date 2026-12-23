@@ -332,6 +332,49 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.ToTable("KnownTopics");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.ReportDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("FlaggedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid?>("QuestionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Verdict")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("QuestionId");
+
+                    b.ToTable("ReportDecisions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.TopicsSnapshot", b =>
                 {
                     b.Property<string>("OwnerId")

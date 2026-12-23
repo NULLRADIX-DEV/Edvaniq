@@ -17,6 +17,13 @@ internal sealed class FlaggedCards(FlashcardsDbContext db) : IFlaggedCards
             .Where(card => card.Id == id || db.Cards.Any(other => other.Id == id && other.PairId == card.PairId && other.PairId != null))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, DateTime>> LastReleasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.ReportDecisions
+            .Where(decision => ids.Contains(decision.ItemId) && decision.Verdict == ReportVerdict.Released)
+            .GroupBy(decision => decision.ItemId)
+            .Select(decisions => new { Id = decisions.Key, At = decisions.Max(decision => decision.DecidedAt) })
+            .ToDictionaryAsync(release => release.Id, release => release.At, cancellationToken);
+
     // Loses against another flag or a review, the outbox rows roll back with it.
     public async Task<bool> SaveAsync(CancellationToken cancellationToken)
     {
@@ -32,6 +39,6 @@ internal sealed class FlaggedCards(FlashcardsDbContext db) : IFlaggedCards
         }
     }
 
-    private static bool IsConflict(DbUpdateException exception) =>
+    internal static bool IsConflict(DbUpdateException exception) =>
         exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: Deadlock };
 }

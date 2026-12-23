@@ -5,7 +5,7 @@ namespace Edvaniq.Services.Flashcards.Application;
 // For consumers, they have no current user and name the owner themselves.
 public interface IGeneratedCards
 {
-    // Which of these ids are stored already, whoever they belong to.
+    // Which of these ids are stored already or were deleted by the team, whoever they belong to.
     Task<IReadOnlySet<Guid>> KnownAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     void Add(Card card);
