@@ -46,7 +46,7 @@ public sealed class CoreFlowTests(FlowServices services) : IDisposable
         using var planning = Client(services.Planning.CreateClient(), token);
         using var learningEngine = Client(services.LearningEngine.CreateClient(), token);
 
-        // The first goal of an account is the one its plan follows.
+        // the first goal takes over the default one
         using var created = await planning.PostAsJsonAsync("/learning-goals", new { kind = "FreeLearning", name = "Biologie" }, cancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var goal = (await created.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("id").GetGuid();
@@ -58,7 +58,7 @@ public sealed class CoreFlowTests(FlowServices services) : IDisposable
         Assert.All(names.Keys, topic => Assert.Equal(goal, services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Single(entry => entry.Id == topic).LearningGoalId)));
 
         var before = await PlanWithIdsAsync(planning, cancellationToken);
-        Assert.Equal(goal, before.LearningGoalId);
+        Assert.All(before.Blocks, entry => Assert.Equal(goal, entry.LearningGoalId));
         var block = before.Blocks.First(entry => entry.Kind == "learn");
         var standingsBefore = await StandingsAsync(learningEngine, goal, cancellationToken);
 

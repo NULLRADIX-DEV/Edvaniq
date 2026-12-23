@@ -98,7 +98,7 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 |---|---|
 | #498 | Flashcards: erzeugte Karten gehen mit ihrem Dokument, Merker für gelöschte Dokumente |
 | #499 | Flashcards: Karten zu gelöschten Themen, eigene Karten nach `deletedTopics`, Merker für gelöschte Themen |
-| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels. Heute plant Planning nur für das Standard-Lernziel, hier entscheidet sich auch, welches Lernziel nach dem Löschen den Tagesplan bekommt. |
+| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels |
 | #522 | Warnung und Frage zu eigenen Karten beim Lernziel |
 | #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
 | #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden, für Konto und Lernziel |

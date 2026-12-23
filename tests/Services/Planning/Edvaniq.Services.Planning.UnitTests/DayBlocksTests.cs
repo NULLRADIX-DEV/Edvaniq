@@ -36,7 +36,7 @@ public class DayBlocksTests
 
         var day = DayBlocks.WithDone(Alice, Goal, Today, [new Block(B, 15), new Block(C, 15)], [done], 30);
 
-        Assert.Equal(new DayBlock(planned[0].Id, new Block(A, 15), Done: true), day[0]);
+        Assert.Equal(new DayBlock(planned[0].Id, Goal, new Block(A, 15), Done: true), day[0]);
         Assert.Equal(new Block(B, 15), day[1].Block);
         Assert.False(day[1].Done);
         Assert.Equal(30, day.Sum(entry => entry.Block.Minutes));

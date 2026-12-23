@@ -161,9 +161,7 @@ internal sealed record EditedLearningGoal(
     string? Goal,
     DateTime? BasedOn = null);
 
-// InPlan marks the goal that plan, sessions and Content follow for now: the one that took over the default goal.
-// UpdatedAt: the last change by the user, null until there was one (#516). Both added last, Content reads this answer
-// and leaves unknown fields alone.
+// inPlan marks the goal that took over the default one, updatedAt is null until the first change
 internal sealed record LearningGoalResponse(
     Guid Id,
     string Kind,
