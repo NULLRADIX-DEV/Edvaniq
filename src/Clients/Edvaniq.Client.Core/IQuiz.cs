@@ -16,6 +16,9 @@ public interface IQuiz
 
     // "Show solution": answers the attempt as wrong and brings the solution. Like an answer it counts only if it's first.
     Task<CallOutcome<GradedAnswer>> RevealAsync(Guid attemptId, int responseTimeMs, CancellationToken cancellationToken = default);
+
+    // #475: by the question, not the attempt. Sent twice it counts once, NotFound when the question is gone.
+    Task<CallOutcome<bool>> FlagAsync(Guid questionId, ReportReason? reason, CancellationToken cancellationToken = default);
 }
 
 // Id is the attempt the answer goes to. Type is one of QuestionTypes, a question without one is single choice. Source
