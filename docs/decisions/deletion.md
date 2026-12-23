@@ -106,7 +106,7 @@ Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identit
 
 ## Sicherungen
 
-Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eingespielt, sind Daten wieder da, die danach gelöscht wurden. Deshalb gilt: Nach einem Restore werden alle Löschungen seit der Sicherung wiederholt, bevor die App wieder für Nutzer erreichbar ist. Das gilt für Konten, Lernziele und Dokumente gleich. Endgültig weg ist etwas Gelöschtes erst, wenn die letzte Sicherung damit abgelaufen ist. Ziel sind höchstens 30 Tage (Q26). Heute dauert es länger, vor echten Nutzern muss die Frist stimmen (#227, #545).
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eingespielt, sind Daten wieder da, die danach gelöscht wurden. Deshalb gilt: Nach einem Restore werden alle Löschungen seit der Sicherung wiederholt, bevor die App wieder für Nutzer erreichbar ist. Das gilt für Konten, Lernziele und Dokumente gleich. Dafür gibt es den Befehl [`deletions repeat`](../service-internals.md#löschungen-nachholen). Endgültig weg ist etwas Gelöschtes erst, wenn die letzte Sicherung damit abgelaufen ist. Ziel sind höchstens 30 Tage (Q26). Heute dauert es länger, vor echten Nutzern muss die Frist stimmen (#227, #545).
 
 ## Umsetzung
 
@@ -133,4 +133,3 @@ In keinem dieser Issues stehen bisher:
 - die Gruppe der Karten ohne Thema mit Pause und Zuordnung, im Service und in der Oberfläche
 - der Stand der Bestätigungen je Lernziel in Planning, mit Wiederholung und Alarm wie beim Konto
 - interne Clients für Knowledge und Planning
-- das Wiederholen gelöschter Lernziele und Dokumente nach einem Restore, #546 deckt nur Konten ab

@@ -28,6 +28,12 @@ public sealed class DeletedUser
 
     public static DeletedUser Of(string userId, DateTime deletedAt) => new(HashOf(userId), deletedAt);
 
+    // From the list of deletions after a restore, nobody knows the id any more.
+    public static DeletedUser FromHash(string hash, DateTime deletedAt) =>
+        IsHash(hash) ? new(hash, deletedAt) : throw new ArgumentException("Not a hash of a user.", nameof(hash));
+
+    public static bool IsHash(string text) => text.Length == HashLength && text.All(char.IsAsciiHexDigitLower);
+
     // Case matters, like for the OwnerId.
     public static string HashOf(string userId) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Prefix + userId)));

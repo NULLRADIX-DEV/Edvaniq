@@ -54,6 +54,8 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<LearningEngineDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal", "document");
         builder.Services.AddUserDataExport<LearningEngineDbContext, LearningEngineExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.

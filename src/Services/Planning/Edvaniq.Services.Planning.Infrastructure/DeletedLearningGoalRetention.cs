@@ -22,10 +22,9 @@ public sealed partial class DeletedLearningGoalRetention(
     {
         var cutoff = time.GetUtcNow().UtcDateTime - Retention;
         using var scope = scopes.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<PlanningDbContext>().DeletedLearningGoals
-            .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
-            .Where(goal => goal.DeletedAt < cutoff)
-            .ExecuteDelete();
+        var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+        return db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(goal => goal.DeletedAt < cutoff).ExecuteDelete()
+            + db.OwnerlessGoalDeletions.Where(goal => goal.DeletedAt < cutoff).ExecuteDelete();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

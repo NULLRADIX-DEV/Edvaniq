@@ -10,7 +10,8 @@ namespace Edvaniq.Services.Planning.Infrastructure;
 
 // The default goal has the same key for every request of a user (LearningGoal.DefaultIdFor). Two first requests at once
 // both insert it, the database lets one through, and the other finds the goal on its second look.
-internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUser, TimeProvider time) : ILearningGoals
+internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUser, ILearningGoalDeletion deletion, TimeProvider time)
+    : ILearningGoals
 {
     private const int DuplicateKey = 1062;
 
@@ -138,8 +139,21 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
         }
     }
 
-    private Task<int> DeletionsAsync(CancellationToken cancellationToken) =>
-        db.DefaultGoalDeletions.Select(deletions => deletions.Count).FirstOrDefaultAsync(cancellationToken);
+    // After a restore the count can be too old, repeating the deletion moves it on.
+    private async Task<int> DeletionsAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var count = await db.DefaultGoalDeletions.Select(deletions => deletions.Count).FirstOrDefaultAsync(cancellationToken);
+            var id = LearningGoal.DefaultIdFor(currentUser.Id, count);
+            if (await db.OwnerlessGoalDeletions.AsNoTracking().FirstOrDefaultAsync(goal => goal.LearningGoalId == id, cancellationToken) is not { } deleted)
+            {
+                return count;
+            }
+
+            await deletion.RepeatAsync(currentUser.Id, id, deleted.DeletedAt, deleted.DeleteOwnCards, cancellationToken);
+        }
+    }
 
     private async Task<LearningGoal> StoredAsync(Guid id, CancellationToken cancellationToken) =>
         await FindAnyAsync(id, cancellationToken) ?? throw new InvalidOperationException("The learning goal was not stored.");

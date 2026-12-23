@@ -37,6 +37,7 @@ public class Rule5ProjectionTests
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.LearningGoal from Planning at LearningGoal",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.LearningGoalKind from Planning at LearningGoal.Kind",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.LearningLevel from Planning at LearningGoal.Level",
+                "PlanningDbContext maps Edvaniq.Services.Planning.Domain.OwnerlessGoalDeletion from Planning at OwnerlessGoalDeletion",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.PingRecord from Planning at PingRecord",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.Review from Planning at Review",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.ReviewRefresh from Planning at Review.Refresh",

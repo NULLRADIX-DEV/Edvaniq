@@ -31,7 +31,7 @@ internal sealed class DeletedTopics(FlashcardsDbContext db) : IDeletedTopics
             return;
         }
 
-        db.DeletedTopics.Add(DeletedTopic.Of(ownerId, topicId, deletedAt));
+        db.DeletedTopics.Add(DeletedTopic.Of(ownerId, topicId, deletedAt, ownCards));
         db.KnownTopics.RemoveRange(await db.KnownTopics.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(topic => topic.OwnerId == ownerId && topic.TopicId == topicId)
             .ToListAsync(cancellationToken));
