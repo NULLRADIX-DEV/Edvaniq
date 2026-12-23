@@ -5,7 +5,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// #434: the calls to Flashcards the web host lets through, everything else there stays closed
+// #434, #451: the calls to Flashcards the web host lets through, everything else there stays closed
 public sealed class CardRouteTests
 {
     private const string Card = "0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
@@ -17,6 +17,7 @@ public sealed class CardRouteTests
         { "GET", Cards },
         { "GET", Cards + "/counts" },
         { "POST", $"{Cards}/{Card}/flag" },
+        { "POST", Cards + "/from-answer" },
     };
 
     [Theory]
@@ -65,6 +66,11 @@ public sealed class CardRouteTests
     [InlineData("PUT", $"{Cards}/{Card}")]
     [InlineData("DELETE", $"{Cards}/{Card}")]
     [InlineData("GET", Cards + "/due")]
+    [InlineData("GET", Cards + "/from-answer")]
+    [InlineData("PUT", Cards + "/from-answer")]
+    [InlineData("POST", Cards + "/from-answer/more")]
+    [InlineData("POST", Cards + "/from-answer%2F..%2Fother")]
+    [InlineData("POST", $"{Cards}/{Card}/reviews")]
     [InlineData("GET", Cards + "/counts%2F..%2Fdue")]
     public async Task OtherMethodsAndPaths_AreNotForwarded(string method, string path)
     {

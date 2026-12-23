@@ -1,0 +1,22 @@
+.card-entry {
+    overflow-wrap: anywhere;
+}
+
+.card-entry ::deep .card-front {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.card-front-text {
+    min-width: 0;
+}
+
+.card-facts {
+    margin: 0;
+    color: var(--color-ink-muted);
+}
+
+.card-entry ::deep .card-gone {
+    margin: 0;
+    font-size: 1rem;
+}

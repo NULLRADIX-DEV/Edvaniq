@@ -8,7 +8,7 @@ Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu
 |---|---|---|---|
 | Identity | nichts | nichts | Konto, offene Links und Mails |
 | Planning | erledigte Blöcke weggefallener Themen, eine laufende Session darauf endet | Lernziel, Blöcke, Sessions mit ihrer Wiederholung, Verweise auf Themen | alles, auch das Tagesbudget |
-| Content | Datei, Seiten, Abschnitte, KI-Antworten, Karten, Zusammenfassungen und die Fragenpools, die nur darauf beruhen | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
+| Content | Datei, Seiten, Abschnitte, KI-Antworten, Zusammenfassungen und die Fragenpools, die nur darauf beruhen | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
 | Knowledge | Abschnitte, Kernbegriffe und Themen nach der [Regel unten](#themen-und-lernstand) | alle Themen, auch selbst angelegte | alles |
 | Assessment | Fragen des Dokuments mit ihren Versuchen, Quizze weggefallener Themen | alle Fragen, Versuche und Quizze | alles |
 | Flashcards | erzeugte Karten und Karten aus falschen Antworten zum Dokument mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
@@ -76,6 +76,7 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 | gelöschter Nutzer (`DeletedUser`) | jeder Service mit Messaging | Hash der Nutzer-ID, Zeitpunkt | 30 Tage |
 | Vorgang einer Kontolöschung (`DeletionOperation`) | Identity | Nutzer-ID bis zur letzten Bestätigung, Hash, Zeitpunkte, Stand je Service | bis 30 Tage nach der letzten Bestätigung |
 | gelöschtes Dokument (`DeletedDocument`) | Knowledge, Assessment, Flashcards | Dokument-ID, Nutzer-ID, Zeitpunkt | bis zur Kontolöschung |
+| vom Team gelöschtes Item (`ReportDecision`) | Assessment | Item-ID, Nutzer-ID, Entscheidung, Meldegrund, Zeitpunkte | bis zur Kontolöschung |
 | gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, die Wahl zu eigenen Karten, bei Planning dazu der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
 | gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
 
