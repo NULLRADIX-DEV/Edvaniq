@@ -57,6 +57,11 @@ if (ReportCommand.Matches(args))
     ReportCommand.Register(builder.Services);
 }
 
+if (CardCommand.Matches(args))
+{
+    CardCommand.Register(builder.Services);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -72,6 +77,15 @@ if (DocumentCommand.Matches(args))
     await using (app)
     {
         return await DocumentCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Sends the cards Flashcards never got. Never starts the web server.
+if (CardCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await CardCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
     }
 }
 

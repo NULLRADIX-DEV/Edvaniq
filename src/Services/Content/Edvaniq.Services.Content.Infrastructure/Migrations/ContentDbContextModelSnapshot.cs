@@ -348,6 +348,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<Guid>("SectionId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("SentAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
 
