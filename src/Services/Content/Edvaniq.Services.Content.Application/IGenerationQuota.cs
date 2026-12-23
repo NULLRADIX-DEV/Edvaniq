@@ -10,6 +10,9 @@ public interface IGenerationQuota
 
     // Adds the charge to the open unit of work, the caller saves it with the pool. Round 0 is the pool, then each top-up.
     void Charge(Document document, Guid topicId, int round = 0);
+
+    // One generation for an outline, once the AI has answered
+    void Charge(TopicOutline outline);
 }
 
 // ResetsAt is the next 04:00 in Berlin, in UTC.

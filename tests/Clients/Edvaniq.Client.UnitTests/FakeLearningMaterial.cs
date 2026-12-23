@@ -112,10 +112,40 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return this;
     }
 
-    public Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default)
+    public TaskCompletionSource? RetryGate { get; set; }
+
+    public async Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
         Retried.Add(documentId);
-        return Task.FromResult(Next(retries, CallOutcome<DocumentInfo>.Failed()));
+        if (RetryGate is not null)
+        {
+            await RetryGate.Task;
+        }
+
+        return Next(retries, CallOutcome<DocumentInfo>.Failed());
+    }
+
+    private readonly Queue<CallOutcome<bool>> deletions = new();
+
+    public List<Guid> Deleted { get; } = [];
+
+    public TaskCompletionSource? DeleteGate { get; set; }
+
+    public FakeLearningMaterial Delete(CallOutcome<bool> outcome)
+    {
+        deletions.Enqueue(outcome);
+        return this;
+    }
+
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(documentId);
+        if (DeleteGate is not null)
+        {
+            await DeleteGate.Task;
+        }
+
+        return Next(deletions, CallOutcome<bool>.Failed());
     }
 
     private static T Next<T>(Queue<T> queue, T otherwise) =>

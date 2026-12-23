@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// GET /plan/week (#379): the days from today on, day 0 exactly as /plan/today, cut before the exam day of the goal.
+// GET /plan/week (#379): day 0 exactly as /plan/today, no empty days after the last exam
 public sealed class WeekPlanTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -42,7 +42,6 @@ public sealed class WeekPlanTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(7, week.Days.Count);
         Assert.Equal(Enumerable.Range(0, 7).Select(today.StudyDay.AddDays), week.Days.Select(day => day.StudyDay));
         Assert.Equal(today.Blocks, week.Days[0].Blocks);
-        Assert.Equal(today.LearningGoalId, week.LearningGoalId);
         Assert.Equal(today.ShortenedTopicIds, week.ShortenedTopicIds);
         Assert.Null(week.EmptyReason);
         Assert.True(week.MasteryAvailable);
@@ -126,10 +125,9 @@ public sealed class WeekPlanTests(ServiceFactory service) : IClassFixture<Servic
     }
 
     private sealed record Today(
-        DateOnly StudyDay, Guid LearningGoalId, List<Block> Blocks, List<Guid> ShortenedTopicIds, DateOnly? ExamDate = null, int? DaysToExam = null);
+        DateOnly StudyDay, List<Block> Blocks, List<Guid> ShortenedTopicIds, DateOnly? ExamDate = null, int? DaysToExam = null);
 
     private sealed record Week(
-        Guid LearningGoalId,
         List<Day> Days,
         string? EmptyReason,
         bool MasteryAvailable,
@@ -139,5 +137,5 @@ public sealed class WeekPlanTests(ServiceFactory service) : IClassFixture<Servic
 
     private sealed record Day(DateOnly StudyDay, List<Block> Blocks);
 
-    private sealed record Block(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done);
+    private sealed record Block(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
 }

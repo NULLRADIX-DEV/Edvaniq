@@ -17,6 +17,7 @@ internal static class ClientTextRule
         "KeyTermInfo.Term",
         "LearningGoalInfo.Goal",
         "LearningGoalInfo.Name",
+        "PlanGoal.Name",
         "SectionSource.Title",
         "SubtopicInfo.Name",
         "SummarySource.DocumentTitle",

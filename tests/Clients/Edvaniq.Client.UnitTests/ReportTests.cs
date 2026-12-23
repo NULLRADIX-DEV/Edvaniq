@@ -14,7 +14,6 @@ public sealed class ReportTests : BunitContext
 {
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private static readonly Guid Topic = Guid.NewGuid();
     private static readonly Guid Block = Guid.NewGuid();
     private static readonly AskedQuestion First = Question("Erste Frage?");
@@ -186,7 +185,7 @@ public sealed class ReportTests : BunitContext
     }
 
     [Fact]
-    public void DoubleClick_ReportsOnce_AndNoAnswerGetsBetween()
+    public async Task DoubleClick_ReportsOnce_AndNoAnswerGetsBetween()
     {
         var quiz = new FakeQuiz().Ask(First);
         quiz.FlagGate = new TaskCompletionSource();
@@ -194,7 +193,7 @@ public sealed class ReportTests : BunitContext
         page.Find("#option-1").Change("1");
         page.Find(".report-open").Click();
 
-        page.Find("[data-report=wrong]").Click();
+        var report = page.Find("[data-report=wrong]").ClickAsync();
         Assert.Equal("Wird gemeldet …", page.Find("[data-report=wrong]").TextContent.Trim());
         page.Find("[data-report=none]").Click();
         page.Find("form").Submit();
@@ -204,28 +203,32 @@ public sealed class ReportTests : BunitContext
         Assert.Empty(quiz.Answered);
         Assert.Empty(quiz.Revealed);
         quiz.FlagGate.SetResult();
-        page.WaitForAssertion(() => Assert.NotNull(page.Find(".quiz-reported")), Wait);
+        await report;
+        Assert.NotNull(page.Find(".quiz-reported"));
     }
 
     // The answer is on its way while the user reports: it still counts for this question.
     [Fact]
-    public void AnswerOnItsWay_CountsBeforeTheReport()
+    public async Task AnswerOnItsWay_CountsBeforeTheReport()
     {
         var quiz = new FakeQuiz().Answer(Graded(First, right: true));
         quiz.AnswerGate = new TaskCompletionSource();
         var view = Quiz(quiz, First, Second);
         view.Find("#option-1").Change("1");
-        view.Find("form").Submit();
+        var answer = view.Find("form").SubmitAsync();
 
-        Report(view);
+        await view.Find(".report-open").ClickAsync();
+        var report = view.Find("[data-report=wrong]").ClickAsync();
         Assert.Empty(quiz.Flagged);
         quiz.AnswerGate.SetResult();
+        await Task.WhenAll(answer, report);
 
-        view.WaitForAssertion(() => Assert.NotNull(view.Find(".quiz-reported")), Wait);
-        Next(view);
+        Assert.NotNull(view.Find(".quiz-reported"));
+        await view.Find(".quiz-actions button").ClickAsync();
         Assert.Equal("Frage 2 von 2", view.Find(".block-quiz-progress").TextContent);
-        Report(view);
-        Next(view);
+        await view.Find(".report-open").ClickAsync();
+        await view.Find("[data-report=wrong]").ClickAsync();
+        await view.Find(".quiz-actions button").ClickAsync();
         Assert.Equal("1 von 1 Fragen richtig.", view.Find(".block-quiz-tally").TextContent);
     }
 
@@ -364,24 +367,21 @@ public sealed class ReportTests : BunitContext
 
     // The report belongs to the length it was sent for, whatever shows by then.
     [Fact]
-    public void Summary_OtherLengthMeanwhile_StaysInView()
+    public async Task Summary_OtherLengthMeanwhile_StaysInView()
     {
         var summaries = Summaries().OnRequest(Ready(SummaryLength.Short, "Kurztext."));
         summaries.FlagGate = new TaskCompletionSource();
         var page = SummaryPage(summaries);
-        Report(page);
+        await page.Find(".report-open").ClickAsync();
+        var report = page.Find("[data-report=wrong]").ClickAsync();
 
-        Length(page, "Kurz").Click();
+        await Length(page, "Kurz").ClickAsync();
         summaries.FlagGate.SetResult();
+        await report;
 
         Assert.Equal("Kurztext.", page.Find(".summary-text").TextContent.Trim());
-        page.WaitForAssertion(
-            () =>
-            {
-                Length(page, "Standard").Click();
-                Assert.Empty(page.FindAll(".summary-text"));
-            },
-            Wait);
+        await Length(page, "Standard").ClickAsync();
+        Assert.Empty(page.FindAll(".summary-text"));
         Assert.Contains("Du hast diese Zusammenfassung gemeldet.", page.Find(".summary-status").TextContent);
     }
 

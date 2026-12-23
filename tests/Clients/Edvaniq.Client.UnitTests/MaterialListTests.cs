@@ -55,8 +55,8 @@ public sealed class MaterialListTests : BunitContext
         Assert.Equal(["PDF", "Word-Dokument", "Eingefügter Text"], items.Select(item => item.QuerySelector(".material-item-kind")!.TextContent));
         Assert.Equal(["Bereit", "Wird analysiert", "Fehlgeschlagen"], items.Select(StatusText));
         Assert.Equal("Die KI war gerade nicht erreichbar.", items[2].QuerySelector(".material-item-reason")!.TextContent);
-        Assert.Null(items[0].QuerySelector("button"));
-        Assert.Null(items[1].QuerySelector("button"));
+        Assert.Null(items[0].QuerySelector("button.material-retry"));
+        Assert.Null(items[1].QuerySelector("button.material-retry"));
         var retry = items[2].QuerySelector("button.material-retry")!;
         Assert.Equal("Erneut analysieren", retry.TextContent.Trim());
         Assert.Equal("Erneut analysieren: Mitschrift", retry.GetAttribute("aria-label"));

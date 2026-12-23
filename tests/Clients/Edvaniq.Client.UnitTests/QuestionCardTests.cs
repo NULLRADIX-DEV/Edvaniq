@@ -115,19 +115,20 @@ public sealed class QuestionCardTests : BunitContext
 
     // AK4: a second click while the answer is on its way sends nothing more.
     [Fact]
-    public void DoubleClick_SendsTheAnswerOnce()
+    public async Task DoubleClick_SendsTheAnswerOnce()
     {
         var gate = new TaskCompletionSource();
         var quiz = new FakeQuiz { AnswerGate = gate }.Answer(Graded(option: 1, answer: 1));
         var card = RenderCard(quiz, Single);
         card.Find("#option-1").Change("1");
 
-        card.Find("form").Submit();
+        var answer = card.Find("form").SubmitAsync();
         card.Find("form").Submit();
         card.Find(".quiz-reveal").Click();
         gate.SetResult();
+        await answer;
 
-        card.WaitForAssertion(() => Assert.NotNull(card.Find(".quiz-feedback")));
+        Assert.NotNull(card.Find(".quiz-feedback"));
         Assert.Single(quiz.Answered);
         Assert.Empty(quiz.Revealed);
         Assert.Single(reported);

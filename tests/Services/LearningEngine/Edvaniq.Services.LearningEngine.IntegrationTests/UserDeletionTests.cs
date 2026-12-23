@@ -67,7 +67,37 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.TopicIntroductions.Add(TopicIntroduction.Create(user, record.TopicId, Guid.NewGuid(), Seed.Now));
         db.MasteryCarries.Add(MasteryCarry.Fold(null, user, record.TopicId, [record], null));
         db.FlaggedItems.Add(FlaggedItem.Create(user, record.ItemId, record.TopicId, Seed.Now));
+        db.DeletedTopics.Add(DeletedTopic.Of(user, Guid.NewGuid(), DateTime.UtcNow));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    // Every other event this service listens to, once the user is gone
+    [Fact]
+    public async Task LateEvents_OfADeletedUser_CreateNothing()
+    {
+        var alice = NewUser("alice");
+        var (goal, topic, item, at) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow);
+        var deletion = await DeleteAsync(alice);
+        await WaitForAsync(() => InboxEntries(deletion) == 1, "The deletion was not handled.");
+
+        List<Guid> late =
+        [
+            await PublishAsync(new Knowledge.Contracts.TopicsChanged(
+                alice, goal, at, [topic], [], DeletedTopics: [new Knowledge.Contracts.DeletedTopic(Guid.NewGuid(), false)])),
+            await PublishAsync(new Assessment.Contracts.AnswerRecorded(
+                1, alice, topic, item, null, Guid.NewGuid(), true, 2, 900, null, Assessment.Contracts.Mode.Practice, at)),
+            await PublishAsync(new Flashcards.Contracts.CardReviewed(
+                1, alice, topic, item, null, Guid.NewGuid(), true, null, 900, null,
+                Flashcards.Contracts.Mode.Practice, at, Flashcards.Contracts.CardRating.Good)),
+            await PublishAsync(new Assessment.Contracts.ItemFlagged(alice, item, topic, at)),
+            await PublishAsync(new Flashcards.Contracts.ItemFlagged(alice, item, topic, at)),
+            await PublishAsync(new Planning.Contracts.SessionCompleted(alice, Guid.NewGuid(), at, true, [topic])),
+        ];
+
+        await WaitForAsync(
+            () => Query(db => db.Set<InboxMessage>().Count(entry => late.Contains(entry.MessageId))) == late.Count,
+            "Not every late event was confirmed.");
+        Assert.All(Query(db => OwnedRows.Of(db, alice)), table => Assert.Equal(0, table.Value));
     }
 
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.
@@ -164,6 +194,16 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var payload = JsonSerializer.Serialize(new UserDeleted(user), JsonSerializerOptions.Web);
         await Broker.PublishAsync(
             new OutgoingMessage(EventRoute.For(typeof(UserDeleted)).Subject, id, payload, traceParent),
+            TestContext.Current.CancellationToken);
+        return id;
+    }
+
+    private async Task<Guid> PublishAsync<TEvent>(TEvent integrationEvent) where TEvent : notnull
+    {
+        var id = Guid.NewGuid();
+        await Broker.PublishAsync(
+            new OutgoingMessage(
+                EventRoute.For(typeof(TEvent)).Subject, id, JsonSerializer.Serialize(integrationEvent, JsonSerializerOptions.Web), null),
             TestContext.Current.CancellationToken);
         return id;
     }

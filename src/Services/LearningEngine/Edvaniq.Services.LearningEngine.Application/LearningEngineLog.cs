@@ -21,6 +21,14 @@ public static partial class LearningEngineLog
         Message = "Mastery changes asked with {Missing} of {Answers} answers missing, {Minutes} min after the session ended")]
     public static partial void AnswersLate(ILogger logger, int missing, int answers, long minutes);
 
+    [LoggerMessage(EventId = 41723, EventName = "DeletedTopicSkipped", Level = LogLevel.Information,
+        Message = "{Event} for topic {TopicId} came after the topic's deletion and changes nothing")]
+    public static partial void DeletedTopicSkipped(ILogger logger, string @event, Guid topicId);
+
+    [LoggerMessage(EventId = 41724, EventName = "TopicsDeleted", Level = LogLevel.Information,
+        Message = "Removing {Rows} rows of {Topics} deleted topics")]
+    public static partial void TopicsDeleted(ILogger logger, int rows, int topics);
+
     // Logs when answers are missing longer than AnswersLateAfter after the end of the window. Nothing to remember for it,
     // the request says when the session ended.
     public static void IfAnswersLate(ILogger logger, int missing, int answers, DateTime ended, DateTime now)

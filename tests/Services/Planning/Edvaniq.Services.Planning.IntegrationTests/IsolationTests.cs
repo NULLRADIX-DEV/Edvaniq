@@ -122,7 +122,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
             owner,
             LearningGoal.DefaultIdFor(owner),
             DateOnly.FromDateTime(DateTime.UtcNow),
-            new DayBlock(Guid.NewGuid(), new Block(Guid.NewGuid(), 15), Done: false),
+            new DayBlock(Guid.NewGuid(), LearningGoal.DefaultIdFor(owner), new Block(Guid.NewGuid(), 15), Done: false),
             DateTime.UtcNow);
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();

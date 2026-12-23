@@ -20,7 +20,7 @@ public class AnswerRecordedHandlerTests
             AnswerRecorded.CurrentVersion, "alice", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             true, 2, 5100, 3, Assessment.Contracts.Mode.MockExam, AnsweredAt);
 
-        await new AnswerRecordedHandler(records, NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(), NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
 
         var record = Assert.Single(records.Added);
         Assert.Equal(answer.AnswerId, records.AskedFor);
@@ -38,7 +38,7 @@ public class AnswerRecordedHandlerTests
             AnswerRecorded.CurrentVersion, "alice", Guid.NewGuid(), Guid.NewGuid(), null, Guid.NewGuid(),
             false, null, 900, null, Assessment.Contracts.Mode.Practice, AnsweredAt);
 
-        await new AnswerRecordedHandler(records, NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(), NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
 
         Assert.Empty(records.Added);
     }
@@ -53,7 +53,7 @@ public class AnswerRecordedHandlerTests
             AnswerRecorded.CurrentVersion, "alice", Guid.NewGuid(), Guid.NewGuid(), null, Guid.NewGuid(),
             true, 2, 900, null, Assessment.Contracts.Mode.Practice, AnsweredAt);
 
-        await new AnswerRecordedHandler(records, logger).HandleAsync(answer, TestContext.Current.CancellationToken);
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(), logger).HandleAsync(answer, TestContext.Current.CancellationToken);
 
         Assert.Single(records.Added);
         var line = Assert.Single(logger.Lines);
@@ -69,9 +69,26 @@ public class AnswerRecordedHandlerTests
             AnswerRecorded.CurrentVersion, "alice", Guid.NewGuid(), Guid.NewGuid(), null, Guid.NewGuid(),
             true, 2, 900, null, Assessment.Contracts.Mode.Practice, AnsweredAt);
 
-        await new AnswerRecordedHandler(new FakeRecords(), logger).HandleAsync(answer, TestContext.Current.CancellationToken);
+        await new AnswerRecordedHandler(new FakeRecords(), new FakeDeletedTopics(), logger).HandleAsync(answer, TestContext.Current.CancellationToken);
 
         Assert.Empty(logger.Lines);
+    }
+
+    [Fact]
+    public async Task AnswerToADeletedTopic_IsDropped_AndLoggedWithoutTheUser()
+    {
+        var records = new FakeRecords();
+        var logger = new CollectingLogger();
+        var answer = new AnswerRecorded(
+            AnswerRecorded.CurrentVersion, "alice", Guid.NewGuid(), Guid.NewGuid(), null, Guid.NewGuid(),
+            true, 2, 900, null, Assessment.Contracts.Mode.Practice, AnsweredAt);
+
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(answer.TopicId), logger)
+            .HandleAsync(answer, TestContext.Current.CancellationToken);
+
+        Assert.Empty(records.Added);
+        Assert.Equal(
+            $"AnswerRecorded for topic {answer.TopicId} came after the topic's deletion and changes nothing", Assert.Single(logger.Lines));
     }
 
     // The numbers go over the broker, the two enums must agree on every one of them.

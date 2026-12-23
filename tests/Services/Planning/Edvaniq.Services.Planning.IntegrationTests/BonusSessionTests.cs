@@ -207,9 +207,9 @@ public sealed class BonusSessionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(bobToken, $"/sessions/{aliceBonus.Id}")).Status);
     }
 
-    // With a second goal the session goes with the goal of the plan its topic came from (inPlan, #281).
+    // the default goal goes to the first one created, the second has no topic
     [Fact]
-    public async Task SecondGoal_TheSessionTakesTheGoalOfThePlan()
+    public async Task SecondGoal_TheSessionTakesTheGoalOfItsTopic()
     {
         var (user, token) = NewUser();
         var topic = Guid.NewGuid();
@@ -221,11 +221,10 @@ public sealed class BonusSessionTests(ServiceFactory service) : IClassFixture<Se
             Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Created), (first.StatusCode, second.StatusCode));
         }
 
-        var plan = await PlanAsync(token);
         var (status, bonus) = await StartBonusAsync(token);
 
         Assert.Equal(HttpStatusCode.Created, status);
-        Assert.Equal((plan.LearningGoalId, topic), (bonus!.LearningGoalId, bonus.TopicId));
+        Assert.Equal((LearningGoal.DefaultIdFor(user), topic), (bonus!.LearningGoalId, bonus.TopicId));
     }
 
     private async Task<Plan> FinishThePlanAsync(string token)
@@ -317,7 +316,7 @@ public sealed class BonusSessionTests(ServiceFactory service) : IClassFixture<Se
             : (response.StatusCode, null);
     }
 
-    private sealed record Plan(DateOnly StudyDay, Guid LearningGoalId, List<PlannedBlock> Blocks, Guid? NextBlockId, string DailyGoal);
+    private sealed record Plan(DateOnly StudyDay, List<PlannedBlock> Blocks, Guid? NextBlockId, string DailyGoal);
 
     private sealed record PlannedBlock(Guid Id, Guid TopicId, string Kind, int Minutes, bool Done);
 

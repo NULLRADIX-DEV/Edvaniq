@@ -37,7 +37,7 @@ public class DailyGoalTests
     public void OneOpenBlock_KeepsTheGoalOpen()
     {
         var id = Guid.NewGuid();
-        DayBlock[] blocks = [new(id, new Block(A, 15), Done: true), new(Guid.NewGuid(), new Block(B, 15), Done: false)];
+        DayBlock[] blocks = [new(id, Goal, new Block(A, 15), Done: true), new(Guid.NewGuid(), Goal, new Block(B, 15), Done: false)];
 
         Assert.Equal(DailyGoalState.Open, DailyGoal.Of(blocks));
     }

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
+using Edvaniq.Services.Content.Infrastructure.Ai;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,10 @@ public interface IModeration
 {
     Task<ModerationVerdict> CheckAsync(
         Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, CancellationToken cancellationToken);
+
+    // No document to keep the answers with, each check asks anew
+    Task<ModerationVerdict> CheckAsync(
+        TopicOutline outline, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken);
 }
 
 // Safe, flagged with the codes that stop it, or not checked because the check failed. Not checked never passes.
@@ -51,49 +56,72 @@ internal sealed class AiModeration : IModeration
 {
     private readonly AiAnswers answers;
 
+    private readonly AiUsageLog usage;
+
+    private readonly TimeProvider time;
+
     private readonly ModerationOptions options;
 
     private readonly JsonObject? extraBody;
 
     private readonly ILogger<AiModeration> logger;
 
-    public AiModeration(AiAnswers answers, IOptions<ModerationOptions> options, ILogger<AiModeration> logger)
+    public AiModeration(
+        AiAnswers answers, AiUsageLog usage, TimeProvider time, IOptions<ModerationOptions> options, ILogger<AiModeration> logger)
     {
         this.answers = answers;
+        this.usage = usage;
+        this.time = time;
         this.options = options.Value;
         this.logger = logger;
         var body = AiRequest.ParseExtraBody(this.options.ExtraBody, $"{ModerationOptions.Section}:ExtraBody");
         extraBody = body.Count == 0 ? null : body;
     }
 
-    public async Task<ModerationVerdict> CheckAsync(
-        Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, CancellationToken cancellationToken)
-    {
+    public Task<ModerationVerdict> CheckAsync(
+        Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, CancellationToken cancellationToken) =>
         // The demo material is ours and its answers ship with it (#411), there is nothing of a user to check.
-        if (document.Origin == DocumentOrigin.Demo)
-        {
-            return ModerationVerdict.Safe;
-        }
+        document.Origin == DocumentOrigin.Demo
+            ? Task.FromResult(ModerationVerdict.Safe)
+            : CheckAsync(
+                texts,
+                (messages, request) => answers.AskAsync(
+                    document, AiAttempt.Moderation, ModerationCheck.PromptVersion, reference, chat, messages, ModerationCheck.Read, request,
+                    cancellationToken),
+                codes => ContentLog.ModerationFlagged(logger, document.Id, codes),
+                attempts => ContentLog.ModerationUnreadable(logger, document.Id, attempts));
 
+    public Task<ModerationVerdict> CheckAsync(
+        TopicOutline outline, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+        CheckAsync(
+            texts,
+            async (messages, request) =>
+            {
+                var answer = await chat.AskAsync(messages, ModerationCheck.Read, request, time, cancellationToken);
+                await usage.RecordOutlineAsync(
+                    outline, AiAttempt.Moderation, ModerationCheck.PromptVersion, answer.Tries, request.ModelId ?? ContentAi.ModelOf(chat, null),
+                    cancellationToken);
+                return answer;
+            },
+            codes => ContentLog.ModerationFlaggedOutline(logger, outline.Id, codes),
+            attempts => ContentLog.ModerationUnreadableOutline(logger, outline.Id, attempts));
+
+    private async Task<ModerationVerdict> CheckAsync(
+        IReadOnlyList<string> texts,
+        Func<IReadOnlyList<ChatMessage>, StructuredRequest, Task<StructuredAnswer<IReadOnlyList<string>>>> ask,
+        Action<string> logFlagged,
+        Action<int> logUnreadable)
+    {
         if (texts.Any(ModerationCheck.HitsLocalList))
         {
-            ContentLog.ModerationFlagged(logger, document.Id, ModerationCheck.Local);
+            logFlagged(ModerationCheck.Local);
             return new ModerationVerdict([ModerationCheck.Local], null);
         }
 
         var request = new StructuredRequest(options.Timeout, ModelId: options.Model, ExtraBody: extraBody, Task: ModerationCheck.Task);
         foreach (var package in ModerationCheck.Packages(texts, options.PackageCharacters))
         {
-            var answer = await answers.AskAsync(
-                document,
-                AiAttempt.Moderation,
-                ModerationCheck.PromptVersion,
-                reference,
-                chat,
-                [new ChatMessage(ChatRole.User, package)],
-                ModerationCheck.Read,
-                request,
-                cancellationToken);
+            var answer = await ask([new ChatMessage(ChatRole.User, package)], request);
             if (answer.Failure is { } failure)
             {
                 return new ModerationVerdict([], failure);
@@ -101,13 +129,13 @@ internal sealed class AiModeration : IModeration
 
             if (answer.Value is not { } codes)
             {
-                ContentLog.ModerationUnreadable(logger, document.Id, answer.Attempts);
+                logUnreadable(answer.Attempts);
                 return new ModerationVerdict([], new ModerationUnreadableException());
             }
 
             if (codes.Count > 0)
             {
-                ContentLog.ModerationFlagged(logger, document.Id, string.Join(',', codes));
+                logFlagged(string.Join(',', codes));
                 return new ModerationVerdict(codes, null);
             }
         }

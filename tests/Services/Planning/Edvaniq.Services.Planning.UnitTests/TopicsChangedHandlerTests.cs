@@ -164,14 +164,12 @@ public class TopicsChangedHandlerTests
         await HandleAsync(store, Changed(First, [a, b], [c]) with { Topics = [new(b, 0, 4), new(a, 1, 2), new(c, 2, 3)] });
 
         Assert.Equal([(a, 1, 2), (b, 0, 4), (c, 2, 3)], store.Topics.Select(topic => (topic.TopicId, topic.Rank, topic.Size)).OrderBy(topic => topic.TopicId == a ? 0 : topic.TopicId == b ? 1 : 2));
-        Assert.Equal([b, a], await store.ActiveAsync("alice", Goal, TestContext.Current.CancellationToken));
+        Assert.Equal([b, a], await ActiveIdsAsync(store));
 
         await HandleAsync(store, Changed(First.AddSeconds(1), [a, b, c]) with { Topics = [new(a, 0, 0), new(c, 1, 5), new(b, 2, 4)] });
 
-        Assert.Equal([a, c, b], await store.ActiveAsync("alice", Goal, TestContext.Current.CancellationToken));
-        Assert.Equal(
-            new Dictionary<Guid, int> { [a] = 1, [b] = 4, [c] = 5 },
-            await store.SizesAsync("alice", Goal, TestContext.Current.CancellationToken));
+        Assert.Equal([a, c, b], await ActiveIdsAsync(store));
+        Assert.Equal([(a, 1), (c, 5), (b, 4)], (await store.ActiveAsync("alice", TestContext.Current.CancellationToken)).Select(topic => (topic.TopicId, topic.Size)));
     }
 
     // A message from before #380 has no facts: no rank, size 1.
@@ -193,18 +191,17 @@ public class TopicsChangedHandlerTests
     {
         var store = new FakeKnownTopics();
         var (topic, other) = (Guid.NewGuid(), Guid.NewGuid());
-        var cancel = TestContext.Current.CancellationToken;
         await HandleAsync(store, Changed(First, [topic, other]));
 
         await HandleAsync(store, Changed(First.AddSeconds(1), [other], [topic]));
-        Assert.Equal([other], await store.ActiveAsync("alice", Goal, cancel));
+        Assert.Equal([other], await ActiveIdsAsync(store));
         Assert.True(store.Topics.Single(known => known.TopicId == topic).Hidden);
 
         await HandleAsync(store, Changed(First.AddSeconds(2), [topic, other]));
-        Assert.Equal(new[] { topic, other }.Order(), (await store.ActiveAsync("alice", Goal, cancel)).Order());
+        Assert.Equal(new[] { topic, other }.Order(), (await ActiveIdsAsync(store)).Order());
 
         await HandleAsync(store, Changed(First.AddSeconds(3), [other]));
-        Assert.Equal([other], await store.ActiveAsync("alice", Goal, cancel));
+        Assert.Equal([other], await ActiveIdsAsync(store));
         Assert.DoesNotContain(store.Topics, known => known.TopicId == topic);
     }
 
@@ -349,6 +346,9 @@ public class TopicsChangedHandlerTests
         public void Add(IIntegrationEvent integrationEvent) => Events.Add(integrationEvent);
     }
 
+    private static async Task<List<Guid>> ActiveIdsAsync(FakeKnownTopics store) =>
+        [.. (await store.ActiveAsync("alice", TestContext.Current.CancellationToken)).Select(topic => topic.TopicId)];
+
     private sealed class FakeKnownTopics : IKnownTopics
     {
         public List<KnownTopic> Topics { get; } = [];
@@ -363,19 +363,9 @@ public class TopicsChangedHandlerTests
             Task.FromResult<IReadOnlyList<KnownTopic>>(
                 [.. Topics.Where(topic => topic.OwnerId == ownerId && (topic.LearningGoalId == learningGoalId || topicIds.Contains(topic.TopicId)))]);
 
-        public Task<IReadOnlyList<Guid>> ActiveAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Guid>>(
-                [.. Active(ownerId, learningGoalId).OrderBy(topic => topic.Rank is null).ThenBy(topic => topic.Rank).ThenBy(topic => topic.TopicId).Select(topic => topic.TopicId)]);
-
-        public Task<IReadOnlyDictionary<Guid, int>> SizesAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, int>>(Active(ownerId, learningGoalId).ToDictionary(topic => topic.TopicId, topic => topic.Size));
-
-        private IEnumerable<KnownTopic> Active(string ownerId, Guid learningGoalId) =>
-            Topics.Where(topic => topic.OwnerId == ownerId && topic.LearningGoalId == learningGoalId && !topic.Hidden);
-
-        public Task<IReadOnlySet<Guid>> FoundationsAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<Guid>>(
-                Topics.Where(topic => topic.OwnerId == ownerId && topic.LearningGoalId == learningGoalId && !topic.Hidden && topic.IsFoundation).Select(topic => topic.TopicId).ToHashSet());
+        public Task<IReadOnlyList<KnownTopic>> ActiveAsync(string ownerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<KnownTopic>>(
+                [.. Topics.Where(topic => topic.OwnerId == ownerId && !topic.Hidden).OrderBy(topic => topic.Rank is null).ThenBy(topic => topic.Rank).ThenBy(topic => topic.TopicId)]);
 
         public void Add(TopicsSnapshot snapshot) => Snapshots.Add(snapshot);
 

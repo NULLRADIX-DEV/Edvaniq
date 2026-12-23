@@ -622,6 +622,38 @@ public static class FeedbackTexts
             DocumentStatus.Ready => "Bereit",
             _ => "Fehlgeschlagen",
         };
+
+        public const string Delete = "Löschen";
+
+        public static string DeleteQuestion(string title) => $"„{title}“ löschen?";
+
+        public const string WhatGoes = "Das wird mit gelöscht:";
+
+        public static readonly IReadOnlyList<string> Goes =
+        [
+            "Themen, zu denen du kein anderes Material hast",
+            "die Fragen und Karteikarten aus diesem Material",
+            "Zusammenfassungen, die dieses Material nutzen",
+        ];
+
+        public const string Progress =
+            "Bleibt ein Thema, bleibt auch dein Lernstand dazu. Fällt ein Thema weg, ist auch dein Lernstand dazu verloren. " +
+            "Fügst du das Material später wieder hinzu, fängst du dort von vorn an.";
+
+        public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public const string ConfirmDelete = "Endgültig löschen";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Cancel = "Abbrechen";
+
+        public static string Deleted(string title) => $"„{title}“ ist gelöscht. Deine Themen werden gleich aktualisiert.";
+
+        public static string StillThere(string title) => $"„{title}“ ist noch da. Das Löschen hat nicht geklappt.";
+
+        public const string DeleteUnclear =
+            "Wir haben keine Antwort bekommen. Vielleicht ist das Material schon gelöscht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
     }
 
     public static class Session
@@ -704,6 +736,29 @@ public static class FeedbackTexts
         public const string StepProgress = "Du beantwortest Fragen und siehst, wie gut du jedes Thema schon kannst.";
 
         public const string CheckAi = "Vergleiche die Inhalte im Zweifel mit deinen Unterlagen.";
+
+        public const string FaqHeading = "Häufige Fragen";
+
+        public const string FaqAi = "Stimmt alles, was die KI schreibt?";
+
+        public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
+
+        public const string FaqData = "Was passiert mit meinen Daten?";
+
+        public const string FaqDataAnswer = "Edvaniq speichert dein Material und deine Antworten in deinem Konto. Den Text aus deinem Material wertet ein externer KI-Dienst aus. Werbung und Tracker gibt es nicht. Dein Konto kannst du in den Einstellungen selbst löschen.";
+
+        public const string FaqDataLink = "Zum Datenschutzhinweis";
+
+        public const string FaqMaterial = "Welches Material kann ich nutzen?";
+
+        public const string FaqMaterialAnswer = "Du kannst Text einfügen oder eine Datei mit .pdf, .docx, .txt oder .md hochladen. Nimm nur Material, das von dir ist oder das du nutzen darfst, und keins mit Daten anderer Personen. Du kannst es später wieder löschen.";
+
+        public const string FaqContact = "Wie erreiche ich euch?";
+
+        // #496 brings the address for this answer
+        public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
+
+        public const string FaqContactLink = "Zum Impressum";
 
         public const string AccessHeading = "Zugang";
 
@@ -948,13 +1003,17 @@ public static class FeedbackTexts
 
         public const string SummaryLabel = "Heute";
 
-        // The countdown to the exam of the goal in the plan. {0} is the days, {1} the date.
-        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung am {1}";
+        // The countdown to the next exam. {0} is the days, {1} the date, {2} the learning goal.
+        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung „{2}“ am {1}";
 
-        // {0} is the date.
-        public const string ExamTomorrow = "Morgen ist die Prüfung, am {0}";
+        // {0} is the date, {1} the learning goal.
+        public const string ExamTomorrow = "Morgen ist die Prüfung „{1}“, am {0}";
 
-        public const string ExamToday = "Heute ist die Prüfung";
+        // {0} is the learning goal.
+        public const string ExamToday = "Heute ist die Prüfung „{0}“";
+
+        // Only for screen readers, in front of a block's learning goal.
+        public const string GoalLabel = "Lernziel:";
 
         // A block whose topic Knowledge doesn't name (yet).
         public const string UnnamedTopic = "Thema ohne Namen";
@@ -982,6 +1041,17 @@ public static class FeedbackTexts
         public const string AllMasteredHint = "Deine Themen sitzen gerade. Mit einem neuen Text kommen neue Themen dazu.";
 
         public const string AllMasteredLink = "Neuen Text einfügen";
+
+        public const string ExamDay = "Heute ist deine Prüfung.";
+
+        public const string ExamDayHint = "Deshalb steht heute nichts im Plan. Viel Erfolg!";
+
+        public const string ExamOver = "Der Prüfungstermin ist vorbei.";
+
+        public const string ExamOverHint =
+            "Dafür ist nichts mehr geplant. Ändere den Termin oder leg ein neues Lernziel an, wenn du weiterlernen willst.";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
 
         // No blocks, for a reason this client doesn't know yet.
         public const string Nothing = "Für heute ist nichts geplant.";
@@ -1024,7 +1094,7 @@ public static class FeedbackTexts
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
         // Followed by the names of the topics.
-        public const string Shortened = "Diese Woche reicht die Zeit nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
+        public const string Shortened = "Die Zeit reicht gerade nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
@@ -1150,9 +1220,6 @@ public static class FeedbackTexts
         public const string MaterialSkip = "Überspringen";
 
         public const string ToTopics = "Weiter zu deinen Themen";
-
-        // Only goals after the first: plan, sessions and texts stay with the first one for now.
-        public const string NotFirst = "Dein Plan richtet sich vorerst nach deinem ersten Lernziel.";
 
         public const string SaveFailed = "Dein Lernziel ließ sich gerade nicht speichern.";
 

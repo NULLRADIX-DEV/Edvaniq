@@ -8,19 +8,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
-// GET /mastery?learningGoalId= of LearningEngine, a query by rule 4. The Api hands this client the caller's token, so
-// LearningEngine's owner filter decides whose topics they are. The response type is ours, nothing of LearningEngine is
-// referenced (rule 6). Mastery and state are taken as they come, Planning never works a state out (#367).
+// asks with the caller's own token and takes mastery and state as they come
 public sealed partial class LearningEngineMastery(HttpClient http, ILogger<LearningEngineMastery> logger) : IMasterySource
 {
     public static readonly Uri Address = new("https+http://learningengine-api");
 
-    public async Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfLearningGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfAllTopicsAsync(CancellationToken cancellationToken)
     {
         try
         {
             var answer = await http.GetFromJsonAsync<MasteryList>(
-                new Uri($"mastery?learningGoalId={learningGoalId}", UriKind.Relative), JsonSerializerOptions.Web, cancellationToken)
+                new Uri("mastery", UriKind.Relative), JsonSerializerOptions.Web, cancellationToken)
                 ?? throw new InvalidDataException("LearningEngine answered without a body.");
             return answer.Topics.ToDictionary(topic => topic.TopicId, topic => new TopicStanding(topic.Mastery, StateOf(topic.State)));
         }

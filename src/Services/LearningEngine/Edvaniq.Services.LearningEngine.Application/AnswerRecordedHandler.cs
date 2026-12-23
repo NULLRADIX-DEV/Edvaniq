@@ -11,13 +11,19 @@ namespace Edvaniq.Services.LearningEngine.Application;
 // delivers it again and this check finds the record. A higher Version only adds optional fields, so it's read the same.
 // An answer can come before TopicsChanged names its topic (#205). It's stored all the same and counts once the topic is
 // known, mastery is worked out from the records then, so the result is the same as in order. A log line says so.
-public sealed partial class AnswerRecordedHandler(ILearningRecords records, ILogger<AnswerRecordedHandler> logger)
+public sealed partial class AnswerRecordedHandler(ILearningRecords records, IDeletedTopics deletedTopics, ILogger<AnswerRecordedHandler> logger)
     : IIntegrationEventHandler<AnswerRecorded>
 {
     public async Task HandleAsync(AnswerRecorded integrationEvent, CancellationToken cancellationToken)
     {
         if (await records.ExistsAsync(integrationEvent.AnswerId, cancellationToken))
         {
+            return;
+        }
+
+        if ((await deletedTopics.DeletedAsync(integrationEvent.UserId, [integrationEvent.TopicId], cancellationToken)).Count > 0)
+        {
+            LearningEngineLog.DeletedTopicSkipped(logger, nameof(AnswerRecorded), integrationEvent.TopicId);
             return;
         }
 

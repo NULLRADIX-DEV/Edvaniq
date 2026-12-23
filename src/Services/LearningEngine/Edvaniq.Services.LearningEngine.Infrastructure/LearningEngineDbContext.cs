@@ -23,6 +23,8 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
 
     public DbSet<FlaggedItem> FlaggedItems => Set<FlaggedItem>();
 
+    public DbSet<DeletedTopic> DeletedTopics => Set<DeletedTopic>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var record = modelBuilder.Entity<LearningRecord>();
@@ -57,5 +59,7 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         flagged.HasKey(item => new { item.OwnerId, item.ItemId });
         flagged.Property(item => item.FlaggedAt).IsConcurrencyToken();
         flagged.Property(item => item.ReleasedAt).IsConcurrencyToken();
+
+        modelBuilder.Entity<DeletedTopic>().HasKey(item => new { item.OwnerId, item.TopicId });
     }
 }

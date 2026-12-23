@@ -2,6 +2,10 @@ using Edvaniq.Services.Knowledge.Contracts;
 using Edvaniq.Services.LearningEngine.Application;
 using Edvaniq.Services.LearningEngine.Domain;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
+using DeletedTopic = Edvaniq.Services.Knowledge.Contracts.DeletedTopic;
+
 namespace Edvaniq.Services.LearningEngine.UnitTests;
 
 // The handler keeps the topic ids of the newest state of a learning goal and nothing else.
@@ -128,11 +132,55 @@ public class TopicsChangedHandlerTests
         Assert.Contains(store.Topics, topic => (topic.OwnerId, topic.TopicId) == ("alice", ofAlice));
     }
 
+    // Newer, the same and outdated
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task DeletedTopics_AreRemoved_WhateverTheStateIsWorth(int seconds)
+    {
+        var store = new FakeKnownTopics();
+        var deleted = new FakeDeletedTopics();
+        var gone = Guid.NewGuid();
+        await HandleAsync(store, Changed(First, [Guid.NewGuid()]));
+
+        await HandleAsync(store, Changed(First.AddSeconds(seconds), []) with { DeletedTopics = [new DeletedTopic(gone, false)] }, deleted);
+
+        Assert.Equal([("alice", gone)], deleted.Removed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TopicOnlyMissing_IsNotRemoved(bool emptyList)
+    {
+        var store = new FakeKnownTopics();
+        var deleted = new FakeDeletedTopics();
+        await HandleAsync(store, Changed(First, [Guid.NewGuid()]));
+
+        await HandleAsync(store, Changed(First.AddSeconds(1), []) with { DeletedTopics = emptyList ? [] : null }, deleted);
+
+        Assert.Empty(store.Topics);
+        Assert.Empty(deleted.Removed);
+    }
+
+    // A late state of the goal it once belonged to
+    [Fact]
+    public async Task DeletedTopic_IsNotKnownAgain()
+    {
+        var store = new FakeKnownTopics();
+        var (deleted, hidden, kept) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await HandleAsync(store, Changed(First, [deleted, kept], [hidden]), new FakeDeletedTopics(deleted, hidden));
+
+        Assert.Equal(kept, Assert.Single(store.Topics).TopicId);
+    }
+
     private static TopicsChanged Changed(DateTime changedAt, Guid[] topicIds, Guid[]? hidden = null, Guid? goal = null) =>
         new("alice", goal ?? Goal, changedAt, topicIds, hidden ?? []);
 
-    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent) =>
-        new TopicsChangedHandler(store).HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
+    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent, FakeDeletedTopics? deleted = null) =>
+        new TopicsChangedHandler(store, deleted ?? new FakeDeletedTopics(), NullLogger<TopicsChangedHandler>.Instance).HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
 
     private sealed class FakeKnownTopics : IKnownTopics
     {
