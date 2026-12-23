@@ -136,6 +136,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<bool>("Placement")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("char(36)");
 
@@ -235,6 +238,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<bool>("Hidden")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool?>("IsTopLevel")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<Guid>("LearningGoalId")

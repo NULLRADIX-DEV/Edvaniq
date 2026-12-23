@@ -35,6 +35,9 @@ public sealed class Attempt : IOwnedByUser
     // The place in its set of check questions (#1164), null for any other attempt.
     public int? CheckPosition { get; private set; }
 
+    // Part of a short test, its answer never shows the solution
+    public bool Placement { get; private set; }
+
     // UTC.
     public DateTime AskedAt { get; private set; }
 
@@ -87,6 +90,17 @@ public sealed class Attempt : IOwnedByUser
             attempt.QuizId = quiz.Id;
             return attempt;
         })];
+    }
+
+    public static IReadOnlyList<Attempt> AskPlacement(BlockQuiz quiz, IReadOnlyCollection<Question> questions, DateTime askedAt)
+    {
+        var attempts = AskReview(quiz, questions, askedAt);
+        foreach (var attempt in attempts)
+        {
+            attempt.Placement = true;
+        }
+
+        return attempts;
     }
 
     // EF inserts by id, ascending ids keep parallel sets from deadlocking (#1164).

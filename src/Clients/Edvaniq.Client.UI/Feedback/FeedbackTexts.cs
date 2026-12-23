@@ -431,6 +431,72 @@ public static class FeedbackTexts
         public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
     }
 
+    // #443: learning the cards that are due
+    public static class LearnCards
+    {
+        public const string Heading = "Karten lernen";
+
+        public const string HeadingOf = "Karten zu „{0}“";
+
+        public const string Loading = "Karten werden geladen …";
+
+        public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
+
+        public const string OneLeft = "Noch 1 Karte";
+
+        public const string Left = "Noch {0} Karten";
+
+        public const string Front = "Frage";
+
+        public const string Reveal = "Antwort zeigen";
+
+        public const string Rate = "Wie gut wusstest du es?";
+
+        public const string Again = "Nochmal";
+
+        public const string Hard = "Schwer";
+
+        public const string Good = "Gut";
+
+        public const string Easy = "Leicht";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string NotSaved = "Deine Bewertung ist nicht angekommen.";
+
+        public const string NotSavedHint = "Wähl noch einmal, sie zählt nur einmal.";
+
+        public const string NextCard = "Nächste Karte";
+
+        public const string RoundDone = "Runde geschafft.";
+
+        public const string OneLearned = "Du hast 1 Karte gelernt.";
+
+        public const string Learned = "Du hast {0} Karten gelernt.";
+
+        public const string NoneLeft = "Keine Karte mehr übrig.";
+
+        public const string GoOn = "Weiter";
+
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
+        public const string AllDone = "Alles erledigt.";
+
+        public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";
+
+        public const string Enough = "Für heute genug.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder. Wenn du magst, lern jetzt schon weiter.";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+
+        public const string ToPlan = "Zum Tagesplan";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
