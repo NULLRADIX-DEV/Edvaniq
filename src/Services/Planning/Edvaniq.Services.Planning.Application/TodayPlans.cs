@@ -32,7 +32,7 @@ public sealed class TodayPlans(
         var owner = currentUser.Id;
         var stored = await learningGoals.ListAsync(cancellationToken);
         var topics = await knownTopics.ActiveAsync(owner, cancellationToken);
-        var goals = GoalsOf(owner, stored, topics);
+        var goals = GoalsOf(await learningGoals.DefaultIdAsync(cancellationToken), stored, topics);
 
         IReadOnlyDictionary<Guid, TopicStanding>? mastery = null;
         IReadOnlySet<Guid>? ready = null;
@@ -88,10 +88,10 @@ public sealed class TodayPlans(
     }
 
     // the default goal is planned too while nobody has taken it over
-    private static List<GoalToPlan> GoalsOf(string owner, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
+    private static List<GoalToPlan> GoalsOf(Guid defaultGoal, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
     {
         var examDays = stored.ToDictionary(goal => goal.Id, goal => goal.ExamDate);
-        examDays.TryAdd(LearningGoal.DefaultIdFor(owner), null);
+        examDays.TryAdd(defaultGoal, null);
         var topicsOf = topics.ToLookup(topic => topic.LearningGoalId);
         return
         [

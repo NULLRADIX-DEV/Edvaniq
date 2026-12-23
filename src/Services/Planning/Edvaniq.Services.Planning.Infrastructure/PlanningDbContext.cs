@@ -27,6 +27,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
 
+    public DbSet<DefaultGoalDeletions> DefaultGoalDeletions => Set<DefaultGoalDeletions>();
+
     public DbSet<DailyBudgetSetting> DailyBudgets => Set<DailyBudgetSetting>();
 
     public DbSet<DoneBlock> DoneBlocks => Set<DoneBlock>();
@@ -56,6 +58,10 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
         deletedGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
         deletedGoal.HasIndex(item => item.DeletedAt);
+
+        var defaultGoalDeletions = modelBuilder.Entity<DefaultGoalDeletions>();
+        defaultGoalDeletions.HasKey(item => item.OwnerId);
+        defaultGoalDeletions.Property(item => item.Count).IsConcurrencyToken();
 
         // Topics of Knowledge, only ids (TopicsChanged).
         var topic = modelBuilder.Entity<KnownTopic>();

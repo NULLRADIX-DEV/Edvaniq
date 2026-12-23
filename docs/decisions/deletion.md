@@ -114,11 +114,11 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 |---|---|
 | #498 | Flashcards: erzeugte Karten gehen mit ihrem Dokument, Merker für gelöschte Dokumente |
 | #499 | Flashcards: Karten zu gelöschten Themen, eigene Karten nach `deletedTopics`, Merker für gelöschte Themen |
-| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels |
+| #519 | Der Weg über Planning, Content und Knowledge |
 | #522 | Warnung und Frage zu eigenen Karten beim Lernziel. Im Datenschutzhinweis kommt „oder sein Lernziel“ zum Satz über weggefallene Themen dazu. |
 | #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
 | #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden für ein Konto |
-| #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
+| #539 | Planning: Lernziel, Blöcke und Sessions, Merker, Zähler in der ID des Standard-Lernziels |
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
 | #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es nach `deletedTopics`, nicht nach dem Fehlen im Stand. |

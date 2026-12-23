@@ -46,8 +46,8 @@ public sealed class LearningGoal : IOwnedByUser
     // An edit names the state it started from by this time (#517).
     public DateTime ChangedAt => UpdatedAt ?? CreatedAt;
 
-    public static LearningGoal CreateDefault(string ownerId, DateTime createdAt) =>
-        new(DefaultIdFor(ownerId), ownerId, createdAt);
+    public static LearningGoal CreateDefault(string ownerId, DateTime createdAt, int deletions = 0) =>
+        new(DefaultIdFor(ownerId, deletions), ownerId, createdAt);
 
     public static LearningGoal Create(Guid id, string ownerId, LearningGoalFields fields, DateTime createdAt)
     {
@@ -91,10 +91,13 @@ public sealed class LearningGoal : IOwnedByUser
     // A name-based UUID (RFC 9562, version 8) from the user id, so two requests at once insert the same key and only one
     // of them gets through. Anyone who knows the user id can work it out, so it must never guard anything: who sees a
     // goal is up to the owner filter alone.
-    public static Guid DefaultIdFor(string ownerId)
+    // Every deletion gives the user a new one, see DefaultGoalDeletions.
+    public static Guid DefaultIdFor(string ownerId, int deletions = 0)
     {
         ArgumentException.ThrowIfNullOrEmpty(ownerId);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"edvaniq:default-learning-goal:{ownerId}"));
+        ArgumentOutOfRangeException.ThrowIfNegative(deletions);
+        var kind = deletions == 0 ? "default-learning-goal" : $"default-learning-goal-{deletions}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"edvaniq:{kind}:{ownerId}"));
         var bytes = hash.AsSpan(0, 16);
         bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);

@@ -58,6 +58,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", "/planning/learning-goals/default", "changes" },
         { "planning", "POST", "/planning/learning-goals", "changes" },
         { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", "changes" },
+        { "planning", "DELETE", $"/planning/learning-goals/{Guid.Empty}", "changes" },
         { "planning", "PUT", "/planning/daily-budget", "changes" },
         { "planning", "POST", "/planning/examples", "changes" },
 
