@@ -8,12 +8,14 @@ namespace Edvaniq.BuildingBlocks.Web;
 
 // Tokens one service gets for itself to ask another (docs/tokens.md). They carry their own audience, so the normal check
 // of every service and the gateway turns them away with 401: such a token never acts as a user. Only an endpoint that
-// asks for it with RequireInternalClient takes one, and only from the client it names.
+// asks for it with RequireInternalClient takes one, and only from the clients it names.
 public static class InternalTokenExtensions
 {
     public const string Audience = "edvaniq-internal";
 
     public const string Scheme = "Internal";
+
+    private const string ClientClaim = "client_id";
 
     // Call it after AddTokenValidation. Issuer and where the keys come from are read from the Bearer section, only the
     // audience differs. Read from the configuration, not from the Bearer options: those come from the same options
@@ -40,12 +42,12 @@ public static class InternalTokenExtensions
         return builder;
     }
 
-    // Only a token of clientId itself: the internal audience, the client and no user behind it (the subject is the client).
-    public static TBuilder RequireInternalClient<TBuilder>(this TBuilder endpoints, string clientId)
+    // Only a token of one of these clients itself, its subject is the client and no user
+    public static TBuilder RequireInternalClient<TBuilder>(this TBuilder endpoints, string clientId, params string[] otherClientIds)
         where TBuilder : IEndpointConventionBuilder =>
         endpoints.RequireAuthorization(policy => policy
             .AddAuthenticationSchemes(Scheme)
             .RequireAuthenticatedUser()
-            .RequireClaim("client_id", clientId)
-            .RequireClaim(CurrentUser.IdClaim, clientId));
+            .RequireClaim(ClientClaim, [clientId, .. otherClientIds])
+            .RequireAssertion(context => context.User.FindFirst(CurrentUser.IdClaim)?.Value == context.User.FindFirst(ClientClaim)!.Value));
 }

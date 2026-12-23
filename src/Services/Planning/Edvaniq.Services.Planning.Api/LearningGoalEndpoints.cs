@@ -94,10 +94,24 @@ internal static class LearningGoalEndpoints
                     : Results.NotFound())
             .RequireInternalClient(ContentClient);
 
+        // Of all users. A goal that never existed is missing like one that's still there, only a listed one is gone.
+        app.MapGet("/internal/deleted-learning-goals", async (DateTime since, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
+                (await goals.SinceAsync(DateTime.SpecifyKind(since, DateTimeKind.Utc), cancellationToken)).Select(DeletedLearningGoalResponse.From))
+            .RequireInternalClient(ContentClient, KnowledgeClient);
+
         return app;
     }
 
     public const string ContentClient = "content";
+
+    public const string KnowledgeClient = "knowledge";
+}
+
+// Content and Knowledge read this, keep the fields.
+internal sealed record DeletedLearningGoalResponse(Guid Id, string UserId, DateTime DeletedAt, bool DeleteOwnCards)
+{
+    public static DeletedLearningGoalResponse From(DeletedLearningGoal goal) =>
+        new(goal.LearningGoalId, goal.OwnerId, goal.DeletedAt, goal.DeleteOwnCards);
 }
 
 // Content reads this (PlanningLearningGoals), keep the fields.
