@@ -11,6 +11,21 @@
 @* Reloading or closing the page would throw away a ticked answer not checked yet, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unchecked" />
 
+@if (reported is { } result)
+{
+    <section class="quiz-reported" aria-labelledby="quiz-reported-heading">
+        <h2 id="quiz-reported-heading" tabindex="-1" @ref="reportedHeading">@(result == CallResult.Ok ? FeedbackTexts.Report.QuestionDone : FeedbackTexts.Report.QuestionGone)</h2>
+        @if (result == CallResult.Ok)
+        {
+            <p>@FeedbackTexts.Report.QuestionDoneHint</p>
+        }
+    </section>
+
+    @Next
+
+    return;
+}
+
 @* Question, options and explanation are Markdown from the AI, shown through SafeMarkdown: never as HTML. *@
 <form class="quiz-form" @onsubmit="SubmitAsync" novalidate>
     <fieldset class="quiz-question" disabled="@(graded is not null)" aria-describedby="@(Question.IsMultipleChoice ? "quiz-several" : null)">
@@ -73,7 +88,10 @@
 
     @* Label and hint stand from the start, they give nothing away. The source comes with the feedback: its page and
        passage often hold the answer. *@
-    <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(sourceOrigin)" FromDemo="DocumentOrigins.IsDemo(sourceOrigin)" />
+    <div class="quiz-note">
+        <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(sourceOrigin)" FromDemo="DocumentOrigins.IsDemo(sourceOrigin)" />
+        <ReportButton @key="(Question.Id, Round)" Kind="ReportKind.Question" Send="ReportAsync" OnReported="ReportedAsync" />
+    </div>
 
     @* Always there, so a screen reader announces each hint. *@
     <div role="alert">
@@ -144,7 +162,11 @@
         <AnswerProgress TopicId="TopicId" AnswerId="graded.Id" />
     </section>
 
-    @Next
+    @* Gone while a report is on its way, or its answer would meet the next question *@
+    @if (!reporting)
+    {
+        @Next
+    }
 }
 
 @code {
@@ -190,6 +212,10 @@
     [Parameter]
     public EventCallback OnGone { get; set; }
 
+    // #475: reported, or gone when the user tried to. Next then leads on without an answer.
+    [Parameter]
+    public EventCallback OnReported { get; set; }
+
     // The caller's way on, below the feedback.
     [Parameter]
     public RenderFragment? Next { get; set; }
@@ -221,6 +247,13 @@
     private CallProblem? answerTrace;
     private GradedAnswer? graded;
 
+    // How the report ended, Ok or NotFound. The question is out of view from then on.
+    private CallResult? reported;
+    private bool reporting;
+    private Task answerCall = Task.CompletedTask;
+
+    private ElementReference reportedHeading;
+    private bool focusReported;
     private ElementReference questionLegend;
     private ElementReference feedbackHeading;
     private bool focusQuestion;
@@ -231,7 +264,7 @@
 
     private bool IsTicked(int option) => graded is not null ? graded.Chosen.Contains(option) : ticked.Contains(option);
 
-    private bool Unchecked => graded is null && (selected is not null || ticked.Count > 0);
+    private bool Unchecked => graded is null && reported is null && (selected is not null || ticked.Count > 0);
 
     private MarkdownText RightOption =>
         graded!.Answer < Question.Options.Count ? Question.Options[graded.Answer] : default;
@@ -258,6 +291,7 @@
         answerMessage = null;
         answerTrace = null;
         graded = null;
+        reported = null;
         signedOut = false;
         sourceOrigin = null;
         spentMs = 0;
@@ -272,7 +306,7 @@
         }
 
         focusQuestion = FocusOnShow;
-        focusFeedback = false;
+        focusFeedback = focusReported = false;
         _ =LoadOriginAsync(Question);
     }
 
@@ -280,10 +314,15 @@
     {
         var question = focusQuestion;
         var feedback = focusFeedback;
-        focusQuestion = focusFeedback = false;
+        var report = focusReported;
+        focusQuestion = focusFeedback = focusReported = false;
         try
         {
-            if (feedback)
+            if (report)
+            {
+                await reportedHeading.FocusAsync();
+            }
+            else if (feedback)
             {
                 await feedbackHeading.FocusAsync();
             }
@@ -355,7 +394,7 @@
     // retry after a lost answer or another tab, the server answers with the stored grade.
     private async Task SubmitAsync()
     {
-        if (answering || graded is not null)
+        if (answering || reporting || graded is not null)
         {
             return;
         }
@@ -387,7 +426,7 @@
     // Counts as a wrong answer, with the time measured like one. Whatever is ticked doesn't count then.
     private async Task RevealAsync()
     {
-        if (answering || graded is not null)
+        if (answering || reporting || graded is not null)
         {
             return;
         }
@@ -395,7 +434,33 @@
         await SendAsync((attemptId, ms) => Quiz.RevealAsync(attemptId, ms, life.Token), reveal: true);
     }
 
-    private async Task SendAsync(Func<Guid, int, Task<CallOutcome<GradedAnswer>>> send, bool reveal)
+    // An answer still on its way comes first, it belongs to this question
+    private async Task<CallOutcome<bool>> ReportAsync(ReportReason? reason)
+    {
+        reporting = true;
+        StateHasChanged();
+        try
+        {
+            await answerCall;
+            return await Quiz.FlagAsync(Question.QuestionId, reason, life.Token);
+        }
+        finally
+        {
+            reporting = false;
+            StateHasChanged();
+        }
+    }
+
+    private Task ReportedAsync(CallResult result)
+    {
+        reported = result;
+        focusReported = true;
+        return OnReported.InvokeAsync();
+    }
+
+    private Task SendAsync(Func<Guid, int, Task<CallOutcome<GradedAnswer>>> send, bool reveal) => answerCall = AnswerAsync(send, reveal);
+
+    private async Task AnswerAsync(Func<Guid, int, Task<CallOutcome<GradedAnswer>>> send, bool reveal)
     {
         responseTimeMs ??= SpentMs();
         answering = true;
@@ -453,7 +518,7 @@
     // the user checks it once more.
     public void Dispose()
     {
-        if (graded is null && (signedOut || Services.GetService<SessionWatch>() is { Ended: true }))
+        if (graded is null && reported is null && (signedOut || Services.GetService<SessionWatch>() is { Ended: true }))
         {
             var draft = new QuestionDraft(Question, SpentMs(), selected, responseTimeMs, [.. ticked]);
             Draft?.Keep(draft);
