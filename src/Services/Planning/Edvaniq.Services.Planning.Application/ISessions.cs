@@ -19,6 +19,9 @@ public interface ISessions
     // Every session of the user on the block, running or ended (#403).
     Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken);
 
+    // The reviews of the goal on that day the user is past, one entry per session, bonus reviews left out (#459).
+    Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken);
+
     // False when the user has an active session already, the database lets only one through.
     Task<bool> TryAddAsync(Session session, CancellationToken cancellationToken);
 

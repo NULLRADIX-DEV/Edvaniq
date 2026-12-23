@@ -154,6 +154,86 @@ public sealed class SessionStartsTests
         Assert.Equal(first.Review!.CardTopicIds, again.Review.CardTopicIds);
     }
 
+    // #459: the first block takes the review of the goal, the next one goes straight on
+    [Theory]
+    [InlineData(BlockKind.Learn, BlockKind.Review)]
+    [InlineData(BlockKind.Review, BlockKind.Learn)]
+    public async Task ReviewedInOneBlock_IsNotAskedForAgainInAnother(BlockKind first, BlockKind second)
+    {
+        var world = WorldWithCards();
+        await ReviewInAsync(world, first);
+
+        var start = await StartFirstAsync(world, second);
+
+        Assert.Equal((0, 0, 0), (start.Session!.Review!.CardLimit, start.Session.Review.Minutes, world.ReviewCalls.Count));
+    }
+
+    [Fact]
+    public async Task LeftWithinTheReview_LeavesTheTimeToTheNextBlock()
+    {
+        var world = WorldWithCards();
+        var left = (await StartFirstAsync(world, BlockKind.Learn)).Session!;
+        left.Abort(Now.AddMinutes(1));
+        sessions.Others.Add(left);
+
+        var start = await StartFirstAsync(world, BlockKind.Review);
+
+        Assert.Equal((10, 5), (start.Session!.Review!.CardLimit, start.Session.Review.Minutes));
+    }
+
+    [Fact]
+    public async Task BonusReviewAndAnotherGoal_TakeNothingFromTheReview()
+    {
+        var world = WorldWithCards();
+        sessions.Others.Add(Passed(SessionOn(Topic), 10));
+        sessions.Others.Add(Passed(OnBlock(world.AddGoal("Frei"), Guid.NewGuid(), new DateOnly(2026, 11, 16)), 10));
+
+        Assert.Equal(10, (await StartFirstAsync(world, BlockKind.Review)).Session!.Review!.CardLimit);
+    }
+
+    // 04:00 in Berlin is 03:00 UTC in November
+    [Theory]
+    [InlineData(2, 59, 0)]
+    [InlineData(3, 0, 10)]
+    public async Task ReviewOfTheDayBefore_CountsUntilFourInTheMorning(int hour, int minute, int cards)
+    {
+        var world = WorldWithCards();
+        world.Now = new DateTime(2026, 11, 17, hour, minute, 0, DateTimeKind.Utc);
+        sessions.Others.Add(Passed(OnBlock(PlanWorld.DefaultGoal, Guid.NewGuid(), new DateOnly(2026, 11, 16)), 10));
+
+        Assert.Equal(cards, (await StartFirstAsync(world, BlockKind.Review)).Session!.Review!.CardLimit);
+    }
+
+    [Fact]
+    public async Task BrokenOffWithinTheReview_IsEmptyOnceAnotherBlockTookTheTime()
+    {
+        var world = WorldWithCards();
+        var first = (await StartFirstAsync(world, BlockKind.Review)).Session!;
+        first.Abort(Now.AddMinutes(1));
+        sessions.Aborted = first;
+        await ReviewInAsync(world, BlockKind.Learn);
+
+        var again = (await StartFirstAsync(world, BlockKind.Review)).Session!;
+
+        Assert.Equal((first.BlockId, 0), (again.BlockId, again.Review!.CardLimit));
+    }
+
+    // the cards rated in the session before come off the limit
+    [Fact]
+    public async Task BlockStartedAgain_NamesTheSessionsBefore()
+    {
+        var world = WorldWithCards();
+        List<Guid> expected = [];
+        for (var start = 0; start < Review.MaxSessions + 2; start++)
+        {
+            var session = (await StartFirstAsync(world, BlockKind.Review)).Session!;
+            expected.Add(session.Id);
+            Assert.Equal(expected.TakeLast(Review.MaxSessions), session.Review!.SessionIds);
+            session.Abort(Now.AddMinutes(1));
+            sessions.Aborted = session;
+        }
+    }
+
     [Fact]
     public async Task BonusReview_HasItsOwnTenMinutes()
     {
@@ -167,6 +247,27 @@ public sealed class SessionStartsTests
         var world = new PlanWorld { Now = Now };
         world.Due = new([new(world.AddTopic(PlanWorld.DefaultGoal), 50, 0)], 10);
         return world;
+    }
+
+    // starts the block and leaves it past the review
+    private async Task ReviewInAsync(PlanWorld world, BlockKind kind)
+    {
+        var session = (await StartFirstAsync(world, kind)).Session!;
+        Assert.Equal(5, session.Review!.Minutes);
+        session.Advance(1, Now.AddMinutes(5));
+        session.Abort(Now.AddMinutes(6));
+        sessions.Others.Add(session);
+        world.ReviewCalls.Clear();
+    }
+
+    private static Session OnBlock(Guid goal, Guid block, DateOnly day) =>
+        Session.Start(Guid.NewGuid(), PlanWorld.Owner, goal, day, new DayBlock(block, goal, new Block(Topic, 10, BlockKind.Review), false), Now);
+
+    private static Session Passed(Session session, int cards)
+    {
+        session.Attach(Review.Create(session.Id, session.OwnerId, 10, new ReviewContent(cards, [Topic], [], []), ReviewSources.None));
+        session.Advance(1, Now);
+        return session;
     }
 
     private async Task<SessionStart> StartFirstAsync(PlanWorld world, BlockKind kind)
@@ -210,6 +311,9 @@ public sealed class SessionStartsTests
 
         public Session? Aborted { get; set; }
 
+        // stored like in the database, by day and goal
+        public List<Session> Others { get; } = [];
+
         public Queue<Session> Winners { get; } = new();
 
         public int Adds { get; private set; }
@@ -227,6 +331,14 @@ public sealed class SessionStartsTests
             Task.FromResult<IReadOnlyList<Session>>(Active is null ? [] : [Active]);
 
         public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<ReviewedBlock>>(
+            [
+                .. Others
+                    .Where(session => session.StudyDay == studyDay && session.LearningGoalId == learningGoalId && !session.IsBonus && session.CurrentStep > 0)
+                    .Select(session => new ReviewedBlock(session.BlockId, session.Review!.Minutes)),
+            ]);
 
         public Task<bool> TryAddAsync(Session session, CancellationToken cancellationToken)
         {
