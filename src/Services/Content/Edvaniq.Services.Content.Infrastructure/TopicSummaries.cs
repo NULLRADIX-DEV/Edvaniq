@@ -3,13 +3,14 @@ using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.Infrastructure;
 
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them. Knowledge decides
 // whether the topic is the user's, its sections only count where they are the user's sections here.
-internal sealed class TopicSummaries(
-    ContentDbContext db, ITopicMaterial material, ICurrentUser currentUser, TimeProvider time) : ITopicSummaries
+internal sealed partial class TopicSummaries(
+    ContentDbContext db, ITopicMaterial material, ICurrentUser currentUser, TimeProvider time, ILogger<TopicSummaries> logger) : ITopicSummaries
 {
     // The demo needs no AI, it goes on while the AI is paused or out of budget (#413).
     private static SummaryRequestResult? Refused(AiState ai, bool allDemo) => allDemo ? null : ai switch
@@ -90,6 +91,27 @@ internal sealed class TopicSummaries(
 
         return (SummaryRequestResult.Created, await ViewAsync(summary, cancellationToken));
     }
+
+    // One update, so of two flags at once only the first one writes and logs
+    public async Task<bool> FlagAsync(Guid topicId, SummaryLength length, ReportReason? reason, CancellationToken cancellationToken)
+    {
+        var ready = db.TopicSummaries.Where(
+            summary => summary.TopicId == topicId && summary.Length == length && summary.Status == SummaryStatus.Ready);
+        var now = time.GetUtcNow().UtcDateTime;
+        if (await ready.Where(summary => summary.FlaggedAt == null).ExecuteUpdateAsync(
+            update => update.SetProperty(summary => summary.FlaggedAt, now).SetProperty(summary => summary.ReportReason, reason),
+            cancellationToken) > 0)
+        {
+            LogReceived();
+            return true;
+        }
+
+        return await ready.AnyAsync(cancellationToken);
+    }
+
+    // Tells the team to look, so it names neither the summary nor the user
+    [LoggerMessage(EventId = 34200, EventName = "ReportReceived", Level = LogLevel.Information, Message = "A summary was reported")]
+    private partial void LogReceived();
 
     private Task<TopicSummary?> LoadAsync(Guid topicId, SummaryLength length, CancellationToken cancellationToken) =>
         db.TopicSummaries.Include(summary => summary.Sections)

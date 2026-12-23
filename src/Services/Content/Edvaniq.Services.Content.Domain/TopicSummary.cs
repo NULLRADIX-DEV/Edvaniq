@@ -57,6 +57,11 @@ public sealed class TopicSummary : IOwnedByUser
 
     public DateTime? NextAttemptAt { get; private set; }
 
+    // Set when its user flags it (#474), the text stays hidden until the team is done
+    public DateTime? FlaggedAt { get; private set; }
+
+    public ReportReason? ReportReason { get; private set; }
+
     // The material, in the order of the prompt.
     public IReadOnlyList<TopicSummarySection> Sections => sections;
 

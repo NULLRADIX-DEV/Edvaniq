@@ -195,6 +195,10 @@ public static class FeedbackTexts
 
         public const string TryAgain = "Noch einmal";
 
+        public const string Flagged = "Du hast diese Zusammenfassung gemeldet.";
+
+        public const string FlaggedHint = "Wir prüfen sie. Bis dahin blenden wir sie aus.";
+
         public const string LoadFailed = "Die Zusammenfassung ließ sich gerade nicht laden.";
 
         public const string TopicGone = "Dieses Thema gibt es nicht oder nicht mehr.";

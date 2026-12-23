@@ -871,6 +871,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<DateTime?>("FlaggedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<Guid?>("LearningGoalId")
                         .HasColumnType("char(36)");
 
@@ -898,6 +901,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
 
                     b.Property<DateTime?>("ReadyAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReportReason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
 
                     b.Property<string>("Status")
                         .IsRequired()

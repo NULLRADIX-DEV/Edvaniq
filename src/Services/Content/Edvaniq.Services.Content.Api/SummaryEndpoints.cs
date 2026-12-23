@@ -64,6 +64,22 @@ internal static class SummaryEndpoints
             }
         });
 
+        summaries.MapPost("/{length}/flag", async (
+            Guid topicId, string length, FlagRequest? request, ITopicSummaries summaries, CancellationToken cancellationToken) =>
+        {
+            if (LengthOf(length) is not { } parsed)
+            {
+                return UnknownLength();
+            }
+
+            if (!FlagRequest.TryGetReason(request, out var reason))
+            {
+                return FlagRequest.Invalid();
+            }
+
+            return await summaries.FlagAsync(topicId, parsed, reason, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        });
+
         return app;
     }
 
@@ -79,8 +95,7 @@ internal static class SummaryEndpoints
         new Dictionary<string, string[]> { ["length"] = ["Die Länge ist short, standard oder detailed."] });
 }
 
-// Status is pending, ready or failed. Text, model and prompt version come once it is ready, a failed one names its
-// reason on the fixed list of #283, code and text. AiGenerated is always true, the client labels the text with it.
+// Status is pending, ready, failed or flagged, the text only comes with a ready one
 internal sealed record SummaryResponse(
     Guid TopicId,
     string Length,
@@ -98,6 +113,23 @@ internal sealed record SummaryResponse(
     public static SummaryResponse From(SummaryView view)
     {
         var summary = view.Summary;
+        if (summary.FlaggedAt is not null)
+        {
+            return new(
+                summary.TopicId,
+                summary.Length.ToString().ToLowerInvariant(),
+                "flagged",
+                Text: null,
+                FailureCode: null,
+                FailureReason: null,
+                AiGenerated: true,
+                Model: null,
+                PromptVersion: null,
+                summary.CreatedAt,
+                summary.ReadyAt,
+                Sources: []);
+        }
+
         return new(
             summary.TopicId,
             summary.Length.ToString().ToLowerInvariant(),
