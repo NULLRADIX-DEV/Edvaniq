@@ -39,7 +39,7 @@ public static class StudyPlanner
         Validate(topics);
 
         var weighted = topics
-            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank))
+            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday))
             .Where(topic => topic.Weight > 0)
             .OrderByDescending(topic => topic.Weight)
             .ThenBy(topic => topic.Rank)
@@ -69,7 +69,8 @@ public static class StudyPlanner
         }
 
         var finalPhase = examDay is null ? 0 : FinalPhaseDays(days.Count);
-        var anyIntroduced = weighted.Any(topic => !topic.IsNew);
+        // a topic introduced today doesn't change the rest of the day
+        var anyIntroduced = weighted.Any(topic => !topic.IsNew && !(topic.IntroducedToday && days[0] == today));
         if (!anyIntroduced && finalPhase == days.Count)
         {
             // with nothing to repeat yet, new topics right before the exam beat an empty plan
@@ -80,7 +81,7 @@ public static class StudyPlanner
         var hasReview = days.Select((_, i) => anyIntroduced || i > 0).ToList();
         var learnMinutes = dayMinutes.Select((minutes, i) => minutes - (hasReview[i] ? ReviewMinutes(minutes) : 0)).ToList();
 
-        // Without a review block to take them, the minutes of day 0 that don't fill a step go to the heaviest topic.
+        // without a review to take them, the minutes beside the steps go to the first topic
         var leftOnDayZero = hasReview[0] ? 0 : learnMinutes[0] % Step;
         learnMinutes[0] -= leftOnDayZero;
 
@@ -91,15 +92,15 @@ public static class StudyPlanner
             learnMinutes.Sum(minutes => (long)minutes) + leftOnDayZero,
             newCanLearn: beforeMinutes > 0 || leftOnDayZero > 0);
         var learnWeights = weighted.Select((topic, i) => shortened[i] ? 0 : topic.Weight).ToList();
-        var heaviest = learnWeights.FindIndex(weight => weight > 0);
+        var first = InMaterialOrder(weighted).First(i => learnWeights[i] > 0);
 
         var before = Share(beforeMinutes, learnWeights);
-        var inFinal = weighted.Select((topic, i) => !topic.IsNew || before[i] > 0 || (i == heaviest && leftOnDayZero > 0)).ToList();
+        var inFinal = weighted.Select((topic, i) => !topic.IsNew || before[i] > 0 || (i == first && leftOnDayZero > 0)).ToList();
         var final = Share(
             learnMinutes.Skip(firstFinal).Sum(minutes => (long)minutes),
             learnWeights.Select((weight, i) => inFinal[i] ? weight : 0).ToList());
 
-        var plan = Fill(days, dayMinutes, weighted, hasReview, learnMinutes, leftOnDayZero, heaviest, firstFinal, before, final);
+        var plan = Fill(today, days, dayMinutes, weighted, hasReview, learnMinutes, leftOnDayZero, first, firstFinal, before, final);
         return plan with
         {
             Shortened = [.. weighted.Where((_, i) => shortened[i]).Select(topic => topic.TopicId).Order()],
@@ -206,13 +207,14 @@ public static class StudyPlanner
     }
 
     private static StudyPlan Fill(
+        DateOnly today,
         List<DateOnly> days,
         List<int> dayMinutes,
         List<Weighted> topics,
         List<bool> hasReview,
         List<int> learnMinutes,
         int leftOnDayZero,
-        int heaviest,
+        int first,
         int firstFinal,
         long[] before,
         long[] final)
@@ -221,6 +223,7 @@ public static class StudyPlanner
         var reviews = new int[topics.Count];
         var open = before.ToArray();
         var plan = new List<DayPlan>();
+        IReadOnlyList<Block> candidates = [];
         for (var d = 0; d < days.Count; d++)
         {
             var quotas = d < firstFinal ? before : final;
@@ -237,8 +240,30 @@ public static class StudyPlanner
                 blocks.Add(new Block(topics[next].TopicId, dayMinutes[d] - learnMinutes[d], BlockKind.Review));
             }
 
-            var dayLeft = (long)learnMinutes[d];
             var learned = new List<int>();
+            if (days[d] == today)
+            {
+                candidates = [.. blocks, .. LearnCandidates(topics, open, quotas, learnMinutes[0], leftOnDayZero, first)];
+                blocks = PickToday(topics, candidates, dayMinutes[0], today);
+                var loose = leftOnDayZero;
+                foreach (var block in blocks.Where(block => block.Kind == BlockKind.Learn))
+                {
+                    var i = topics.FindIndex(topic => topic.TopicId == block.TopicId);
+                    var beside = Math.Min(loose, block.Minutes % Step);
+                    loose -= beside;
+                    open[i] = Math.Max(0, open[i] - (block.Minutes - beside));
+                    introduced[i] = true;
+                }
+
+                if (blocks.Count > 0)
+                {
+                    plan.Add(new DayPlan(today, blocks));
+                }
+
+                continue;
+            }
+
+            var dayLeft = (long)learnMinutes[d];
             while (dayLeft > 0)
             {
                 var next = MostOpen(open, quotas);
@@ -256,8 +281,8 @@ public static class StudyPlanner
 
             if (d == 0 && leftOnDayZero > 0)
             {
-                blocks.Add(new Block(topics[heaviest].TopicId, leftOnDayZero));
-                learned.Add(heaviest);
+                blocks.Add(new Block(topics[first].TopicId, leftOnDayZero));
+                learned.Add(first);
             }
 
             // Introduced once its first learn block is done, so it can come up for review from the next day on.
@@ -269,8 +294,80 @@ public static class StudyPlanner
             }
         }
 
-        return new StudyPlan(plan);
+        return new StudyPlan(plan) { Candidates = candidates };
     }
+
+    // a block for every topic with open time, then more by weight until the day could be full
+    private static List<Block> LearnCandidates(List<Weighted> topics, long[] open, long[] quotas, int minutes, int loose, int first)
+    {
+        var rest = open.ToArray();
+        var parts = topics.Select(_ => new List<int>()).ToList();
+        var sum = 0L;
+        void Add(int i, long most)
+        {
+            var part = (int)Math.Min(BlockMinutes, Math.Min(rest[i], most));
+            parts[i].Add(part);
+            rest[i] -= part;
+            sum += part;
+        }
+
+        if (minutes > 0)
+        {
+            for (var i = 0; i < topics.Count; i++)
+            {
+                // a weakness whose share rounds to nothing would leave its place to a new topic
+                if (rest[i] == 0 && topics[i].IsWeakness && !topics[i].IsNew)
+                {
+                    rest[i] = Step;
+                }
+
+                if (rest[i] > 0)
+                {
+                    Add(i, BlockMinutes);
+                }
+            }
+
+            while (sum < minutes && MostOpen(rest, quotas) is >= 0 and var next)
+            {
+                Add(next, minutes - sum);
+            }
+        }
+
+        if (loose > 0)
+        {
+            AddLoose(parts[first], loose);
+        }
+
+        return [.. InMaterialOrder(topics).SelectMany(i => parts[i].Select(part => new Block(topics[i].TopicId, part)))];
+    }
+
+    // into the first block, a full one gives a step back: 15 and 2 become 12 and 5
+    private static void AddLoose(List<int> parts, int loose)
+    {
+        if (parts.Count == 0)
+        {
+            parts.Add(loose);
+            return;
+        }
+
+        parts[0] += loose;
+        if (parts[0] > BlockMinutes)
+        {
+            parts[0] -= Step;
+            parts.Insert(1, Step);
+        }
+    }
+
+    private static List<Block> PickToday(List<Weighted> topics, IReadOnlyList<Block> candidates, int minutes, DateOnly today)
+    {
+        var standings = topics.ToDictionary(
+            topic => topic.TopicId,
+            topic => new TopicStanding(topic.Mastery, topic.IsNew ? TopicState.New : topic.IsWeakness ? TopicState.Weakness : TopicState.Building));
+        return [.. TodayPick.Of([new GoalCandidates(new GoalDay(Guid.Empty, candidates, minutes), ExamDay: null)], standings, minutes, today).Select(entry => entry.Block)];
+    }
+
+    private static IEnumerable<int> InMaterialOrder(List<Weighted> topics) =>
+        Enumerable.Range(0, topics.Count).OrderBy(i => topics[i].Rank).ThenBy(i => topics[i].TopicId);
 
     // The introduced topic with the fewest review blocks so far, the heavier one on a tie (topics come sorted).
     private static int NextReview(bool[] introduced, int[] reviews)
@@ -307,5 +404,5 @@ public static class StudyPlanner
         return best;
     }
 
-    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank);
+    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank, int Mastery, bool IntroducedToday);
 }

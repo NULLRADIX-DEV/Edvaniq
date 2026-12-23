@@ -48,22 +48,25 @@ public sealed class TodayPlans(
             (mastery, ready, due) = (await masteryCall, await poolsCall, await cardsCall);
         }
 
+        var now = time.GetUtcNow().UtcDateTime;
+        var studyDay = TodayPlanner.TodayOf(now);
+        var done = await doneBlocks.OnAsync(studyDay, cancellationToken);
+        goals = [.. goals.Select(goal => goal with { IntroducedToday = DayBlocks.IntroducedToday(goal.LearningGoalId, studyDay, done) })];
+
         var budget = await budgets.ForUserAsync(owner, cancellationToken);
         var standings = mastery ?? new Dictionary<Guid, TopicStanding>();
-        var week = GoalsPlanner.Week(goals, standings, budget, time.GetUtcNow().UtcDateTime, ready);
-        var studyDay = week.Plan.StudyDay;
+        var week = GoalsPlanner.Week(goals, standings, budget, now, ready);
 
         // topics that can be learned today, a started block on any other one is dropped
         var usable = TopicsOf(goals.Where(goal => !(goal.ExamDay <= studyDay)), ready);
-        var done = await doneBlocks.OnAsync(studyDay, cancellationToken);
         var started = (await startedBlocks.OnAsync(studyDay, cancellationToken))
             .Where(block => usable.GetValueOrDefault(block.Block.TopicId) == block.LearningGoalId)
             .ToList();
 
         List<WeekDayBlocks> days =
         [
-            .. week.Days.Select((day, index) => new WeekDayBlocks(
-                day.StudyDay, DayBlocks.Of(owner, day, index == 0 ? done : [], index == 0 ? started : [], budget.MinutesOn(day.StudyDay)))),
+            new WeekDayBlocks(studyDay, DayBlocks.Today(owner, studyDay, week.Today, standings, done, started, budget.MinutesOn(studyDay))),
+            .. week.Days.Skip(1).Select(day => new WeekDayBlocks(day.StudyDay, DayBlocks.Of(owner, day))),
         ];
 
         // the bonus is voluntary and stays possible on the exam day
