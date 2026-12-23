@@ -11,6 +11,11 @@ internal sealed class FlaggedQuestions(AssessmentDbContext db) : IFlaggedQuestio
     public Task<Question?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Questions.FirstOrDefaultAsync(question => question.Id == id, cancellationToken);
 
+    public Task<DateTime?> LastReleaseAsync(Guid id, CancellationToken cancellationToken) =>
+        db.ReportDecisions
+            .Where(decision => decision.ItemId == id && decision.Verdict == ReportVerdict.Released)
+            .MaxAsync(decision => (DateTime?)decision.DecidedAt, cancellationToken);
+
     // FlaggedAt is a concurrency token, the losing flag rolls back with its outbox row
     public async Task<bool> SaveAsync(CancellationToken cancellationToken)
     {

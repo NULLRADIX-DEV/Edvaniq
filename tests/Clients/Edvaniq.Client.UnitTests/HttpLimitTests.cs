@@ -41,6 +41,7 @@ public sealed class HttpLimitTests
         ["terms"] = async http => Of(await new HttpTopicDirectory(http).TermsAsync(Id)),
         ["topic new"] = async http => Of(await new HttpTopicEntries(http).AddAsync(Id, "Photosynthese")),
         ["topic name"] = async http => Of(await new HttpTopicEntries(http).RenameAsync(Id, "Photosynthese")),
+        ["card"] = async http => Of(await new HttpCards(http).SaveAnswerAsync(Id)),
         ["summary"] = async http => Of(await new HttpTopicSummaries(http).GetAsync(Id, SummaryLength.Standard)),
     };
 

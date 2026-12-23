@@ -35,6 +35,12 @@ public sealed class CoreViewTests(WebShell shell)
             await SeeAsync(page, ".source-window");
         }
         ),
+        ["cards with an open one"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, async page =>
+        {
+            await page.Locator(".card-front button").First.PressAsync("Enter");
+            await SeeAsync(page, ".card-answer .source");
+        }
+        ),
         ["question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => SeeAsync(page, "legend")),
         ["answered question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => AnswerAsync(page, 0)),
         ["card"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), page => SeeAsync(page, ".card-reveal")),

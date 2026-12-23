@@ -5,12 +5,30 @@ namespace Edvaniq.Client.UnitTests;
 // Answers from what the test set up and remembers what it was asked
 internal sealed class FakeCards : ICards
 {
+    private readonly Queue<CallOutcome<SavedCard>> answers = new();
     private readonly Queue<CallOutcome<CardPage>> pages = new();
     private readonly Queue<CallOutcome<IReadOnlyList<TopicCardCount>>> counts = new();
+
+    public List<Guid> Saved { get; } = [];
+
+    // Holds saving back until set
+    public TaskCompletionSource? Gate { get; init; }
+
+    public CancellationToken LastToken { get; private set; }
+
+    // Every card after these is new
+    public FakeCards Answer(CallOutcome<SavedCard> outcome)
+    {
+        answers.Enqueue(outcome);
+        return this;
+    }
 
     public List<(Guid TopicId, string? Origin, string? Cursor)> PagesAsked { get; } = [];
 
     public List<(Guid CardId, ReportReason? Reason)> Flagged { get; } = [];
+
+    // What every report brings back
+    public CallResult FlagResult { get; set; } = CallResult.Ok;
 
     // The last one repeats
     public FakeCards Counts(params TopicCardCount[] topics) => Counts(CallOutcome<IReadOnlyList<TopicCardCount>>.Ok(topics));
@@ -80,6 +98,18 @@ internal sealed class FakeCards : ICards
         return reviews.Count > 0 ? reviews.Dequeue() : CallOutcome<ReviewedCard>.Ok(new ReviewedCard(review.Rating, review.Number + 1));
     }
 
+    public async Task<CallOutcome<SavedCard>> SaveAnswerAsync(Guid answerId, CancellationToken cancellationToken = default)
+    {
+        Saved.Add(answerId);
+        LastToken = cancellationToken;
+        if (Gate is not null)
+        {
+            await Gate.Task;
+        }
+
+        return answers.Count > 0 ? answers.Dequeue() : CallOutcome<SavedCard>.Ok(new SavedCard());
+    }
+
     public Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(counts.Count > 1 ? counts.Dequeue()
             : counts.Count == 1 ? counts.Peek()
@@ -95,6 +125,6 @@ internal sealed class FakeCards : ICards
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)
     {
         Flagged.Add((cardId, reason));
-        return Task.FromResult(CallOutcome<bool>.Ok(true));
+        return Task.FromResult(new CallOutcome<bool>(FlagResult));
     }
 }

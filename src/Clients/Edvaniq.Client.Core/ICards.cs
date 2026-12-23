@@ -3,6 +3,9 @@ namespace Edvaniq.Client.Core;
 // Flashcards the user keeps, stored in Flashcards
 public interface ICards
 {
+    // Rejected comes with the reason in Value.Refusal, NotFound is an answer or question that's gone
+    Task<CallOutcome<SavedCard>> SaveAnswerAsync(Guid answerId, CancellationToken cancellationToken = default);
+
     // Only topics with cards, also ones Knowledge no longer has
     Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default);
 
@@ -82,4 +85,17 @@ public sealed record CardText(string? Plain, IReadOnlyList<MarkdownText> Parts)
     // One right answer per line, Markdown would run them together
     public static CardText Answers(string text) =>
         new(null, [.. text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(line => (MarkdownText)line)]);
+}
+
+public sealed record SavedCard(bool AlreadySaved = false, CardRefusal Refusal = CardRefusal.None);
+
+// The code of a 409 from Flashcards, Other is one the client doesn't know
+public enum CardRefusal
+{
+    None,
+    NotWrong,
+    Flagged,
+    TooLong,
+    Removed,
+    Other,
 }

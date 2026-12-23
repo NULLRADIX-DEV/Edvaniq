@@ -10,6 +10,7 @@ public sealed class FocusTests(WebShell shell)
         { "/lernziele", "**/api/planning/learning-goals" },
         { "/themen", "**/api/content/documents" },
         { "/themen/verzeichnis", "**/api/content/documents" },
+        { "/karten", "**/api/flashcards/cards/counts" },
         { "/einstellungen", "**/api/planning/daily-budget" },
         { "/", "**/api/planning/plan/today" },
         { "/plan", "**/api/planning/plan/week" },
@@ -26,6 +27,11 @@ public sealed class FocusTests(WebShell shell)
             if (path == "/themen/verzeichnis")
             {
                 await TopicDirectoryPageTests.AnswerAsync(browser);
+            }
+
+            if (path == "/karten")
+            {
+                await CardListPageTests.AnswerAsync(browser);
             }
 
             await browser.RouteAsync(request, async route =>
