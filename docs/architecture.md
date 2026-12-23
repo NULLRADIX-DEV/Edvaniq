@@ -391,7 +391,7 @@ Planning, Assessment, Flashcards und LearningEngine übernehmen den Stand gleich
 
 Eine Karte legt der Nutzer mit `POST /cards` zu einem seiner Themen an. Ob das Thema ihm gehört, fragt Flashcards bei Knowledge nach (`GET /topics/{id}`), mit dem Token des Nutzers. Ein fremdes oder unbekanntes Thema ergibt 404, ein ausgeblendetes 409. Antwortet Knowledge nicht, kommt 503, und gespeichert wird nichts. Auf `TopicsChanged` allein verlässt sich Flashcards dabei nicht, weil es Themen von vor seinem Start daraus nicht unbedingt kennt.
 
-Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). Es gilt immer der neuere Stand: Ein älteres `TopicsChanged` ändert ein so gemerktes Thema nicht, und eine Antwort, die ein neueres Ereignis überholt hat, holt ein entferntes Thema nicht zurück. Verschwindet ein Thema später oder blendet der Nutzer es aus, bleiben seine eigenen Karten samt Verlauf erhalten, pausieren aber. Kommt das Thema zurück, geht es mit ihrem alten Verlauf weiter. Mit `UserDeleted` gehen sie wie alles andere.
+Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). Es gilt immer der neuere Stand: Ein älteres `TopicsChanged` ändert ein so gemerktes Thema nicht, und eine Antwort, die ein neueres Ereignis überholt hat, holt ein entferntes Thema nicht zurück. Was mit den Karten passiert, wenn ein Thema verschwindet, steht unter [Karten und Themen](#karten-und-themen). Mit `UserDeleted` gehen sie wie alles andere.
 
 Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im selben Speichern. Jede wird für sich gelernt, die gemeinsame `PairId` hält fest, dass sie zusammengehören.
 
@@ -440,6 +440,20 @@ Je Nutzer und Frage gibt es höchstens eine Karte, dafür sorgt ein eindeutiger 
 Assessment merkt sich beim Abholen, dass die Frage gespeichert ist. Scheitert Flashcards erst danach, gilt sie dort als gespeichert, obwohl es noch keine Karte gibt. Ein neuer Versuch legt sie an.
 
 Mit `DocumentDeleted` geht eine solche Karte wie eine erzeugte samt Verlauf. Wird das Dokument gelöscht, während die Karte entsteht, bleibt keine übrig. Kennt Flashcards das Thema nicht oder ist es ausgeblendet, pausiert die Karte.
+
+## Karten und Themen
+
+Karten hängen an der `topicId`. Was mit ihnen passiert, wenn sich ein Thema in Knowledge ändert, sagt `TopicsChanged`:
+
+| Änderung | Karten |
+|---|---|
+| umbenannt | Nichts ändert sich. |
+| ausgeblendet | Sie pausieren. Wird das Thema wieder eingeblendet, geht es mit ihrem Verlauf weiter. |
+| in ein anderes Lernziel verschoben | Sie bleiben beim Thema. Bis der Stand des neuen Lernziels ankommt, pausieren sie. |
+| gelöscht, steht in `deletedTopics` | Erzeugte Karten und Karten aus falschen Antworten gehen samt Verlauf, eigene nur mit `deleteOwnCards`. Sonst bleiben eigene und pausieren, bis der Nutzer sie einem anderen Thema zuordnet. |
+| fehlt, ohne in `deletedTopics` zu stehen | Sie pausieren, gelöscht wird nichts. |
+
+`deletedTopics` zählt auch in einem überholten Stand. Flashcards merkt sich ein gelöschtes Thema 30 Tage (`DeletedTopic`), danach vergisst es `DeletedTopicRetention`. Solange der Merker steht, legen späte `ItemsGenerated` keine Karten zu dem Thema an, und ein älterer Stand macht es nicht wieder bekannt. Laufen Löschung und neue Karten gleichzeitig, wartet wie beim Dokument das eine auf das andere.
 
 ## Karten bewerten
 

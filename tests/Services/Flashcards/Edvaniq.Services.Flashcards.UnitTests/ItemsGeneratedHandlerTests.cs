@@ -12,6 +12,7 @@ public class ItemsGeneratedHandlerTests
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
 
     private readonly FakeCards _cards = new();
+    private readonly TopicsChangedHandlerTests.FakeDeletedTopics _deletedTopics = new();
     private readonly FakeLogger _logger = new();
 
     [Fact]
@@ -94,6 +95,17 @@ public class ItemsGeneratedHandlerTests
         Assert.DoesNotContain("Rückseite", line, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CardsOfADeletedTopic_AreLeftOut()
+    {
+        var generated = Event(Item());
+        _deletedTopics.Topics.Add(("alice", generated.TopicId!.Value, false));
+
+        await HandleAsync(generated);
+
+        Assert.Empty(_cards.Added);
+    }
+
     private static GeneratedItem Broken(GeneratedItem item, string broken)
     {
         var card = item.Card!;
@@ -112,7 +124,7 @@ public class ItemsGeneratedHandlerTests
     }
 
     private Task HandleAsync(ItemsGenerated generated) =>
-        new ItemsGeneratedHandler(_cards, new FixedClock(), _logger).HandleAsync(generated, TestContext.Current.CancellationToken);
+        new ItemsGeneratedHandler(_cards, _deletedTopics, new FixedClock(), _logger).HandleAsync(generated, TestContext.Current.CancellationToken);
 
     private static ItemsGenerated Event(params GeneratedItem[] items) => new("alice", Guid.NewGuid(), 0, items, Guid.NewGuid());
 

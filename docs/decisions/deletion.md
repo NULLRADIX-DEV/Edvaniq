@@ -35,13 +35,13 @@ Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen e
 
 ## Eigene Karten
 
-Erzeugte Karten gehen mit ihrem Dokument, ebenso Karten, die der Nutzer aus einer falschen Antwort gespeichert hat. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
+Erzeugte Karten gehen mit ihrem Dokument oder Thema, ebenso Karten, die der Nutzer aus einer falschen Antwort gespeichert hat. Das gilt auch, wenn er ihren Text geändert hat. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
 
 Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben.
 
 Die Wahl reist mit der Löschung mit. Bei einem Dokument steht sie im optionalen Feld `deleteOwnCards` von `DocumentDeleted`, bei einem Lernziel im Merker von Planning. Beide Wege führen zu Knowledge, das als einziger Service sicher weiß, welche Themen wirklich wegfallen. Knowledge schreibt sie zu jedem Thema in `deletedTopics`, und dort liest Flashcards sie.
 
-Im Zweifel bleiben die Karten. Fehlt die Angabe, wird nichts gelöscht. Bleibt ein Thema doch, weil inzwischen anderes Material dazukam, steht es nicht in `deletedTopics`. Kommt die Antwort auf das Löschen beim Client nicht an, ist die Löschung samt Wahl entweder gespeichert oder gar nicht passiert, und ein zweiter Versuch ändert die erste Wahl nicht. Eine doppelt zugestellte Nachricht findet nichts mehr zu löschen.
+Im Zweifel bleiben die Karten. Fehlt die Angabe, wird nichts gelöscht. Bleibt ein Thema doch, weil inzwischen anderes Material dazukam, steht es nicht in `deletedTopics`. Kommt die Antwort auf das Löschen beim Client nicht an, ist die Löschung samt Wahl entweder gespeichert oder gar nicht passiert, und ein zweiter Versuch ändert die erste Wahl nicht. Eine doppelt zugestellte Nachricht findet nichts mehr zu löschen. Nennt eine zweite Nachricht zum selben Thema eine andere Wahl, gilt in Flashcards die erste. Schreibt jemand genau während der Löschung eine Karte zu dem Thema, bleibt sie ebenfalls.
 
 Behaltene Karten stehen in der Kartenübersicht in einer eigenen Gruppe ohne Thema. Dort lassen sie sich einzeln oder alle auf einmal einem anderen Thema zuordnen. Bis dahin pausieren sie, weil Tagesplan und Mastery am Thema hängen. Ihr Verlauf bleibt und gilt nach der Zuordnung weiter.
 

@@ -27,6 +27,9 @@ public static class InfrastructureExtensions
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
+        builder.Services.AddScoped<IDeletedTopics, DeletedTopics>();
+        builder.Services.AddSingleton<DeletedTopicRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<DeletedTopicRetention>());
         builder.Services.AddScoped<IAnswers, Answers>();
         builder.Services.AddScoped<CardReviews>();
 

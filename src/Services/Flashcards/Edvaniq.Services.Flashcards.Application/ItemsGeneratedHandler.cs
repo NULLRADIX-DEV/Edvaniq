@@ -7,7 +7,8 @@ using Microsoft.Extensions.Logging;
 namespace Edvaniq.Services.Flashcards.Application;
 
 // Doesn't wait for the topic, its cards pause until TopicsChanged names it.
-public sealed partial class ItemsGeneratedHandler(IGeneratedCards cards, TimeProvider time, ILogger<ItemsGeneratedHandler> logger)
+public sealed partial class ItemsGeneratedHandler(
+    IGeneratedCards cards, IDeletedTopics deletedTopics, TimeProvider time, ILogger<ItemsGeneratedHandler> logger)
     : IIntegrationEventHandler<ItemsGenerated>
 {
     public async Task HandleAsync(ItemsGenerated integrationEvent, CancellationToken cancellationToken)
@@ -25,8 +26,9 @@ public sealed partial class ItemsGeneratedHandler(IGeneratedCards cards, TimePro
             return;
         }
 
-        // DocumentDeleted has its own consumer and may have been first.
-        if (await cards.IsDocumentDeletedAsync(owner, document, cancellationToken))
+        // The deletions have their own consumers and may have been first.
+        if (await cards.IsDocumentDeletedAsync(owner, document, cancellationToken)
+            || await deletedTopics.IsDeletedAsync(owner, topicId, cancellationToken))
         {
             return;
         }

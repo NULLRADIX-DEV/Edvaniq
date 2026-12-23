@@ -9,6 +9,7 @@ using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Flashcards.Infrastructure;
+using Edvaniq.Services.Knowledge.Contracts;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -147,16 +148,20 @@ public sealed class MistakeCardTests(ServiceFactory service) : IClassFixture<Ser
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    // The document or the account goes after Assessment looked and before the card is stored.
+    // All three go after Assessment looked and before the card is stored.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DocumentOrUserDeletedMeanwhile_LeavesNoCard(bool document)
+    [InlineData("document")]
+    [InlineData("topic")]
+    [InlineData("user")]
+    public async Task DocumentTopicOrUserDeletedMeanwhile_LeavesNoCard(string deleted)
     {
         var answer = service.Assessment.AddAnswer(_alice);
-        service.Assessment.Meanwhile(answer.Id, () => document
-            ? DeliverAsync(new DocumentDeleted(_alice, answer.Document))
-            : ChangeAsync(db => db.Set<DeletedUser>().Add(DeletedUser.Of(_alice, Seed.Now))));
+        service.Assessment.Meanwhile(answer.Id, () => deleted switch
+        {
+            "document" => DeliverAsync(new DocumentDeleted(_alice, answer.Document)),
+            "topic" => DeliverAsync(new TopicsChanged(_alice, Guid.NewGuid(), Seed.Now, [], [], DeletedTopics: [new(answer.Topic, false)])),
+            _ => ChangeAsync(db => db.Set<DeletedUser>().Add(DeletedUser.Of(_alice, Seed.Now))),
+        });
         using var client = ClientFor(_alice);
 
         using var response = await SaveAsync(client, answer.Id);
@@ -264,11 +269,11 @@ public sealed class MistakeCardTests(ServiceFactory service) : IClassFixture<Ser
         Assert.Equal((code, hint), (problem.GetProperty("code").GetString(), problem.GetProperty("detail").GetString()));
     }
 
-    private async Task DeliverAsync(DocumentDeleted deletion)
+    private async Task DeliverAsync<T>(T deletion)
     {
         var id = Guid.NewGuid();
         await service.Services.GetRequiredService<InMemoryTransport>().PublishAsync(
-            new OutgoingMessage(EventRoute.For(typeof(DocumentDeleted)).Subject, id, JsonSerializer.Serialize(deletion, EventJson.Options), null), Cancel);
+            new OutgoingMessage(EventRoute.For(typeof(T)).Subject, id, JsonSerializer.Serialize(deletion, EventJson.Options), null), Cancel);
         var deadline = DateTime.UtcNow + Timeout;
         while (Query(db => db.Set<InboxMessage>().Count(entry => entry.MessageId == id)) != 1)
         {

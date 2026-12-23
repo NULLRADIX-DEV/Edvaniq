@@ -10,7 +10,8 @@ using MySql.Data.MySqlClient;
 
 namespace Edvaniq.Services.Flashcards.Infrastructure;
 
-internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, ICurrentUser currentUser, TimeProvider time) : ICards
+internal sealed class Cards(
+    FlashcardsDbContext db, IGeneratedCards generated, IDeletedTopics deletedTopics, ICurrentUser currentUser, TimeProvider time) : ICards
 {
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
@@ -30,6 +31,7 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
 
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await TakeOverAsync(topic, cancellationToken) is { } error)
         {
             return AddedCards.Fail(error);
@@ -41,6 +43,7 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
             : [Card.Create(Guid.NewGuid(), currentUser.Id, topic.TopicId, text.Front, text.Back, now)];
         db.Cards.AddRange(cards);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new AddedCards(cards, null);
     });
 
@@ -58,10 +61,11 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
             return new(MistakeOutcome.TooLong);
         }
 
-        // Holds the lock on the document's marker until the card is stored.
+        // Holds the locks on both markers until the card is stored.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var hash = DeletedUser.HashOf(currentUser.Id);
         if (await generated.IsDocumentDeletedAsync(currentUser.Id, question.Source.DocumentId, cancellationToken)
+            || await deletedTopics.IsDeletedAsync(currentUser.Id, question.TopicId, cancellationToken)
             || await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
         {
             return new(MistakeOutcome.NotFound);
@@ -85,6 +89,7 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
             return new EditedCard(null, null);
         }
 
+        await using var transaction = topic is null ? null : await db.Database.BeginTransactionAsync(cancellationToken);
         if (topic is not null)
         {
             if (await TakeOverAsync(topic, cancellationToken) is { } error)
@@ -102,6 +107,11 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return new EditedCard(card, null);
     });
 
@@ -145,9 +155,14 @@ internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, I
         }
     }
 
-    // Knowledge may have sent a newer state while we asked. Then that one decides.
+    // A newer state sent while we asked decides. Needs a transaction for the lock.
     private async Task<TopicError?> TakeOverAsync(TopicState topic, CancellationToken cancellationToken)
     {
+        if (await deletedTopics.IsDeletedAsync(currentUser.Id, topic.TopicId, cancellationToken))
+        {
+            return TopicError.NotFound;
+        }
+
         var known = await db.KnownTopics.FirstOrDefaultAsync(entry => entry.TopicId == topic.TopicId, cancellationToken);
         if (known is null)
         {
