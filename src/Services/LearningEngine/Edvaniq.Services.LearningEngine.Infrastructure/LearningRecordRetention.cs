@@ -94,8 +94,12 @@ public sealed class LearningRecordRetention(
                 .SingleOrDefault(item => item.OwnerId == next.OwnerId && item.TopicId == next.TopicId);
             var carry = db.MasteryCarries.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
                 .SingleOrDefault(item => item.OwnerId == next.OwnerId && item.TopicId == next.TopicId);
+            var flagged = db.FlaggedItems.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                .Where(item => item.OwnerId == next.OwnerId)
+                .Select(item => item.ItemId)
+                .ToHashSet();
 
-            var folded = MasteryCarry.Fold(carry, next.OwnerId, next.TopicId, expired, introduction);
+            var folded = MasteryCarry.Fold(carry, next.OwnerId, next.TopicId, expired, introduction, flagged);
             if (carry is null)
             {
                 db.MasteryCarries.Add(folded);

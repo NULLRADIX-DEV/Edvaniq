@@ -76,6 +76,33 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
                     && entry.Text.Contains("MasteryCarries", StringComparison.Ordinal)));
     }
 
+    // Flagged items stay out of the carry, a topic with nothing else stays new
+    [Fact]
+    public async Task ExpiredAnswersOnFlaggedItems_StayUncounted()
+    {
+        var grace = NewUser("grace");
+        var (mixed, onlyFlagged) = (Guid.NewGuid(), Guid.NewGuid());
+        var wrong = Record(grace, mixed, Now.AddDays(-50), false, 3);
+        var single = Record(grace, onlyFlagged, Now.AddDays(-60), false, 2);
+        await SeedAsync(
+            [Topic(grace, mixed, Guid.NewGuid()), Topic(grace, onlyFlagged, Guid.NewGuid())],
+            [Record(grace, mixed, Now.AddDays(-55), true, 2), wrong, Record(grace, mixed, Now.AddDays(-1), true, 2), single]);
+        Query(db =>
+        {
+            db.FlaggedItems.Add(FlaggedItem.Create(grace, wrong.ItemId, mixed, Now));
+            db.FlaggedItems.Add(FlaggedItem.Create(grace, single.ItemId, onlyFlagged, Now));
+            return db.SaveChanges();
+        });
+        var paths = new[] { "/mastery", $"/mastery/{mixed}", $"/mastery/{onlyFlagged}" };
+        var before = await AnswersAsync(grace, paths);
+        Assert.Contains("\"new\"", before[2], StringComparison.Ordinal);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Query(db => Records(db, grace).Count()));
+        Assert.Equal(before, await AnswersAsync(grace, paths));
+    }
+
     // Nothing older than the retention: the run keeps every record and writes no carry.
     [Fact]
     public async Task NothingExpired_WritesNoCarry()

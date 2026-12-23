@@ -19,7 +19,7 @@ public sealed class MasteryCarry : IOwnedByUser
 
     public Guid TopicId { get; private set; }
 
-    // Null while no expired record counted (all of them came before the introduction).
+    // Null while no expired record counted, all came before the introduction or were flagged
     public double? Value { get; private set; }
 
     // UTC, the time of the last counted record that went.
@@ -47,11 +47,14 @@ public sealed class MasteryCarry : IOwnedByUser
         return introduction is not null && introduction.CountsFrom > at ? null : new MasteryFold(value, at, lastCorrect, PreviousCorrect);
     }
 
-    // Folds the expired records of the topic into the carry, starting a new one for the first. Records are those to
-    // delete, all older than any record that stays. Only those the introduction counts move the fold, the newest of all
-    // gives the last answer.
+    // Records must be older than any that stays, uncounted ones still give the last answer
     public static MasteryCarry Fold(
-        MasteryCarry? carry, string ownerId, Guid topicId, IReadOnlyList<LearningRecord> records, TopicIntroduction? introduction)
+        MasteryCarry? carry,
+        string ownerId,
+        Guid topicId,
+        IReadOnlyList<LearningRecord> records,
+        TopicIntroduction? introduction,
+        IReadOnlySet<Guid>? excludedItemIds = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         if (records.Count == 0)
@@ -60,7 +63,8 @@ public sealed class MasteryCarry : IOwnedByUser
         }
 
         var result = carry ?? new MasteryCarry(ownerId, topicId);
-        var counted = introduction is null ? records : [.. records.Where(introduction.Counts)];
+        var kept = TopicStates.Kept(records, excludedItemIds);
+        var counted = introduction is null ? kept : [.. kept.Where(introduction.Counts)];
         if (Mastery.Fold(counted, Mastery.Start, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
         {
             (result.Value, result.At, result.LastCorrect, result.PreviousCorrect) =
