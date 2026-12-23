@@ -66,7 +66,7 @@ public sealed class PlainTextPlanPageTests(WebShell shell)
 
         await Assertions.Expect(page.Page.Locator(".goal-card h2")).ToHaveTextAsync(HostileText.Payloads);
         var labels = await page.Page.Locator("a.goal-material").EvaluateAllAsync<string[]>("links => links.map(link => link.getAttribute('aria-label'))");
-        Assert.Equal(HostileText.Payloads.SelectMany(text => new[] { $"Material und Themen: {text}", $"Themenverzeichnis: {text}" }), labels);
+        Assert.Equal(HostileText.Payloads.SelectMany(text => new[] { $"Material und Themen: {text}", $"Themenverzeichnis: {text}", $"Bearbeiten: {text}" }), labels);
         await PlainText.AssertNothingRanAsync(page, watch, "main");
     }
 

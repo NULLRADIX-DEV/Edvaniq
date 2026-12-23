@@ -13,16 +13,21 @@ public sealed class HttpTodayPlanTests
     private const string Review = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
     private const string Shortened = "7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
     private const string NotReady = "0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
+    private const string Goal = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+    private const string OtherGoal = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6f";
 
     [Fact]
     public async Task Get_ReadsBlocksAndHints()
     {
         var requests = new List<HttpRequestMessage>();
         var plans = Plans(requests, Answer(HttpStatusCode.OK, $$"""
-            {"studyDay":"2026-11-11","learningGoalId":"00000000-0000-0000-0000-000000000000",
-             "blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review"},{"topicId":"{{Learn}}","minutes":20,"kind":"learn"}],
+            {"studyDay":"2026-11-11",
+             "blocks":[{"topicId":"{{Review}}","minutes":10,"kind":"review","learningGoalId":"{{Goal}}"},
+             {"topicId":"{{Learn}}","minutes":20,"kind":"learn","learningGoalId":"{{OtherGoal}}"}],
              "emptyReason":null,"masteryAvailable":false,"shortenedTopicIds":["{{Shortened}}"],"questionPoolsAvailable":true,
-             "notReadyTopicIds":["{{NotReady}}"],"examDate":"2027-03-01","daysToExam":110}
+             "notReadyTopicIds":["{{NotReady}}"],"examDate":"2027-03-01","daysToExam":110,
+             "learningGoals":[{"id":"{{Goal}}","name":"Bio-Klausur","examDate":"2027-03-01","daysToExam":110},
+             {"id":"{{OtherGoal}}","name":"C# lernen","examDate":null,"daysToExam":null}]}
             """));
 
         var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
@@ -34,19 +39,26 @@ public sealed class HttpTodayPlanTests
         var plan = outcome.Value!;
         Assert.Equal(new DateOnly(2026, 11, 11), plan.StudyDay);
         Assert.Equal(
-            [new PlanBlock(Guid.Parse(Review), 10, BlockKind.Review), new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn)],
+            [
+                new PlanBlock(Guid.Parse(Review), 10, BlockKind.Review, LearningGoalId: Guid.Parse(Goal)),
+                new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn, LearningGoalId: Guid.Parse(OtherGoal)),
+            ],
             plan.Blocks);
         Assert.Null(plan.Empty);
         Assert.False(plan.MasteryAvailable);
         Assert.Equal([Guid.Parse(Shortened)], plan.ShortenedTopicIds);
         Assert.Equal([Guid.Parse(NotReady)], plan.NotReadyTopicIds);
-        Assert.Equal((new DateOnly(2027, 3, 1), 110), (plan.ExamDate, plan.DaysToExam));
+        Assert.Equal(
+            [new PlanGoal(Guid.Parse(Goal), "Bio-Klausur", new DateOnly(2027, 3, 1), 110), new PlanGoal(Guid.Parse(OtherGoal), "C# lernen")],
+            plan.Goals);
     }
 
     [Theory]
     [InlineData("noTopics", PlanEmpty.NoTopics)]
     [InlineData("questionsPending", PlanEmpty.QuestionsPending)]
     [InlineData("allMastered", PlanEmpty.AllMastered)]
+    [InlineData("examToday", PlanEmpty.ExamToday)]
+    [InlineData("examOver", PlanEmpty.ExamOver)]
     [InlineData("somethingNew", null)]
     [InlineData(null, null)]
     public async Task Get_ReadsTheEmptyReason(string? reason, PlanEmpty? expected)
@@ -133,7 +145,7 @@ public sealed class HttpTodayPlanTests
         Assert.Equal([new PlanBlock(Guid.Parse(Learn), 5, null)], outcome.Value!.Blocks);
         Assert.Empty(outcome.Value.ShortenedTopicIds);
         Assert.Empty(outcome.Value.NotReadyTopicIds);
-        Assert.Equal((null, null), (outcome.Value.ExamDate, outcome.Value.DaysToExam));
+        Assert.Empty(outcome.Value.Goals);
     }
 
     [Fact]

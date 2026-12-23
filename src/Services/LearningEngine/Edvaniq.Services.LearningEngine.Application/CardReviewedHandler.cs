@@ -7,13 +7,19 @@ using Microsoft.Extensions.Logging;
 namespace Edvaniq.Services.LearningEngine.Application;
 
 // Same as AnswerRecordedHandler, but a card also brings its rating
-public sealed partial class CardReviewedHandler(ILearningRecords records, ILogger<CardReviewedHandler> logger)
+public sealed partial class CardReviewedHandler(ILearningRecords records, IDeletedTopics deletedTopics, ILogger<CardReviewedHandler> logger)
     : IIntegrationEventHandler<CardReviewed>
 {
     public async Task HandleAsync(CardReviewed integrationEvent, CancellationToken cancellationToken)
     {
         if (await records.ExistsAsync(integrationEvent.AnswerId, cancellationToken))
         {
+            return;
+        }
+
+        if ((await deletedTopics.DeletedAsync(integrationEvent.UserId, [integrationEvent.TopicId], cancellationToken)).Count > 0)
+        {
+            LearningEngineLog.DeletedTopicSkipped(logger, nameof(CardReviewed), integrationEvent.TopicId);
             return;
         }
 

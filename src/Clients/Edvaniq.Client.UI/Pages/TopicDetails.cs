@@ -20,11 +20,10 @@ public sealed record TopicDetails(
 // The sections of one document, in their order: pages for a file, the section's number for a pasted text.
 public sealed record SourceGroup(string DocumentTitle, IReadOnlyList<string> Places);
 
-// Loads the details of a topic when it opens. Knowledge names the sections, Content where they stand. Each document is
-// asked once while the page lives, a new visit asks anew. A section of a document that is gone meanwhile is left out.
+// Knowledge names the sections, Content where they stand. One of a deleted document is left out.
 public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<DocumentInfo> documents)
 {
-    private readonly Dictionary<Guid, Task<CallOutcome<IReadOnlyList<DocumentSectionInfo>>>> sections = [];
+    private readonly SectionLookup sections = new(directory);
 
     public async Task<TopicDetails> LoadAsync(Guid topicId, CancellationToken cancellationToken)
     {
@@ -57,7 +56,7 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
                 continue;
             }
 
-            var where = await SectionsOfAsync(document.Id, cancellationToken);
+            var where = await sections.ListAsync(document.Id, cancellationToken);
             switch (where.Result)
             {
                 case CallResult.Ok:
@@ -90,22 +89,4 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
         { PageFrom: { } page } => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.Page, page),
         _ => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.Section, section.Position + 1),
     };
-
-    // Only an answer that came through is kept, a failed one is asked again with the next topic or retry.
-    private async Task<CallOutcome<IReadOnlyList<DocumentSectionInfo>>> SectionsOfAsync(Guid documentId, CancellationToken cancellationToken)
-    {
-        if (!sections.TryGetValue(documentId, out var call))
-        {
-            call = directory.DocumentSectionsAsync(documentId, cancellationToken);
-            sections[documentId] = call;
-        }
-
-        var outcome = await call;
-        if (outcome.Result is not (CallResult.Ok or CallResult.NotFound))
-        {
-            sections.Remove(documentId);
-        }
-
-        return outcome;
-    }
 }

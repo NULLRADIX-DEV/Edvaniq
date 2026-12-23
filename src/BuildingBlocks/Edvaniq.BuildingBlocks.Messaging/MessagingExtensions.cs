@@ -23,7 +23,14 @@ public static class MessagingExtensions
     {
         services.AddOptions<MessagingOptions>()
             .BindConfiguration(MessagingOptions.Section)
-            .PostConfigure(options => options.Service = service);
+            .PostConfigure(options => options.Service = service)
+            .Validate(
+                options => options.InboxRetention > options.StreamMaxAge,
+                "Messaging:InboxRetention must be longer than Messaging:StreamMaxAge.")
+            .Validate(
+                options => options.SentRetention < options.StreamMaxAge,
+                "Messaging:SentRetention must be shorter than Messaging:StreamMaxAge.")
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IMessageTransport>(provider =>

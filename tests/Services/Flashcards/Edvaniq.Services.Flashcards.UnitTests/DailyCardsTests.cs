@@ -31,7 +31,7 @@ public class DailyCardsTests
     public void WithoutMastery_OnlyTheDueDayCounts()
     {
         var older = Due(Strong, 9);
-        Card[] same = [Due(Weak, 5), Due(Strong, 5), Due(Weak, 5), Due(Strong, 5)];
+        DueCard[] same = [Due(Weak, 5), Due(Strong, 5), Due(Weak, 5), Due(Strong, 5)];
 
         var pick = DailyCards.Pick([.. same, older], mastery: null, 10, 10);
 
@@ -50,7 +50,7 @@ public class DailyCardsTests
     [InlineData(-2, -1, 0, 0, true)]
     public void NeitherLimit_IsExceeded_AndTheRestStaysDue(int room, int newRoom, int reviews, int fresh, bool limitReached)
     {
-        Card[] due = [.. Enumerable.Range(1, 4).Select(days => Due(Weak, days)), .. Enumerable.Range(0, 5).Select(minute => New(Weak, minute))];
+        DueCard[] due = [.. Enumerable.Range(1, 4).Select(days => Due(Weak, days)), .. Enumerable.Range(0, 5).Select(minute => New(Weak, minute))];
 
         var pick = DailyCards.Pick(due, Mastery, room, newRoom);
 
@@ -62,7 +62,7 @@ public class DailyCardsTests
     [Fact]
     public void OnlyTheFirstRating_IsOfANewCard()
     {
-        var card = New(Weak, 0);
+        var card = Card.Create(Guid.NewGuid(), "alice", Weak, "Frage", "Antwort", Noon);
 
         var first = Answer.Give(card, CardRating.Again, 0, null, Noon);
         var second = Answer.Give(card, CardRating.Again, 0, null, Noon);
@@ -72,12 +72,7 @@ public class DailyCardsTests
         Assert.Equal((true, false, true), (first.NewCard, second.NewCard, afterChange.NewCard));
     }
 
-    private static Card New(Guid topic, int minute) => Card.Create(Guid.NewGuid(), "alice", topic, "Frage", "Antwort", Noon.AddMinutes(minute));
+    private static DueCard New(Guid topic, int minute) => new(Guid.NewGuid(), topic, null, Noon.AddMinutes(minute));
 
-    private static Card Due(Guid topic, int daysAgo)
-    {
-        var card = New(topic, 0);
-        card.Review(CardRating.Again, Noon.AddDays(-daysAgo));
-        return card;
-    }
+    private static DueCard Due(Guid topic, int daysAgo) => New(topic, 0) with { DueOn = DateOnly.FromDateTime(Noon).AddDays(-daysAgo) };
 }

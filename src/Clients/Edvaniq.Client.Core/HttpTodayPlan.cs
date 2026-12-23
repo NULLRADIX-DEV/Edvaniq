@@ -46,10 +46,9 @@ internal sealed record PlanBody(
     string? EmptyReason = null,
     IReadOnlyList<Guid>? ShortenedTopicIds = null,
     IReadOnlyList<Guid>? NotReadyTopicIds = null,
-    DateOnly? ExamDate = null,
-    int? DaysToExam = null,
     string? DailyGoal = null,
-    Guid? NextBlockId = null)
+    Guid? NextBlockId = null,
+    IReadOnlyList<PlanGoal>? LearningGoals = null)
 {
     public TodayPlan ToPlan() => new(
         StudyDay,
@@ -58,33 +57,36 @@ internal sealed record PlanBody(
         MasteryAvailable,
         ShortenedTopicIds ?? [],
         NotReadyTopicIds ?? [],
-        ExamDate,
-        DaysToExam,
         DailyGoal switch
         {
             "reached" => Core.DailyGoal.Reached,
             "open" => Core.DailyGoal.Open,
             _ => Core.DailyGoal.None,
         },
-        Blocks.Any(block => block.Id is { } id && id == NextBlockId) ? NextBlockId : null);
+        Blocks.Any(block => block.Id is { } id && id == NextBlockId) ? NextBlockId : null)
+    {
+        Goals = LearningGoals ?? [],
+    };
 
     public static PlanEmpty? EmptyOf(string? reason) => reason switch
     {
         "noTopics" => PlanEmpty.NoTopics,
         "questionsPending" => PlanEmpty.QuestionsPending,
         "allMastered" => PlanEmpty.AllMastered,
+        "examToday" => PlanEmpty.ExamToday,
+        "examOver" => PlanEmpty.ExamOver,
         _ => null,
     };
 }
 
-internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null, bool Done = false, Guid? Id = null)
+internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null)
 {
     public PlanBlock ToBlock() => new(TopicId, Minutes, Kind switch
     {
         "learn" => BlockKind.Learn,
         "review" => BlockKind.Review,
         _ => null,
-    }, Done, Id);
+    }, Done, Id, LearningGoalId);
 }
 
 // Source-generated for the trimmed browser app. A plan without its day, blocks or mastery flag fails.

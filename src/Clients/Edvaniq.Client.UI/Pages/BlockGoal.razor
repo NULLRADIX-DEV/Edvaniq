@@ -1,0 +1,13 @@
+@* #1188: the learning goal a block belongs to. The name is the user's own text, Razor writes it as text. *@
+@if (Goals.FirstOrDefault(goal => goal.Id == GoalId) is { } goal)
+{
+    <span class="block-goal"><span class="visually-hidden">@($"{FeedbackTexts.Plan.GoalLabel} ")</span>@goal.Name</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanGoal> Goals { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Guid? GoalId { get; set; }
+}

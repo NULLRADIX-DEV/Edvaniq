@@ -164,12 +164,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
         var topic = TopicsOf(alice, goal).Single(topic => !topic.IsSubtopic).Id;
         var (method, path, body) = Changes(goal, topic).ElementAt(change);
         var deletion = new Interruption(beforeTheSave, () => DeleteAsync(alice, goal));
-        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            var inner = services.Single(entry => entry.ServiceType == typeof(ITopicState)).ImplementationType!;
-            services.AddScoped<ITopicState>(provider =>
-                new InterruptedState((ITopicState)ActivatorUtilities.CreateInstance(provider, inner), deletion));
-        }));
+        await using var host = InterruptedBy(deletion);
 
         Assert.Equal(HttpStatusCode.NotFound, await SendAsync(host, alice, method, path, body));
 
@@ -177,6 +172,32 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
         Assert.Empty(TopicsOf(alice, goal));
         Assert.Empty(Events(alice)[^1].TopicIds);
         Assert.Equal(3, Events(alice)[^1].DeletedTopics!.Count);
+    }
+
+    // #540: Content deletes the documents of the goal at the same time
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DocumentDeletedDuringTheDeletion_TriesAgain_AndNoTopicIsNamedTwice(bool beforeTheSave)
+    {
+        var alice = NewUser();
+        var goal = Guid.NewGuid();
+        var analysis = Analysis(alice, goal);
+        await HandleAsync(analysis);
+        var deletion = new Interruption(beforeTheSave, () => DeleteAsync(alice, goal, deleteOwnCards: true));
+        await using var host = InterruptedBy(deletion);
+        var deleted = new DocumentDeleted(alice, analysis.DocumentId, goal, true);
+
+        using var first = host.Services.CreateScope();
+        await DeletionHandlerIn(first).HandleAsync(deleted, Cancel);
+        await Assert.ThrowsAsync<MessageNotReadyException>(() => DbIn(first).SaveChangesAsync(Cancel));
+        using var next = service.Services.CreateScope();
+        await DeletionHandlerIn(next).HandleAsync(deleted, Cancel);
+        await DbIn(next).SaveChangesAsync(Cancel);
+
+        Assert.True(deletion.Done);
+        Assert.Empty(TopicsOf(alice, goal));
+        Assert.Equal(3, Events(alice).SelectMany(changed => changed.DeletedTopics!).Count());
     }
 
     // What a deploy or a restore may leave behind
@@ -218,6 +239,17 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
     [Fact]
     public async Task TopicsWithoutAGoal_CannotBeDeletedAsOne() =>
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => DeleteAsync(NewUser(), Guid.Empty));
+
+    private WebApplicationFactory<Program> InterruptedBy(Interruption deletion) =>
+        service.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            var inner = services.Single(entry => entry.ServiceType == typeof(ITopicState)).ImplementationType!;
+            services.AddScoped<ITopicState>(provider =>
+                new InterruptedState((ITopicState)ActivatorUtilities.CreateInstance(provider, inner), deletion));
+        }));
+
+    private static DocumentDeletedHandler DeletionHandlerIn(IServiceScope scope) =>
+        ActivatorUtilities.CreateInstance<DocumentDeletedHandler>(scope.ServiceProvider);
 
     private DeletedLearningGoalSweep Sweep => service.Services.GetServices<IHostedService>().OfType<DeletedLearningGoalSweep>().Single();
 

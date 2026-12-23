@@ -50,6 +50,9 @@ public sealed class FlaggedItem : IOwnedByUser
         }
     }
 
+    // For a card whose topic was deleted while answers on another one remain
+    public void MoveTo(Guid topicId) => TopicId = topicId;
+
     // Rounded like the column, or the sender's rounded flag could end up after its release
     private static DateTime Stored(DateTime time) =>
         new((time.Ticks + (TimeSpan.TicksPerMicrosecond / 2)) / TimeSpan.TicksPerMicrosecond * TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);

@@ -10,12 +10,14 @@ internal static class ClientTextRule
     private static readonly HashSet<string> PlainText =
     [
         // names, titles and terms show exactly as they are written
+        "CardText.Plain",
         "DocumentInfo.Title",
         "EditedTopic.Name",
         "KeyTermInfo.Definition",
         "KeyTermInfo.Term",
         "LearningGoalInfo.Goal",
         "LearningGoalInfo.Name",
+        "PlanGoal.Name",
         "SectionSource.Title",
         "SubtopicInfo.Name",
         "SummarySource.DocumentTitle",
@@ -43,6 +45,8 @@ internal static class ClientTextRule
         "BlockQuizQuestion.Type",
         "CallOutcome.TraceId",
         "CallProblem.TraceId",
+        "CardInfo.Origin",
+        "CardPage.NextCursor",
         "ConfirmOutcome.TraceId",
         "DocumentInfo.Format",
         "DocumentInfo.Origin",
@@ -62,6 +66,12 @@ internal static class ClientTextRule
         "SummarySource.Origin",
 
         // typed by the user and only sent
+        "EditedLearningGoal.ExamDate",
+        "EditedLearningGoal.ExamType",
+        "EditedLearningGoal.Goal",
+        "EditedLearningGoal.Level",
+        "EditedLearningGoal.Name",
+        "EditedLearningGoal.OutputLanguage",
         "NewAccount.Email",
         "NewAccount.InviteCode",
         "NewAccount.Password",

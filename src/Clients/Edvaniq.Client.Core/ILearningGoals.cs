@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Edvaniq.Client.Core;
 
 // The user's learning goals in Planning (docs/spec/glossary.md#lernziel).
@@ -8,6 +10,12 @@ public interface ILearningGoals
 
     // Rejected names what is wrong per field (FieldErrors, keys from LearningGoalValues.Fields).
     Task<CallOutcome<LearningGoalInfo>> CreateAsync(NewLearningGoal goal, CancellationToken cancellationToken = default);
+
+    // NotFound for a goal that is gone.
+    Task<CallOutcome<LearningGoalInfo>> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    // Rejected like CreateAsync, Conflict when it changed after BasedOn.
+    Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default);
 }
 
 // The values as Planning takes them. ExamDate as yyyy-MM-dd.
@@ -20,6 +28,16 @@ public sealed record NewLearningGoal(
     string OutputLanguage,
     string? Goal);
 
+// Everything but the kind. BasedOn is ChangedAt of the goal as it was read.
+public sealed record EditedLearningGoal(
+    string Name,
+    string? ExamType,
+    string? ExamDate,
+    string? Level,
+    string OutputLanguage,
+    string? Goal,
+    DateTime BasedOn);
+
 // Kind, exam type and level as strings, so a value Planning adds later shows as unknown instead of breaking the list.
 public sealed record LearningGoalInfo(
     Guid Id,
@@ -31,7 +49,12 @@ public sealed record LearningGoalInfo(
     string OutputLanguage,
     string? Goal,
     DateTime CreatedAt,
-    bool InPlan = false);
+    bool InPlan = false,
+    DateTime? UpdatedAt = null)
+{
+    [JsonIgnore]
+    public DateTime ChangedAt => UpdatedAt ?? CreatedAt;
+}
 
 // The values and limits of LearningGoalFields in Planning. The client can't reference Planning, so
 // LearningGoalValuesTests in the architecture tests holds both sides together.

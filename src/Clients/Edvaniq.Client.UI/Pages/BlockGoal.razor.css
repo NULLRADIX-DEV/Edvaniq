@@ -1,0 +1,5 @@
+/* Goal names can be one long word. */
+.block-goal {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

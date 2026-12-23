@@ -12,7 +12,7 @@ internal sealed class FakeQuiz : IQuiz
 
     public List<(Guid AttemptId, int Option, int ResponseTimeMs)> Answered { get; } = [];
 
-    // While set, every answer waits until the test opens it.
+    // Once open, await the click it held up. The page goes on rendering on another thread until then.
     public TaskCompletionSource? AnswerGate { get; set; }
 
     public FakeQuiz Ask(CallOutcome<AskedQuestion> outcome)
@@ -83,6 +83,30 @@ internal sealed class FakeQuiz : IQuiz
         }
 
         return Next(answers, CallOutcome<GradedAnswer>.Failed());
+    }
+
+    private readonly Queue<CallOutcome<bool>> flags = new();
+
+    public List<(Guid QuestionId, ReportReason? Reason)> Flagged { get; } = [];
+
+    // While set, every report waits until the test opens it.
+    public TaskCompletionSource? FlagGate { get; set; }
+
+    public FakeQuiz Flag(CallOutcome<bool> outcome)
+    {
+        flags.Enqueue(outcome);
+        return this;
+    }
+
+    public async Task<CallOutcome<bool>> FlagAsync(Guid questionId, ReportReason? reason, CancellationToken cancellationToken = default)
+    {
+        Flagged.Add((questionId, reason));
+        if (FlagGate is not null)
+        {
+            await FlagGate.Task;
+        }
+
+        return flags.Count > 1 ? flags.Dequeue() : flags.Count == 1 ? flags.Peek() : CallOutcome<bool>.Ok(true);
     }
 
     private static T Next<T>(Queue<T> queue, T otherwise) =>

@@ -17,6 +17,9 @@ public sealed class HttpTopicSummaries(HttpClient http) : ITopicSummaries
     public Task<CallOutcome<TopicSummary>> GetAsync(Guid topicId, SummaryLength length, CancellationToken cancellationToken = default) =>
         CallAsync(token => http.GetAsync(PathOf(topicId, length), token), cancellationToken);
 
+    public Task<CallOutcome<bool>> FlagAsync(Guid topicId, SummaryLength length, ReportReason? reason, CancellationToken cancellationToken = default) =>
+        ContentFlag.SendAsync(http, $"{PathOf(topicId, length)}/flag", reason, cancellationToken);
+
     public static string PathOf(Guid topicId, SummaryLength length) =>
         $"{TopicsPath}/{topicId:D}/summaries/{length.ToString().ToLowerInvariant()}";
 

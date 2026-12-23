@@ -1,0 +1,570 @@
+@using Fields = Edvaniq.Client.Core.LearningGoalValues.Fields
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ILearningGoals Goals
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+@* Closing the tab is asked by the browser, every way inside the app by the question below. *@
+<NavigationLock ConfirmExternalNavigation="@(Unsaved && !leaving)" OnBeforeInternalNavigation="AskBeforeLeavingAsync" />
+
+<div class="goal-edit-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.GoalEdit.LoadFailed" Problem="@trace" />
+            break;
+        case ViewState.Gone:
+            <EmptyState Title="@FeedbackTexts.GoalEdit.Gone" />
+            break;
+        case ViewState.Shown when draftBack:
+            <Notice Kind="NoticeKind.Info" class="goal-draft"><p>@FeedbackTexts.GoalEdit.DraftBack</p></Notice>
+            break;
+    }
+</div>
+
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+
+@if (state == ViewState.Gone)
+{
+    <StateActions Href="lernziele" LinkText="@FeedbackTexts.GoalEdit.ToGoals" />
+}
+
+@if (state == ViewState.Shown)
+{
+    @if (target is not null)
+    {
+        <section class="goal-leave" aria-labelledby="goal-leave-heading" @onkeydown="LeaveKey">
+            <h2 id="goal-leave-heading" tabindex="-1" @ref="leaveHeading">@FeedbackTexts.GoalEdit.LeaveQuestion</h2>
+            <p>@FeedbackTexts.GoalEdit.LeaveHint</p>
+            <div class="goal-leave-way">
+                <button type="button" class="button goal-stay" @onclick="Stay">@FeedbackTexts.GoalEdit.Stay</button>
+                <button type="button" class="button-secondary goal-discard" @onclick="Discard">@FeedbackTexts.GoalEdit.Discard</button>
+            </div>
+        </section>
+    }
+
+    <p class="goal-edit-kind">@KindText</p>
+
+    <form class="goal-edit-form" @onsubmit="SaveAsync" novalidate>
+        <TextField @ref="nameField" Id="goal-name" Label="@FeedbackTexts.Goal.NameLabel" Hint="@FeedbackTexts.Goal.NameHint"
+                   Required="true" Value="@entry.Name" ValueChanged="value => Set(Fields.Name, entry with { Name = value })"
+                   Error="@ErrorOf(Fields.Name)" Immediate="true" autocomplete="off" />
+        @if (IsExam)
+        {
+            <SelectField @ref="examTypeField" Id="goal-exam-type" Label="@FeedbackTexts.Goal.ExamTypeLabel" Required="true"
+                         Options="ExamTypes" Value="@entry.ExamType"
+                         ValueChanged="value => Set(Fields.ExamType, entry with { ExamType = value })" Error="@ErrorOf(Fields.ExamType)" />
+            <TextField @ref="examDateField" Id="goal-exam-date" Label="@FeedbackTexts.Goal.ExamDateLabel"
+                       Hint="@FeedbackTexts.Goal.ExamDateHint" Value="@entry.ExamDate"
+                       ValueChanged="value => Set(Fields.ExamDate, entry with { ExamDate = value })" Error="@ErrorOf(Fields.ExamDate)"
+                       type="date" />
+        }
+        <TextField @ref="goalField" Id="goal-goal" Label="@FeedbackTexts.Goal.GoalLabel" Hint="@FeedbackTexts.Goal.GoalHint"
+                   Value="@entry.Goal" ValueChanged="value => Set(Fields.Goal, entry with { Goal = value })" Error="@ErrorOf(Fields.Goal)"
+                   AlsoDescribedBy="goal-goal-note" Immediate="true" autocomplete="off" />
+        <FieldNote Id="goal-goal-note" Text="@FeedbackTexts.PersonalData.Note" />
+
+        <div role="group" aria-label="@FeedbackTexts.Goal.LevelStep" aria-describedby="goal-level-note">
+            <SelectField @ref="levelField" Id="goal-level" Label="@FeedbackTexts.Goal.LevelLabel" Hint="@FeedbackTexts.Goal.LevelHint"
+                         Options="Levels" Value="@entry.Level" ValueChanged="value => Set(Fields.Level, entry with { Level = value })"
+                         Error="@ErrorOf(Fields.Level)" />
+            <ChoiceField @ref="languageField" Id="goal-language" Label="@FeedbackTexts.Goal.OutputLanguageLabel" Options="Languages"
+                         Value="@entry.OutputLanguage"
+                         ValueChanged="value => Set(Fields.OutputLanguage, entry with { OutputLanguage = value })"
+                         Error="@ErrorOf(Fields.OutputLanguage)" />
+            <FieldNote Id="goal-level-note" Text="@FeedbackTexts.GoalEdit.LevelNote" />
+        </div>
+
+        @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+        <button type="submit" class="button">@(saving ? FeedbackTexts.Goal.Saving : FeedbackTexts.Goal.Save)</button>
+    </form>
+
+    @* What saving said stands next to the button, always there for screen readers. *@
+    <div class="goal-edit-status" role="status">
+        @switch (ending)
+        {
+            case Ending.Saved:
+                <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.GoalEdit.Saved" class="goal-saved">
+                    <p>@FeedbackTexts.GoalEdit.SavedHint</p>
+                </Notice>
+                break;
+            case Ending.SignedOut:
+                @* SessionEndedNotice leads to the login. *@
+                <Notice Kind="NoticeKind.Info" class="goal-kept"><p>@FeedbackTexts.GoalEdit.Kept</p></Notice>
+                break;
+            case Ending.Conflict:
+                <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.GoalEdit.Changed" class="goal-changed">
+                    <p>@FeedbackTexts.GoalEdit.ChangedHint</p>
+                </Notice>
+                @if (reloadFailed)
+                {
+                    <ConnectionProblem Title="@FeedbackTexts.GoalEdit.LoadFailed" Problem="@trace" />
+                }
+                break;
+            case Ending.Failed:
+                <ConnectionProblem Title="@FeedbackTexts.Goal.SaveFailed" Problem="@trace" />
+                break;
+        }
+    </div>
+
+    @if (ending == Ending.Saved)
+    {
+        @* "./" is the start page: an empty href would leave StateActions without a link. *@
+        <StateActions Href="./" LinkText="@FeedbackTexts.GoalEdit.ToPlan">
+            <a href="lernziele">@FeedbackTexts.GoalEdit.ToGoals</a>
+        </StateActions>
+    }
+    else if (ending == Ending.Conflict)
+    {
+        <StateActions ActionText="@FeedbackTexts.GoalEdit.Reload" OnAction="ReloadAsync" />
+    }
+
+    <section class="goal-edit-topics" aria-labelledby="goal-topics-heading">
+        <h2 id="goal-topics-heading">@FeedbackTexts.Goal.TopicsLabel</h2>
+        <p>@FeedbackTexts.GoalEdit.TopicsHint</p>
+        <a href="@TopicDirectory.LinkToGoal(Id)">@FeedbackTexts.GoalEdit.ToTopics</a>
+    </section>
+}
+
+@code {
+    private static readonly IReadOnlyList<ChoiceOption> ExamTypes = OptionsOf(LearningGoalValues.ExamTypes, FeedbackTexts.Goal.ExamTypes);
+
+    private static readonly IReadOnlyList<ChoiceOption> Levels = OptionsOf(LearningGoalValues.Levels, FeedbackTexts.Goal.Levels);
+
+    private static readonly IReadOnlyList<ChoiceOption> Languages =
+        OptionsOf(LearningGoalValues.OutputLanguages, FeedbackTexts.Goal.OutputLanguages);
+
+    private readonly CancellationTokenSource life = new();
+    private ViewState state = ViewState.Loading;
+    private Ending ending;
+    private CallProblem? trace;
+    private bool retrying;
+    private bool saving;
+    private bool reloadFailed;
+
+    private string kind = "";
+    private Entry entry = new();
+
+    // What Planning has, and when that changed last.
+    private Entry stored = new();
+    private DateTime basedOn;
+
+    // Of this goal and this account, from before the login ran out.
+    private Draft? draft;
+    private bool draftBack;
+
+    // Where the user wanted to go while the question is open.
+    private string? target;
+    private bool targetFromLink;
+    private bool leaving;
+
+    private Dictionary<string, string> errors = [];
+    private string? focusNext;
+    private ElementReference leaveHeading;
+    private TextField? nameField;
+    private SelectField? examTypeField;
+    private TextField? examDateField;
+    private TextField? goalField;
+    private SelectField? levelField;
+    private ChoiceField? languageField;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    private bool IsExam => kind == LearningGoalValues.ExamPreparation;
+
+    private string KindText => kind switch
+    {
+        LearningGoalValues.ExamPreparation => FeedbackTexts.Goal.ExamPreparation,
+        LearningGoalValues.FreeLearning => FeedbackTexts.Goal.FreeLearning,
+        _ => kind,
+    };
+
+    private bool Unsaved => state == ViewState.Shown && entry.Clean() != stored;
+
+    // Any call of the app may have noticed it, not only one from here.
+    private bool LoginEnded => ending == Ending.SignedOut || Services.GetService<SessionWatch>()?.Ended == true;
+
+    private string DraftKey => $"{nameof(GoalEditView)}:{Id}";
+
+    protected override Task OnInitializedAsync()
+    {
+        draft = Services.GetService<Drafts>()?.Take<Draft>(DraftKey);
+        return LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var next = focusNext;
+        focusNext = null;
+        try
+        {
+            await (next switch
+            {
+                LeaveFocus => leaveHeading.FocusAsync(),
+                Fields.Name when nameField is not null => nameField.FocusAsync(),
+                Fields.ExamType when examTypeField is not null => examTypeField.FocusAsync(),
+                Fields.ExamDate when examDateField is not null => examDateField.FocusAsync(),
+                Fields.Goal when goalField is not null => goalField.FocusAsync(),
+                Fields.Level when levelField is not null => levelField.FocusAsync(),
+                Fields.OutputLanguage when languageField is not null => languageField.FocusAsync(),
+                _ => ValueTask.CompletedTask,
+            });
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        state = ViewState.Loading;
+        if (await FetchAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                Show(outcome.Value!);
+                TakeUpDraft();
+                break;
+            case CallResult.NotFound:
+                state = ViewState.Gone;
+                break;
+            case CallResult.SignedOut:
+                // The shell says the login ran out (SessionEndedNotice).
+                state = ViewState.SignedOut;
+                break;
+            default:
+                trace = outcome.Problem;
+                state = ViewState.LoadFailed;
+                break;
+        }
+    }
+
+    // Null when the page is gone meanwhile.
+    private async Task<CallOutcome<LearningGoalInfo>?> FetchAsync()
+    {
+        try
+        {
+            return await Goals.GetAsync(Id, life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
+
+    // The entries stay until the new state is there, a failed call must not cost them.
+    private async Task ReloadAsync()
+    {
+        reloadFailed = false;
+        if (await FetchAsync() is not { } outcome)
+        {
+            return;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                Show(outcome.Value!);
+                break;
+            case CallResult.NotFound:
+                state = ViewState.Gone;
+                break;
+            case CallResult.SignedOut:
+                break;
+            default:
+                trace = outcome.Problem;
+                reloadFailed = true;
+                break;
+        }
+    }
+
+    private void Show(LearningGoalInfo goal)
+    {
+        kind = goal.Kind;
+        Keep(goal);
+        entry = stored;
+        errors = [];
+        ending = Ending.None;
+        draftBack = false;
+        state = ViewState.Shown;
+    }
+
+    private void Keep(LearningGoalInfo goal)
+    {
+        stored = Entry.Of(goal);
+        basedOn = goal.ChangedAt;
+    }
+
+    // Keeps the draft's own BasedOn, a change made elsewhere since then still shows on saving.
+    private void TakeUpDraft()
+    {
+        if (draft is { } kept && kept.Entry.Clean() != stored)
+        {
+            entry = kept.Entry;
+            basedOn = kept.BasedOn;
+            draftBack = true;
+        }
+
+        draft = null;
+    }
+
+    // A new value takes the field's error away, the next check says whether it still holds.
+    private void Set(string field, Entry changed)
+    {
+        entry = changed;
+        errors.Remove(field);
+        if (ending == Ending.Saved)
+        {
+            ending = Ending.None;
+        }
+    }
+
+    private string? ErrorOf(string field) => errors.GetValueOrDefault(field);
+
+    private async Task SaveAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        target = null;
+        draftBack = false;
+        errors = Check().ToDictionary();
+        if (errors.Count > 0)
+        {
+            ending = Ending.None;
+            focusNext = FirstError();
+            return;
+        }
+
+        saving = true;
+        ending = Ending.None;
+        var sent = entry.Clean();
+        CallOutcome<LearningGoalInfo> outcome;
+        try
+        {
+            outcome = await Goals.ChangeAsync(Id, sent.ToEdited(basedOn), life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                Keep(outcome.Value!);
+
+                // Typed on while it was saving, that stays and is not saved yet.
+                if (entry.Clean() == sent)
+                {
+                    entry = stored;
+                    target = null;
+                }
+
+                ending = Ending.Saved;
+                break;
+            case CallResult.SignedOut:
+                ending = Ending.SignedOut;
+                break;
+            case CallResult.Conflict:
+                reloadFailed = false;
+                ending = Ending.Conflict;
+                break;
+            case CallResult.NotFound:
+                state = ViewState.Gone;
+                StateHasChanged();
+                await LostFocus.RescueAsync(JS);
+                break;
+            case CallResult.Rejected when outcome.FieldErrors is { Count: > 0 } fields && FirstShown(fields.Keys) is not null:
+                errors = fields.ToDictionary();
+                focusNext = FirstError();
+                break;
+            default:
+                trace = outcome.Problem;
+                ending = Ending.Failed;
+                break;
+        }
+    }
+
+    // Only what is sure here, Planning checks everything again.
+    private IEnumerable<KeyValuePair<string, string>> Check()
+    {
+        var clean = entry.Clean();
+        if (clean.Name.Length == 0)
+        {
+            yield return new(Fields.Name, FeedbackTexts.Goal.NameMissing);
+        }
+        else if (clean.Name.Length > LearningGoalValues.NameMaxLength)
+        {
+            yield return new(Fields.Name, FeedbackTexts.Goal.NameTooLong);
+        }
+
+        if (IsExam && clean.ExamType is null)
+        {
+            yield return new(Fields.ExamType, FeedbackTexts.Goal.ExamTypeMissing);
+        }
+
+        if (clean.Goal?.Length > LearningGoalValues.GoalMaxLength)
+        {
+            yield return new(Fields.Goal, FeedbackTexts.Goal.GoalTooLong);
+        }
+    }
+
+    private string? FirstError() => FirstShown(errors.Keys);
+
+    // In the order of the form, the kind has no field here.
+    private string? FirstShown(IEnumerable<string> fields)
+    {
+        string[] shown = IsExam
+            ? [Fields.Name, Fields.ExamType, Fields.ExamDate, Fields.Goal, Fields.Level, Fields.OutputLanguage]
+            : [Fields.Name, Fields.Goal, Fields.Level, Fields.OutputLanguage];
+        return shown.FirstOrDefault(fields.Contains);
+    }
+
+    private async Task AskBeforeLeavingAsync(LocationChangingContext context)
+    {
+        if (leaving || !Unsaved || SamePage(context.TargetLocation))
+        {
+            return;
+        }
+
+        // Nothing could be saved without a login, the entries go into the drafts instead.
+        if (LoginEnded || !await SignedInAsync())
+        {
+            leaving = true;
+            StateHasChanged();
+            return;
+        }
+
+        context.PreventNavigation();
+        target = context.TargetLocation;
+        targetFromLink = context.IsNavigationIntercepted;
+        focusNext = LeaveFocus;
+        StateHasChanged();
+    }
+
+    private async Task<bool> SignedInAsync() =>
+        Services.GetService<AuthenticationStateProvider>() is not { } provider
+        || (await provider.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
+
+    // A jump inside the page, to the main content for instance.
+    private bool SamePage(string location) =>
+        Navigation.ToAbsoluteUri(location).GetLeftPart(UriPartial.Query) == new Uri(Navigation.Uri).GetLeftPart(UriPartial.Query);
+
+    private void Stay()
+    {
+        target = null;
+        focusNext = Fields.Name;
+    }
+
+    // After a held Back the page is replaced, the next Back must not end here again.
+    private void Discard()
+    {
+        leaving = true;
+        Navigation.NavigateTo(target!, replace: !targetFromLink);
+    }
+
+    // Escape closes the question like any popup.
+    private void LeaveKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+        {
+            Stay();
+        }
+    }
+
+    private static IReadOnlyList<ChoiceOption> OptionsOf(IReadOnlyList<string> values, IReadOnlyDictionary<string, string> texts) =>
+        [.. values.Select(value => new ChoiceOption(value, texts.GetValueOrDefault(value, value)))];
+
+    private const string LeaveFocus = "leave";
+
+    // The fields as they stand in the form.
+    private sealed record Entry(
+        string Name = "",
+        string? ExamType = null,
+        string? ExamDate = null,
+        string? Goal = null,
+        string? Level = null,
+        string OutputLanguage = LearningGoalValues.DefaultOutputLanguage)
+    {
+        public static Entry Of(LearningGoalInfo goal) => new(
+            goal.Name,
+            goal.ExamType,
+            goal.ExamDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            goal.Goal,
+            goal.Level,
+            goal.OutputLanguage);
+
+        // As Planning stores it, so a space at the end is no change.
+        public Entry Clean() => this with
+        {
+            Name = Name.Trim(),
+            ExamDate = string.IsNullOrWhiteSpace(ExamDate) ? null : ExamDate,
+            Goal = string.IsNullOrWhiteSpace(Goal) ? null : Goal.Trim(),
+        };
+
+        public EditedLearningGoal ToEdited(DateTime basedOn) => new(Name, ExamType, ExamDate, Level, OutputLanguage, Goal, basedOn);
+    }
+
+    private sealed record Draft(Entry Entry, DateTime BasedOn);
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Gone,
+        Shown,
+    }
+
+    private enum Ending
+    {
+        None,
+        Saved,
+        SignedOut,
+        Conflict,
+        Failed,
+    }
+
+    // Leaving for the login keeps the entries, for this account and this goal only.
+    public void Dispose()
+    {
+        var kept = Unsaved && LoginEnded ? new Draft(entry, basedOn) : draft;
+        if (kept is not null)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, kept);
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -60,6 +60,30 @@ internal sealed class FakeTopicSummaries : ITopicSummaries
         return Next(reads, length);
     }
 
+    private readonly Queue<CallOutcome<bool>> flags = new();
+
+    public List<(Guid TopicId, SummaryLength Length, ReportReason? Reason)> Flagged { get; } = [];
+
+    // While set, every report waits until the test opens it.
+    public TaskCompletionSource? FlagGate { get; set; }
+
+    public FakeTopicSummaries Flag(CallOutcome<bool> outcome)
+    {
+        flags.Enqueue(outcome);
+        return this;
+    }
+
+    public async Task<CallOutcome<bool>> FlagAsync(Guid topicId, SummaryLength length, ReportReason? reason, CancellationToken cancellationToken = default)
+    {
+        Flagged.Add((topicId, length, reason));
+        if (FlagGate is not null)
+        {
+            await FlagGate.Task;
+        }
+
+        return flags.Count > 1 ? flags.Dequeue() : flags.Count == 1 ? flags.Peek() : CallOutcome<bool>.Ok(true);
+    }
+
     private static Queue<CallOutcome<TopicSummary>> Queue(Dictionary<SummaryLength, Queue<CallOutcome<TopicSummary>>> all, SummaryLength length) =>
         all.TryGetValue(length, out var queue) ? queue : all[length] = new();
 

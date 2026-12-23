@@ -56,6 +56,10 @@ internal static class DemoEndpoints
                 var (created, made) = await demo.CreateAsync(goal, cancellationToken);
                 return created ? Results.Created("/demo", DemoResponse.From(made)) : Results.Ok(DemoResponse.From(made));
             }
+            catch (LearningGoalDeletedException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: FileUploadEndpoint.GoalNotFound);
+            }
             catch (LearningGoalUnavailableException)
             {
                 return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: Unavailable);
@@ -95,6 +99,10 @@ internal static class DemoEndpoints
                 }
 
                 return Results.Ok(DemoResponse.From(await demo.ResetAsync(goal, cancellationToken)));
+            }
+            catch (LearningGoalDeletedException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: FileUploadEndpoint.GoalNotFound);
             }
             catch (LearningGoalUnavailableException)
             {

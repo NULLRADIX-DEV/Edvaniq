@@ -23,6 +23,9 @@ public sealed partial class StartPageTests
         Assert.Contains(Heading, html);
         Assert.Contains("<title>Lernen mit deinem eigenen Material – Edvaniq</title>", html);
         Assert.Contains("brauchst du einen Einladungscode", html);
+        Assert.Equal(4, html.Split("<details").Length - 1);
+        Assert.Contains("Welches Material kann ich nutzen?", html);
+        Assert.Contains("Nimm nur Material, das von dir ist", html);
         Assert.Matches("<a class=\"button\" href=\"registrieren\"[^>]*>Registrieren</a>", html);
         Assert.Matches("<a class=\"button button-secondary\" href=\"login\"[^>]*>Anmelden</a>", html);
     }

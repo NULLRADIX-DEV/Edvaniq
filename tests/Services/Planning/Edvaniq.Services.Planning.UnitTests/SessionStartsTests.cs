@@ -77,6 +77,48 @@ public sealed class SessionStartsTests
         Assert.Empty(outbox.Events);
     }
 
+    // #1188: only the default goal may still have to be stored
+    [Fact]
+    public async Task EveryBlock_StartsASessionOfItsOwnGoal()
+    {
+        var world = new PlanWorld { Now = Now };
+        world.AddTopic(world.AddGoal("Prüfung", new DateOnly(2026, 11, 23)));
+        world.AddTopic(world.AddGoal("Frei"));
+        world.AddTopic(PlanWorld.DefaultGoal);
+        var starts = StartsOf(world);
+        var blocks = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks;
+        Assert.Equal(3, blocks.Select(block => block.LearningGoalId).Distinct().Count());
+
+        foreach (var block in blocks)
+        {
+            sessions.Active = null;
+            var start = await starts.StartAsync(block.Id, TestContext.Current.CancellationToken);
+
+            Assert.Equal((SessionStartResult.Started, block.LearningGoalId), (start.Result, start.Session!.LearningGoalId));
+        }
+
+        Assert.Equal(blocks.Count(block => block.LearningGoalId == PlanWorld.DefaultGoal), world.DefaultGoalCalls);
+    }
+
+    [Fact]
+    public async Task BonusReview_BelongsToTheGoalOfItsTopic()
+    {
+        var world = new PlanWorld { Now = Now };
+        world.AddTopic(PlanWorld.DefaultGoal, 60, TopicState.Weakness);
+        var goal = world.AddGoal("Frei");
+        var weakest = world.AddTopic(goal, 10, TopicState.Weakness);
+
+        var start = await StartsOf(world).StartBonusAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((weakest, goal, 0), (start.Session!.TopicId, start.Session.LearningGoalId, world.DefaultGoalCalls));
+    }
+
+    private SessionStarts StartsOf(PlanWorld world)
+    {
+        var changes = new SessionChanges(sessions, world, outbox, world.Time, NullLogger<SessionChanges>.Instance);
+        return new SessionStarts(sessions, changes, world, world.Plans(), world, world, world.Time, NullLogger<SessionStarts>.Instance);
+    }
+
     private static Session SessionOn(Guid topic) =>
         Session.StartBonus(Guid.NewGuid(), Alice, LearningGoal.DefaultIdFor(Alice), Guid.NewGuid(), new DateOnly(2026, 11, 16), topic, Now.AddMinutes(-5));
 
@@ -86,7 +128,7 @@ public sealed class SessionStartsTests
         var topics = new FakeTopics(hidden);
         var doneBlocks = new NoDoneBlocks();
         var plans = new TodayPlans(
-            topics, new FakeMastery(), new FakePools(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
+            new FakeGoals(), topics, new FakeMastery(), new FakePools(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
         var changes = new SessionChanges(sessions, doneBlocks, outbox, time, NullLogger<SessionChanges>.Instance);
         var starts = new SessionStarts(sessions, changes, topics, plans, new FakeGoals(), new FakeUser(), time, NullLogger<SessionStarts>.Instance);
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -137,14 +179,8 @@ public sealed class SessionStartsTests
 
     private sealed class FakeTopics(bool hidden) : IKnownTopics
     {
-        public Task<IReadOnlyList<Guid>> ActiveAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Guid>>(hidden ? [] : [Topic]);
-
-        public Task<IReadOnlyDictionary<Guid, int>> SizesAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
-
-        public Task<IReadOnlySet<Guid>> FoundationsAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+        public Task<IReadOnlyList<KnownTopic>> ActiveAsync(string ownerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<KnownTopic>>(hidden ? [] : [KnownTopic.Create(ownerId, Topic, LearningGoal.DefaultIdFor(ownerId), false, false, null, 1)]);
 
         public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -162,13 +198,13 @@ public sealed class SessionStartsTests
 
     private sealed class FakeMastery : IMasterySource
     {
-        public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfLearningGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfAllTopicsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<Guid, TopicStanding>?>(new Dictionary<Guid, TopicStanding> { [Topic] = new(30, TopicState.Building) });
     }
 
     private sealed class FakePools : IQuestionPoolSource
     {
-        public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlySet<Guid>?>(new HashSet<Guid> { Topic });
     }
 
@@ -178,7 +214,7 @@ public sealed class SessionStartsTests
 
         public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<LearningGoal>>([]);
 
         public Task<LearningGoal?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -191,7 +227,7 @@ public sealed class SessionStartsTests
 
     private sealed class NoDoneBlocks : IDoneBlocks
     {
-        public Task<IReadOnlyList<DoneBlock>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<DoneBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<DoneBlock>>([]);
 
         public void Add(DoneBlock block) => throw new NotSupportedException();
@@ -199,8 +235,8 @@ public sealed class SessionStartsTests
 
     private sealed class NoStartedBlocks : IStartedBlocks
     {
-        public Task<IReadOnlySet<Guid>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+        public Task<IReadOnlyList<StartedBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StartedBlock>>([]);
     }
 
     private sealed class FakeBudgets : IDailyBudgets

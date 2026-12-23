@@ -411,6 +411,21 @@ public sealed class HttpLearningMaterialTests
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
 
+    // #533: gone already, in another tab for instance, is as good as deleted.
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, CallResult.Ok)]
+    [InlineData(HttpStatusCode.NotFound, CallResult.Ok)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Limited)]
+    [InlineData(HttpStatusCode.InternalServerError, CallResult.Failed)]
+    [InlineData(HttpStatusCode.BadGateway, CallResult.Failed)]
+    public async Task Delete_SaysWhetherTheDocumentIsGone(HttpStatusCode code, CallResult result)
+    {
+        var material = Material(new HttpResponseMessage(code));
+
+        Assert.Equal(result, (await material.DeleteAsync(Guid.Parse(DocumentId), TestContext.Current.CancellationToken)).Result);
+    }
+
     [Fact]
     public async Task WithoutALogin_SaysSignedOut()
     {

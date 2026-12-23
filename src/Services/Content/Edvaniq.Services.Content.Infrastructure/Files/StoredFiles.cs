@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 
@@ -34,9 +35,13 @@ internal sealed class StoredFiles(ContentDbContext db, FileStore store, ICurrent
     public async Task<Stream?> OpenAsync(Guid id, CancellationToken cancellationToken) =>
         await db.StoredFiles.AnyAsync(file => file.Id == id, cancellationToken) ? store.OpenRead(id) : null;
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => DeleteAsync(currentUser.Id, id, cancellationToken);
+
+    // Without a user logged in, when a learning goal goes
+    public async Task<bool> DeleteAsync(string ownerId, Guid id, CancellationToken cancellationToken)
     {
-        var file = await db.StoredFiles.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        var file = await db.StoredFiles.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .FirstOrDefaultAsync(item => item.OwnerId == ownerId && item.Id == id, cancellationToken);
         if (file is null)
         {
             return false;

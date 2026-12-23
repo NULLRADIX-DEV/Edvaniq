@@ -308,10 +308,65 @@ public class StudyPlannerTests
         Assert.All(plan.Days, day => Assert.Equal(30, day.Blocks.Sum(block => block.Minutes)));
     }
 
-    [Fact]
-    public void OneOrTwoDays_WithOnlyNewTopics_GiveAnEmptyPlan()
+    // nothing to repeat yet, so these days introduce something
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void OneOrTwoDays_WithOnlyNewTopics_IntroduceThem(int studyDays)
     {
-        Assert.Empty(StudyPlanner.Plan([new(A, 1, 0, IsNew: true)], DailyBudget.Uniform(30), Today, Today.AddDays(2)).Days);
+        var plan = StudyPlanner.Plan([new(A, 1, 0, IsNew: true), new(B, 2, 0, IsNew: true)], DailyBudget.Uniform(30), Today, Today.AddDays(studyDays));
+
+        Assert.Equal(studyDays, plan.Days.Count);
+        Assert.All(plan.Days, day => Assert.Equal(30, day.Blocks.Sum(block => block.Minutes)));
+        Assert.Equal([A, B], plan.Days[0].Blocks.Select(block => block.TopicId).Distinct().Order());
+    }
+
+    // fixed values from before the final phase could fall away
+    [Fact]
+    public void TenDays_WithOnlyNewTopics_KeepTheirPlan()
+    {
+        TopicToPlan[] topics = [.. Enumerable.Range(1, 4).Select(i => new TopicToPlan(new Guid(i, 0, 0, new byte[8]), i, 0, IsNew: true, Rank: i))];
+
+        var plan = StudyPlanner.Plan(topics, DailyBudget.Uniform(30), new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 26));
+
+        string[] expected =
+        [
+            "L4:15 L3:15",
+            "R4:5 L2:15 L1:10",
+            "R3:5 L4:15 L3:10",
+            "R2:5 L4:15 L2:10",
+            "R1:5 L3:15 L1:10",
+            "R4:5 L4:15 L2:10",
+            "R3:5 L3:15 L4:10",
+            "R2:5 L4:15 L2:5 L3:5",
+            "R1:5 L4:15 L3:10",
+            "R4:5 L2:10 L1:5 L3:5 L4:5",
+        ];
+        Assert.Equal(expected, plan.Days.Select(day => string.Join(
+            " ", day.Blocks.Select(block => $"{(block.Kind == BlockKind.Review ? "R" : "L")}{block.TopicId.ToByteArray()[0]}:{block.Minutes}"))));
+    }
+
+    // an exam years away must not plan years
+    [Fact]
+    public void ExamMoreThanAYearAway_PlansLikeNoExam()
+    {
+        TopicToPlan[] topics = [new(A, 2, 50), new(B, 1, 0, IsNew: true)];
+
+        var far = StudyPlanner.Plan(topics, DailyBudget.Uniform(30), Today, Today.AddDays(StudyPlanner.MaxPlannedDays + 1));
+        var none = StudyPlanner.Plan(topics, DailyBudget.Uniform(30), Today, examDay: null);
+
+        Assert.Equal(Flat(none), Flat(far));
+        Assert.Equal(StudyPlanner.MaxPlannedDays, StudyPlanner.Plan(topics, DailyBudget.Uniform(30), Today, Today.AddDays(StudyPlanner.MaxPlannedDays)).Days.Count);
+    }
+
+    // a goal can have no share on some days
+    [Fact]
+    public void DaysWithoutMinutes_AreLeftOut()
+    {
+        var plan = StudyPlanner.Plan([new(A, 2, 50), new(B, 1, 40)], day => day == Today.AddDays(1) ? 0 : 20, Today, Today.AddDays(4));
+
+        Assert.Equal([Today, Today.AddDays(2), Today.AddDays(3)], plan.Days.Select(day => day.StudyDay));
+        Assert.All(plan.Days, day => Assert.Equal(20, day.Blocks.Sum(block => block.Minutes)));
     }
 
     // A23: topics for more than a week and no exam give seven full study days from today.
@@ -609,9 +664,14 @@ public class StudyPlannerTests
         var plan = StudyPlanner.Plan(topics, budget, today, exam);
 
         var studyDays = exam is { } examDay ? Math.Max(0, examDay.DayNumber - today.DayNumber) : StudyPlanner.RollingDays;
-        var finalPhase = exam is null ? 0 : StudyPlanner.FinalPhaseDays(studyDays);
         var anyIntroduced = topics.Any(topic => weights[topic.TopicId] > 0 && !topic.IsNew);
-        if (studyDays == 0 || weights.Values.All(weight => weight == 0) || (!anyIntroduced && finalPhase == studyDays))
+        var finalPhase = exam is null ? 0 : StudyPlanner.FinalPhaseDays(studyDays);
+        if (!anyIntroduced && finalPhase == studyDays)
+        {
+            finalPhase = 0;
+        }
+
+        if (studyDays == 0 || weights.Values.All(weight => weight == 0))
         {
             Assert.True(plan.Days.Count == 0, $"{input}: expected an empty plan");
             return;

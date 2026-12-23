@@ -44,6 +44,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
+    public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
+
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
 
     public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
@@ -170,6 +172,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         // #344: one summary per topic and length. Its sections go with it, and with every document they come from.
         modelBuilder.Entity<DemoGoal>().HasKey(item => item.OwnerId);
 
+        var deletedGoal = modelBuilder.Entity<DeletedLearningGoal>();
+        deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
+        deletedGoal.HasIndex(item => item.DeletedAt);
+
         var summary = modelBuilder.Entity<TopicSummary>();
         summary.Property(item => item.Id).ValueGeneratedNever();
         summary.Property(item => item.Length).HasConversion<string>().HasMaxLength(16);
@@ -199,7 +205,9 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
         outline.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
         outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        outline.Property(item => item.InputHash).HasMaxLength(MaterialHash.Length);
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
+        outline.HasIndex(item => new { item.OwnerId, item.InputHash });
 
         // #340: the cards go with their document.
         var card = modelBuilder.Entity<Card>();

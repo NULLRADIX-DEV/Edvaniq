@@ -23,8 +23,8 @@ Die Abläufe von einem Zustand zum nächsten haben eigene Tests. Die meisten dav
 |---|---|---|---|
 | Home | `/` | Plan mit Blöcken | `TodayPlanPageTests`, `LearnNowPageTests`, `FocusTests` |
 | Wochenplan | `/plan` | Woche mit Blöcken | `WeekPlanPageTests`, `FocusTests` |
-| Zusammenfassung | `/themen/{id}/zusammenfassung` | Text mit Codeblock und geöffneter Quelle | `SummaryPageTests`, `CodeBlockPageTests`, `CoreViewTests` |
-| Quiz | `/themen/{id}/ueben` | Frage, beantwortete Frage | `QuizPageTests`, `SourcePageTests`, `CoreViewTests` |
+| Zusammenfassung | `/themen/{id}/zusammenfassung` | Text mit Codeblock und geöffneter Quelle, Melden | `SummaryPageTests`, `ReportPageTests`, `CodeBlockPageTests`, `CoreViewTests` |
+| Quiz | `/themen/{id}/ueben` | Frage, beantwortete Frage, Melden | `QuizPageTests`, `ReportPageTests`, `SourcePageTests`, `CoreViewTests` |
 | Lernsession | `/lernen/{id}` | Zusammenfassung, Frage, beantwortete Frage, Frage vor dem Abbruch | `SessionRunnerPageTests`, `SessionResumePageTests`, `NewTopicUnitPageTests`, `BlockQuizPageTests`, `CoreViewTests` |
 | Abschluss | `/lernen/{id}` | Ergebnis nach einem Abbruch | `SessionRunnerPageTests`, `CoreViewTests` |
 

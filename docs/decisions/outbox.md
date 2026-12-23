@@ -18,4 +18,17 @@ Zugestellt wird mindestens einmal, nicht genau einmal. Scheitert der Commit nach
 
 Ein Ereignis geht erst mit dem nächsten Lauf des Dispatchers raus, und solange er sendet, hält er die Zeilen seines Stapels gesperrt. Mit mehreren Dispatchern kann ein späteres Ereignis vor einem früheren ankommen, Consumer dürfen sich also nicht auf die Reihenfolge verlassen.
 
-Der Dispatcher läuft jede Sekunde und sendet bis zu 50 Ereignisse je Runde. Nimmt der Broker ein Ereignis nicht an, endet die Runde dort: Er ist dann meist für alle weg, und die Reihenfolge bleibt erhalten. Die Zeile merkt sich Fehler und Versuche, und der Dispatcher probiert es mit wachsendem Abstand wieder. Ein Ereignis, das der Broker nie annimmt, hält deshalb die dahinter auf, bis jemand es behebt. Gesendete Zeilen löscht der Service nach 14 Tagen, ungesendete bleiben.
+Der Dispatcher läuft jede Sekunde und sendet bis zu 50 Ereignisse je Runde. Nimmt der Broker ein Ereignis nicht an, endet die Runde dort: Er ist dann meist für alle weg, und die Reihenfolge bleibt erhalten. Die Zeile merkt sich Fehler und Versuche, und der Dispatcher probiert es mit wachsendem Abstand wieder. Ein Ereignis, das der Broker nie annimmt, hält deshalb die dahinter auf, bis jemand es behebt.
+
+## Aufbewahrung
+
+Eine gesendete Zeile trägt die ganze Nutzlast, also auch Themen, Fragen und Karten eines Nutzers. Löscht er sein Konto oder ein Dokument, bleiben schon gesendete Zeilen stehen, bis ihre Frist abläuft. Diese Frist ist deshalb so kurz, wie es ohne Verlust geht (#936):
+
+| Was | Wie lange | Warum |
+|---|---|---|
+| ungesendete Zeile | bis zum Senden | Sonst ginge das Ereignis verloren. |
+| gesendete Zeile | 6 Tage | Sie muss vor der Kopie im Stream weg sein, damit nach 7 Tagen nichts mehr übrig ist. Bis dahin lässt sich ein Ereignis noch einmal senden, falls der Broker seine Daten verliert. |
+| Nachricht im Stream | 7 Tage | So lange kann ein Empfänger ausfallen, ohne etwas zu verpassen ([broker.md](broker.md#grenzen)). |
+| Eintrag in der Inbox | 14 Tage | Er muss länger leben als die Nachricht im Stream, sonst wirkt eine späte Zustellung doppelt. Er nennt nur `MessageId`, Consumer und Zeitpunkt, nichts vom Nutzer. |
+
+Für die Zustellung reicht das, denn nach dem Senden stellt der Stream die Nachricht zu, nicht mehr die Outbox. Ein Service startet nicht, wenn die Frist der Outbox nicht unter der des Streams liegt oder die der Inbox nicht darüber. Aufgeräumt wird jede Stunde.

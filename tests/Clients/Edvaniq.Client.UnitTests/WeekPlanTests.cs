@@ -102,15 +102,30 @@ public sealed class WeekPlanTests : BunitContext
     }
 
     [Theory]
-    [InlineData(PlanEmpty.QuestionsPending, FeedbackTexts.Plan.QuestionsPending)]
-    [InlineData(PlanEmpty.AllMastered, FeedbackTexts.Week.AllMastered)]
-    [InlineData(null, FeedbackTexts.Week.Nothing)]
-    public void OtherEmptyWeeks_LeadToTheTopics(PlanEmpty? reason, string title)
+    [InlineData(PlanEmpty.QuestionsPending, FeedbackTexts.Plan.QuestionsPending, "themen")]
+    [InlineData(PlanEmpty.AllMastered, FeedbackTexts.Week.AllMastered, "themen")]
+    [InlineData(PlanEmpty.ExamToday, FeedbackTexts.Plan.ExamDay, "lernziele")]
+    [InlineData(PlanEmpty.ExamOver, FeedbackTexts.Plan.ExamOver, "lernziele")]
+    [InlineData(null, FeedbackTexts.Week.Nothing, "themen")]
+    public void OtherEmptyWeeks_LeadToTheNextStep(PlanEmpty? reason, string title, string href)
     {
         var page = Render(new FakeWeekPlan().Answer(Week([]) with { Empty = reason }));
 
         Assert.Contains(title, page.Find("[role=status]").TextContent);
-        Assert.Equal("themen", page.Find(".state-actions a").GetAttribute("href"));
+        Assert.Equal(href, page.Find(".state-actions a").GetAttribute("href"));
+    }
+
+    // #1188 AC2
+    [Fact]
+    public void Blocks_NameTheirGoal()
+    {
+        PlanGoal biology = new(Guid.NewGuid(), "Bio-Klausur"), coding = new(Guid.NewGuid(), "C# lernen");
+        var page = Render(new FakeWeekPlan().Answer(Week(
+            [new PlanBlock(Respiration, 5, BlockKind.Review, LearningGoalId: coding.Id)],
+            [new PlanBlock(Photosynthesis, 20, BlockKind.Learn, LearningGoalId: biology.Id)]) with
+        { Goals = [biology, coding] }));
+
+        Assert.Equal(["Lernziel: C# lernen", "Lernziel: Bio-Klausur"], page.FindAll(".week-block .block-goal").Select(goal => goal.TextContent));
     }
 
     [Fact]

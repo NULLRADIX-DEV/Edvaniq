@@ -15,6 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Edvaniq.BuildingBlocks.Messaging.UnitTests" />
     <InternalsVisibleTo Include="Edvaniq.BuildingBlocks.Messaging.IntegrationTests" />
+    <InternalsVisibleTo Include="Edvaniq.EventFlowTests" />
   </ItemGroup>
 
   <PropertyGroup>
