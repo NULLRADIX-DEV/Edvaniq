@@ -70,8 +70,21 @@ public sealed class PrivacyTests : BunitContext
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains(
-            "Meldest du eine Frage oder eine Zusammenfassung, speichert Edvaniq in deinem Konto, wann du das getan hast und welchen Grund du angegeben hast. "
+            "Meldest du eine Frage, eine Karteikarte oder eine Zusammenfassung, speichert Edvaniq in deinem Konto, wann du das getan hast und welchen Grund du angegeben hast. "
             + "Zur Prüfung zeigt Edvaniq dem Team den gemeldeten Inhalt und den Grund, aber nicht, wer ihn gemeldet hat.",
+            text);
+    }
+
+    // #434: what a card keeps, where it comes from and when it goes
+    [Fact]
+    public void Notice_SaysWhatACardKeeps()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(
+            "Karteikarten speichert Edvaniq in deinem Konto, mit Frage, Antwort, Erklärung und der Stelle in deinem Material. "
+            + "Der KI-Dienst erstellt sie aus deinem Material, oder du speicherst eine falsch beantwortete Frage als Karte. "
+            + "Löschst du das Material, löscht Edvaniq auch die Karten daraus.",
             text);
     }
 

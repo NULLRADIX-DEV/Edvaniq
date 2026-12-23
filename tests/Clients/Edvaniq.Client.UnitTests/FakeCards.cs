@@ -27,6 +27,9 @@ internal sealed class FakeCards : ICards
 
     public List<(Guid CardId, ReportReason? Reason)> Flagged { get; } = [];
 
+    // What every report brings back
+    public CallResult FlagResult { get; set; } = CallResult.Ok;
+
     // The last one repeats
     public FakeCards Counts(params TopicCardCount[] topics) => Counts(CallOutcome<IReadOnlyList<TopicCardCount>>.Ok(topics));
 
@@ -72,6 +75,6 @@ internal sealed class FakeCards : ICards
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)
     {
         Flagged.Add((cardId, reason));
-        return Task.FromResult(CallOutcome<bool>.Ok(true));
+        return Task.FromResult(new CallOutcome<bool>(FlagResult));
     }
 }
