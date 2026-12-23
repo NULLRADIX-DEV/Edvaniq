@@ -34,7 +34,7 @@ Den Namen schreibst du in PascalCase, etwa `LearningEngine`. Daraus werden die P
       dotnet ef migrations add <Migration> --project src/Services/<Name>/Edvaniq.Services.<Name>.Infrastructure
       ```
 
-   5. Die Tests umstellen. `IsolationTests` prüft die eigenen Endpunkte, der Test „Nutzer A sieht B nicht“ bleibt Pflicht. `UserDeletionTests` legt statt der Items die eigenen Daten an. `ProblemTests` fragt einen eigenen Endpunkt mit einer unbekannten ID ab, statt `/examples/{id}`. `MessagingTests` zeigt auf das erste eigene Event. Sendet der Service noch keins, löschst du `MessagingTests` und legst ihn mit dem ersten Event wieder an, denn den Baustein selbst prüfen die Tests in `tests/BuildingBlocks`.
+   5. Die Tests umstellen. `IsolationTests` prüft die eigenen Endpunkte, der Test „Nutzer A sieht B nicht“ bleibt Pflicht. `UserDeletionTests` legt statt der Items die eigenen Daten an. Die eigene Entity kommt mit ihrer Überschrift in `<Name>Export` ([Daten eines Nutzers exportieren](service-internals.md#daten-eines-nutzers-exportieren)). `ProblemTests` fragt einen eigenen Endpunkt mit einer unbekannten ID ab, statt `/examples/{id}`. `MessagingTests` zeigt auf das erste eigene Event. Sendet der Service noch keins, löschst du `MessagingTests` und legst ihn mit dem ersten Event wieder an, denn den Baustein selbst prüfen die Tests in `tests/BuildingBlocks`.
 
 4. Die Tests laufen lassen. Grün heißt, Token-Prüfung, Datenbank, Nachrichten und das Löschen eines Nutzers funktionieren auch mit der eigenen Entity:
 

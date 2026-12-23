@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.BuildingBlocks.Infrastructure.Export;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Infrastructure.Ai;
@@ -58,6 +59,9 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<ContentDbContext, UserDeletedHandler>();
         builder.Services.AddScoped<IAiUsageArchive, AiUsageArchive>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+
+        builder.Services.AddUserDataExport<ContentDbContext, ContentExport>(ServiceKey);
+        builder.Services.AddScoped<IUserExportFiles, UserExportFiles>();
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

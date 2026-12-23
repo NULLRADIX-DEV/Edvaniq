@@ -52,6 +52,8 @@ public static class InfrastructureExtensions
         // in the outbox.
         builder.Services.AddMessaging<IdentityDbContext>(ServiceKey);
 
+        builder.Services.AddUserDataExport<IdentityDbContext, IdentityExport>(ServiceKey);
+
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()
             .AddMySqlReadinessCheck(DatabaseName);
