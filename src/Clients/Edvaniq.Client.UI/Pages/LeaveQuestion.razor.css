@@ -1,0 +1,23 @@
+.leave-question {
+    margin: var(--space-4) 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border-left: 4px solid var(--color-accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.leave-question h2 {
+    margin-top: 0;
+    overflow-wrap: anywhere;
+}
+
+.leave-question .button {
+    min-height: 2.75rem;
+}
+
+.leave-way {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+}

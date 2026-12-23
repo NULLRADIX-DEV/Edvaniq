@@ -1649,6 +1649,88 @@ public static class FeedbackTexts
         public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
     }
 
+    // #548: the user's own rating before the first answer.
+    public static class SelfAssessment
+    {
+        public const string Heading = "Vorwissen einschätzen";
+
+        public const string Intro =
+            "Wie gut kennst du diese Themen schon? Deine Einschätzung bestimmt, wo dein Lernstand anfängt. Danach zählen deine Antworten.";
+
+        public const string Voluntary = "Das ist freiwillig. Du kannst Themen auslassen und später hier weitermachen.";
+
+        public const string ScaleHeading = "So ist die Skala gemeint";
+
+        // From 1 to 5, in this order.
+        public static readonly IReadOnlyList<string> Levels =
+            ["noch nie gehört", "schon mal gehört", "teilweise verstanden", "gut verstanden", "sicher beherrscht"];
+
+        public const string OpenHeading = "Noch nicht eingeschätzt";
+
+        public const string RatedHeading = "Schon eingeschätzt";
+
+        public const string AddedHeading = "Neu dazugekommen";
+
+        public const string TopicsHeading = "Deine Themen";
+
+        public const string LockedHeading = "Hier zählen jetzt deine Antworten";
+
+        public const string NotRated = "keine Einschätzung";
+
+        public const string Save = "Speichern";
+
+        public const string SaveAndNext = "Speichern und weiter";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Skip = "Überspringen";
+
+        public const string Next = "Weiter";
+
+        public const string StillNew = "Einige Themen sind ganz neu. Edvaniq versucht es gleich noch einmal.";
+
+        public const string NotYet =
+            "Einige Themen sind ganz neu und ließen sich noch nicht speichern. Deine Auswahl bleibt stehen, versuch es gleich noch einmal.";
+
+        public const string NowLocked = "Bei diesen Themen zählen schon deine Antworten, deine Auswahl ist dort nicht gespeichert:";
+
+        public const string TopicsGone = "Diese Themen gibt es nicht mehr:";
+
+        public const string SaveFailed = "Deine Einschätzung ließ sich gerade nicht speichern.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
+
+        public const string Kept = "Deine Einschätzung ist noch nicht gespeichert. Sie bleibt hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Auswahl von vorhin ist noch da. Prüf sie und speichere sie.";
+
+        public const string LeaveHint = "Deine Einschätzung ist noch nicht gespeichert.";
+
+        public const string Analyzing = "Eine Analyse läuft noch. Neue Themen erscheinen hier von selbst.";
+
+        public const string Added = "Neue Themen sind dazugekommen. Sie stehen am Ende der Liste.";
+
+        public const string Waiting = "Deine Themen entstehen gerade.";
+
+        public const string WaitingHint = "Sobald sie da sind, erscheinen sie hier von selbst.";
+
+        public const string Slow = "Die Analyse dauert länger als sonst.";
+
+        public const string SlowHint = "Du kannst noch einmal prüfen oder die Themen später einschätzen.";
+
+        public const string Empty = "Hier gibt es noch keine Themen.";
+
+        public const string EmptyHint = "Füge Material hinzu, dann kannst du die Themen daraus einschätzen.";
+
+        public static string Level(int rating) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, {1}", rating, Levels[rating - 1]);
+
+        public static string RatedAs(int rating) => $"Deine Einschätzung: {Level(rating)}";
+
+        // Behind the link, topics without a rating.
+        public static string Open(int count) => count == 1 ? "1 Thema offen" : $"{count} Themen offen";
+    }
+
     // The topic directory (#294).
     public static class TopicDirectory
     {

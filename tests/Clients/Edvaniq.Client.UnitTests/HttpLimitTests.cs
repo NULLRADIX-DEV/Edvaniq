@@ -31,6 +31,8 @@ public sealed class HttpLimitTests
         ["topics"] = async http => Of(await new HttpLearningMaterial(http).ListTopicsAsync()),
         ["paste"] = async http => Of(await new HttpLearningMaterial(http).PasteAsync(null, "Text")),
         ["mastery"] = async http => Of(await new HttpLearningProgress(http).ListAsync()),
+        ["ratings"] = async http => Of(await new HttpSelfAssessments(http).ListAsync(Id)),
+        ["ratings saved"] = async http => Of(await new HttpSelfAssessments(http).SaveAsync(new Dictionary<Guid, int> { [Id] = 3 })),
         ["quota"] = async http => Of(await new HttpMaterialQuota(http).GetAsync()),
         ["ask"] = async http => Of(await new HttpQuiz(http).AskAsync(Id)),
         ["answer"] = async http => Of(await new HttpQuiz(http).AnswerAsync(Id, 1, 1000)),
