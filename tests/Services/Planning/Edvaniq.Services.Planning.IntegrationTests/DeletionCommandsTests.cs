@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// #546, #1243: two commands share the word deletions, only the real Program shows which one answers.
+// #546, #1243: two commands start with deletions, only the real Program shows which one answers.
 public sealed class DeletionCommandsTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private static readonly DateTime DeletedAt = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);

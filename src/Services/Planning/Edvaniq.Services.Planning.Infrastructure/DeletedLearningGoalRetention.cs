@@ -14,7 +14,7 @@ public sealed partial class DeletedLearningGoalRetention(
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
-    // Deletions repeated after a restore look overdue at once, the services need some minutes to confirm.
+    // Deletions repeated after a restore look overdue at once, confirming them takes minutes.
     private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
