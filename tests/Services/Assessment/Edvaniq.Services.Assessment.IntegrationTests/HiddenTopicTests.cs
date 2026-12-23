@@ -15,8 +15,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Assessment.IntegrationTests;
 
-// #389: a topic the user hid asks no question in any quiz, shown again it asks the same ones as before. A topic that
-// left the learning goal takes its questions and their attempts along, but only with a newer state of the goal.
+// #389: a hidden topic asks no question in any quiz, shown again it asks the same ones as before.
+// #542: only a topic named as deleted loses its questions, a missing one just asks none.
 // Knowledge names the subtopics of a hidden topic as hidden too (TopicsChangedEvents), so they need nothing here.
 public sealed class HiddenTopicTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
@@ -61,8 +61,12 @@ public sealed class HiddenTopicTests(ServiceFactory service) : IClassFixture<Ser
         Assert.Contains(attempt!.Value.GetProperty("questionId").GetGuid(), questions);
     }
 
-    [Fact]
-    public async Task TopicLeavingTheGoal_TakesItsQuestionsAndAttempts_OnlyWithANewerState()
+    // The state of the message is newer, the same or outdated, and it comes twice.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task DeletedTopic_TakesItsQuestionsAndAttempts_AlsoInAnOutdatedState(int seconds)
     {
         var alice = User.New("alice");
         var bob = User.New("bob");
@@ -73,23 +77,110 @@ public sealed class HiddenTopicTests(ServiceFactory service) : IClassFixture<Ser
         var goneQuestions = await AddQuestionsAsync(alice, gone);
         var keptQuestions = await AddQuestionsAsync(alice, kept);
         var bobsQuestions = await AddQuestionsAsync(bob, bobs);
-        var (_, attempt) = await PostAsync(alice, "/attempts", new { topicId = gone });
-        var attemptId = attempt!.Value.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await PostAsync(alice, $"/attempts/{attemptId}/answer", new { option = 1, responseTimeMs = 0 })).Status);
+        await AnswerAsync(alice, gone);
+        await AnswerAsync(alice, kept);
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(alice, "/attempts", new { topicId = gone })).Status);
 
-        // The same time and an older one: no newer state, nothing goes.
-        await DeliverAsync(new TopicsChanged(alice.Id, goal, First, [kept], []));
-        await DeliverAsync(new TopicsChanged(alice.Id, goal, First.AddSeconds(-1), [kept], []));
-        Assert.Equal(goneQuestions.Count, QuestionsOf(gone));
-        Assert.Equal(1, AttemptsOn(goneQuestions));
-
-        await DeliverAsync(new TopicsChanged(alice.Id, goal, First.AddSeconds(1), [kept], []));
+        var deletion = new TopicsChanged(alice.Id, goal, First.AddSeconds(seconds), [kept], [], DeletedTopics: [new(gone, false)]);
+        await DeliverAsync(deletion);
+        await DeliverAsync(deletion);
 
         Assert.Equal(0, QuestionsOf(gone));
         Assert.Equal(0, AttemptsOn(goneQuestions));
         Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(alice, "/attempts", new { topicId = gone })).Status);
         Assert.Equal(keptQuestions.Count, QuestionsOf(kept));
+        Assert.Equal(1, AttemptsOn(keptQuestions));
         Assert.Equal(bobsQuestions.Count, QuestionsOf(bobs));
+    }
+
+    // Someone else's topic id in a deletion deletes nothing.
+    [Fact]
+    public async Task DeletedTopic_OfAnotherUser_StaysTheirs()
+    {
+        var (alice, bob) = (User.New("alice"), User.New("bob"));
+        var topic = Guid.NewGuid();
+        await DeliverAsync(new TopicsChanged(bob.Id, Guid.NewGuid(), First, [topic], []));
+        var questions = await AddQuestionsAsync(bob, topic);
+        await AnswerAsync(bob, topic);
+
+        await DeliverAsync(new TopicsChanged(alice.Id, Guid.NewGuid(), First, [], [], DeletedTopics: [new(topic, true)]));
+
+        Assert.Equal(questions.Count, QuestionsOf(topic));
+        Assert.Equal(1, AttemptsOn(questions));
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(bob, "/attempts", new { topicId = topic })).Status);
+    }
+
+    // #541 sends a deleted learning goal like this. Another goal of the user keeps everything.
+    [Fact]
+    public async Task DeletedLearningGoal_LeavesNoQuestionOrAttempt_OtherGoalsStay()
+    {
+        var alice = User.New("alice");
+        var (goal, other) = (Guid.NewGuid(), Guid.NewGuid());
+        var (first, hidden, stays) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await DeliverAsync(new TopicsChanged(alice.Id, goal, First, [first, hidden], []));
+        await DeliverAsync(new TopicsChanged(alice.Id, other, First, [stays], []));
+        var questions = await AddQuestionsAsync(alice, first);
+        questions.AddRange(await AddQuestionsAsync(alice, hidden));
+        var kept = await AddQuestionsAsync(alice, stays);
+        await AnswerAsync(alice, first);
+        await AnswerAsync(alice, hidden);
+        await AnswerAsync(alice, stays);
+        await DeliverAsync(new TopicsChanged(alice.Id, goal, First.AddSeconds(1), [first], [hidden]));
+
+        await DeliverAsync(new TopicsChanged(alice.Id, goal, First.AddSeconds(2), [], [], DeletedTopics: [new(first, false), new(hidden, false)]));
+
+        Assert.Equal((0, 0), (QuestionsOf(first), QuestionsOf(hidden)));
+        Assert.Equal(0, AttemptsOn(questions));
+        Assert.Equal([stays], Query(db => db.KnownTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == alice.Id).Select(topic => topic.TopicId).ToList()));
+        Assert.Equal((kept.Count, 1), (QuestionsOf(stays), AttemptsOn(kept)));
+    }
+
+    // Missing without being named as deleted: hidden, moved or an incomplete state. Nothing is lost.
+    [Fact]
+    public async Task TopicMissingFromTheState_AsksNothing_AndKeepsItsQuestions()
+    {
+        var alice = User.New("alice");
+        var goal = Guid.NewGuid();
+        var topic = Guid.NewGuid();
+        await DeliverAsync(new TopicsChanged(alice.Id, goal, First, [topic], []));
+        var questions = await AddQuestionsAsync(alice, topic);
+        await AnswerAsync(alice, topic);
+
+        await DeliverAsync(new TopicsChanged(alice.Id, goal, First.AddSeconds(1), [], []));
+
+        Assert.Equal((questions.Count, 1), (QuestionsOf(topic), AttemptsOn(questions)));
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(alice, "/attempts", new { topicId = topic })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(alice, "/check-questions", new { topicId = topic })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostAsync(alice, "/quizzes", new { topicId = topic, blockId = Guid.NewGuid(), size = 3 })).Status);
+    }
+
+    // The old goal's state may come before the new goal's, in between the topic belongs to none.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MovedTopic_KeepsItsQuestionsAndAttempts(bool oldGoalFirst)
+    {
+        var alice = User.New("alice");
+        var (from, to) = (Guid.NewGuid(), Guid.NewGuid());
+        var topic = Guid.NewGuid();
+        await DeliverAsync(new TopicsChanged(alice.Id, from, First, [topic], []));
+        var questions = await AddQuestionsAsync(alice, topic);
+        await AnswerAsync(alice, topic);
+        var left = new TopicsChanged(alice.Id, from, First.AddSeconds(1), [], []);
+        var arrived = new TopicsChanged(alice.Id, to, First.AddSeconds(1), [topic], []);
+
+        await DeliverAsync(oldGoalFirst ? left : arrived);
+        await DeliverAsync(oldGoalFirst ? arrived : left);
+
+        Assert.Equal((questions.Count, 1), (QuestionsOf(topic), AttemptsOn(questions)));
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(alice, "/attempts", new { topicId = topic })).Status);
+    }
+
+    private async Task AnswerAsync(User user, Guid topicId)
+    {
+        var (_, attempt) = await PostAsync(user, "/attempts", new { topicId });
+        var id = attempt!.Value.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(user, $"/attempts/{id}/answer", new { option = 1, responseTimeMs = 0 })).Status);
     }
 
     // Single choice questions of a known topic, the right option is 1.

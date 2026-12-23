@@ -29,7 +29,7 @@ Weil sich das nicht zurücknehmen lässt, löscht LearningEngine nur Themen, die
 - Es ist in ein anderes Lernziel umgezogen. Das `TopicsChanged` des alten Lernziels nennt es dann nicht mehr und kann vor dem des neuen ankommen.
 - Knowledge läuft nach einem Restore mit einem älteren Stand, der das Thema noch nicht kennt.
 
-Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es wie bisher nur aus den Listen, und seine Nachweise bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
+Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es nur aus den Listen, und seine Nachweise und Fragen bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
 
 Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen etwas, das passiert ist. Ein Empfänger wertet das Feld deshalb auch in einer Nachricht aus, deren Stand schon überholt ist. Das ist sicher, weil Knowledge die ID eines gelöschten Themas nie wieder vergibt.
 
@@ -105,7 +105,7 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
-| #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es künftig nach `deletedTopics` statt nach dem Fehlen im Stand. |
+| #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es nach `deletedTopics`, nicht nach dem Fehlen im Stand. |
 | #543 | LearningEngine: Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen |
 
 Für LearningEngine reichen die Akzeptanzkriterien von #543 allein nicht. Dazu kommen der Übertrag, die Einführung, die gemeldeten Items, der Merker für gelöschte Themen, die Auswertung von `deletedTopics` auch in einem überholten Stand und Tests dafür, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen. Neu berechnen muss es nichts, denn die Mastery entsteht bei jeder Abfrage.

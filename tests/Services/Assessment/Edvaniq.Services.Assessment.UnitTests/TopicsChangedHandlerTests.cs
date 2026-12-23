@@ -35,7 +35,8 @@ public class TopicsChangedHandlerTests
         Assert.Equal(
             [(kept, false), (hidden, true), (added, false)],
             store.Topics.Select(topic => (topic.TopicId, topic.Hidden)));
-        Assert.Equal([gone], store.RemovedWithQuestions);
+        Assert.DoesNotContain(store.Topics, topic => topic.TopicId == gone);
+        Assert.Empty(store.Deleted);
         Assert.Equal(First.AddSeconds(1), Assert.Single(store.Snapshots).ChangedAt);
     }
 
@@ -53,7 +54,25 @@ public class TopicsChangedHandlerTests
 
         Assert.Equal([known], store.Topics.Select(topic => topic.TopicId));
         Assert.Equal(First, Assert.Single(store.Snapshots).ChangedAt);
-        Assert.Empty(store.RemovedWithQuestions);
+        Assert.Empty(store.Deleted);
+    }
+
+    // #542: deletedTopics is no state, so it counts whatever the message's place in the order.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task DeletedTopics_AreDeleted_AlsoInAnOutdatedState(int seconds)
+    {
+        var store = new FakeKnownTopics();
+        var (kept, gone) = (Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(store, Changed(First, [kept, gone]));
+
+        await HandleAsync(store, Changed(First.AddSeconds(seconds), [kept]) with { DeletedTopics = [new(gone, false)] });
+
+        Assert.Equal([kept], store.Topics.Select(topic => topic.TopicId));
+        Assert.Equal([("alice", gone)], store.Deleted);
+        Assert.Equal(First.AddSeconds(Math.Max(seconds, 0)), Assert.Single(store.Snapshots).ChangedAt);
     }
 
     // Knowledge can announce a state again for a service that came later (#498).
@@ -97,7 +116,7 @@ public class TopicsChangedHandlerTests
         await HandleAsync(store, Changed(First.AddSeconds(2), [], goal: other));
 
         Assert.Equal(Goal, Assert.Single(store.Topics).LearningGoalId);
-        Assert.Empty(store.RemovedWithQuestions);
+        Assert.Empty(store.Deleted);
     }
 
     [Fact]
@@ -141,12 +160,14 @@ public class TopicsChangedHandlerTests
 
         public void Add(KnownTopic topic) => Topics.Add(topic);
 
-        public List<Guid> RemovedWithQuestions { get; } = [];
+        public void Remove(KnownTopic topic) => Topics.Remove(topic);
 
-        public Task RemoveAsync(KnownTopic topic, CancellationToken cancellationToken)
+        public List<(string OwnerId, Guid TopicId)> Deleted { get; } = [];
+
+        public Task DeleteAsync(string ownerId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
         {
-            Topics.Remove(topic);
-            RemovedWithQuestions.Add(topic.TopicId);
+            Topics.RemoveAll(topic => topic.OwnerId == ownerId && topicIds.Contains(topic.TopicId));
+            Deleted.AddRange(topicIds.Select(id => (ownerId, id)));
             return Task.CompletedTask;
         }
     }

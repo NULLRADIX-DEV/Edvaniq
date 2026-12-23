@@ -389,6 +389,8 @@ Ein Gerüst hat kein Dokument. Im Kostenlog steht deshalb `Guid.Empty` als Dokum
 
 Planning, Assessment, Flashcards und LearningEngine übernehmen den Stand gleich (`TopicsChangedHandler`). Sie speichern je Thema nur die ID, das Lernziel und ob es ausgeblendet ist (`KnownTopic`), dazu je Lernziel den Zeitpunkt des zuletzt übernommenen Stands (`TopicsSnapshot`). Ein Stand, der nicht neuer ist, ändert nichts. So bleibt dasselbe Ereignis unter einer neuen Nachrichten-ID ohne Wirkung, und ein älterer Stand überschreibt keinen neueren. Ein Thema, das in keiner der beiden Listen steht, entfernen sie. Beide Tabellen gehören dem Nutzer und gehen mit `UserDeleted`. Den ganzen Weg über NATS prüft `Edvaniq.EventFlowTests`.
 
+Fragen löscht Assessment nur zu einem Thema, das in `deletedTopics` steht, samt allen Versuchen darauf und den Quiz seiner Blöcke (#542). Das gilt auch, wenn der Stand der Nachricht schon überholt ist. Fehlt ein Thema nur in den Listen, bleiben seine Fragen liegen und werden nicht mehr gestellt, denn es kann in ein anderes Lernziel umgezogen sein. Taucht es dort auf, geht es mit denselben Fragen weiter. Kommt es nicht wieder, gehen die liegen gebliebenen Fragen mit ihrem Dokument, mit einem späteren `deletedTopics` oder spätestens mit dem Konto.
+
 ## Eigene Karten in Flashcards
 
 Eine Karte legt der Nutzer mit `POST /cards` zu einem seiner Themen an. Ob das Thema ihm gehört, fragt Flashcards bei Knowledge nach (`GET /topics/{id}`), mit dem Token des Nutzers. Ein fremdes oder unbekanntes Thema ergibt 404, ein ausgeblendetes 409. Antwortet Knowledge nicht, kommt 503, und gespeichert wird nichts. Auf `TopicsChanged` allein verlässt sich Flashcards dabei nicht, weil es Themen von vor seinem Start daraus nicht unbedingt kennt.
