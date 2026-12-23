@@ -57,6 +57,7 @@ public sealed class CardListTests : BunitContext
         var page = Open();
 
         Assert.Equal("Karten", page.Find("h1").TextContent);
+        Assert.Equal("Karten lernen", page.Find("a[href='karten/lernen']").TextContent);
         Assert.Equal(["Photosynthese", "Lichtreaktion"], GroupNames(page));
         Assert.Equal(["12 Karten, 2 ausgesetzt", "1 Karte"], page.FindAll(".card-group-count").Select(count => count.TextContent));
         Assert.Equal(("H2", "H3"), (Toggle(page, "Photosynthese").ParentElement!.TagName, Toggle(page, "Lichtreaktion").ParentElement!.TagName));

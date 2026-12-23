@@ -1,0 +1,11 @@
+.home-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+}
+
+.home-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}

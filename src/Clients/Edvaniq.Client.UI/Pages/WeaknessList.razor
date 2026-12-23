@@ -11,7 +11,7 @@
         <h2 id="weaknesses-heading">@FeedbackTexts.Weaknesses.Heading</h2>
     }
 
-    <TopicStandings @ref="standings" OnLoaded="TakeAsync" />
+    <TopicStandings @ref="standings" OnLoaded="TakeAsync" QuietLoading="true" />
 
     <div class="weaknesses-status" role="status">
         @if (namesFailed)

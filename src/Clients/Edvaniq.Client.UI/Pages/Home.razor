@@ -11,8 +11,11 @@
         {
             <SessionEndedNote Reason="@Ended" />
             <TodayPlanView />
-            <p><a href="plan">@FeedbackTexts.Plan.WeekLink</a></p>
-            <p><a href="karten/lernen">@FeedbackTexts.LearnCards.Heading</a></p>
+            <p class="home-links">
+                <a href="plan">@FeedbackTexts.Plan.WeekLink</a>
+                <a href="@TopicDirectory.Path">@FeedbackTexts.TopicDirectory.Link</a>
+            </p>
+            <DueCards />
             <WeaknessList />
         }
         else

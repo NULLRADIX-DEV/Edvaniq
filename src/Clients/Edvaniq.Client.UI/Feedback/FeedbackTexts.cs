@@ -1144,6 +1144,28 @@ public static class FeedbackTexts
         };
     }
 
+    // The due cards on Home (#460).
+    public static class DueCards
+    {
+        public const string Heading = "Fällige Karten";
+
+        public const string One = "Heute kannst du 1 Karte lernen.";
+
+        public const string Several = "Heute kannst du {0} Karten lernen.";
+
+        public const string MoreDue = "Insgesamt sind {0} fällig, der Rest bleibt für später.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder.";
+
+        public const string NothingDue = "Gerade ist keine Karte fällig.";
+
+        public const string NoCardsHint = "Karten entstehen aus deinem Material.";
+
+        public const string ToCards = "Karten ansehen";
+
+        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+    }
+
     // The weaknesses on Home (#454).
     public static class Weaknesses
     {
