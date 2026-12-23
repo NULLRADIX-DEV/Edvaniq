@@ -279,11 +279,11 @@ internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
 internal sealed record CardResponse(
     Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber, bool Suspended,
-    string? Explanation, CardSourceResponse? Source)
+    string? Explanation, CardSourceResponse? Source, string Origin, bool TextChanged)
 {
     public static CardResponse From(Card card) =>
         new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber, card.Suspended,
-            card.Explanation, CardSourceResponse.Of(card));
+            card.Explanation, CardSourceResponse.Of(card), CardOrigins.NameOf(card.Origin), card.TextChanged);
 }
 
 // The same fields as the source of a question, null for a card the user wrote.

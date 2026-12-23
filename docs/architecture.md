@@ -401,6 +401,10 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 
 `GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }] }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
 
+Die Karten eines Themas holt der Client seitenweise mit `GET /cards?topicId=&origin=&cursor=`: `{ cards, nextCursor }`, 50 je Seite, die ältesten zuerst. `nextCursor` gibt er unverändert als `cursor` zurück, auf der letzten Seite ist er `null`. Unterthemen sind nicht dabei. `origin` (`own`, `generated` oder `mistake`) schränkt auf eine Herkunft ein. Ausgesetzte Karten gehören dazu, gemeldete nicht. Ein fremdes oder unbekanntes Thema ergibt eine leere Liste, ein fehlendes Thema, eine unbekannte Herkunft oder ein kaputter `cursor` 400.
+
+`GET /cards/counts` zählt dieselben Karten je Thema: `{ topics: [{ topicId, cards, suspended, mistakes }] }`, auch für ausgeblendete Themen, aber nur, wo es Karten gibt. Beide fragen nicht nach dem Stand des Themas. Eigene Karten eines verschwundenen Themas stehen dort also weiter unter dessen alter ID und zugleich in der Gruppe [ohne Thema](#karten-und-themen).
+
 ## Karten bearbeiten, aussetzen und löschen
 
 Alle Änderungen gelten nur für die eine Karte. Hat sie eine zweite Richtung, bleibt die, wie sie ist.
@@ -418,7 +422,7 @@ Jede Änderung an einer Karte zählt ihre `Version` hoch, das Concurrency-Token 
 
 Flashcards übernimmt die Karten aus `ItemsGenerated` und besitzt sie ab dann (`ItemsGeneratedHandler`). Der Schlüssel einer Karte ist die `itemId` von Content, dieselbe Karte entsteht also auch bei doppelter Zustellung nur einmal. Fragen überspringt der Handler, die gehören Assessment. Eine Karte, die den Vertrag verletzt, etwa ohne Antwort, lässt er mit einer Logzeile weg, die nur die IDs nennt, die übrigen kommen trotzdem an.
 
-`Origin` unterscheidet erzeugte Karten von eigenen und von [Karten aus falschen Antworten](#karten-aus-falschen-antworten). Eine erzeugte hält Dokument, Abschnitt, Modell und Promptversion fest, `GET /cards/{id}` nennt sie in `source` mit denselben Feldern wie bei einer Frage. Bei eigenen Karten ist `source` leer. Ändert der Nutzer den Text einer erzeugten Karte, bleibt ihre Quelle, aber `TextChanged` hält fest, dass der Text jetzt von ihm ist.
+`Origin` unterscheidet erzeugte Karten von eigenen und von [Karten aus falschen Antworten](#karten-aus-falschen-antworten). Eine erzeugte hält Dokument, Abschnitt, Modell und Promptversion fest, `GET /cards/{id}` nennt sie in `source` mit denselben Feldern wie bei einer Frage. Bei eigenen Karten ist `source` leer. Jede Antwort mit einer Karte nennt außerdem ihre Herkunft in `origin` und in `textChanged`, ob der Nutzer sie geändert hat. Ändert der Nutzer den Text einer erzeugten Karte, bleibt ihre Quelle, aber `TextChanged` hält fest, dass der Text jetzt von ihm ist.
 
 Kommen die Karten vor dem `TopicsChanged` mit ihrem Thema an, speichert Flashcards sie trotzdem. Sie pausieren, bis das Thema bekannt ist. Mit `DocumentDeleted` gehen alle erzeugten Karten des Dokuments samt Verlauf, eigene bleiben ([Löschen](decisions/deletion.md#eigene-karten)). `DeletedDocument` verhindert, dass später eintreffende Karten des Dokuments noch entstehen. Laufen beide Ereignisse gleichzeitig, lässt eine Sperre in der Datenbank das eine auf das andere warten.
 
