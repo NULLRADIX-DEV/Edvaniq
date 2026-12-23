@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Domain;
+using Edvaniq.SharedKernel;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,15 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
 
     public Task<Card?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.Id == id && card.FlaggedAt == null, cancellationToken);
+
+    public async Task<IReadOnlyList<DueTopic>> CountDueAsync(CancellationToken cancellationToken) =>
+        await db.DueCards(StudyDay.Of(time.GetUtcNow().UtcDateTime))
+            .Join(db.KnownTopics, card => card.TopicId, topic => topic.TopicId, (card, topic) => new { topic.LearningGoalId, topic.TopicId, card.DueOn })
+            .GroupBy(card => new { card.LearningGoalId, card.TopicId })
+            .OrderBy(cards => cards.Key.LearningGoalId)
+            .ThenBy(cards => cards.Key.TopicId)
+            .Select(cards => new DueTopic(cards.Key.LearningGoalId, cards.Key.TopicId, cards.Count(), cards.Count(card => card.DueOn == null)))
+            .ToListAsync(cancellationToken);
 
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {

@@ -395,6 +395,8 @@ Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im sel
 
 Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
 
+`GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }] }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
+
 ## Karten bearbeiten, aussetzen und löschen
 
 Alle Änderungen gelten nur für die eine Karte. Hat sie eine zweite Richtung, bleibt die, wie sie ist.

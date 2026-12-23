@@ -14,6 +14,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/me", "Only the caller's own id from the token.")
         .Exempt("POST", "/cards", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Item("GET", "/cards/{id:guid}")
+        .List("GET", "/cards/due")
         .Item("PUT", "/cards/{id:guid}", new { front = "Von Bob", back = "Von Bob" })
         .Item("DELETE", "/cards/{id:guid}")
         .Item("PUT", "/cards/{id:guid}/suspended")
@@ -55,8 +56,11 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
 
     private async Task<OwnedResource> SeedAsync(string owner)
     {
-        var card = await service.AddCardAsync(owner, $"Frage {Guid.NewGuid():N}");
-        return new OwnedResource(card.Id, $"/cards/{card.Id}", card.Front);
+        var card = await service.AddCardAsync(owner);
+        await service.AddKnownTopicAsync(owner, card.TopicId);
+
+        // The topic marks it, the list names no card.
+        return new OwnedResource(card.Id, $"/cards/{card.Id}", $"{card.TopicId}");
     }
 
     // The answer without the trace, it differs on every request.
