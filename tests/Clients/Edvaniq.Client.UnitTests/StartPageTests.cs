@@ -54,6 +54,34 @@ public sealed class StartPageTests : BunitContext
         Assert.Contains(FeedbackTexts.Start.Minors, page.Markup);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Visitor_FindsAnswers_ClosedAtFirst(bool interactive)
+    {
+        var page = RenderHome(interactive);
+
+        var answers = page.FindAll(".start-faq details");
+        Assert.All(answers, answer => Assert.False(answer.HasAttribute("open")));
+        Assert.Equal(
+            ["Stimmt alles, was die KI schreibt?", "Was passiert mit meinen Daten?", "Welches Material kann ich nutzen?", "Wie erreiche ich euch?"],
+            answers.Select(answer => answer.QuerySelector("summary")!.TextContent));
+        Assert.Contains("KI kann Fehler machen.", answers[0].TextContent);
+        Assert.Contains("Den Text aus deinem Material wertet ein externer KI-Dienst aus.", answers[1].TextContent);
+        Assert.Contains("Nimm nur Material, das von dir ist oder das du nutzen darfst", answers[2].TextContent);
+        Assert.Contains("Die Kontaktdaten stehen im Impressum.", answers[3].TextContent);
+    }
+
+    [Fact]
+    public void Answers_LeadToThePrivacyNotice_AndTheImprint()
+    {
+        var page = RenderHome(interactive: false);
+
+        Assert.Equal(
+            [("Zum Datenschutzhinweis", "datenschutz"), ("Zum Impressum", Imprint.Url)],
+            page.FindAll(".start-faq a").Select(link => (link.TextContent, link.GetAttribute("href")!)));
+    }
+
     [Fact]
     public void Title_FollowsTheLogin()
     {

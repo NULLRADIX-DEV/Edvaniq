@@ -36,7 +36,7 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
 
     // A call of an outline, without a document.
     public async Task RecordOutlineAsync(
-        string ownerId, Guid outlineId, string promptVersion, IReadOnlyList<AiTry> tries, string fallbackModel,
+        TopicOutline outline, string purpose, string promptVersion, IReadOnlyList<AiTry> tries, string fallbackModel,
         CancellationToken cancellationToken)
     {
         if (tries.Count == 0)
@@ -46,14 +46,14 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
 
         var callId = Guid.NewGuid();
         var attempts = AttemptsOf(
-            callId, ownerId, Guid.Empty, AiAttempt.Outline, promptVersion, AiReference.Outline(outlineId), tries, fallbackModel);
+            callId, outline.OwnerId, Guid.Empty, purpose, promptVersion, AiReference.Outline(outline.Id), tries, fallbackModel);
         ContentLog.AiUsageOfOutline(
-            logger, outlineId, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
+            logger, purpose, outline.Id, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
             attempts.Sum(attempt => attempt.OutputTokens), attempts.Sum(attempt => attempt.Cost ?? 0),
             attempts.Count(attempt => attempt.Cost is null), attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
         if (await StoreAsync(attempts, cancellationToken) is { } exception)
         {
-            ContentLog.AiUsageOfOutlineNotStored(logger, exception, outlineId);
+            ContentLog.AiUsageOfOutlineNotStored(logger, exception, purpose, outline.Id);
         }
     }
 

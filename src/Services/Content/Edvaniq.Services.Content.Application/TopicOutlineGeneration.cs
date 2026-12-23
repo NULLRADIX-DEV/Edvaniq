@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 using Edvaniq.Services.Content.Domain;
@@ -49,6 +51,18 @@ public static class TopicOutlineGeneration
     // Subject first, then the goal if there is one, escaped like material.
     public static string User(string subject, string? goal) =>
         PromptMaterial.Of(string.IsNullOrWhiteSpace(goal) ? [subject] : [subject, goal]);
+
+    // Everything the topics depend on. JSON keeps the parts apart
+    public static string InputHash(TopicOutline outline, LearnerProfile profile) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new object?[]
+        {
+            PromptVersion, outline.LearningGoalId, outline.Subject, outline.Goal, outline.Weeks, profile.Level.ToString(), profile.Language,
+            outline.UsesTestDouble,
+        }))));
+
+    // What the moderation reads of the answer, one name per line
+    public static string Text(IReadOnlyList<OutlineTopic> topics) =>
+        string.Join('\n', topics.SelectMany(topic => topic.Subtopics.Prepend(topic.Name)));
 
     public static IReadOnlyList<OutlineTopic>? Read(string answer, int weeks) => Check(answer, weeks).Topics;
 

@@ -1,0 +1,127 @@
+@* #533: the delete button of one document, and in its place the warning once it was pressed. *@
+@if (Open)
+{
+    <section class="material-delete" aria-labelledby="@HeadingId">
+        <h3 id="@HeadingId" tabindex="-1" @ref="heading">@FeedbackTexts.MaterialList.DeleteQuestion(Document.Title)</h3>
+        <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.MaterialList.WhatGoes" class="material-delete-warning">
+            <ul>
+                @foreach (var item in FeedbackTexts.MaterialList.Goes)
+                {
+                    <li>@item</li>
+                }
+            </ul>
+            <p>@FeedbackTexts.MaterialList.Progress</p>
+            <p>@FeedbackTexts.MaterialList.NoWayBack</p>
+        </Notice>
+        <LiveRegion Urgent="true" class="material-delete-problem">
+            @switch (Problem?.Kind)
+            {
+                case DeletionProblemKind.StillThere:
+                    <ConnectionProblem Title="@FeedbackTexts.MaterialList.StillThere(Document.Title)" Problem="@Problem.Trace" />
+                    break;
+                case DeletionProblemKind.Unclear:
+                    <Notice Kind="NoticeKind.Warning">
+                        <p>@FeedbackTexts.MaterialList.DeleteUnclear</p>
+                        <RequestId Value="@Problem.Trace?.TraceId" />
+                    </Notice>
+                    break;
+                case DeletionProblemKind.Limited:
+                    <Notice Kind="NoticeKind.Warning">
+                        @foreach (var message in Problem.Messages ?? [])
+                        {
+                            <p>@message</p>
+                        }
+                    </Notice>
+                    break;
+            }
+        </LiveRegion>
+        <div class="material-delete-buttons">
+            @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+            <button type="button" class="button material-delete-confirm" @onclick="OnConfirm">@ConfirmText</button>
+            @if (!Running)
+            {
+                <button type="button" class="button-secondary material-delete-cancel" @onclick="CancelAsync">@FeedbackTexts.MaterialList.Cancel</button>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <button type="button" class="button-secondary material-delete-open" aria-label="@($"{FeedbackTexts.MaterialList.Delete}: {Document.Title}")"
+            @onclick="OpenAsync" @ref="button">
+        @FeedbackTexts.MaterialList.Delete
+    </button>
+}
+
+@code {
+    private ElementReference heading;
+    private ElementReference button;
+    private bool focusHeading;
+    private bool focusButton;
+
+    [Parameter, EditorRequired]
+    public DocumentInfo Document { get; set; } = null!;
+
+    [Parameter]
+    public bool Open { get; set; }
+
+    [Parameter]
+    public bool Running { get; set; }
+
+    [Parameter]
+    public DeletionProblem? Problem { get; set; }
+
+    [Parameter]
+    public EventCallback OnOpen { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public EventCallback OnConfirm { get; set; }
+
+    private string HeadingId => $"material-delete-{Document.Id:N}";
+
+    private string ConfirmText =>
+        Running ? FeedbackTexts.MaterialList.Deleting
+        : Problem is null ? FeedbackTexts.MaterialList.ConfirmDelete
+        : FeedbackTexts.Connection.Retry;
+
+    private async Task OpenAsync()
+    {
+        focusHeading = true;
+        await OnOpen.InvokeAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        focusButton = true;
+        await OnCancel.InvokeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusHeading && Open)
+        {
+            focusHeading = false;
+            await FocusAsync(heading);
+        }
+        else if (focusButton && !Open)
+        {
+            focusButton = false;
+            await FocusAsync(button);
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference target)
+    {
+        try
+        {
+            await target.FocusAsync();
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            // It went away between render and focus, nothing to do.
+        }
+    }
+}

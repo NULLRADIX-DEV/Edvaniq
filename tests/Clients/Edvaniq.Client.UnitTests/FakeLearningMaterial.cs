@@ -58,16 +58,25 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         var next = Next(documents, CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([]));
         if (ListGate is not null)
         {
-            await ListGate.Task;
+            await ListGate.Task.WaitAsync(cancellationToken);
         }
 
         return next;
     }
 
-    public Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
+    // While set, every list of topics waits until the test opens it.
+    public TaskCompletionSource? TopicGate { get; set; }
+
+    public async Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
     {
         TopicCalls++;
-        return Task.FromResult(Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([])));
+        var next = Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([]));
+        if (TopicGate is not null)
+        {
+            await TopicGate.Task.WaitAsync(cancellationToken);
+        }
+
+        return next;
     }
 
     public async Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default)
@@ -112,10 +121,40 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return this;
     }
 
-    public Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default)
+    public TaskCompletionSource? RetryGate { get; set; }
+
+    public async Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
         Retried.Add(documentId);
-        return Task.FromResult(Next(retries, CallOutcome<DocumentInfo>.Failed()));
+        if (RetryGate is not null)
+        {
+            await RetryGate.Task;
+        }
+
+        return Next(retries, CallOutcome<DocumentInfo>.Failed());
+    }
+
+    private readonly Queue<CallOutcome<bool>> deletions = new();
+
+    public List<Guid> Deleted { get; } = [];
+
+    public TaskCompletionSource? DeleteGate { get; set; }
+
+    public FakeLearningMaterial Delete(CallOutcome<bool> outcome)
+    {
+        deletions.Enqueue(outcome);
+        return this;
+    }
+
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(documentId);
+        if (DeleteGate is not null)
+        {
+            await DeleteGate.Task;
+        }
+
+        return Next(deletions, CallOutcome<bool>.Failed());
     }
 
     private static T Next<T>(Queue<T> queue, T otherwise) =>

@@ -13,9 +13,10 @@ public sealed class AccountDeletionTests
     private readonly InMemoryAccounts accounts = new();
     private readonly Attempts attempts = new();
     private readonly Outbox outbox = new();
+    private readonly Operations operations = new();
     private readonly AccountDeletion deletion;
 
-    public AccountDeletionTests() => deletion = new AccountDeletion(accounts, outbox, attempts);
+    public AccountDeletionTests() => deletion = new AccountDeletion(accounts, outbox, attempts, operations);
 
     [Fact]
     public async Task RightPassword_RemovesTheAccount_AndSendsUserDeleted()
@@ -27,6 +28,7 @@ public sealed class AccountDeletionTests
         Assert.Equal(AccountDeletionOutcome.Deleted, result.Outcome);
         Assert.Empty(accounts.All);
         Assert.Equal([new UserDeleted(account.Id.ToString("D"))], outbox.Events);
+        Assert.Equal([account.Id], operations.Started);
     }
 
     [Fact]
@@ -100,6 +102,7 @@ public sealed class AccountDeletionTests
     {
         Assert.Single(accounts.All);
         Assert.Empty(outbox.Events);
+        Assert.Empty(operations.Started);
     }
 
     private Task<AccountDeletionResult> DeleteAsync(Guid id, string? password) =>
@@ -117,6 +120,15 @@ public sealed class AccountDeletionTests
         public List<IIntegrationEvent> Events { get; } = [];
 
         public void Add(IIntegrationEvent integrationEvent) => Events.Add(integrationEvent);
+    }
+
+    private sealed class Operations : IDeletionOperations
+    {
+        public List<Guid> Started { get; } = [];
+
+        public void Start(Guid accountId) => Started.Add(accountId);
+
+        public IReadOnlyList<DeletionOperation> List() => [];
     }
 
     private sealed class Attempts : ILoginAttempts

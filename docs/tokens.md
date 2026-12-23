@@ -91,7 +91,9 @@ Teamkonten bleiben neben den Nutzerkonten bestehen und behalten ihre ID, damit g
 
 Fragt ein Service einen anderen ohne Nutzer, nimmt er das Token eines eigenen Clients. Heute ist das nur der Client `content`: Der Worker von Content fragt Knowledge, welche IDs die Themen einer Analyse bekommen haben ([Fragenpool](architecture.md#fragenpool)). Der Client darf nur Client Credentials, keinen Login. Sein Token hat die Audience `edvaniq-internal` statt `edvaniq-api`, deshalb lehnen alle Services und das Gateway es an jedem normalen Endpunkt mit 401 ab. Es gilt nie als Nutzer, auch nicht als einer ohne Daten.
 
-Ein Endpunkt, der ein internes Token annehmen soll, sagt das mit `RequireInternalClient("<client>")` aus `BuildingBlocks.Web`, auch mit mehreren Clients. Er nimmt dann nur ein Token mit der Audience `edvaniq-internal`, bei dem `client_id` und `sub` derselbe genannte Client sind. Das Token eines Nutzers oder eines anderen Clients bekommt dort 401 oder 403. Ein solcher Endpunkt hat keine Route im Web-Host. Das Gateway leitet zwar alles unter dem Präfix eines Service weiter, lässt ein internes Token aber gar nicht erst durch, und mit jedem anderen lehnt der Endpunkt selbst ab. Was er herausgibt, legt er selbst fest, ohne Nutzer aus dem Token: Knowledge gibt nur die Themen eines Dokuments heraus, und ein Dokument gehört genau einem Nutzer. Planning nennt `content` und `knowledge` die gelöschten Lernziele aller Nutzer ([Lernziel löschen](decisions/deletion.md#lernziel-löschen)). Den Client `knowledge` stellt Identity noch nicht bereit.
+Ein Endpunkt, der ein internes Token annehmen soll, sagt das mit `RequireInternalClient("<client>")` aus `BuildingBlocks.Web`, auch mit mehreren Clients. Er nimmt dann nur ein Token mit der Audience `edvaniq-internal`, bei dem `client_id` und `sub` derselbe genannte Client sind. Das Token eines Nutzers oder eines anderen Clients bekommt dort 401 oder 403. Seine Adresse beginnt mit `/internal/`. Der Web-Host hat dafür keine Route, und das Gateway antwortet auf jeden solchen Pfad mit 404, egal mit welchem Token. Was er herausgibt, legt er selbst fest, ohne Nutzer aus dem Token: Knowledge gibt nur die Themen eines Dokuments heraus, und ein Dokument gehört genau einem Nutzer. Planning nennt `content` und `knowledge` die gelöschten Lernziele aller Nutzer ([Lernziel löschen](decisions/deletion.md#lernziel-löschen)). Den Client `knowledge` stellt Identity noch nicht bereit.
+
+Auch Identity fragt andere Services, nämlich ob sie ein Konto gelöscht haben ([Bestätigung](decisions/deletion.md#bestätigung)). Es signiert sein Token mit dem Client `identity` selbst. Unter `Tokens:Clients` steht dieser Client nicht, also kann ihn niemand anfordern.
 
 ## Passwörter
 
@@ -174,6 +176,16 @@ dotnet Edvaniq.Services.Identity.Api.dll account delete <name oder email>
 ```
 
 Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+
+### Stand der Löschungen
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll deletions list
+```
+
+Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen oder fertig ist, wann das Konto gelöscht wurde und wie oft Identity `UserDeleted` wiederholt hat. Darunter steht je Service `open` oder `confirmed` mit Zeitpunkt in UTC. Offene Löschungen kommen zuerst, fertige bleiben 30 Tage in der Liste. Wessen Konto es war, zeigt der Befehl nicht. Gibt es keine Löschung, schreibt er `no deletions`. Er ändert nichts und endet mit 0, bei einem Fehler mit 1.
+
+Bleibt ein Service länger als einen Tag offen, liegt es meist an seinem Consumer ([Wenn ein Ereignis dauerhaft scheitert](service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)). Läuft er wieder, bestätigt er von selbst, eine neue Löschung ist nicht nötig. Konten, die vor dieser Funktion gelöscht wurden, stehen nicht in der Liste.
 
 ## Einladungscodes
 

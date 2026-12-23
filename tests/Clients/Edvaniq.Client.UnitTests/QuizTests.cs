@@ -106,19 +106,20 @@ public sealed class QuizTests : BunitContext
 
     // AC2: a second click while the first answer is on its way sends nothing.
     [Fact]
-    public void DoubleClick_SendsTheAnswerOnce()
+    public async Task DoubleClick_SendsTheAnswerOnce()
     {
         var quiz = new FakeQuiz().Ask(Question).Answer(Graded(option: 1, answer: 1));
         quiz.AnswerGate = new TaskCompletionSource();
         var page = RenderPage(quiz);
         page.Find("#option-1").Change("1");
 
-        page.Find("form").Submit();
+        var answer = page.Find("form").SubmitAsync();
         page.Find("form").Submit();
 
         Assert.Equal("Wird geprüft …", page.Find("button[type=submit]").TextContent);
         quiz.AnswerGate.SetResult();
-        page.WaitForAssertion(() => Assert.NotNull(page.Find(".quiz-feedback")));
+        await answer;
+        Assert.NotNull(page.Find(".quiz-feedback"));
         Assert.Single(quiz.Answered);
         Assert.Empty(page.FindAll("button[type=submit]"));
     }
@@ -399,18 +400,19 @@ public sealed class QuizTests : BunitContext
 
     // While the solution is on its way, a second click or an answer sends nothing more.
     [Fact]
-    public void Reveal_WhileSending_SendsOnce()
+    public async Task Reveal_WhileSending_SendsOnce()
     {
         var quiz = new FakeQuiz { AnswerGate = new() }.Ask(Question).Answer(Graded(option: 1, answer: 1) with { Option = null, Correct = false, Revealed = true });
         var page = RenderPage(quiz);
 
-        page.Find("button.quiz-reveal").Click();
+        var reveal = page.Find("button.quiz-reveal").ClickAsync();
         Assert.Equal("Wird geladen …", Squeeze(page.Find("button.quiz-reveal").TextContent));
         page.Find("button.quiz-reveal").Click();
         Answer(page, 1);
         quiz.AnswerGate.SetResult();
+        await reveal;
 
-        page.WaitForAssertion(() => Assert.Single(page.FindAll(".quiz-feedback")));
+        Assert.Single(page.FindAll(".quiz-feedback"));
         Assert.Single(quiz.Revealed);
         Assert.Empty(quiz.Answered);
     }

@@ -12,9 +12,10 @@ public sealed class KeyboardTests(WebShell shell)
         }
         """;
 
+    // A link in closed details still has a box, only checkVisibility knows better
     private const string Stops = """
-        [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
-            .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden")
+        [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")]
+            .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && element.checkVisibility({ visibilityProperty: true }))
         """;
 
     private const string FocusStops = "() => " + Stops + ".length";

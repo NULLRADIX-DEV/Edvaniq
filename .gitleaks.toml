@@ -1,4 +1,4 @@
-# gitleaks: the default rules plus public IPv4 addresses, bare private keys and connection passwords.
+# gitleaks: the default rules plus public IPv4 addresses, bare private keys, connection passwords and client secrets.
 # This repo is public. Server IPs and other operations details never belong here.
 # Old findings in the history are listed by fingerprint in .gitleaksignore.
 
@@ -39,6 +39,19 @@ description = "Connection string with a password"
 regex = '''(?i)\b(?:server|host|data source|uid|user(?: ?id|name)?)\s*=[^;"'\r\n]*;(?:[^"'\r\n]*;)?\s*(?:password|pwd)\s*=\s*([^;"'\s\\{}<>$]{8,})'''
 secretGroup = 1
 keywords = ["password", "pwd"]
+
+# The default rules miss about one in a hundred random hex values, their entropy is too low.
+[[rules]]
+id = "client-secret"
+description = "Secret of a token client"
+regex = '''(?i)(?:client_?secret|clients(?:__|:)[a-z0-9-]+(?:__|:)secret)["']?\]?\s*[=:]\s*["']?([a-z0-9+/_-]{32,})'''
+secretGroup = 1
+keywords = ["secret"]
+
+# Allowed: names in code and test values made of words, a random value has digits.
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''^[A-Za-z_-]+$''']
 
 [[rules]]
 id = "url-password"

@@ -23,6 +23,7 @@ def key(*kind):
 
 def texts():
     word = secrets.token_hex(24)
+    weak = secrets.token_hex(3) * 8  # too little entropy for the default rules
     pem, curve = key("-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256")
     _, rsa = key("-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048")
     return {
@@ -34,9 +35,17 @@ def texts():
         "a connection string with a weak password": "Server=db;User=planning;Password=" + "-".join(["Sommer", "Regen", "2026"]),
         "a password in an address": f"mysql://planning:{word}@db:3306/planningdb",
         "a client secret": f"BackendToken__ClientSecret={word}",
+        "a client secret with little entropy": f"BackendToken__ClientSecret={weak}",
+        "a client secret in JSON": '{ "ClientSecret": "%s" }' % weak,
+        "the secret of a client": f"Tokens__Clients__web__Secret={weak}",
+        "the secret of a client in code": f'["Tokens:Clients:web:Secret"] = "{weak}"',
     }, {
         "a placeholder": "Server=db;User ID=planning;Password={password};Database=planningdb",
         "a placeholder in an address": "mysql://planning:{password}@db:3306/planningdb",
+        "a placeholder for a client secret": "Tokens__Clients__web__Secret=<the same value as in InternalToken__ClientSecret>",
+        "a client secret from a command": "BackendToken__ClientSecret=$(openssl rand -hex 32)",
+        "a client secret from a variable": "ClientSecret = TheSecretOfAnotherInternalClientOfIdentity",
+        "a client secret for tests": "ClientSecret = \"only-for-tests-and-made-of-plain-words\"",
         "an address without a password": "https://edvaniq.example.org:8080/planning",
     }
 

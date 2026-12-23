@@ -65,6 +65,7 @@ public sealed class ForwardingTests
     [InlineData("POST", "/api/content/ping")]
     [InlineData("POST", "/api/identity/connect/token")]
     [InlineData("GET", "/api/status/../planning/me")]
+    [InlineData("GET", "/api/planning/internal/deleted-users/aaaa")]
     public async Task OtherApiPaths_NeverReachTheGateway(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");

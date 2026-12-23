@@ -1,0 +1,7 @@
+.card-plain {
+    white-space: pre-line;
+}
+
+.card-answers {
+    margin: 0 0 var(--space-3);
+}

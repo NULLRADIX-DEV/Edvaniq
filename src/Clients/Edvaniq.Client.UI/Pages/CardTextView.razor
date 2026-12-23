@@ -1,0 +1,40 @@
+@* A side of a card or its explanation. The user's own text stays plain, several right answers become a list. *@
+@if (Text.Plain is { } plain)
+{
+    @if (Inline)
+    {
+        <span class="card-plain">@plain</span>
+    }
+    else
+    {
+        <p class="card-plain">@plain</p>
+    }
+}
+else if (Text.Parts.Count > 1)
+{
+    <ul class="card-answers">
+        @foreach (var part in Text.Parts)
+        {
+            <li><SafeMarkdown Text="@part" Inline /></li>
+        }
+    </ul>
+}
+else
+{
+    @foreach (var part in Text.Parts)
+    {
+        <SafeMarkdown Text="@part" Inline="Inline" HeadingOffset="HeadingOffset" />
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public CardText Text { get; set; } = default!;
+
+    // No blocks, for a heading or a button
+    [Parameter]
+    public bool Inline { get; set; }
+
+    [Parameter]
+    public int HeadingOffset { get; set; }
+}
