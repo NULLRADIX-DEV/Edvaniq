@@ -28,63 +28,41 @@
 
 @* Question, options and explanation are Markdown from the AI, shown through SafeMarkdown: never as HTML. *@
 <form class="quiz-form" @onsubmit="SubmitAsync" novalidate>
-    <fieldset class="quiz-question" disabled="@(graded is not null)" aria-describedby="@(Question.IsMultipleChoice ? "quiz-several" : null)">
-        <legend tabindex="-1" @ref="questionLegend"><SafeMarkdown Text="@Question.Text" Inline /></legend>
-        @if (Question.IsMultipleChoice)
-        {
-            <p id="quiz-several" class="quiz-several">@FeedbackTexts.Quiz.SeveralRight</p>
-        }
-        <ul class="quiz-options">
-            @for (var i = 0; i < Question.Options.Count; i++)
+    <QuestionOptions @ref="options" Text="Question.Text" Options="Question.Options" Several="Question.IsMultipleChoice"
+                     Locked="@(graded is not null)" IsChosen="@(option => Question.IsMultipleChoice ? IsTicked(option) : Chosen == option)"
+                     OnChosen="Choose" OnTicked="args => Tick(args.Option, args.On)" ClassOf="OptionClass">
+        <Mark Context="option">
+            @if (graded is not null && Question.IsMultipleChoice)
             {
-                var option = i;
-                <li @key="option" class="@OptionClass(option)">
-                    @if (Question.IsMultipleChoice)
-                    {
-                        <input type="checkbox" id="option-@option" name="quiz-options" value="@option"
-                               checked="@IsTicked(option)" @onchange="args => Tick(option, args.Value is true)" />
-                    }
-                    else
-                    {
-                        <input type="radio" id="option-@option" name="quiz-option" value="@option"
-                               checked="@(Chosen == option)" @onchange="() => Choose(option)" />
-                    }
-                    <label for="option-@option">
-                        <span class="quiz-option-text"><SafeMarkdown Text="@Question.Options[option]" Inline /></span>
-                        @if (graded is not null && Question.IsMultipleChoice)
-                        {
-                            var right = graded.RightOptions.Contains(option);
-                            if (graded.Chosen.Contains(option))
-                            {
-                                <span class="quiz-mark quiz-mark-own">
-                                    <span aria-hidden="true">@(right ? "✓" : "✗")</span> @(right ? FeedbackTexts.Quiz.RightChosen : FeedbackTexts.Quiz.WrongChosen)
-                                </span>
-                            }
-                            else if (right)
-                            {
-                                <span class="quiz-mark quiz-mark-right">
-                                    <span aria-hidden="true">✓</span> @(graded.Revealed ? "Richtige Antwort" : FeedbackTexts.Quiz.RightMissed)
-                                </span>
-                            }
-                        }
-                        else if (graded is not null)
-                        {
-                            if (option == graded.Option)
-                            {
-                                <span class="quiz-mark quiz-mark-own">
-                                    <span aria-hidden="true">@(graded.Correct ? "✓" : "✗")</span> Deine Antwort
-                                </span>
-                            }
-                            if (option == graded.Answer)
-                            {
-                                <span class="quiz-mark quiz-mark-right"><span aria-hidden="true">✓</span> Richtige Antwort</span>
-                            }
-                        }
-                    </label>
-                </li>
+                var right = graded.RightOptions.Contains(option);
+                if (graded.Chosen.Contains(option))
+                {
+                    <span class="quiz-mark quiz-mark-own">
+                        <span aria-hidden="true">@(right ? "✓" : "✗")</span> @(right ? FeedbackTexts.Quiz.RightChosen : FeedbackTexts.Quiz.WrongChosen)
+                    </span>
+                }
+                else if (right)
+                {
+                    <span class="quiz-mark quiz-mark-right">
+                        <span aria-hidden="true">✓</span> @(graded.Revealed ? "Richtige Antwort" : FeedbackTexts.Quiz.RightMissed)
+                    </span>
+                }
             }
-        </ul>
-    </fieldset>
+            else if (graded is not null)
+            {
+                if (option == graded.Option)
+                {
+                    <span class="quiz-mark quiz-mark-own">
+                        <span aria-hidden="true">@(graded.Correct ? "✓" : "✗")</span> Deine Antwort
+                    </span>
+                }
+                if (option == graded.Answer)
+                {
+                    <span class="quiz-mark quiz-mark-right"><span aria-hidden="true">✓</span> Richtige Antwort</span>
+                }
+            }
+        </Mark>
+    </QuestionOptions>
 
     @* Label and hint stand from the start, they give nothing away. The source comes with the feedback: its page and
        passage often hold the answer. *@
@@ -258,7 +236,7 @@
 
     private ElementReference reportedHeading;
     private bool focusReported;
-    private ElementReference questionLegend;
+    private QuestionOptions? options;
     private ElementReference feedbackHeading;
     private bool focusQuestion;
     private bool focusFeedback;
@@ -330,9 +308,9 @@
             {
                 await feedbackHeading.FocusAsync();
             }
-            else if (question)
+            else if (question && options is not null)
             {
-                await questionLegend.FocusAsync();
+                await options.FocusAsync();
             }
         }
         catch (JSException)
@@ -412,8 +390,8 @@
                 return;
             }
 
-            IReadOnlyList<int> options = [.. ticked];
-            await SendAsync((attemptId, ms) => Quiz.AnswerAsync(attemptId, options, ms, life.Token), reveal: false);
+            IReadOnlyList<int> chosen = [.. ticked];
+            await SendAsync((attemptId, ms) => Quiz.AnswerAsync(attemptId, chosen, ms, life.Token), reveal: false);
             return;
         }
 

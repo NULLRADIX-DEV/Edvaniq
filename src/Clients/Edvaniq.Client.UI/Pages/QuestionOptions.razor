@@ -1,0 +1,64 @@
+@* A question and its options without any grade, Mark adds one. The caller keeps what is chosen. *@
+<fieldset class="quiz-question" disabled="@Locked" aria-describedby="@(Several ? "quiz-several" : null)">
+    <legend tabindex="-1" @ref="legend"><SafeMarkdown Text="@Text" Inline /></legend>
+    @if (Several)
+    {
+        <p id="quiz-several" class="quiz-several">@FeedbackTexts.Quiz.SeveralRight</p>
+    }
+    <ul class="quiz-options">
+        @for (var i = 0; i < Options.Count; i++)
+        {
+            var option = i;
+            <li @key="option" class="@ClassOf?.Invoke(option)">
+                @if (Several)
+                {
+                    <input type="checkbox" id="option-@option" name="quiz-options" value="@option"
+                           checked="@IsChosen(option)" @onchange="args => OnTicked.InvokeAsync((option, args.Value is true))" />
+                }
+                else
+                {
+                    <input type="radio" id="option-@option" name="quiz-option" value="@option"
+                           checked="@IsChosen(option)" @onchange="() => OnChosen.InvokeAsync(option)" />
+                }
+                <label for="option-@option">
+                    <span class="quiz-option-text"><SafeMarkdown Text="@Options[option]" Inline /></span>
+                    @Mark?.Invoke(option)
+                </label>
+            </li>
+        }
+    </ul>
+</fieldset>
+
+@code {
+    private ElementReference legend;
+
+    [Parameter, EditorRequired]
+    public MarkdownText Text { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MarkdownText> Options { get; set; } = [];
+
+    // Checkboxes instead of radio buttons.
+    [Parameter]
+    public bool Several { get; set; }
+
+    [Parameter]
+    public bool Locked { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<int, bool> IsChosen { get; set; } = _ => false;
+
+    [Parameter]
+    public EventCallback<int> OnChosen { get; set; }
+
+    [Parameter]
+    public EventCallback<(int Option, bool On)> OnTicked { get; set; }
+
+    [Parameter]
+    public Func<int, string?>? ClassOf { get; set; }
+
+    [Parameter]
+    public RenderFragment<int>? Mark { get; set; }
+
+    public ValueTask FocusAsync() => legend.FocusAsync();
+}
