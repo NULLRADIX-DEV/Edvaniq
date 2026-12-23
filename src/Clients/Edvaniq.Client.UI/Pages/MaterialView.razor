@@ -115,6 +115,12 @@ else if (FixedGoal is null && goals is [var only])
         break;
 }
 
+@* #548: beside the review as soon as there are topics, also while the next text is analysed *@
+@if (goalId is { } assessed && topics.Count > 0 && State is not (ViewState.Loading or ViewState.SignedOut or ViewState.LoadFailed))
+{
+    <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" /></p>
+}
+
 <LiveRegion class="material-deleted">
     @if (deletedTitle is not null)
     {
