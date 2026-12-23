@@ -41,7 +41,11 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         card.Property(entry => entry.Origin).HasConversion<string>().HasMaxLength(20);
         card.Property(entry => entry.ModelId).HasMaxLength(Card.ModelIdMaxLength);
         card.Property(entry => entry.PromptVersion).HasMaxLength(Card.PromptVersionMaxLength);
+        card.Property(entry => entry.Explanation).HasMaxLength(Card.ExplanationMaxLength);
         card.HasIndex(entry => new { entry.OwnerId, entry.DocumentId });
+
+        // Two saves at once leave one card. Null never collides.
+        card.HasIndex(entry => new { entry.OwnerId, entry.QuestionId }).IsUnique();
         card.HasIndex(entry => new { entry.OwnerId, entry.TopicId });
         card.HasIndex(entry => new { entry.OwnerId, entry.DueOn });
 

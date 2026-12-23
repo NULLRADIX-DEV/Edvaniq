@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.SharedKernel;
@@ -9,7 +10,7 @@ using MySql.Data.MySqlClient;
 
 namespace Edvaniq.Services.Flashcards.Infrastructure;
 
-internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, TimeProvider time) : ICards
+internal sealed class Cards(FlashcardsDbContext db, IGeneratedCards generated, ICurrentUser currentUser, TimeProvider time) : ICards
 {
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
@@ -43,10 +44,41 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
         return new AddedCards(cards, null);
     });
 
+    public Task<SavedMistake> SaveMistakeAsync(AnsweredQuestion question, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        var existing = await db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.QuestionId == question.QuestionId, cancellationToken);
+        if (existing is not null)
+        {
+            return existing.FlaggedAt is null ? new SavedMistake(MistakeOutcome.AlreadySaved, existing) : new(MistakeOutcome.Flagged);
+        }
+
+        var (front, back) = (question.Text.Trim(), string.Join('\n', question.Answers.Select(answer => answer.Trim())));
+        if (front.Length > Card.FrontMaxLength || back.Length > Card.BackMaxLength)
+        {
+            return new(MistakeOutcome.TooLong);
+        }
+
+        // Holds the lock on the document's marker until the card is stored.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var hash = DeletedUser.HashOf(currentUser.Id);
+        if (await generated.IsDocumentDeletedAsync(currentUser.Id, question.Source.DocumentId, cancellationToken)
+            || await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
+        {
+            return new(MistakeOutcome.NotFound);
+        }
+
+        var card = Card.CreateMistake(
+            currentUser.Id, question.TopicId, question.QuestionId, front, back, question.Explanation, question.Source, time.GetUtcNow().UtcDateTime);
+        db.Cards.Add(card);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(MistakeOutcome.Saved, card);
+    });
+
     public Task<Guid?> TopicOfAsync(Guid id, CancellationToken cancellationToken) =>
         db.Cards.Where(card => card.Id == id).Select(card => (Guid?)card.TopicId).FirstOrDefaultAsync(cancellationToken);
 
-    public Task<EditedCard> EditAsync(Guid id, CardText text, TopicState? topic, CancellationToken cancellationToken) => RetryAsync(async () =>
+    public Task<EditedCard> EditAsync(Guid id, CardText text, string? explanation, TopicState? topic, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         if (await TrackAsync(id, cancellationToken) is not { } card)
         {
@@ -64,6 +96,11 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
         }
 
         card.ChangeText(text.Front, text.Back);
+        if (explanation is not null)
+        {
+            card.ChangeExplanation(explanation);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return new EditedCard(card, null);
     });

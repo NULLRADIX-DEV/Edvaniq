@@ -172,6 +172,10 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<string>("Explanation")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
                     b.Property<DateTime?>("FlaggedAt")
                         .HasColumnType("datetime(6)");
 
@@ -204,6 +208,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<string>("PromptVersion")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<Guid?>("QuestionId")
+                        .HasColumnType("char(36)");
 
                     b.Property<DateTime?>("ReportHandledAt")
                         .HasColumnType("datetime(6)");
@@ -241,6 +248,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.HasIndex("OwnerId", "DocumentId");
 
                     b.HasIndex("OwnerId", "DueOn");
+
+                    b.HasIndex("OwnerId", "QuestionId")
+                        .IsUnique();
 
                     b.HasIndex("OwnerId", "TopicId");
 

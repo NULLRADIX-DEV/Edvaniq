@@ -2,7 +2,7 @@ using Edvaniq.Services.Assessment.Domain;
 
 namespace Edvaniq.Services.Assessment.Application;
 
-// #450: hands a question answered wrong to Flashcards and marks it as saved. Asking again gives the same.
+// #450: hands a question answered wrong to Flashcards. Asking again gives the same.
 public sealed class QuestionCards(IAttempts attempts, IFlaggedQuestions questions, TimeProvider time)
 {
     public async Task<CardContent> SaveAsync(Guid attemptId, CancellationToken cancellationToken)

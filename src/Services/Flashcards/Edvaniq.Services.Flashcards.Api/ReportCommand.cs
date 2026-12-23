@@ -72,6 +72,11 @@ internal static partial class ReportCommand
             await output.WriteLineAsync(flagged);
             await output.WriteLineAsync($"  front: {Line(generated.Front)}");
             await output.WriteLineAsync($"  back: {Line(generated.Back)}");
+            if (generated.Explanation is { } explanation)
+            {
+                await output.WriteLineAsync($"  explanation: {Line(explanation)}");
+            }
+
             await output.WriteLineAsync($"  made by: {Line(generated.ModelId)}, {Line(generated.PromptVersion)}");
         }
     }

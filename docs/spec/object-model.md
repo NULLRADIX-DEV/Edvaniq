@@ -132,7 +132,7 @@ Assessment besitzt die Fragen und alles, was beim Beantworten entsteht. Erzeugt 
 
 ### Flashcards
 
-Flashcards besitzt die Karten und ihren Wiederholungsverlauf. Es übernimmt erzeugte Karten aus `ItemsGenerated`, und Nutzer legen Karten auch von Hand an. Es sendet `CardReviewed` und `ItemFlagged`.
+Flashcards besitzt die Karten und ihren Wiederholungsverlauf. Es übernimmt erzeugte Karten aus `ItemsGenerated`, und Nutzer legen Karten auch von Hand an oder speichern eine falsch beantwortete Frage als Karte ([Fehlerkarte](#eine-fehlerkarte-ist-eine-neue-karte)). Es sendet `CardReviewed` und `ItemFlagged`.
 
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|

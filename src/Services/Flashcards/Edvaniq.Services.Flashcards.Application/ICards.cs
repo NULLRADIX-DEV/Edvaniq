@@ -14,11 +14,14 @@ public interface ICards
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 
+    // One card per question, a second save gives the first one back.
+    Task<SavedMistake> SaveMistakeAsync(AnsweredQuestion question, CancellationToken cancellationToken);
+
     // Null if the user has no such card, a flagged one counts.
     Task<Guid?> TopicOfAsync(Guid id, CancellationToken cancellationToken);
 
-    // Only this card, never its other direction. Without a topic it stays where it is.
-    Task<EditedCard> EditAsync(Guid id, CardText text, TopicState? topic, CancellationToken cancellationToken);
+    // Only this card, never its other direction. Null keeps the topic or the explanation.
+    Task<EditedCard> EditAsync(Guid id, CardText text, string? explanation, TopicState? topic, CancellationToken cancellationToken);
 
     // Null if the user has no such card, repeating it changes nothing.
     Task<Card?> SetSuspendedAsync(Guid id, bool suspended, CancellationToken cancellationToken);
@@ -29,6 +32,19 @@ public interface ICards
 
 // NewCards are the due ones without a history.
 public sealed record DueTopic(Guid LearningGoalId, Guid TopicId, int DueCards, int NewCards);
+
+public enum MistakeOutcome
+{
+    Saved,
+    AlreadySaved,
+
+    // The document or the user is gone, the card would outlive them.
+    NotFound,
+    Flagged,
+    TooLong,
+}
+
+public sealed record SavedMistake(MistakeOutcome Outcome, Card? Card = null);
 
 // Why a topic takes no card.
 public enum TopicError

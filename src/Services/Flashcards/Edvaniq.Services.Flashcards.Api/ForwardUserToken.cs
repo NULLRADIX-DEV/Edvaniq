@@ -2,7 +2,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Edvaniq.Services.Flashcards.Api;
 
-// Hands the caller's own token on to Knowledge, nothing else of the request goes along.
+// Hands on the caller's own token, nothing else of the request goes along.
 internal sealed class ForwardUserToken(IHttpContextAccessor context) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
