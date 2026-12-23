@@ -24,7 +24,7 @@ public static class DailyCards
     public static int NewCardsLeft(int learnedToday) => Math.Max(0, NewCardsPerDay - learnedToday);
 
     // Reviews first, new cards fill what is left. Without mastery only the due day counts.
-    public static DailyPick Pick(IReadOnlyCollection<Card> due, IReadOnlyDictionary<Guid, int>? mastery, int room, int newRoom)
+    public static DailyPick Pick(IReadOnlyCollection<DueCard> due, IReadOnlyDictionary<Guid, int>? mastery, int room, int newRoom)
     {
         ArgumentNullException.ThrowIfNull(due);
 
@@ -37,10 +37,13 @@ public static class DailyCards
         var fresh = due.Where(card => card.DueOn is null).OrderBy(card => card.CreatedAt).ThenBy(card => card.Id).ToList();
 
         room = Math.Max(0, room - reviews.Count);
-        List<Card> cards = [.. reviews, .. fresh.Take(Math.Min(room, newRoom))];
+        List<DueCard> cards = [.. reviews, .. fresh.Take(Math.Min(room, newRoom))];
         return new(cards, due.Count - cards.Count, fresh.Count > newRoom && room >= newRoom);
     }
 }
 
+// Only what the order needs, thousands of them stay small.
+public sealed record DueCard(Guid Id, Guid TopicId, DateOnly? DueOn, DateTime CreatedAt);
+
 // RemainingDue stays due. NewCardLimitReached: more new cards would fit, but not today.
-public sealed record DailyPick(IReadOnlyList<Card> Cards, int RemainingDue, bool NewCardLimitReached);
+public sealed record DailyPick(IReadOnlyList<DueCard> Cards, int RemainingDue, bool NewCardLimitReached);

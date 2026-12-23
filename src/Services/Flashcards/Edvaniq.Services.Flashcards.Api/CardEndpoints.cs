@@ -101,9 +101,9 @@ internal static class CardEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var (pick, masteryAvailable) = await today.PickAsync(new CardsWanted(topicIds, minutes, limit), cancellationToken);
+        var picked = await today.PickAsync(new CardsWanted(topicIds, minutes, limit), cancellationToken);
         return Results.Ok(new TodaysCardsResponse(
-            [.. pick.Cards.Select(CardResponse.From)], pick.RemainingDue, pick.NewCardLimitReached, masteryAvailable));
+            [.. picked.Cards.Select(CardResponse.From)], picked.RemainingDue, picked.NewCardLimitReached, picked.MasteryAvailable));
     }
 
     private static async Task<IResult> CreateAsync(NewCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)

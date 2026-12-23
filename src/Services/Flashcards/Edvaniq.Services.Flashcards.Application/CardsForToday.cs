@@ -20,7 +20,9 @@ public sealed class CardsForToday(ICards cards, IDailyMinutes budget, ITopicMast
         var done = await cards.CountReviewsAsync(today, cancellationToken);
         var room = given ?? DailyCards.CardsIn(await minutes ?? DailyCards.DefaultMinutes) - done.Reviews;
         var due = await cards.FindDueAsync(today, wanted.TopicIds, cancellationToken);
-        return new(DailyCards.Pick(due, await mastery, room, DailyCards.NewCardsLeft(done.NewCards)), await mastery is not null);
+        var pick = DailyCards.Pick(due, await mastery, room, DailyCards.NewCardsLeft(done.NewCards));
+        var picked = await cards.LoadDueAsync(today, [.. pick.Cards.Select(card => card.Id)], cancellationToken);
+        return new(picked, pick.RemainingDue, pick.NewCardLimitReached, await mastery is not null);
     }
 
     // Across all topics, the same number PickAsync goes by.
@@ -39,6 +41,6 @@ public sealed record CardsWanted(IReadOnlyCollection<Guid> TopicIds, int? Minute
         : Limit;
 }
 
-public sealed record TodaysCards(DailyPick Pick, bool MasteryAvailable);
+public sealed record TodaysCards(IReadOnlyList<Card> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
 
 public sealed record ReviewsDone(int Reviews, int NewCards);
