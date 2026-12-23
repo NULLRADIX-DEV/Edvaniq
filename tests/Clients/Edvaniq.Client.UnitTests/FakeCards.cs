@@ -165,6 +165,46 @@ internal sealed class FakeCards : ICards
         return Task.FromResult(moves.Count > 0 ? moves.Dequeue() : CallOutcome<MovedCards>.Ok(new MovedCards(1)));
     }
 
+    private readonly Queue<CallOutcome<CardInfo>> changes = new();
+    private readonly Queue<CallResult> deletions = new();
+
+    public List<(Guid CardId, EditedCard Card)> Edited { get; } = [];
+
+    public List<(Guid CardId, bool Suspended)> SuspensionsAsked { get; } = [];
+
+    public List<Guid> Deleted { get; } = [];
+
+    public FakeCards Change(CallOutcome<CardInfo> outcome)
+    {
+        changes.Enqueue(outcome);
+        return this;
+    }
+
+    // Every deletion after these works
+    public FakeCards Deletion(CallResult result)
+    {
+        deletions.Enqueue(result);
+        return this;
+    }
+
+    public Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default)
+    {
+        Edited.Add((cardId, card));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<CardInfo>> SuspendAsync(Guid cardId, bool suspended, CancellationToken cancellationToken = default)
+    {
+        SuspensionsAsked.Add((cardId, suspended));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(cardId);
+        return Task.FromResult(new CallOutcome<bool>(deletions.Count > 0 ? deletions.Dequeue() : CallResult.Ok));
+    }
+
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)
     {
         Flagged.Add((cardId, reason));
