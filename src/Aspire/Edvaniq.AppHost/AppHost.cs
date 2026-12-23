@@ -80,6 +80,7 @@ var learningEngineApi = AddService<Projects.Edvaniq_Services_LearningEngine_Api>
     .WithMessaging(nats);
 planningApi.WithReference(learningEngineApi);
 assessmentApi.WithReference(learningEngineApi);
+flashcardsApi.WithReference(learningEngineApi);
 planningApi.WithReference(assessmentApi);
 var tutorApi = AddService<Projects.Edvaniq_Services_Tutor_Api>("tutor-api", tutorDb);
 var gamificationApi = AddService<Projects.Edvaniq_Services_Gamification_Api>("gamification-api", gamificationDb);

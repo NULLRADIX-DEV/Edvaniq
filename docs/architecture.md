@@ -401,7 +401,27 @@ Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im sel
 
 Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
 
-`GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }] }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
+`GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }], newCardsLeft }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. `newCardsLeft` sagt, wie viele neue Karten heute über alle Themen zusammen noch dazukommen dürfen, nach derselben Rechnung wie bei den [Karten für heute](#karten-für-heute). Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
+
+## Karten für heute
+
+`GET /cards/today` schlägt die Karten für den laufenden Lerntag vor, in der Reihenfolge, in der sie dran sind: `{ cards, remainingDue, newCardLimitReached, masteryAvailable }`. Die Abfrage speichert nichts. Was nicht mehr hineinpasst, bleibt fällig (`remainingDue`) und lässt sich trotzdem bewerten.
+
+- **Wie viele:** Das Tagesbudget des Wochentags kommt aus Planning (`GET /daily-budget`). Eine Karte zählt 30 Sekunden, 30 Minuten sind also 60 Karten. Jede Bewertung des Lerntags geht davon ab, auch jedes „Nochmal“.
+- **Neue Karten:** Höchstens 10 am Lerntag. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
+- **Reihenfolge:** Erst die Wiederholungen, die am längsten überfälligen zuerst, bei gleichem Termin die aus dem Thema mit der niedrigeren Mastery. Danach die neuen Karten, die ältesten zuerst.
+
+30 Sekunden und 10 Karten sind ein Vorschlag, beide stehen nur in `DailyCards`.
+
+Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa Planning für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
+
+Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig. `cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt.
+
+Die Mastery kommt aus LearningEngine (`GET /mastery`), beide Abfragen laufen gleichzeitig und mit dem Token des Nutzers. Fällt eine aus, kommt die Liste trotzdem, und das Log hält es fest: ohne Planning mit 30 Minuten, ohne LearningEngine nur nach Termin sortiert und mit `masteryAvailable: false`.
+
+Die Karten eines Themas holt der Client seitenweise mit `GET /cards?topicId=&origin=&cursor=`: `{ cards, nextCursor }`, 50 je Seite, die ältesten zuerst. `nextCursor` gibt er unverändert als `cursor` zurück, auf der letzten Seite ist er `null`. Unterthemen sind nicht dabei. `origin` (`own`, `generated` oder `mistake`) schränkt auf eine Herkunft ein. Ausgesetzte Karten gehören dazu, gemeldete nicht. Ein fremdes oder unbekanntes Thema ergibt eine leere Liste, ein fehlendes Thema, eine unbekannte Herkunft oder ein kaputter `cursor` 400.
+
+`GET /cards/counts` zählt dieselben Karten je Thema: `{ topics: [{ topicId, cards, suspended, mistakes }] }`, auch für ausgeblendete Themen, aber nur, wo es Karten gibt. Beide fragen nicht nach dem Stand des Themas. Eigene Karten eines verschwundenen Themas stehen dort also weiter unter dessen alter ID und zugleich in der Gruppe [ohne Thema](#karten-und-themen).
 
 ## Karten bearbeiten, aussetzen und löschen
 
@@ -420,7 +440,7 @@ Jede Änderung an einer Karte zählt ihre `Version` hoch, das Concurrency-Token 
 
 Flashcards übernimmt die Karten aus `ItemsGenerated` und besitzt sie ab dann (`ItemsGeneratedHandler`). Der Schlüssel einer Karte ist die `itemId` von Content, dieselbe Karte entsteht also auch bei doppelter Zustellung nur einmal. Fragen überspringt der Handler, die gehören Assessment. Eine Karte, die den Vertrag verletzt, etwa ohne Antwort, lässt er mit einer Logzeile weg, die nur die IDs nennt, die übrigen kommen trotzdem an.
 
-`Origin` unterscheidet erzeugte Karten von eigenen und von [Karten aus falschen Antworten](#karten-aus-falschen-antworten). Eine erzeugte hält Dokument, Abschnitt, Modell und Promptversion fest, `GET /cards/{id}` nennt sie in `source` mit denselben Feldern wie bei einer Frage. Bei eigenen Karten ist `source` leer. Ändert der Nutzer den Text einer erzeugten Karte, bleibt ihre Quelle, aber `TextChanged` hält fest, dass der Text jetzt von ihm ist.
+`Origin` unterscheidet erzeugte Karten von eigenen und von [Karten aus falschen Antworten](#karten-aus-falschen-antworten). Eine erzeugte hält Dokument, Abschnitt, Modell und Promptversion fest, `GET /cards/{id}` nennt sie in `source` mit denselben Feldern wie bei einer Frage. Bei eigenen Karten ist `source` leer. Jede Antwort mit einer Karte nennt außerdem ihre Herkunft in `origin` und in `textChanged`, ob der Nutzer sie geändert hat. Ändert der Nutzer den Text einer erzeugten Karte, bleibt ihre Quelle, aber `TextChanged` hält fest, dass der Text jetzt von ihm ist.
 
 Kommen die Karten vor dem `TopicsChanged` mit ihrem Thema an, speichert Flashcards sie trotzdem. Sie pausieren, bis das Thema bekannt ist. Mit `DocumentDeleted` gehen alle erzeugten Karten des Dokuments samt Verlauf, eigene bleiben ([Löschen](decisions/deletion.md#eigene-karten)). `DeletedDocument` verhindert, dass später eintreffende Karten des Dokuments noch entstehen. Laufen beide Ereignisse gleichzeitig, lässt eine Sperre in der Datenbank das eine auf das andere warten.
 
@@ -475,7 +495,7 @@ Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rat
 
 Kein Termin reicht über die Prüfung hinaus: Hat das Lernziel der Karte einen Prüfungstermin, ist sie spätestens am Tag davor wieder fällig. Den Termin fragt Flashcards vor dem Speichern bei Planning ab (`GET /learning-goals/{id}/profile`), mit dem Token des Nutzers und bei jeder Bewertung neu. Ein geänderter Prüfungstermin gilt deshalb ab der nächsten Bewertung, schon gesetzte Termine bleiben. Ab dem Tag vor der Prüfung gibt es keinen Deckel mehr, sonst käme die Karte am selben Tag immer wieder. Antwortet Planning nicht, zählt die Bewertung trotzdem, der Termin entsteht ohne Deckel, und das Log hält den Ausfall fest.
 
-Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin, Planning die fälligen Karten (`GET /cards/due`). Beide beantworten ihre Abfrage allein aus der eigenen Datenbank. Keine löst also eine weitere aus.
+Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin und das Tagesbudget, Planning die fälligen Karten (`GET /cards/due`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nur mit `?minutes=` oder `?limit=` ab: Dann fragt Flashcards nie bei Planning zurück, sonst liefe die Abfrage im Kreis.
 
 Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 

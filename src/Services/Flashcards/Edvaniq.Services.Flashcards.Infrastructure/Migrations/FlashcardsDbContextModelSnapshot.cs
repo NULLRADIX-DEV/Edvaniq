@@ -117,6 +117,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<bool>("NewCard")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("Number")
                         .HasColumnType("int");
 
