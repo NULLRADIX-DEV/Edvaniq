@@ -52,6 +52,14 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         Assert.All(ofBob, service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Bob to keep."));
         Assert.All(Rows(alice), service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Alice to delete."));
 
+        // #573: what the services export about Alice is all of hers and nothing of Bob's.
+        Assert.All(Exports(alice), export =>
+        {
+            Assert.Equal(Rows(alice)[export.Key], export.Value.Rows.Values.Sum());
+            Assert.Equal([alice], export.Value.Owners);
+            Assert.DoesNotContain(bob, export.Value.Json + export.Value.Html, StringComparison.Ordinal);
+        });
+
         await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
 
         await WaitForAsync(() => Task.FromResult(Rows(alice).Values.All(count => count == 0)), "A service kept rows of the deleted user.");
@@ -314,6 +322,16 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             return true;
         }
     }
+
+    private Dictionary<string, UserExport> Exports(string user) => new()
+    {
+        ["planning"] = UserExport.Of(services.Planning.Services, user),
+        ["content"] = UserExport.Of(services.Content.Services, user),
+        ["knowledge"] = UserExport.Of(services.Knowledge.Services, user),
+        ["assessment"] = UserExport.Of(services.Assessment.Services, user),
+        ["learningengine"] = UserExport.Of(services.LearningEngine.Services, user),
+        ["flashcards"] = UserExport.Of(services.Flashcards.Services, user),
+    };
 
     private static int OwnedRows(DbContext db, string user) =>
         db.Model.GetEntityTypes()

@@ -88,6 +88,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await CreateItemAsync(user, "Notiz");

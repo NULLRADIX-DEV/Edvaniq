@@ -2,16 +2,13 @@ using Edvaniq.Services.Identity.Application;
 
 namespace Edvaniq.Services.Identity.Api.Accounts;
 
-// dotnet Edvaniq.Services.Identity.Api.dll account set <name> [--test-double], with the password on stdin (docs/tokens.md#teamkonto-anlegen),
-// account delete <name or email>, account confirm <email>, and for the approval of minors account approve <email>, account
-// revoke <email> and account pending.
-// Creates the account or gives it a new password, so running it twice changes nothing but the hash. The password is
-// never an argument, which would show up in the process list and the shell history, and never in the output.
+// The operator's account commands, see docs/tokens.md. Passwords only on stdin, never as argument.
 internal static partial class AccountCommand
 {
     public const int Ok = 0;
     public const int Failed = 1;
     public const int Invalid = 2;
+    public const int Unknown = 3;
 
     // Marks the account for automated tests (docs/tokens.md). Without it, set clears the mark.
     public const string TestDoubleOption = "--test-double";
@@ -35,6 +32,11 @@ internal static partial class AccountCommand
             return await ConfirmAsync(services, email, output, error);
         }
 
+        if (args is ["account", "id", var wanted])
+        {
+            return await IdAsync(services, wanted, output, error);
+        }
+
         if (args is ["account", "delete", var deleted])
         {
             return await DeleteAsync(services, deleted, output, error);
@@ -49,7 +51,7 @@ internal static partial class AccountCommand
         if (name is null)
         {
             await error.WriteLineAsync(
-                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending or account consent <email>.");
+                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account id <name or email>, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending or account consent <email>.");
             return Invalid;
         }
 
@@ -76,6 +78,33 @@ internal static partial class AccountCommand
             return Failed;
         }
     }
+
+    // The id every service knows the user by, for the export. Prints nothing else.
+    private static async Task<int> IdAsync(IServiceProvider services, string login, TextWriter output, TextWriter error)
+    {
+        try
+        {
+            using var scope = services.CreateScope();
+            var account = await scope.ServiceProvider.GetRequiredService<IAccounts>().FindByLoginAsync(login, CancellationToken.None);
+            if (account is null)
+            {
+                await error.WriteLineAsync("no account");
+                return Unknown;
+            }
+
+            await output.WriteLineAsync(account.Id.ToString("D"));
+            return Ok;
+        }
+        catch (Exception exception)
+        {
+            LogIdFailed(services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(AccountCommand)), exception);
+            await error.WriteLineAsync("Looking up the account failed, see the log above.");
+            return Failed;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Looking up the account failed")]
+    private static partial void LogIdFailed(ILogger logger, Exception exception);
 
     // Deletes the account and sends UserDeleted through the outbox, the running identity-api dispatches it. Prints only
     // the name: no id, no hash. An unknown name changes nothing and is no error, so running it twice is fine.

@@ -253,6 +253,31 @@ Ein Handler, der kurz vor der Löschung nachgesehen hat, kann danach noch speich
 
 Gespeichert wird nur ein SHA-256-Hash der `UserId` mit festem Präfix, nie die `UserId` selbst. Weil die `UserId` eine zufällige GUID ist, lässt sich der Hash nicht zurückrechnen, nur mit derselben Id aus einer anderen Quelle vergleichen. Nach 30 Tagen (`Messaging:DeletedUserRetention`) löscht die Aufräumrunde des Messaging den Eintrag. Das ist länger, als ein Ereignis unterwegs sein kann.
 
+## Daten eines Nutzers exportieren
+
+Ein Nutzer hat ein Recht darauf zu erfahren, was über ihn gespeichert ist, und seine Daten mitzunehmen. Weil kein Service die Datenbank eines anderen liest, gibt jeder Service mit Datenbank seinen Teil selbst heraus, mit einem Befehl im Prozess seiner Api:
+
+```bash
+dotnet Edvaniq.Services.Flashcards.Api.dll export <konto-id> > flashcards.zip
+```
+
+Die Konto-ID ist das `sub` der Tokens, Identity nennt sie mit `account id` ([Konto-ID nachschlagen](tokens.md#konto-id-nachschlagen)). Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Das ZIP enthält dieselben Daten zweimal, als `<service>.json` für Programme und als `<service>.html` zum Lesen. Content legt die hochgeladenen Dateien im Original unter `files/` dazu.
+
+Das ZIP geht auf die Standardausgabe, alle Logs gehen auf die Fehlerausgabe. Dort stehen nur Anzahlen, keine Inhalte und keine Konto-ID. Hat ein Service nichts über das Konto, ist der Export leer und der Befehl endet trotzdem mit 0. Ist die ID keine GUID, endet er mit 2, bei einem anderen Fehler mit 1. Bricht er mittendrin ab, fehlt dem ZIP das Inhaltsverzeichnis, und kein Programm öffnet es. Prüfe deshalb immer den Exit-Code, bevor du die Datei weitergibst.
+
+Was exportiert wird, legt jeder Service in seinem `ExportPlan` fest, etwa `FlashcardsExport`:
+
+```csharp
+Table<Card>("Karteikarten");
+Table<OutgoingMail>("E-Mails", userId => mail => mail.AccountId == Guid.Parse(userId));
+LeaveOut<AiUsageDay>("sums per day, no user");
+LeaveOutColumn<Account>(nameof(Account.PasswordHash), "opens the account");
+```
+
+Eine Entity mit `IOwnedByUser` braucht nur ihre Überschrift. Eine ohne `OwnerId` braucht zusätzlich die Bedingung, die ihre Zeilen einem Nutzer zuordnet. `UserDataExportTests` in `Edvaniq.ArchitectureTests` wird rot, wenn eine Tabelle weder im Plan steht noch mit Grund ausgelassen ist, und auch, wenn eine Spalte nach einem Geheimnis aussieht. Wer eine Tabelle anlegt, entscheidet das also im selben PR.
+
+Nicht im Export sind Passwort-Hash, Bestätigungs- und Reset-Links, Ereignisse auf dem Weg zu anderen Services, Logs und Sicherungen.
+
 ## Dokument löschen (Betreiber)
 
 Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein Dokument auch ohne Token des Nutzers löschen, etwa Testdaten, mit einem Befehl im Prozess der Content-Api:

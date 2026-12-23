@@ -53,6 +53,8 @@ public static class InfrastructureExtensions
         builder.Services.AddIntegrationEventHandler<ItemsGenerated, ItemsGeneratedHandler>();
         builder.Services.AddIntegrationEventHandler<DocumentDeleted, DocumentDeletedHandler>();
 
+        builder.Services.AddUserDataExport<FlashcardsDbContext, FlashcardsExport>(ServiceKey);
+
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()
             .AddMySqlReadinessCheck(DatabaseName);

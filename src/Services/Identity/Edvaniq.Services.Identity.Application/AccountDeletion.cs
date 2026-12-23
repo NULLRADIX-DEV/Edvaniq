@@ -49,9 +49,7 @@ public sealed class AccountDeletion(
     // False if there is no such account, then nothing goes out.
     public async Task<bool> DeleteAsync(string login, CancellationToken cancellationToken)
     {
-        var account = AccountEmail.IsEmail(login)
-            ? AccountEmail.Normalize(login) is { } email ? await accounts.FindByEmailAsync(email, cancellationToken) : null
-            : AccountName.Normalize(login) is { } name ? await accounts.FindAsync(name, cancellationToken) : null;
+        var account = await accounts.FindByLoginAsync(login, cancellationToken);
         return account is not null && await RemoveAsync(account, cancellationToken);
     }
 
