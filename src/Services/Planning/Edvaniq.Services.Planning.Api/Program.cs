@@ -42,6 +42,15 @@ if (args is ["migrate"])
     return app.RunMigrations();
 }
 
+// Shows the operator who has confirmed which deletion. Never starts the web server.
+if (DeletionCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
 // Repeats deletions after a restore, for the operator. Never starts the web server.
 if (DeletionListCommand.Matches(args))
 {

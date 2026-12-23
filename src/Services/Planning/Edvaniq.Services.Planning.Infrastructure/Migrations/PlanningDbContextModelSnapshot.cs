@@ -169,10 +169,16 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.Property<Guid>("LearningGoalId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("ContentConfirmedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<bool>("DeleteOwnCards")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("KnowledgeConfirmedAt")
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("OwnerId", "LearningGoalId");

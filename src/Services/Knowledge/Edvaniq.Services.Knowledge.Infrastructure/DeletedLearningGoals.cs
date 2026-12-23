@@ -29,6 +29,9 @@ internal sealed class DeletedLearningGoals(KnowledgeDbContext db, ITopicState st
         return true;
     }
 
+    public Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+        Markers(ownerId, learningGoalId).AnyAsync(goal => goal.Swept, cancellationToken);
+
     public async Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken)
     {
         if (await Markers(ownerId, learningGoalId).FirstOrDefaultAsync(cancellationToken) is not { } marker)

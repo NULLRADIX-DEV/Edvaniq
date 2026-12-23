@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.Services.Planning.Domain;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,23 +8,31 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
-// Forgets a deleted learning goal once Content and Knowledge had Retention to ask for it
+// Forgets a deleted learning goal once it is long confirmed, raises the alarm if it never is
 public sealed partial class DeletedLearningGoalRetention(
     IServiceScopeFactory scopes, TimeProvider time, ILogger<DeletedLearningGoalRetention> logger) : BackgroundService
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
-    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(1);
+    // Deletions repeated after a restore look overdue at once, confirming them takes minutes.
+    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
     // Returns how many it forgot. Sync on purpose, MySql.Data's OpenAsync can hang.
     public int RunOnce()
     {
-        var cutoff = time.GetUtcNow().UtcDateTime - Retention;
+        var now = time.GetUtcNow().UtcDateTime;
+        var (cutoff, overdue) = (now - Retention, now - DeletedLearningGoal.OverdueAfter);
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
-        return db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(goal => goal.DeletedAt < cutoff).ExecuteDelete()
+        var goals = db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]);
+        if (goals.Count(goal => goal.DeletedAt <= overdue && (goal.ContentConfirmedAt == null || goal.KnowledgeConfirmedAt == null)) is > 0 and var open)
+        {
+            LogOverdue(open);
+        }
+
+        return goals.Where(goal => goal.ContentConfirmedAt < cutoff && goal.KnowledgeConfirmedAt < cutoff).ExecuteDelete()
             + db.OwnerlessGoalDeletions.Where(goal => goal.DeletedAt < cutoff).ExecuteDelete();
     }
 
@@ -53,6 +62,10 @@ public sealed partial class DeletedLearningGoalRetention(
         {
         }
     }
+
+    // The server's watch reads the count from the end of the line.
+    [LoggerMessage(EventId = 124300, EventName = "LearningGoalDeletionsOverdue", Level = LogLevel.Error, Message = "Learning goal deletions not confirmed within 24 hours: {Count}")]
+    private partial void LogOverdue(int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Forgot {Goals} learning goals whose deletion is long done")]
     private partial void LogForgotten(int goals);

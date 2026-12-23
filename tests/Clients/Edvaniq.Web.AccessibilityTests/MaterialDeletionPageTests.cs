@@ -101,6 +101,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
         content.Failing = false;
         await page.Page.Keyboard.PressAsync("Enter");
 
+        await Assertions.Expect(page.Page.Locator(".material-deleted")).ToContainTextAsync("„Skript Biologie“ ist gelöscht.");
         await Assertions.Expect(page.Page.Locator(".material-item-title")).ToHaveTextAsync(Material.LongWord);
     }
 

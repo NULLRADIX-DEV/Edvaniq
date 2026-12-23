@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Planning.Application;
@@ -112,8 +114,17 @@ internal static class LearningGoalEndpoints
             .RequireInternalClient(ContentClient);
 
         // Of all users. A goal that never existed is missing like one that's still there, only a listed one is gone.
-        app.MapGet("/internal/deleted-learning-goals", async (DateTime since, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
-                (await goals.SinceAsync(DateTime.SpecifyKind(since, DateTimeKind.Utc), cancellationToken)).Select(DeletedLearningGoalResponse.From))
+        app.MapGet("/internal/deleted-learning-goals", async (DateTime since, ClaimsPrincipal caller, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
+            {
+                var service = ServiceOf(caller);
+                return (await goals.SinceAsync(DateTime.SpecifyKind(since, DateTimeKind.Utc), service, cancellationToken))
+                    .Select(goal => DeletedLearningGoalResponse.From(goal, service));
+            })
+            .RequireInternalClient(ContentClient, KnowledgeClient);
+
+        // Only for the caller itself, the token says who that is.
+        app.MapPut("/internal/deleted-learning-goals/{id:guid}/confirmation", async (Guid id, ClaimsPrincipal caller, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
+                await goals.ConfirmAsync(id, ServiceOf(caller), cancellationToken) ? Results.NoContent() : Results.NotFound())
             .RequireInternalClient(ContentClient, KnowledgeClient);
 
         return app;
@@ -123,14 +134,21 @@ internal static class LearningGoalEndpoints
 
     public const string KnowledgeClient = "knowledge";
 
+    private static GoalDataService ServiceOf(ClaimsPrincipal caller) => caller.InternalClient() switch
+    {
+        ContentClient => GoalDataService.Content,
+        KnowledgeClient => GoalDataService.Knowledge,
+        var client => throw new InvalidOperationException($"The client {client} holds no data of a learning goal."),
+    };
+
     private const string ChangedElsewhere = "Dieses Lernziel wurde inzwischen woanders geändert.";
 }
 
 // Content and Knowledge read this, keep the fields.
-internal sealed record DeletedLearningGoalResponse(Guid Id, string UserId, DateTime DeletedAt, bool DeleteOwnCards)
+internal sealed record DeletedLearningGoalResponse(Guid Id, string UserId, DateTime DeletedAt, bool DeleteOwnCards, bool Confirmed)
 {
-    public static DeletedLearningGoalResponse From(DeletedLearningGoal goal) =>
-        new(goal.LearningGoalId, goal.OwnerId, goal.DeletedAt, goal.DeleteOwnCards);
+    public static DeletedLearningGoalResponse From(DeletedLearningGoal goal, GoalDataService service) =>
+        new(goal.LearningGoalId, goal.OwnerId, goal.DeletedAt, goal.DeleteOwnCards, goal.ConfirmedAt(service) is not null);
 }
 
 // Content (PlanningLearningGoals) and Flashcards (PlanningExamDates) read this, keep the fields.

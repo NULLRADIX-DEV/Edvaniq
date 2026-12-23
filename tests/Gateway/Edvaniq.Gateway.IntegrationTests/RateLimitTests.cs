@@ -385,6 +385,7 @@ public sealed partial class RateLimitTests
         return directory.FullName;
     }
 
-    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\(")]
+    // Internal paths end at the gateway, RoutingTests holds that
+    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\((?!""/internal/)")]
     private static partial Regex WriteMapping();
 }
