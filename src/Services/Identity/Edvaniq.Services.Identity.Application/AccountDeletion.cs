@@ -7,7 +7,8 @@ namespace Edvaniq.Services.Identity.Application;
 // Deletes an account and tells every service with user data in the same save (UserDeleted, docs/spec/events.md). The
 // login tells the kind apart like at the login: an address (with "@") for a user account, else a team account's name.
 // Its mails and links go with it. The user id in the event is the sub of the account's tokens.
-public sealed class AccountDeletion(IAccounts accounts, IEventOutbox outbox, ILoginAttempts attempts)
+public sealed class AccountDeletion(
+    IAccounts accounts, IEventOutbox outbox, ILoginAttempts attempts, IDeletionOperations operations)
 {
     public const string CurrentMissingTitle = "Gib dein Passwort ein, um dein Konto zu löschen.";
 
@@ -59,6 +60,7 @@ public sealed class AccountDeletion(IAccounts accounts, IEventOutbox outbox, ILo
     {
         accounts.Remove(account);
         outbox.Add(new UserDeleted(account.Id.ToString("D")));
+        operations.Start(account.Id);
         return accounts.SaveUnlessGoneAsync(cancellationToken);
     }
 }

@@ -215,6 +215,57 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                     b.ToTable("AccountTokens");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Identity.Domain.DeletionConfirmation", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Service")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OperationId", "Service");
+
+                    b.ToTable("DeletionConfirmations", (string)null);
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Identity.Domain.DeletionOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("LastSentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Repeats")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UserHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompletedAt");
+
+                    b.ToTable("DeletionOperations");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Identity.Domain.InviteCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -297,6 +348,15 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Identity.Domain.DeletionConfirmation", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Identity.Domain.DeletionOperation", null)
+                        .WithMany("Confirmations")
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Identity.Domain.OutgoingMail", b =>
                 {
                     b.HasOne("Edvaniq.Services.Identity.Domain.Account", null)
@@ -304,6 +364,11 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Identity.Domain.DeletionOperation", b =>
+                {
+                    b.Navigation("Confirmations");
                 });
 #pragma warning restore 612, 618
         }
