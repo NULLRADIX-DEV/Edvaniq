@@ -178,6 +178,11 @@ public sealed class DeletionFlowTests(FlowServices services, BrowserServices bro
     // #1243: both services look a second time, then their next question brings the confirmation
     private async Task ConfirmedAsync(Guid goal)
     {
+        // The topics also go with their documents, maybe before Knowledge knows of the goal
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryContent(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))
+                && services.QueryKnowledge(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))),
+            "Content or Knowledge did not hear of the deleted learning goal.");
         var later = new TestTime();
         later.Advance(TimeSpan.FromMinutes(3));
         await ActivatorUtilities.CreateInstance<Edvaniq.Services.Content.Infrastructure.DeletedLearningGoalSweep>(services.Content.Services, later).RunOnceAsync(Cancel);
