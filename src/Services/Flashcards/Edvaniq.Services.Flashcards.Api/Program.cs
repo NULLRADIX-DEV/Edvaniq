@@ -10,9 +10,12 @@ builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInfrastructure();
 
-// The user waits while we ask Knowledge for the topic, hence the short limits.
+// The user waits while we ask the other services, hence the short limits.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<ForwardUserToken>();
+builder.Services.AddQuickQuery<IExamDates, PlanningExamDates>(PlanningExamDates.Address);
+builder.Services.AddQuickQuery<IDailyMinutes, PlanningDailyMinutes>(PlanningExamDates.Address);
+builder.Services.AddQuickQuery<ITopicMastery, LearningEngineMastery>(LearningEngineMastery.Address);
 #pragma warning disable EXTEXP0001
 builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => client.BaseAddress = KnowledgeTopicSource.Address)
     .AddHttpMessageHandler<ForwardUserToken>()
@@ -24,6 +27,21 @@ builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => cli
         options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
         options.Retry.MaxRetryAttempts = 2;
         options.Retry.Delay = TimeSpan.FromMilliseconds(250);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
+    });
+
+// Assessment gives the question for a mistake card. A repeated POST only finds its own mark.
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>(client => client.BaseAddress = AssessmentAnswerSource.Address)
+    .AddHttpMessageHandler<ForwardUserToken>()
+    .RemoveAllResilienceHandlers()
+#pragma warning restore EXTEXP0001
+    .AddStandardResilienceHandler(options =>
+    {
+        options.TotalRequestTimeout.Timeout = AssessmentAnswerSource.TotalTimeout;
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(1);
+        options.Retry.MaxRetryAttempts = 2;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(100);
         options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
     });
 
@@ -62,6 +80,7 @@ app.UseAuthorization();
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
 app.MapCardEndpoints();
+app.MapCardListEndpoints();
 app.MapReviewEndpoints();
 
 app.Run();

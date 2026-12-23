@@ -117,6 +117,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<bool>("NewCard")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("Number")
                         .HasColumnType("int");
 
@@ -172,6 +175,10 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<string>("Explanation")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
                     b.Property<DateTime?>("FlaggedAt")
                         .HasColumnType("datetime(6)");
 
@@ -204,6 +211,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<string>("PromptVersion")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<Guid?>("QuestionId")
+                        .HasColumnType("char(36)");
 
                     b.Property<DateTime?>("ReportHandledAt")
                         .HasColumnType("datetime(6)");
@@ -242,6 +252,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId", "DueOn");
 
+                    b.HasIndex("OwnerId", "QuestionId")
+                        .IsUnique();
+
                     b.HasIndex("OwnerId", "TopicId");
 
                     b.ToTable("Cards");
@@ -265,6 +278,28 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("DeletedDocuments");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.DeletedTopic", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OwnerId", "TopicId");
+
+                    b.HasIndex("DeletedAt");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeletedTopics");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.KnownTopic", b =>

@@ -28,6 +28,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IPings, Pings>();
         builder.Services.AddScoped<ILearningGoals, LearningGoals>();
         builder.Services.AddScoped<IGoalProfiles, GoalProfiles>();
+        builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddHostedService<DeletedLearningGoalRetention>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 
         builder.Services.AddOptions<DailyBudgetOptions>()

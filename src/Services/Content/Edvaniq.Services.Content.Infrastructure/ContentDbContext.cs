@@ -44,7 +44,11 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
+    public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
+
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
+
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
 
     public DbSet<Card> Cards => Set<Card>();
 
@@ -168,6 +172,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         // #344: one summary per topic and length. Its sections go with it, and with every document they come from.
         modelBuilder.Entity<DemoGoal>().HasKey(item => item.OwnerId);
 
+        var deletedGoal = modelBuilder.Entity<DeletedLearningGoal>();
+        deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
+        deletedGoal.HasIndex(item => item.DeletedAt);
+
         var summary = modelBuilder.Entity<TopicSummary>();
         summary.Property(item => item.Id).ValueGeneratedNever();
         summary.Property(item => item.Length).HasConversion<string>().HasMaxLength(16);
@@ -182,6 +190,11 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         summary.HasIndex(item => new { item.Status, item.NextAttemptAt });
         summary.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.SummaryId).OnDelete(DeleteBehavior.Cascade);
         summary.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var decision = modelBuilder.Entity<ReportDecision>();
+        decision.Property(item => item.Id).ValueGeneratedNever();
+        decision.Property(item => item.Verdict).HasConversion<string>().HasMaxLength(16);
+        decision.Property(item => item.Reason).HasConversion<string>().HasMaxLength(16);
 
         var outline = modelBuilder.Entity<TopicOutline>();
         outline.Property(item => item.Id).ValueGeneratedNever();

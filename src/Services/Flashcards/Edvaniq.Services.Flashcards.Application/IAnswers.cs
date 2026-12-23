@@ -9,6 +9,9 @@ public interface IAnswers
 
     Task<bool> IsLearnableAsync(Guid cardId, CancellationToken cancellationToken);
 
+    // The card's learning goal, null if this number can't be rated now.
+    Task<Guid?> FindGoalAsync(Guid cardId, int number, CancellationToken cancellationToken);
+
     Task<Answer?> FindAsync(Guid cardId, int number, CancellationToken cancellationToken);
 
     void Add(Answer answer);

@@ -3,6 +3,7 @@ using Edvaniq.BuildingBlocks.Contracts;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Contracts;
 using Edvaniq.Services.Flashcards.Domain;
+using Edvaniq.SharedKernel;
 using Edvaniq.Testing;
 
 using CardRating = Edvaniq.Services.Flashcards.Domain.CardRating;
@@ -15,13 +16,16 @@ public class CardReviewsTests
     private readonly Card _card = Card.Create(Guid.NewGuid(), "alice", Guid.NewGuid(), "Frage", "Antwort", DateTime.UtcNow);
     private readonly TestTime _time = new();
     private readonly FakeAnswers _answers;
+    private readonly FakeExams _exams;
     private readonly FakeOutbox _outbox = new();
     private readonly CardReviews _reviews;
 
     public CardReviewsTests()
     {
-        _answers = new FakeAnswers(_card);
-        _reviews = new CardReviews(_answers, _outbox, _time);
+        List<string> calls = [];
+        _answers = new FakeAnswers(_card, calls);
+        _exams = new FakeExams(_answers.Goal, calls);
+        _reviews = new CardReviews(_answers, _exams, _outbox, _time);
     }
 
     [Theory]
@@ -90,22 +94,57 @@ public class CardReviewsTests
         _answers.Conflicts = true;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ReviewAsync(1, CardRating.Good));
+
+        // Planning only once, and before the card is loaded.
+        Assert.Equal(["exam", "card", "card", "card", "card", "card"], _exams.Calls);
+    }
+
+    [Fact]
+    public async Task ExamDate_CapsTheReview()
+    {
+        var today = StudyDay.Of(_time.GetUtcNow().UtcDateTime);
+        _exams.Date = today.AddDays(4);
+
+        await ReviewAsync(1, CardRating.Easy);
+
+        Assert.Equal(today.AddDays(3), _card.DueOn);
+    }
+
+    // Again comes back today, the others store nothing new.
+    [Fact]
+    public async Task ExamDate_IsOnlyAskedForWhenItMatters()
+    {
+        await ReviewAsync(1, CardRating.Again);
+        await ReviewAsync(1, CardRating.Good);
+        await ReviewAsync(3, CardRating.Good);
+        _answers.Learnable = false;
+        await ReviewAsync(2, CardRating.Good);
+
+        Assert.DoesNotContain("exam", _exams.Calls);
     }
 
     private Task<Reviewed> ReviewAsync(int number, CardRating rating, int responseTimeMs = 0) =>
         _reviews.ReviewAsync(_card.Id, new CardReview(number, rating, responseTimeMs, null), TestContext.Current.CancellationToken);
 
-    private sealed class FakeAnswers(Card card) : IAnswers
+    private sealed class FakeAnswers(Card card, List<string> calls) : IAnswers
     {
         private readonly List<Answer> _stored = [];
+
+        public Guid Goal { get; } = Guid.NewGuid();
 
         public bool Learnable { get; set; } = true;
 
         public bool Conflicts { get; set; }
 
         // After a conflict the real one reads the card anew.
-        public Task<Card?> FindCardAsync(Guid cardId, CancellationToken cancellationToken) =>
-            Task.FromResult<Card?>(Conflicts ? Card.Create(card.Id, card.OwnerId, card.TopicId, card.Front, card.Back, card.CreatedAt) : card);
+        public Task<Card?> FindCardAsync(Guid cardId, CancellationToken cancellationToken)
+        {
+            calls.Add("card");
+            return Task.FromResult<Card?>(Conflicts ? Card.Create(card.Id, card.OwnerId, card.TopicId, card.Front, card.Back, card.CreatedAt) : card);
+        }
+
+        public Task<Guid?> FindGoalAsync(Guid cardId, int number, CancellationToken cancellationToken) =>
+            Task.FromResult<Guid?>(Learnable && number == card.NextReviewNumber ? Goal : null);
 
         public Task<bool> IsLearnableAsync(Guid cardId, CancellationToken cancellationToken) => Task.FromResult(Learnable);
 
@@ -121,6 +160,20 @@ public class CardReviewsTests
         }
 
         public Task<bool> SaveAsync(CancellationToken cancellationToken) => Task.FromResult(!Conflicts);
+    }
+
+    private sealed class FakeExams(Guid goal, List<string> calls) : IExamDates
+    {
+        public DateOnly? Date { get; set; }
+
+        public IReadOnlyList<string> Calls => calls;
+
+        public Task<DateOnly?> FindAsync(Guid learningGoalId, CancellationToken cancellationToken)
+        {
+            Assert.Equal(goal, learningGoalId);
+            calls.Add("exam");
+            return Task.FromResult(Date);
+        }
     }
 
     private sealed class FakeOutbox : IEventOutbox

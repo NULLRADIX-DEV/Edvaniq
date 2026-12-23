@@ -26,12 +26,14 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/attempts", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Exempt("POST", "/check-questions", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Exempt("POST", "/quizzes", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
+        .Exempt("POST", "/quizzes/review", "A's questions and topics in the body.", nameof(ReviewQuizTests.ForeignQuestionsTopicsAndBlocks_LookLikeUnknownOnes))
         .Exempt("POST", "/quizzes/weaknesses", "Topics come from LearningEngine for the caller.", nameof(WeaknessQuizTests.ForeignWeaknessTopics_GiveNoQuestions))
         .Exempt("GET", "/answers", "Block and session ids in the query.", nameof(AnswerTests.ForeignBlockAndSession_GiveNoAnswers))
         .Exempt("GET", "/answers/mistakes", "A's goal in the query.", nameof(MistakeTests.OtherUsersGoals_AndHiddenTopics_StayOut));
 
     private static IsolationCheck Attempts(IsolationCheck check) => check
-        .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 });
+        .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 })
+        .Item("POST", "/attempts/{id:guid}/card");
 
     // A's pool is the read-back, a flag from B would take the question out of it
     private static IsolationCheck Questions(IsolationCheck check) => check

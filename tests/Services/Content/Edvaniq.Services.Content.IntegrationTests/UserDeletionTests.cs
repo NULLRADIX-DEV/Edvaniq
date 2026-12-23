@@ -76,6 +76,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.Sections.AddRange(sections);
         db.TopicSummaries.Add(TopicSummary.Request(
             user, Guid.NewGuid(), null, SummaryLength.Short, [(document.Id, sections[0].Id)], DateTime.UtcNow));
+        db.ReportDecisions.Add(ReportDecision.Of(user, Guid.NewGuid(), ReportVerdict.Released, null, DateTime.UtcNow, DateTime.UtcNow));
         var pooled = Guid.NewGuid();
         var pool = QuestionPool.For(document, pooled, DateTime.UtcNow, [QuestionGeneration.KeyOf("Was spaltet Licht?")]);
         db.QuestionPools.Add(pool);
@@ -87,6 +88,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow, round: 1));
         db.AiAnswers.Add(AiAnswer.Of(document, new string('a', AiAnswer.KeyLength), AiAttempt.Topics, "topics-5", "Simulated", "{\"topics\":[]}", DateTime.UtcNow));
         db.DemoGoals.Add(DemoGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow, deleteOwnCards: false));
         var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
         db.TopicOutlines.Add(outline);
         db.AiAttempts.Add(AiAttempt.Of(

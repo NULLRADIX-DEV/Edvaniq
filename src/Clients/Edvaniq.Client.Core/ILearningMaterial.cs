@@ -102,6 +102,9 @@ public enum CallResult
     // It's there, but what was asked for isn't ready yet, the questions of a new topic for instance.
     NotReady,
 
+    // Changed elsewhere since it was read, nothing was saved.
+    Conflict,
+
     // Did not get through: no connection, no answer in time, an error of the server.
     Failed,
 }

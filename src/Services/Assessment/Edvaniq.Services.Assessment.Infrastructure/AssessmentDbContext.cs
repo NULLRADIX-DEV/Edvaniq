@@ -96,10 +96,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         // The retention finds the old ones by these (#962).
         attempt.HasIndex(entry => entry.AskedAt);
 
-        // One quiz per user and block (#393), so two first calls at once leave one. Its attempts go with it.
+        // Two first calls at once leave one of each kind. Its attempts go with it.
         var quiz = modelBuilder.Entity<BlockQuiz>();
         quiz.Property(entry => entry.Id).ValueGeneratedNever();
-        quiz.HasIndex(entry => new { entry.OwnerId, entry.BlockId }).IsUnique();
+        quiz.Property(entry => entry.Kind).HasConversion<string>().HasMaxLength(16);
+        quiz.HasIndex(entry => new { entry.OwnerId, entry.BlockId, entry.Kind }).IsUnique();
         quiz.HasIndex(entry => entry.CreatedAt);
         attempt.HasOne<BlockQuiz>().WithMany().HasForeignKey(entry => entry.QuizId).OnDelete(DeleteBehavior.Cascade);
 

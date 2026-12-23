@@ -21,6 +21,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     public DbSet<LearningGoal> LearningGoals => Set<LearningGoal>();
 
+    public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
+
     public DbSet<DailyBudgetSetting> DailyBudgets => Set<DailyBudgetSetting>();
 
     public DbSet<DoneBlock> DoneBlocks => Set<DoneBlock>();
@@ -42,6 +44,12 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         goal.Property(item => item.Level).HasConversion<string>().HasMaxLength(32);
         goal.Property(item => item.OutputLanguage).HasMaxLength(8);
         goal.Property(item => item.Goal).HasMaxLength(LearningGoalFields.GoalMaxLength);
+
+        // No key to LearningGoal, that row is gone.
+        var deletedGoal = modelBuilder.Entity<DeletedLearningGoal>();
+        deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
+        deletedGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
+        deletedGoal.HasIndex(item => item.DeletedAt);
 
         // Topics of Knowledge, only ids (TopicsChanged).
         var topic = modelBuilder.Entity<KnownTopic>();

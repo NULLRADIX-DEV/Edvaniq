@@ -23,6 +23,15 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // Knowledge, behind the real client.
     public KnowledgeStub Knowledge { get; } = new();
 
+    // Assessment, behind the real client.
+    public AssessmentStub Assessment { get; } = new();
+
+    // Planning, behind the real client. Without a goal it answers 404 and nothing is capped.
+    public PlanningStub Planning { get; } = new();
+
+    // LearningEngine, behind the real client. Knows no topic until a test sets one.
+    public LearningEngineStub LearningEngine { get; } = new();
+
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
@@ -39,6 +48,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
             .UseSetting("services:knowledge-api:http:0", "http://knowledge-api")
+            .UseSetting("services:assessment-api:http:0", "http://assessment-api")
+            .UseSetting("services:planning-api:http:0", "http://planning-api")
+            .UseSetting("services:learningengine-api:http:0", "http://learningengine-api")
             .ConfigureTestServices(services =>
             {
                 services.PostConfigure<JwtBearerOptions>(
@@ -53,6 +65,10 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddInMemoryTransport();
                 services.AddTestResilience();
                 services.AddHttpClient<ITopicSource, KnowledgeTopicSource>().ConfigurePrimaryHttpMessageHandler(() => Knowledge);
+                services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>().ConfigurePrimaryHttpMessageHandler(() => Assessment);
+                services.AddHttpClient<IExamDates, PlanningExamDates>().ConfigurePrimaryHttpMessageHandler(() => Planning);
+                services.AddHttpClient<IDailyMinutes, PlanningDailyMinutes>().ConfigurePrimaryHttpMessageHandler(() => Planning);
+                services.AddHttpClient<ITopicMastery, LearningEngineMastery>().ConfigurePrimaryHttpMessageHandler(() => LearningEngine);
                 services.AddSingleton<ILoggerProvider>(Logs);
             });
 }

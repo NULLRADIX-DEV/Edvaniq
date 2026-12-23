@@ -74,6 +74,20 @@ public sealed class GoalListTests : BunitContext
         Assert.Null(cards[1].QuerySelector(".goal-not-in-plan"));
     }
 
+    // #517: every goal can be changed, the label says which one.
+    [Fact]
+    public void EveryGoal_LeadsToItsEditing()
+    {
+        goals.List(Bio, Csharp);
+
+        var page = Render<GoalList>();
+
+        var links = page.FindAll(".goal-card a[href$='/bearbeiten']");
+        Assert.Equal(
+            [($"lernziele/{Bio.Id}/bearbeiten", "Bearbeiten: Biologie-Klausur"), ($"lernziele/{Csharp.Id}/bearbeiten", "Bearbeiten: C# lernen")],
+            links.Select(link => (link.GetAttribute("href"), link.GetAttribute("aria-label"))));
+    }
+
     // #280 AC3: skipping the material ends here with a hint how to catch up
     [Fact]
     public void BackFromTheAssistantWithoutMaterial_SaysHowToCatchUp()

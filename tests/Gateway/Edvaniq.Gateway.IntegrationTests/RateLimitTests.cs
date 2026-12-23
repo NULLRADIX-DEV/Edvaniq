@@ -36,8 +36,10 @@ public sealed partial class RateLimitTests
         { "content", "POST", "/content/demo/reset", "changes" },
         { "assessment", "POST", "/assessment/attempts", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/answer", "answers" },
+        { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/card", "answers" },
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/review", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
 
         // A flag counts once per question, a repeat changes nothing.
@@ -65,6 +67,8 @@ public sealed partial class RateLimitTests
         { "knowledge", "DELETE", $"/knowledge/topics/{Guid.Empty}/hidden", "changes" },
 
         { "flashcards", "POST", "/flashcards/cards", "changes" },
+        { "flashcards", "POST", "/flashcards/cards/from-answer", "changes" },
+        { "flashcards", "PUT", "/flashcards/cards/without-topic/topic", "changes" },
         { "flashcards", "PUT", $"/flashcards/cards/{Guid.Empty}", "changes" },
         { "flashcards", "DELETE", $"/flashcards/cards/{Guid.Empty}", "changes" },
         { "flashcards", "PUT", $"/flashcards/cards/{Guid.Empty}/suspended", "changes" },

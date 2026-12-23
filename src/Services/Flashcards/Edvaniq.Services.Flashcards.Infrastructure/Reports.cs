@@ -19,8 +19,9 @@ internal sealed class Reports(FlashcardsDbContext db, TimeProvider time) : IRepo
                 card.PairId,
                 card.FlaggedAt,
                 card.ReportReason,
-                Front = card.Origin == CardOrigin.Generated && !card.TextChanged ? card.Front : null,
-                Back = card.Origin == CardOrigin.Generated && !card.TextChanged ? card.Back : null,
+                Front = card.Origin != CardOrigin.Own && !card.TextChanged ? card.Front : null,
+                Back = card.Origin != CardOrigin.Own && !card.TextChanged ? card.Back : null,
+                Explanation = card.Origin != CardOrigin.Own && !card.TextChanged ? card.Explanation : null,
                 card.ModelId,
                 card.PromptVersion,
             })
@@ -32,7 +33,7 @@ internal sealed class Reports(FlashcardsDbContext db, TimeProvider time) : IRepo
                 card.Id,
                 card.FlaggedAt!.Value,
                 card.ReportReason,
-                card.Front is null ? null : new GeneratedText(card.Front, card.Back!, card.ModelId!, card.PromptVersion!)))
+                card.Front is null ? null : new GeneratedText(card.Front, card.Back!, card.Explanation, card.ModelId!, card.PromptVersion!)))
             .OrderBy(report => report.FlaggedAt)
             .ThenBy(report => report.CardId)];
     }

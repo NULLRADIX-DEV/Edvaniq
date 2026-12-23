@@ -70,7 +70,7 @@ public sealed class KnowledgeStub : HttpMessageHandler
     }
 
     // Unchecked, the service checked the token before it asked.
-    private static string? UserOf(string? authorization)
+    internal static string? UserOf(string? authorization)
     {
         if (authorization?.Split(' ') is not ["Bearer", var token] || token.Split('.') is not [_, var payload, _])
         {

@@ -165,7 +165,7 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
 
     // Without dropping the kept answer, the same text would come back
     [Fact]
-    public async Task Done_DeletesTheSummary_AndTheNextRequestAsksTheAiAgain()
+    public async Task Delete_TakesTheSummary_AndTheNextRequestAsksTheAiAgain()
     {
         var alice = NewUser();
         var (topic, document) = await TopicAsync(alice);
@@ -173,9 +173,10 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
         await FlagAsync(alice, topic);
         var flagged = Stored(topic).Id;
 
-        var (exitCode, output, error) = await RunAsync("reports", "done", $"{flagged}");
+        var (exitCode, output, error) = await RunAsync("reports", "delete", $"{flagged}");
 
-        Assert.Equal((ReportCommand.Ok, $"done {flagged:D}", ""), (exitCode, output.Trim(), error));
+        Assert.Equal((ReportCommand.Ok, $"deleted {flagged:D}", ""), (exitCode, output.Trim(), error));
+        Assert.Equal((alice, ReportVerdict.Deleted), Assert.Single(Decisions(flagged).Select(decision => (decision.OwnerId, decision.Verdict))));
         Assert.DoesNotContain($"{flagged:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
         var (gone, _) = await SendAsync(alice, HttpMethod.Get, topic, "short");
         Assert.Equal(HttpStatusCode.NotFound, gone);
@@ -187,7 +188,52 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
     }
 
     [Fact]
-    public async Task Done_WithoutAnOpenReport_IsRefused_AndChangesNothing()
+    public async Task Release_BringsTheSameTextBack_AndTheUserMayFlagItAgain()
+    {
+        var alice = NewUser();
+        var (topic, document) = await TopicAsync(alice);
+        var text = (await ReadyAsync(alice, topic, "short")).GetProperty("text").GetString();
+        await FlagAsync(alice, topic, new { reason = "wrong" });
+        var flagged = Stored(topic);
+
+        var (exitCode, output, error) = await RunAsync("reports", "release", $"{flagged.Id}");
+
+        Assert.Equal((ReportCommand.Ok, $"released {flagged.Id:D}", ""), (exitCode, output.Trim(), error));
+        var (_, body) = await SendAsync(alice, HttpMethod.Get, topic, "short");
+        Assert.Equal(("ready", text), (body.GetProperty("status").GetString(), body.GetProperty("text").GetString()));
+        Assert.NotEmpty(body.GetProperty("sources").EnumerateArray());
+        Assert.Equal(1, SummaryCalls(document));
+        var decision = Assert.Single(Decisions(flagged.Id));
+        Assert.Equal(
+            (alice, ReportVerdict.Released, ReportReason.Wrong, flagged.FlaggedAt!.Value),
+            (decision.OwnerId, decision.Verdict, decision.Reason, decision.FlaggedAt));
+
+        await FlagAsync(alice, topic, new { reason = "inappropriate" });
+        Assert.Equal(ReportReason.Inappropriate, Stored(topic).ReportReason);
+        Assert.Contains($"{flagged.Id:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DecisionsAtOnce_OnlyOneCounts()
+    {
+        var alice = NewUser();
+        var (topic, _) = await TopicAsync(alice);
+        await ReadyAsync(alice, topic, "short");
+        await FlagAsync(alice, topic);
+        var id = Stored(topic).Id;
+
+        var results = await Task.WhenAll(new[] { "release", "delete", "release", "delete" }.Select(command => RunAsync("reports", command, $"{id}")));
+
+        Assert.Single(results, result => result.ExitCode == ReportCommand.Ok);
+        Assert.Equal(3, results.Count(result => result.ExitCode == ReportCommand.Refused));
+        var released = Assert.Single(Decisions(id)).Verdict == ReportVerdict.Released;
+        Assert.Equal(released, Query(db => db.TopicSummaries.IgnoreQueryFilters().Any(summary => summary.Id == id)));
+    }
+
+    [Theory]
+    [InlineData("release")]
+    [InlineData("delete")]
+    public async Task WithoutAnOpenReport_TheDecisionIsRefused_AndChangesNothing(string command)
     {
         var alice = NewUser();
         var (topic, _) = await TopicAsync(alice);
@@ -196,19 +242,21 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
 
         foreach (var id in new[] { Guid.NewGuid(), unflagged })
         {
-            var (exitCode, output, error) = await RunAsync("reports", "done", $"{id}");
+            var (exitCode, output, error) = await RunAsync("reports", command, $"{id}");
 
             Assert.Equal((ReportCommand.Refused, "", $"no open report {id:D}"), (exitCode, output, error.Trim()));
         }
 
         Assert.Equal(unflagged, Stored(topic).Id);
+        Assert.Empty(Decisions(unflagged));
         Assert.True(Query(db => db.AiAnswers.IgnoreQueryFilters().Any(answer => answer.OwnerId == alice)));
     }
 
     [Theory]
     [InlineData("reports")]
-    [InlineData("reports", "done")]
-    [InlineData("reports", "done", "not-a-guid")]
+    [InlineData("reports", "release")]
+    [InlineData("reports", "delete", "not-a-guid")]
+    [InlineData("reports", "done", "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d")]
     [InlineData("reports", "list", "all")]
     public async Task OtherArguments_PrintTheUsage(params string[] args)
     {
@@ -317,6 +365,9 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
 
     private TopicSummary Stored(Guid topic) =>
         Query(db => db.TopicSummaries.IgnoreQueryFilters().AsNoTracking().Single(summary => summary.TopicId == topic && summary.Length == SummaryLength.Short));
+
+    private List<ReportDecision> Decisions(Guid summary) =>
+        Query(db => db.ReportDecisions.IgnoreQueryFilters().AsNoTracking().Where(decision => decision.ItemId == summary).ToList());
 
     private int SummaryCalls(Guid document) =>
         Query(db => db.AiAttempts.IgnoreQueryFilters()

@@ -16,7 +16,9 @@ public interface IKnownTopics
 
     void Add(KnownTopic topic);
 
-    // Drops a topic that left the learning goal, with its questions and every attempt on them, as a deleted document does
-    // (#389), and its block quizzes (#412). Only for a newer state, the handler decides that.
-    Task RemoveAsync(KnownTopic topic, CancellationToken cancellationToken);
+    // Forgets a topic missing from a newer state. Its questions stay unasked, it may have moved.
+    void Remove(KnownTopic topic);
+
+    // Topics Knowledge deleted for good (#542), with their questions, attempts and block quizzes.
+    Task DeleteAsync(string ownerId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
 }

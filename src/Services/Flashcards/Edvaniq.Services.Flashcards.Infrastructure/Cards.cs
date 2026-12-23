@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.SharedKernel;
@@ -9,7 +10,8 @@ using MySql.Data.MySqlClient;
 
 namespace Edvaniq.Services.Flashcards.Infrastructure;
 
-internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, TimeProvider time) : ICards
+internal sealed class Cards(
+    FlashcardsDbContext db, IGeneratedCards generated, IDeletedTopics deletedTopics, ICurrentUser currentUser, TimeProvider time) : ICards
 {
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
@@ -27,8 +29,71 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
             .Select(cards => new DueTopic(cards.Key.LearningGoalId, cards.Key.TopicId, cards.Count(), cards.Count(card => card.DueOn == null)))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<OwnCards>> CountOwnAsync(CancellationToken cancellationToken) =>
+        await db.Cards.Where(card => card.Origin == CardOrigin.Own)
+            .GroupBy(card => card.TopicId)
+            .OrderBy(cards => cards.Key)
+            .Select(cards => new OwnCards(cards.Key, cards.Count()))
+            .ToListAsync(cancellationToken);
+
+    public async Task<CardsWithoutTopic> WithoutTopicAsync(int limit, CancellationToken cancellationToken) => new(
+        await db.CardsWithoutTopic.CountAsync(cancellationToken),
+        await db.CardsWithoutTopic.AsNoTracking()
+            .OrderBy(card => card.CreatedAt)
+            .ThenBy(card => card.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken));
+
+    public Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await TakeOverAsync(topic, cancellationToken) is { } error)
+        {
+            return new AssignedCards(0, error);
+        }
+
+        var cards = await db.CardsWithoutTopic.ToListAsync(cancellationToken);
+        foreach (var card in cards)
+        {
+            card.MoveTo(topic.TopicId);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new AssignedCards(cards.Count, null);
+    });
+
+    public async Task<IReadOnlyList<DueCard>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+    {
+        var due = db.DueCards(studyDay);
+        return await (topicIds.Count == 0 ? due : due.Where(card => topicIds.Contains(card.TopicId)))
+            .Select(card => new DueCard(card.Id, card.TopicId, card.DueOn, card.CreatedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Card>> LoadDueAsync(DateOnly studyDay, IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+    {
+        var cards = await db.DueCards(studyDay).AsNoTracking()
+            .Where(card => ids.Contains(card.Id))
+            .ToDictionaryAsync(card => card.Id, cancellationToken);
+        return [.. ids.Where(cards.ContainsKey).Select(id => cards[id])];
+    }
+
+    public async Task<ReviewsDone> CountReviewsAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        // The longest study day has 25 hours, StudyDay sorts out the rest.
+        var since = time.GetUtcNow().UtcDateTime.AddHours(-25);
+        var recent = await db.Answers
+            .Where(answer => answer.AnsweredAt >= since)
+            .Select(answer => new { answer.AnsweredAt, answer.NewCard })
+            .ToListAsync(cancellationToken);
+        var done = recent.Where(answer => StudyDay.Of(answer.AnsweredAt) == today).ToList();
+        return new(done.Count, done.Count(answer => answer.NewCard));
+    }
+
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (await TakeOverAsync(topic, cancellationToken) is { } error)
         {
             return AddedCards.Fail(error);
@@ -40,19 +105,53 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
             : [Card.Create(Guid.NewGuid(), currentUser.Id, topic.TopicId, text.Front, text.Back, now)];
         db.Cards.AddRange(cards);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return new AddedCards(cards, null);
+    });
+
+    public Task<SavedMistake> SaveMistakeAsync(AnsweredQuestion question, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        var existing = await db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.QuestionId == question.QuestionId, cancellationToken);
+        if (existing is not null)
+        {
+            return existing.FlaggedAt is null ? new SavedMistake(MistakeOutcome.AlreadySaved, existing) : new(MistakeOutcome.Flagged);
+        }
+
+        var (front, back) = (question.Text.Trim(), string.Join('\n', question.Answers.Select(answer => answer.Trim())));
+        if (front.Length > Card.FrontMaxLength || back.Length > Card.BackMaxLength)
+        {
+            return new(MistakeOutcome.TooLong);
+        }
+
+        // Holds the locks on both markers until the card is stored.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var hash = DeletedUser.HashOf(currentUser.Id);
+        if (await generated.IsDocumentDeletedAsync(currentUser.Id, question.Source.DocumentId, cancellationToken)
+            || await deletedTopics.IsDeletedAsync(currentUser.Id, question.TopicId, cancellationToken)
+            || await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
+        {
+            return new(MistakeOutcome.NotFound);
+        }
+
+        var card = Card.CreateMistake(
+            currentUser.Id, question.TopicId, question.QuestionId, front, back, question.Explanation, question.Source, time.GetUtcNow().UtcDateTime);
+        db.Cards.Add(card);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(MistakeOutcome.Saved, card);
     });
 
     public Task<Guid?> TopicOfAsync(Guid id, CancellationToken cancellationToken) =>
         db.Cards.Where(card => card.Id == id).Select(card => (Guid?)card.TopicId).FirstOrDefaultAsync(cancellationToken);
 
-    public Task<EditedCard> EditAsync(Guid id, CardText text, TopicState? topic, CancellationToken cancellationToken) => RetryAsync(async () =>
+    public Task<EditedCard> EditAsync(Guid id, CardText text, string? explanation, TopicState? topic, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         if (await TrackAsync(id, cancellationToken) is not { } card)
         {
             return new EditedCard(null, null);
         }
 
+        await using var transaction = topic is null ? null : await db.Database.BeginTransactionAsync(cancellationToken);
         if (topic is not null)
         {
             if (await TakeOverAsync(topic, cancellationToken) is { } error)
@@ -64,7 +163,17 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
         }
 
         card.ChangeText(text.Front, text.Back);
+        if (explanation is not null)
+        {
+            card.ChangeExplanation(explanation);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return new EditedCard(card, null);
     });
 
@@ -108,9 +217,14 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
         }
     }
 
-    // Knowledge may have sent a newer state while we asked. Then that one decides.
+    // A newer state sent while we asked decides. Needs a transaction for the lock.
     private async Task<TopicError?> TakeOverAsync(TopicState topic, CancellationToken cancellationToken)
     {
+        if (await deletedTopics.IsDeletedAsync(currentUser.Id, topic.TopicId, cancellationToken))
+        {
+            return TopicError.NotFound;
+        }
+
         var known = await db.KnownTopics.FirstOrDefaultAsync(entry => entry.TopicId == topic.TopicId, cancellationToken);
         if (known is null)
         {

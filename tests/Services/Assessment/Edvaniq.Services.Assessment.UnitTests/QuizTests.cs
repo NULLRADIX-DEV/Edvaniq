@@ -417,7 +417,7 @@ public sealed class QuizTests
         public void Advance(TimeSpan by) => now += by;
     }
 
-    private sealed class FakeOutbox : IEventOutbox
+    internal sealed class FakeOutbox : IEventOutbox
     {
         private readonly List<IIntegrationEvent> pending = [];
 
@@ -434,7 +434,7 @@ public sealed class QuizTests
         public void Discard() => pending.Clear();
     }
 
-    private sealed class FakeAttempts : IAttempts
+    internal sealed class FakeAttempts : IAttempts
     {
         private Attempt? winner;
 
@@ -465,7 +465,7 @@ public sealed class QuizTests
         public Task<Attempt?> FindAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Stored.FirstOrDefault(attempt => attempt.Id == id));
 
-        public Task<IReadOnlyList<Attempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<AnsweredAttempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken) =>

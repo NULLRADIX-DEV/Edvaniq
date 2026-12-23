@@ -11,6 +11,9 @@ public sealed class Card : IOwnedByUser
 
     public const int BackMaxLength = 1000;
 
+    // As long as Assessment allows for a question.
+    public const int ExplanationMaxLength = 4000;
+
     public const int ModelIdMaxLength = 200;
 
     public const int PromptVersionMaxLength = 50;
@@ -45,7 +48,13 @@ public sealed class Card : IOwnedByUser
 
     public CardOrigin Origin { get; private set; }
 
-    // Where Content made the card from, all null for a card the user wrote.
+    // Assessment's question of a mistake card, at most one card per user and question.
+    public Guid? QuestionId { get; private set; }
+
+    // Why the answer is right, null for a card without one.
+    public string? Explanation { get; private set; }
+
+    // Where Content made the text from, all null for a card the user wrote.
     public Guid? DocumentId { get; private set; }
 
     public Guid? SectionId { get; private set; }
@@ -118,6 +127,17 @@ public sealed class Card : IOwnedByUser
         };
     }
 
+    // A question answered wrong, a copy that never follows the question again.
+    public static Card CreateMistake(
+        string ownerId, Guid topicId, Guid questionId, string front, string back, string? explanation, CardSource source, DateTime createdAt)
+    {
+        var card = CreateGenerated(Guid.NewGuid(), ownerId, topicId, front, back, source, createdAt);
+        card.Origin = CardOrigin.Mistake;
+        card.QuestionId = questionId;
+        card.Explanation = Trimmed(explanation);
+        return card;
+    }
+
     public static bool IsValid(string? front, string? back, string? modelId, string? promptVersion) =>
         Fits(front, FrontMaxLength) && Fits(back, BackMaxLength) && Fits(modelId, ModelIdMaxLength) && Fits(promptVersion, PromptVersionMaxLength);
 
@@ -132,17 +152,21 @@ public sealed class Card : IOwnedByUser
         ];
     }
 
-    public void Review(CardRating rating, DateTime utcNow)
+    public void Review(CardRating rating, DateTime utcNow, DateOnly? examDate = null)
     {
         var today = StudyDay.Of(utcNow);
         var memory = Fsrs.Review(Memory, rating, today);
         (Stability, Difficulty, LastReviewOn) = (memory.Stability, memory.Difficulty, memory.LastReview);
 
         // Fsrs never goes below a day, but a forgotten card comes back today.
-        DueOn = rating == CardRating.Again ? today : today.AddDays(Fsrs.IntervalDays(memory));
+        DueOn = rating == CardRating.Again ? today : BeforeExam(today.AddDays(Fsrs.IntervalDays(memory)), today, examDate);
         ReviewCount++;
         Version++;
     }
+
+    // From the day before the exam on there is no later day left, so the interval stays.
+    private static DateOnly BeforeExam(DateOnly dueOn, DateOnly today, DateOnly? examDate) =>
+        examDate?.AddDays(-1) is { } lastDay && lastDay > today && lastDay < dueOn ? lastDay : dueOn;
 
     // A typo looks like a new question, so every changed text starts over.
     public void ChangeText(string front, string back)
@@ -157,6 +181,18 @@ public sealed class Card : IOwnedByUser
         TextChanged = true;
         (Stability, Difficulty, LastReviewOn, DueOn) = (null, null, null, null);
         Version++;
+    }
+
+    // Question and answer stay the same, and so does the history. Empty removes it.
+    public void ChangeExplanation(string? explanation)
+    {
+        var changed = Trimmed(explanation);
+        if (changed != Explanation)
+        {
+            Explanation = changed;
+            TextChanged = true;
+            Version++;
+        }
     }
 
     // The same question under another topic keeps its history.
@@ -191,6 +227,8 @@ public sealed class Card : IOwnedByUser
         Version++;
         return true;
     }
+
+    private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     private static bool Fits(string? value, int maxLength) => !string.IsNullOrWhiteSpace(value) && value.Length <= maxLength;
 }

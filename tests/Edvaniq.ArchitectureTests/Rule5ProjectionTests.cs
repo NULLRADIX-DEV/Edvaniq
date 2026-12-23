@@ -28,6 +28,7 @@ public class Rule5ProjectionTests
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.BlockKind from Planning at DoneBlock.Kind",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.BlockKind from Planning at Session.Kind",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.DailyBudgetSetting from Planning at DailyBudgetSetting",
+                "PlanningDbContext maps Edvaniq.Services.Planning.Domain.DeletedLearningGoal from Planning at DeletedLearningGoal",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.DoneBlock from Planning at DoneBlock",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.ExamType from Planning at LearningGoal.ExamType",
                 "PlanningDbContext maps Edvaniq.Services.Planning.Domain.ExampleItem from Planning at ExampleItem",

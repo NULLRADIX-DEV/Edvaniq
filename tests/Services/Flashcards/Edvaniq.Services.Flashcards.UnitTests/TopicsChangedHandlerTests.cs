@@ -118,11 +118,58 @@ public class TopicsChangedHandlerTests
         Assert.Equal([missing], store.Removed);
     }
 
+    // Outdated states of the topic's goal and of the goal it moved away from.
+    [Fact]
+    public async Task DeletedTopic_GoesInAnOutdatedStateToo_AndNeverComesBack()
+    {
+        var (store, deleted) = (new FakeKnownTopics(), new FakeDeletedTopics());
+        var (gone, kept, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(store, Changed(First, [kept]), deleted);
+
+        await HandleAsync(store, Changed(First.AddSeconds(-1), []) with { DeletedTopics = [new(gone, true)] }, deleted);
+        await HandleAsync(store, Changed(First, [gone], goal: other), deleted);
+
+        Assert.Equal([("alice", gone, true)], deleted.Topics);
+        Assert.Equal([kept], store.Topics.Select(topic => topic.TopicId));
+        Assert.Equal(First, store.Snapshots.Single(snapshot => snapshot.LearningGoalId == Goal).ChangedAt);
+    }
+
+    // Moved, or Knowledge runs on an older state after a restore.
+    [Fact]
+    public async Task MissingTopic_IsNotDeleted()
+    {
+        var (store, deleted) = (new FakeKnownTopics(), new FakeDeletedTopics());
+        await HandleAsync(store, Changed(First, [Guid.NewGuid()]), deleted);
+
+        await HandleAsync(store, Changed(First.AddSeconds(1), []), deleted);
+
+        Assert.Empty(store.Topics);
+        Assert.Empty(deleted.Topics);
+    }
+
     private static TopicsChanged Changed(DateTime changedAt, Guid[] topicIds, Guid[]? hidden = null, Guid? goal = null) =>
         new("alice", goal ?? Goal, changedAt, topicIds, hidden ?? []);
 
-    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent) =>
-        new TopicsChangedHandler(store).HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
+    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent, FakeDeletedTopics? deleted = null) =>
+        new TopicsChangedHandler(store, deleted ?? new FakeDeletedTopics(), TimeProvider.System).HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
+
+    internal sealed class FakeDeletedTopics : IDeletedTopics
+    {
+        public List<(string OwnerId, Guid TopicId, bool OwnCards)> Topics { get; } = [];
+
+        public Task<bool> IsDeletedAsync(string ownerId, Guid topicId, CancellationToken cancellationToken) =>
+            Task.FromResult(Topics.Any(topic => (topic.OwnerId, topic.TopicId) == (ownerId, topicId)));
+
+        public Task<IReadOnlySet<Guid>> AmongAsync(string ownerId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<Guid>>(
+                Topics.Where(topic => topic.OwnerId == ownerId && topicIds.Contains(topic.TopicId)).Select(topic => topic.TopicId).ToHashSet());
+
+        public Task DeleteAsync(string ownerId, Guid topicId, bool ownCards, DateTime deletedAt, CancellationToken cancellationToken)
+        {
+            Topics.Add((ownerId, topicId, ownCards));
+            return Task.CompletedTask;
+        }
+    }
 
     internal sealed class FakeKnownTopics : IKnownTopics
     {

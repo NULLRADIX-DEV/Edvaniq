@@ -72,12 +72,15 @@ var assessmentApi = AddService<Projects.Edvaniq_Services_Assessment_Api>("assess
 var flashcardsApi = AddService<Projects.Edvaniq_Services_Flashcards_Api>("flashcards-api", flashcardsDb)
     .WaitForCompletion(flashcardsMigrate)
     .WithMessaging(nats)
-    .WithReference(knowledgeApi);
+    .WithReference(knowledgeApi)
+    .WithReference(assessmentApi)
+    .WithReference(planningApi);
 var learningEngineApi = AddService<Projects.Edvaniq_Services_LearningEngine_Api>("learningengine-api", learningEngineDb)
     .WaitForCompletion(learningEngineMigrate)
     .WithMessaging(nats);
 planningApi.WithReference(learningEngineApi);
 assessmentApi.WithReference(learningEngineApi);
+flashcardsApi.WithReference(learningEngineApi);
 planningApi.WithReference(assessmentApi);
 var tutorApi = AddService<Projects.Edvaniq_Services_Tutor_Api>("tutor-api", tutorDb);
 var gamificationApi = AddService<Projects.Edvaniq_Services_Gamification_Api>("gamification-api", gamificationDb);

@@ -5,9 +5,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// The practice page, the block quiz and the new topic unit reach Assessment only through four routes of the web host:
-// opening the quiz of a block, the check questions of a new topic, asking a question of a topic and answering it. Only signed in, only POST, and the attempt only as a Guid. The
-// backend sees the user's token, never the browser's cookie.
+// Quizzes, questions, answers and reports go on only signed in, only as POST and with Guids as ids.
 public sealed class QuizRouteTests
 {
     private const string Attempt = "0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
@@ -17,6 +15,8 @@ public sealed class QuizRouteTests
     [InlineData("/api/assessment/quizzes", "/assessment/quizzes")]
     [InlineData("/api/assessment/check-questions", "/assessment/check-questions")]
     [InlineData($"/api/assessment/attempts/{Attempt}/answer", $"/assessment/attempts/{Attempt}/answer")]
+    [InlineData($"/api/assessment/questions/{Attempt}/flag", $"/assessment/questions/{Attempt}/flag")]
+    [InlineData($"/api/content/topics/{Attempt}/summaries/short/flag", $"/content/topics/{Attempt}/summaries/short/flag")]
     public async Task AfterLogin_TheCallReachesAssessment_WithTheUsersToken(string path, string arrives)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -40,6 +40,8 @@ public sealed class QuizRouteTests
     [InlineData("/api/assessment/quizzes")]
     [InlineData("/api/assessment/check-questions")]
     [InlineData($"/api/assessment/attempts/{Attempt}/answer")]
+    [InlineData($"/api/assessment/questions/{Attempt}/flag")]
+    [InlineData($"/api/content/topics/{Attempt}/summaries/short/flag")]
     public async Task WithoutLogin_IsRefused_AndNothingIsForwarded(string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -75,6 +77,11 @@ public sealed class QuizRouteTests
     [InlineData("POST", "/api/assessment/topics")]
     [InlineData("GET", "/api/assessment/topics")]
     [InlineData("POST", "/api/assessment/questions")]
+    [InlineData("GET", $"/api/assessment/questions/{Attempt}/flag")]
+    [InlineData("POST", "/api/assessment/questions/not-a-guid/flag")]
+    [InlineData("POST", $"/api/assessment/questions/{Attempt}")]
+    [InlineData("GET", $"/api/content/topics/{Attempt}/summaries/short/flag")]
+    [InlineData("POST", "/api/content/topics/not-a-guid/summaries/short/flag")]
     [InlineData("GET", "/api/assessment/quizzes")]
     [InlineData("POST", "/api/assessment/quizzes/weaknesses")]
     [InlineData("POST", $"/api/assessment/quizzes/{Attempt}")]

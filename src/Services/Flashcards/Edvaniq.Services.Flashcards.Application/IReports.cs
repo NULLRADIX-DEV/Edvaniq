@@ -15,4 +15,4 @@ public interface IReports
 // Generated is null once the user wrote any of the text, that stays theirs.
 public sealed record Report(Guid CardId, DateTime FlaggedAt, ReportReason? Reason, GeneratedText? Generated);
 
-public sealed record GeneratedText(string Front, string Back, string ModelId, string PromptVersion);
+public sealed record GeneratedText(string Front, string Back, string? Explanation, string ModelId, string PromptVersion);

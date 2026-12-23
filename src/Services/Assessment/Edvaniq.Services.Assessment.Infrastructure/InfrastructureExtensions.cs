@@ -26,10 +26,12 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<Quiz>();
         builder.Services.AddScoped<IBlockQuizzes, BlockQuizzes>();
         builder.Services.AddScoped<BlockQuizOpener>();
+        builder.Services.AddScoped<ReviewQuizOpener>();
         builder.Services.AddScoped<WeaknessQuiz>();
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
         builder.Services.AddScoped<QuestionFlagging>();
+        builder.Services.AddScoped<QuestionCards>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
 

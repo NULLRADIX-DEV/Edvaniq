@@ -1,6 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Application;
-using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Domain;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +10,7 @@ namespace Edvaniq.Services.Content.Infrastructure;
 
 // No query here mentions the owner: the filter of ServiceDbContext adds it to every one of them.
 internal sealed class Documents(
-    ContentDbContext db, ICurrentUser currentUser, ITestDoubleCaller caller, IEventOutbox outbox, IFiles files, TimeProvider time) : IDocuments
+    ContentDbContext db, ICurrentUser currentUser, ITestDoubleCaller caller, DocumentDeletion deletion, TimeProvider time) : IDocuments
 {
     public async Task<Document> PasteAsync(
         LearningGoalInfo learningGoal, string? title, string text, string confirmation, CancellationToken cancellationToken)
@@ -51,6 +50,7 @@ internal sealed class Documents(
     // #530: refused before the save, or by the index when two come at once.
     private async Task AddAsync(Document document, CancellationToken cancellationToken)
     {
+        await db.RefuseDeletedGoalAsync(document.LearningGoalId, cancellationToken);
         if (await ExistingAsync(document, cancellationToken) is { } existing)
         {
             throw new DuplicateMaterialException(existing);
@@ -210,81 +210,8 @@ internal sealed class Documents(
         return ReopenResult.Reopened;
     }
 
-    // A worker may save the document between our read and our save, then the status no longer matches and we read it
-    // again. Its own save fails once the row is gone, so nothing of the document goes out after DocumentDeleted. The
-    // uploaded file goes first, bytes and row, as with UserDeleted: if the rest fails, a second try finds only the
-    // document left.
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var document = await db.Documents.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
-            if (document is null)
-            {
-                return false;
-            }
-
-            if (document.FileId is { } fileId)
-            {
-                await files.DeleteAsync(fileId, cancellationToken);
-            }
-
-            await HandOverPoolsAsync(document, cancellationToken);
-            db.Documents.Remove(document);
-
-            // A summary that rests on the document goes with it (#344), the next request makes a new one from what's left.
-            db.TopicSummaries.RemoveRange(await db.TopicSummaries
-                .Where(summary => summary.Sections.Any(section => section.DocumentId == id))
-                .ToListAsync(cancellationToken));
-            outbox.Add(new DocumentDeleted(document.OwnerId, document.Id, document.LearningGoalId));
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                return true;
-            }
-            // #531: also a deadlock with a deletion handing a pool over.
-            catch (DbUpdateException) when (attempt < MaxDeleteAttempts)
-            {
-                db.ChangeTracker.Clear();
-            }
-        }
-    }
-
-    // #531: the pool stays with another document of the owner with material of its topic.
-    private async Task HandOverPoolsAsync(Document document, CancellationToken cancellationToken)
-    {
-        var pools = await db.QuestionPools.Where(pool => pool.DocumentId == document.Id).ToListAsync(cancellationToken);
-        foreach (var pool in pools)
-        {
-            var rest = await db.PoolMaterials
-                .Where(material => material.TopicId == pool.TopicId && material.OwnerId == pool.OwnerId)
-                .Join(
-                    db.Sections.Where(section => section.DocumentId != document.Id),
-                    material => material.SectionId,
-                    section => section.Id,
-                    (material, section) => new { section.DocumentId, material.QuestionKeys })
-                .ToListAsync(cancellationToken);
-            var candidates = rest.Select(item => item.DocumentId).Distinct().ToList();
-            var holder = await db.Documents
-                .Where(item => candidates.Contains(item.Id) && item.OwnerId == pool.OwnerId)
-                .OrderBy(item => item.CreatedAt)
-                .ThenBy(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (holder is null)
-            {
-                continue;
-            }
-
-            pool.HandOver(holder, [.. rest
-                .Where(item => item.DocumentId == holder.Id && item.QuestionKeys is not null)
-                .SelectMany(item => item.QuestionKeys!.Split(' ', StringSplitOptions.RemoveEmptyEntries))]);
-        }
-
-        // EF sends the update before the delete, else the database cascade takes the pool.
-        db.ChangeTracker.DetectChanges();
-    }
-
-    private const int MaxDeleteAttempts = 3;
+    public Task<bool> DeleteAsync(Guid id, bool? deleteOwnCards, CancellationToken cancellationToken) =>
+        deletion.DeleteAsync(currentUser.Id, id, deleteOwnCards, cancellationToken);
 
     private const int DuplicateKey = 1062;
 }

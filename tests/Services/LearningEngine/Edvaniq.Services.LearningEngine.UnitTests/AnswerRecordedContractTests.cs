@@ -31,7 +31,7 @@ public class AnswerRecordedContractTests
 
         var records = new FakeRecords();
         var answer = JsonSerializer.Deserialize<AnswerRecorded>(message.ToJsonString(), EventJson.Options)!;
-        await new AnswerRecordedHandler(records, NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(), NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(answer, TestContext.Current.CancellationToken);
 
         var record = Assert.Single(records.Added);
         Assert.Equal(
@@ -55,7 +55,7 @@ public class AnswerRecordedContractTests
         var records = new FakeRecords();
         var sample = EventSamples.For("Assessment.AnswerRecorded").First(sample => sample is { Version: 1, Minimal: false });
 
-        await new AnswerRecordedHandler(records, NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(
+        await new AnswerRecordedHandler(records, new FakeDeletedTopics(), NullLogger<AnswerRecordedHandler>.Instance).HandleAsync(
             JsonSerializer.Deserialize<AnswerRecorded>(sample.Json, EventJson.Options)!, TestContext.Current.CancellationToken);
 
         Assert.Equal(Domain.Mode.Placement, Assert.Single(records.Added).Source);

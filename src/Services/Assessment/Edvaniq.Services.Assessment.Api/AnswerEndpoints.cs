@@ -1,4 +1,5 @@
 using Edvaniq.Services.Assessment.Application;
+using Edvaniq.Services.Assessment.Domain;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -34,7 +35,7 @@ internal static class AnswerEndpoints
 
             var answered = await attempts.AnsweredInAsync(blockId, sessions, cancellationToken);
             return Results.Ok(new AnswerListResponse(
-                [.. answered.Select(attempt => new AnswerEntry(attempt.Id, attempt.TopicId, attempt.Correct == true, attempt.AnsweredAt!.Value))]));
+                [.. answered.Select(AnswerEntry.From)]));
         });
 
         // #456: the review block of the plan asks for the latest mistakes of a goal.
@@ -67,7 +68,21 @@ internal static class AnswerEndpoints
 // false also for a shown solution, AnsweredAt UTC.
 internal sealed record AnswerListResponse(IReadOnlyList<AnswerEntry> Answers);
 
-internal sealed record AnswerEntry(Guid AnswerId, Guid TopicId, bool Correct, DateTime AnsweredAt);
+// Kind is quiz or review for the block's questions, check for the check questions of a session.
+internal sealed record AnswerEntry(Guid AnswerId, Guid TopicId, bool Correct, DateTime AnsweredAt, string Kind)
+{
+    public static AnswerEntry From(AnsweredAttempt answered) => new(
+        answered.Attempt.Id,
+        answered.Attempt.TopicId,
+        answered.Attempt.Correct == true,
+        answered.Attempt.AnsweredAt!.Value,
+        answered.Kind switch
+        {
+            BlockQuizKind.Topic => "quiz",
+            BlockQuizKind.Review => "review",
+            _ => "check",
+        });
+}
 
 internal sealed record MistakeListResponse(IReadOnlyList<MistakeEntry> Questions);
 

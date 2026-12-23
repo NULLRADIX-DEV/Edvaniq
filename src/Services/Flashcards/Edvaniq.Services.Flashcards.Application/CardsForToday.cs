@@ -1,0 +1,46 @@
+using Edvaniq.Services.Flashcards.Domain;
+using Edvaniq.SharedKernel;
+
+namespace Edvaniq.Services.Flashcards.Application;
+
+// Suggests cards and stores nothing, the rest just stays due.
+public sealed class CardsForToday(ICards cards, IDailyMinutes budget, ITopicMastery topics, TimeProvider time)
+{
+    // Today's reviews only come off the daily budget, not off given minutes or a limit.
+    public async Task<TodaysCards> PickAsync(CardsWanted wanted, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+
+        var today = StudyDay.Of(time.GetUtcNow().UtcDateTime);
+        var given = wanted.Room;
+        var minutes = given is null ? budget.FindAsync(today.DayOfWeek, cancellationToken) : Task.FromResult<int?>(null);
+        var mastery = topics.FindAsync(cancellationToken);
+        await Task.WhenAll(minutes, mastery);
+
+        var done = await cards.CountReviewsAsync(today, cancellationToken);
+        var room = given ?? DailyCards.CardsIn(await minutes ?? DailyCards.DefaultMinutes) - done.Reviews;
+        var due = await cards.FindDueAsync(today, wanted.TopicIds, cancellationToken);
+        var pick = DailyCards.Pick(due, await mastery, room, DailyCards.NewCardsLeft(done.NewCards));
+        var picked = await cards.LoadDueAsync(today, [.. pick.Cards.Select(card => card.Id)], cancellationToken);
+        return new(picked, pick.RemainingDue, pick.NewCardLimitReached, await mastery is not null);
+    }
+
+    // Across all topics, the same number PickAsync goes by.
+    public async Task<int> CountNewCardsLeftAsync(CancellationToken cancellationToken)
+    {
+        var done = await cards.CountReviewsAsync(StudyDay.Of(time.GetUtcNow().UtcDateTime), cancellationToken);
+        return DailyCards.NewCardsLeft(done.NewCards);
+    }
+}
+
+// No topics means all of them. Of minutes and limit the smaller one counts.
+public sealed record CardsWanted(IReadOnlyCollection<Guid> TopicIds, int? Minutes = null, int? Limit = null)
+{
+    internal int? Room => Minutes is { } minutes
+        ? Math.Min(DailyCards.CardsIn(minutes), Limit ?? int.MaxValue)
+        : Limit;
+}
+
+public sealed record TodaysCards(IReadOnlyList<Card> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
+
+public sealed record ReviewsDone(int Reviews, int NewCards);

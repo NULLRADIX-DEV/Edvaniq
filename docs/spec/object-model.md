@@ -132,7 +132,7 @@ Assessment besitzt die Fragen und alles, was beim Beantworten entsteht. Erzeugt 
 
 ### Flashcards
 
-Flashcards besitzt die Karten und ihren Wiederholungsverlauf. Es übernimmt erzeugte Karten aus `ItemsGenerated`, und Nutzer legen Karten auch von Hand an. Es sendet `CardReviewed` und `ItemFlagged`.
+Flashcards besitzt die Karten und ihren Wiederholungsverlauf. Es übernimmt erzeugte Karten aus `ItemsGenerated`, und Nutzer legen Karten auch von Hand an oder speichern eine falsch beantwortete Frage als Karte ([Fehlerkarte](#eine-fehlerkarte-ist-eine-neue-karte)). Es sendet `CardReviewed` und `ItemFlagged`.
 
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
@@ -146,7 +146,8 @@ LearningEngine besitzt, was aus den Antworten über den Lernstand folgt. Es send
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
 | [Lern-Nachweis](glossary.md#lern-nachweis) (`LearningRecord`) | `answerId`, denn jede Antwort hinterlässt genau einen Nachweis | Kein anderer Service liest ihn. Er entsteht aus `AnswerRecorded` und `CardReviewed` und trägt dazu `userId`, `topicId`, `itemId` und `sessionId`, bei einer Karte auch ihre Bewertung. |
-| Gemeldetes [Item](glossary.md#item) (`FlaggedItem`) | `userId` und `itemId` | Kein anderer Service liest es. Es entsteht aus `ItemFlagged` und sagt nur, dass die Antworten auf das Item nicht zählen. Die Meldung selbst gehört Assessment oder Flashcards. |
+| Gemeldetes [Item](glossary.md#item) (`FlaggedItem`) | `userId` und `itemId` | Kein anderer Service liest es. Es entsteht aus `ItemFlagged` und sagt nur, ob die Antworten auf das Item gerade zählen. Nach einer Freigabe zählen sie wieder. Die Meldung selbst gehört Assessment oder Flashcards. |
+| Gelöschtes [Thema](glossary.md#thema) (`DeletedTopic`) | `userId` und `topicId` | Kein anderer Service liest es. Es entsteht aus `deletedTopics` in `TopicsChanged` und verhindert 30 Tage lang, dass ein spätes Ereignis den Lernstand des Themas wieder anlegt. |
 | [Mastery](glossary.md#mastery) (`Mastery`) | `userId` und `topicId` | Planning und Client fragen sie ab (Abfrage). Sie lässt sich aus den Lern-Nachweisen innerhalb ihrer Aufbewahrungsfrist neu berechnen. |
 | [Themenzustand](glossary.md#themenzustand) (`TopicState`) | `userId` und `topicId` | Planning und Client fragen ihn ab und rechnen ihn nicht selbst (Abfrage). |
 | [eingeführt](glossary.md#eingeführt) (`Introduced`) | `userId` und `topicId` | LearningEngine erfährt aus `SessionCompleted`, dass die Lerneinheit zu einem Thema abgeschlossen ist. Planning erkennt neue Themen am Themenzustand (Abfrage). |
