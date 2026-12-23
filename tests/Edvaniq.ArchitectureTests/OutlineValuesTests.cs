@@ -1,6 +1,7 @@
 using Edvaniq.Client.Core;
 using Edvaniq.Services.Content.Application;
-using Edvaniq.Services.Content.Domain;
+
+using TopicOutline = Edvaniq.Services.Content.Domain.TopicOutline;
 
 namespace Edvaniq.ArchitectureTests;
 
