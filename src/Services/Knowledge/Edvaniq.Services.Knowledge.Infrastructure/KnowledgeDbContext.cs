@@ -4,6 +4,8 @@ using Edvaniq.Services.Knowledge.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.Services.Knowledge.Infrastructure;
 
 // The service's own database. ServiceDbContext limits every entity that belongs to a user to the current user. Every
@@ -16,6 +18,8 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
     public DbSet<TopicSection> TopicSections => Set<TopicSection>();
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
+
+    public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
 
     public DbSet<TopicSet> TopicSets => Set<TopicSet>();
 
@@ -74,12 +78,16 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         }
     }
 
-    // Lost on the version, or two first changes of one goal at once and the second insert hit the key.
+    // Lost on the version or a topic gone meanwhile, or two first changes of one goal hit the key.
     private bool IsTopicSetConflict(DbUpdateException exception) =>
         exception is DbUpdateConcurrencyException
-            ? exception.Entries.Any(entry => entry.Entity is TopicSet)
-            : ChangeTracker.Entries<TopicSet>().Any(entry => entry.State == EntityState.Added)
+            ? exception.Entries.Any(entry => entry.Entity is TopicSet or Topic)
+            : exception.InnerException is MySqlException { Number: MissingTopic }
+                || ChangeTracker.Entries<TopicSet>().Any(entry => entry.State == EntityState.Added)
                 && exception.InnerException?.Message.Contains("TopicSets.PRIMARY", StringComparison.Ordinal) == true;
+
+    // ER_NO_REFERENCED_ROW_2, every foreign key here points at a topic
+    private const int MissingTopic = 1452;
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -117,5 +125,9 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         var deleted = modelBuilder.Entity<DeletedDocument>();
         deleted.HasKey(item => new { item.OwnerId, item.DocumentId });
         deleted.Property(item => item.DocumentId).ValueGeneratedNever();
+
+        var deletedGoal = modelBuilder.Entity<DeletedLearningGoal>();
+        deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
+        deletedGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
     }
 }

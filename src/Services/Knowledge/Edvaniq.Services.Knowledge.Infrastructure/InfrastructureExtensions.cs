@@ -25,6 +25,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IAnalyzedTopics, AnalyzedTopics>();
         builder.Services.AddScoped<ITopicState, TopicState>();
         builder.Services.AddScoped<IDeletedDocuments, DeletedDocuments>();
+        builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddHostedService<DeletedLearningGoalSweep>();
         builder.Services.AddScoped<TopicsChangedEvents>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 

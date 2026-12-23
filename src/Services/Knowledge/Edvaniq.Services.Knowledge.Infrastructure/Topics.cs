@@ -10,7 +10,13 @@ namespace Edvaniq.Services.Knowledge.Infrastructure;
 // that is taken only ever sees the user's own topics.
 // Every change reads the TopicSet of the goal first and only then checks names: a change that commits in between bumps
 // the version this save then loses on, so no two changes pass each other on stale reads (#322).
-internal sealed class Topics(KnowledgeDbContext db, TopicsChangedEvents changes, ITopicState state, ICurrentUser user, TimeProvider time) : ITopics
+internal sealed class Topics(
+    KnowledgeDbContext db,
+    TopicsChangedEvents changes,
+    ITopicState state,
+    IDeletedLearningGoals deletedGoals,
+    ICurrentUser user,
+    TimeProvider time) : ITopics
 {
     public async Task<IReadOnlyList<Topic>> ListAsync(Guid? learningGoalId, CancellationToken cancellationToken)
     {
@@ -63,7 +69,11 @@ internal sealed class Topics(KnowledgeDbContext db, TopicsChangedEvents changes,
             return TopicResult.Fail(TopicError.NotFound);
         }
 
-        await state.TouchAsync(topic.OwnerId, topic.LearningGoalId, cancellationToken);
+        if (!await TouchAsync(topic.LearningGoalId, cancellationToken))
+        {
+            return TopicResult.Fail(TopicError.NotFound);
+        }
+
         if (await IsTakenAsync(topic.LearningGoalId, topic.ParentId, name, topic.Id, cancellationToken))
         {
             return TopicResult.Fail(TopicError.NameTaken);
@@ -89,7 +99,11 @@ internal sealed class Topics(KnowledgeDbContext db, TopicsChangedEvents changes,
         }
 
         var goal = parent?.LearningGoalId ?? learningGoalId;
-        await state.TouchAsync(user.Id, goal, cancellationToken);
+        if (!await TouchAsync(goal, cancellationToken))
+        {
+            return TopicResult.Fail(TopicError.NotFound);
+        }
+
         if (await IsTakenAsync(goal, parentId, name, except: null, cancellationToken))
         {
             return TopicResult.Fail(TopicError.NameTaken);
@@ -112,7 +126,11 @@ internal sealed class Topics(KnowledgeDbContext db, TopicsChangedEvents changes,
             return TopicResult.Fail(TopicError.NotFound);
         }
 
-        await state.TouchAsync(topic.OwnerId, topic.LearningGoalId, cancellationToken);
+        if (!await TouchAsync(topic.LearningGoalId, cancellationToken))
+        {
+            return TopicResult.Fail(TopicError.NotFound);
+        }
+
         if (!hidden && topic.ParentId is { } parentId
             && await db.Topics.AnyAsync(parent => parent.Id == parentId && parent.Hidden, cancellationToken))
         {
@@ -145,5 +163,12 @@ internal sealed class Topics(KnowledgeDbContext db, TopicsChangedEvents changes,
             .Where(topic => topic.LearningGoalId == learningGoalId && topic.ParentId == parentId && topic.Id != except)
             .ToListAsync(cancellationToken);
         return siblings.Any(topic => topic.IsCalled(name));
+    }
+
+    // False if the learning goal is deleted
+    private async Task<bool> TouchAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        await state.TouchAsync(user.Id, learningGoalId, cancellationToken);
+        return !await deletedGoals.IsDeletedAsync(user.Id, learningGoalId, cancellationToken);
     }
 }

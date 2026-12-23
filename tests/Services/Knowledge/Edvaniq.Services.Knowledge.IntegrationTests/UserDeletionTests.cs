@@ -69,6 +69,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.KeyTerms.Add(subtopic.KeyTerm(topic.DocumentId!.Value, Guid.NewGuid(), "Zellkern", "Der Zellkern ist das Steuerzentrum der Zelle.", Seed.Now, 0));
         db.TopicSections.Add(subtopic.AssignSection(topic.DocumentId!.Value, Guid.NewGuid()));
         db.DeletedDocuments.Add(DeletedDocument.Of(user, Guid.NewGuid(), Seed.Now));
+        db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow, deleteOwnCards: false));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
