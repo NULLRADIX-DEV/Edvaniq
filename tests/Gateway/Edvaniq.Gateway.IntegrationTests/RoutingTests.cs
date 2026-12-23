@@ -151,6 +151,26 @@ public sealed class RoutingTests
         Assert.Equal(0, identity.Requests);
     }
 
+    // Internal endpoints never get past the gateway, whatever token comes along.
+    [Theory]
+    [InlineData("GET", "/planning/internal/deleted-users/aaaa")]
+    [InlineData("GET", "/planning/Internal/deleted-users/aaaa")]
+    [InlineData("GET", "/planning/%69nternal/deleted-users/aaaa")]
+    [InlineData("GET", "/content/internal")]
+    [InlineData("POST", "/content/internal/anything")]
+    public async Task InternalPath_IsNotFoundProblem_AndNothingIsForwarded(string method, string path)
+    {
+        await using var stub = await StubService.StartAsync("service-stub");
+        await using var gateway = new GatewayFactory(
+            stub.Address, services: new Dictionary<string, string> { ["content"] = stub.Address });
+        using var client = AuthorizedClient(gateway);
+
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path), TestContext.Current.CancellationToken);
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "No service answers to this path.");
+        Assert.Equal(0, stub.Requests);
+    }
+
     // The shell asks the web host, and the web host asks here, whether the backend answers. No service is involved.
     [Fact]
     public async Task Status_AnswersWithoutAnyService()

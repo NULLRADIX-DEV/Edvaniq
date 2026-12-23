@@ -21,6 +21,8 @@ public class UserDataTests
         [typeof(InviteCode)] = "the operator's invitation codes, only a hash and times, nothing says who redeemed one",
         [typeof(OutgoingMail)] = "only that a mail of a kind is due for an account, goes with its account (cascade) and after 24 hours at the latest",
         [typeof(AccountToken)] = "only the hash of a link token, goes with its account (cascade)",
+        [typeof(DeletionOperation)] = "outlives its account until every service has confirmed, then only a hash and times for 30 days",
+        [typeof(DeletionConfirmation)] = "which service has confirmed a deletion and when, goes with its operation (cascade)",
     };
 
     [Fact]

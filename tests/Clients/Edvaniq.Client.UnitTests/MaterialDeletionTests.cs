@@ -21,6 +21,13 @@ public sealed class MaterialDeletionTests : BunitContext
     // Polling runs on real time, a busy runner needs a while.
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
+    private static readonly RetryTiming Timing = new(
+        Interval: TimeSpan.FromMilliseconds(10),
+        SlowInterval: TimeSpan.FromMilliseconds(10),
+        SlowAfter: TimeSpan.FromMilliseconds(20),
+        AnalysisLimit: TimeSpan.FromSeconds(5))
+    { TopicsFollowFor = TimeSpan.FromMilliseconds(100) };
+
     private static readonly DocumentInfo Script = Document("Skript", DocumentStatus.Ready);
     private static readonly DocumentInfo Notes = Document("Mitschrift", DocumentStatus.Ready);
     private static readonly TopicInfo Cells = new(Guid.NewGuid(), "Zellen", []);
@@ -32,12 +39,7 @@ public sealed class MaterialDeletionTests : BunitContext
     {
         Services.AddSingleton<IReturnSignal>(signal);
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
-        Services.AddSingleton(new RetryTiming(
-            Interval: TimeSpan.FromMilliseconds(10),
-            SlowInterval: TimeSpan.FromMilliseconds(10),
-            SlowAfter: TimeSpan.FromMilliseconds(20),
-            AnalysisLimit: TimeSpan.FromSeconds(5))
-        { TopicsFollowFor = TimeSpan.FromMilliseconds(100) });
+        Services.AddSingleton(Timing);
     }
 
     // AC1: word for word, and nothing goes out before the user confirms.
@@ -92,13 +94,15 @@ public sealed class MaterialDeletionTests : BunitContext
 
     // AC2: the document goes at once, its topics as soon as Knowledge is through.
     [Fact]
-    public void Deleted_LeavesTheList_AndItsTopicsFollow()
+    public async Task Deleted_LeavesTheList_AndItsTopicsFollow()
     {
         var material = new FakeLearningMaterial()
             .Documents(Script, Notes)
             .Topics(Cells, Plants).Topics(Cells, Plants).Topics(Cells, Plants).Topics(Plants)
             .Delete(CallOutcome<bool>.Ok(true));
         var page = Open(material);
+        var gate = new TaskCompletionSource();
+        material.TopicGate = gate;
 
         Ask(page, 0);
         Confirm(page);
@@ -107,6 +111,8 @@ public sealed class MaterialDeletionTests : BunitContext
         Assert.Equal(["Mitschrift"], Titles(page));
         Assert.Equal("„Skript“ ist gelöscht. Deine Themen werden gleich aktualisiert.", page.Find(".material-deleted p").TextContent);
         Assert.Contains("Zellen", page.Find(".topic-list").TextContent);
+        material.TopicGate = null;
+        await page.InvokeAsync(gate.SetResult);
         page.WaitForAssertion(() => Assert.DoesNotContain("Zellen", page.Find(".topic-list").TextContent), Wait);
         Assert.Contains("Pflanzen", page.Find(".topic-list").TextContent);
         Assert.Equal(1, material.DocumentCalls);
@@ -147,17 +153,20 @@ public sealed class MaterialDeletionTests : BunitContext
         Assert.Contains(FeedbackTexts.Material.Empty, page.Find(".material-status").TextContent);
     }
 
-    // A poll that was on its way before the deletion still names the document.
+    // Asked for on coming back to the page, before the deletion. Nothing cancels that call.
     [Fact]
     public async Task LateList_DoesNotBringTheDocumentBack()
     {
-        var running = Document("In Arbeit", DocumentStatus.Analyzing);
-        var material = new FakeLearningMaterial().Documents(running, Notes).Delete(CallOutcome<bool>.Ok(true));
+        Services.AddSingleton(Timing with { TopicsFollowFor = TimeSpan.Zero });
+        var material = new FakeLearningMaterial()
+            .Documents(Script, Notes)
+            .Topics(Cells).Topics(Plants)
+            .Delete(CallOutcome<bool>.Ok(true));
         var page = Open(material);
         var gate = new TaskCompletionSource();
         material.ListGate = gate;
-        var calls = material.DocumentCalls;
-        await UntilAsync(() => material.DocumentCalls > calls);
+        await page.InvokeAsync(signal.Return);
+        Assert.Equal(2, material.DocumentCalls);
 
         Ask(page, 0);
         Confirm(page);
@@ -165,8 +174,8 @@ public sealed class MaterialDeletionTests : BunitContext
         material.ListGate = null;
         await page.InvokeAsync(gate.SetResult);
 
-        // The opening asked once and the deletion ten times, one more shows that the late list was read.
-        await UntilAsync(() => material.TopicCalls == 12);
+        // Only the late answer brings this topic, and both lists show up together.
+        page.WaitForAssertion(() => Assert.Contains("Pflanzen", page.Find(".topic-list").TextContent), Wait);
         Assert.Equal(["Mitschrift"], Titles(page));
         Assert.Contains("„Mitschrift“", page.Find(".material-status").TextContent);
     }
