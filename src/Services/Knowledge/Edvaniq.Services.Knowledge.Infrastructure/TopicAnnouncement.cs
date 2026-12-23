@@ -1,3 +1,4 @@
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Knowledge.Application;
@@ -48,7 +49,7 @@ internal sealed class TopicAnnouncement(KnowledgeDbContext db, TopicsChangedEven
                 await db.SaveChangesAsync(cancellationToken);
                 return true;
             }
-            catch (DbUpdateException) when (attempt < Tries)
+            catch (MessageNotReadyException) when (attempt < Tries)
             {
             }
         }
