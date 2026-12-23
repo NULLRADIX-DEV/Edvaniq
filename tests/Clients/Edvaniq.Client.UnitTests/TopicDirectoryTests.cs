@@ -106,6 +106,18 @@ public sealed class TopicDirectoryTests : BunitContext
     }
 
     [Fact]
+    public void OpenTopic_LeadsToItsCards()
+    {
+        var page = RenderPage(Directory());
+
+        Toggle(page, "Photosynthese").Click();
+
+        var link = Panel(page, "Photosynthese").QuerySelector("a.learn-cards-link")!;
+        Assert.Equal($"themen/{Photosynthese}/karten/lernen", link.GetAttribute("href"));
+        Assert.Equal("Karten lernen zu „Photosynthese“", link.TextContent);
+    }
+
+    [Fact]
     public void Details_LoadOnTheFirstOpening_AndEachDocumentOnce()
     {
         var directory = Directory();

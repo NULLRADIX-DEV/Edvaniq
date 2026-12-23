@@ -22,6 +22,11 @@ if (ReportCommand.Matches(args))
     ReportCommand.Register(builder.Services);
 }
 
+if (ExportCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -40,6 +45,15 @@ if (ReportCommand.Matches(args))
     }
 }
 
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
+    }
+}
+
 // Errors become problems that name the trace. First, so they wrap health and the token check too.
 app.UseProblems();
 
@@ -55,6 +69,7 @@ app.MapDeletedUserStatus();
 app.MapAttemptEndpoints();
 app.MapQuestionPoolEndpoints();
 app.MapQuizEndpoints();
+app.MapPlacementQuizEndpoints();
 app.MapAnswerEndpoints();
 app.MapQuestionEndpoints();
 

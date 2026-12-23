@@ -1,0 +1,35 @@
+@page "/lernziele/{Id:guid}/einschaetzung"
+@attribute [Authorize]
+
+<PageTitle>@FeedbackTexts.SelfAssessment.Heading – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.SelfAssessment.Heading</h1>
+
+@* Only the browser talks to Knowledge and LearningEngine, see GoalWizard. *@
+@if (RendererInfo.IsInteractive)
+{
+    <SelfAssessmentView @key="Id" Id="Id" FromDirectory="@(From == Directory)" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    private const string Query = "von";
+
+    private const string Directory = "verzeichnis";
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = Query)]
+    public string? From { get; set; }
+
+    // The directory gets its user back, every other way goes on.
+    public static string PathOf(Guid goalId, bool fromDirectory = false) =>
+        $"lernziele/{goalId:D}/einschaetzung{(fromDirectory ? $"?{Query}={Directory}" : "")}";
+
+    // #552: the short quiz goes in here, before the start page.
+    public static string NextOf(Guid goalId, bool fromDirectory) => fromDirectory ? TopicDirectory.LinkToGoal(goalId) : "./";
+}

@@ -137,6 +137,31 @@ public sealed class Session : IOwnedByUser
         Review = review;
     }
 
+    // #459: null when the review can be put together again
+    public ReviewRenewal? RenewalRefused =>
+        !IsActive ? ReviewRenewal.Ended
+        : CurrentStep > 0 ? ReviewRenewal.Passed
+        : Review is { CanBeRenewed: true } ? null
+        : ReviewRenewal.Unchanged;
+
+    // Counts as activity, LastActivityAt guards against a step taken at the same time
+    public ReviewRenewal RenewReview(Review next, DateTime at)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (RenewalRefused is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Review!.TryRenew(next))
+        {
+            return ReviewRenewal.Unchanged;
+        }
+
+        Count(at);
+        return ReviewRenewal.Renewed;
+    }
+
     // Ends the session as broken off. False when it ended already, then nothing changes.
     public bool Abort(DateTime endedAt)
     {
@@ -248,6 +273,18 @@ public enum SessionOutcome
 
     // Finished (#395): the block is done.
     Completed,
+}
+
+public enum ReviewRenewal
+{
+    Renewed,
+
+    // Nothing was missing, or it still is.
+    Unchanged,
+
+    // The user is past the review.
+    Passed,
+    Ended,
 }
 
 public enum SessionAdvance

@@ -56,15 +56,16 @@ public sealed class HttpLooseCardsTests
         Assert.Equal(CallOutcome<MovedCards>.Ok(new MovedCards(1)), outcome);
     }
 
+    // The page shows the answers as a list, Flashcards still gets them as they were
     [Fact]
-    public async Task CardFromTheAi_CannotMove()
+    public async Task SeveralAnswers_MoveAsTheyWere()
     {
         var host = new Host(HttpStatusCode.OK, Sent);
-        var card = Card with { Back = CardText.Answers("Eins\nZwei"), Origin = CardOrigins.Mistake };
+        var card = Card with { Back = CardText.Answers("Eins \n\nZwei"), Origin = CardOrigins.Mistake };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => host.Cards().MoveAsync(card, Topic, TestContext.Current.CancellationToken));
+        await host.Cards().MoveAsync(card, Topic, TestContext.Current.CancellationToken);
 
-        Assert.Empty(host.Asked);
+        Assert.Contains("""back":"Eins \n\nZwei""", Assert.Single(host.Asked), StringComparison.Ordinal);
     }
 
     [Theory]

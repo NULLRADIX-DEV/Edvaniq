@@ -12,6 +12,12 @@ public interface IAccounts
     // By the normalized address.
     Task<Account?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
+    // A team account by its name, a user account by its address, in any spelling.
+    Task<Account?> FindByLoginAsync(string? login, CancellationToken cancellationToken) =>
+        AccountEmail.IsEmail(login)
+            ? AccountEmail.Normalize(login) is { } email ? FindByEmailAsync(email, cancellationToken) : Task.FromResult<Account?>(null)
+            : AccountName.Normalize(login) is { } name ? FindAsync(name, cancellationToken) : Task.FromResult<Account?>(null);
+
     void Add(Account account);
 
     void Remove(Account account);

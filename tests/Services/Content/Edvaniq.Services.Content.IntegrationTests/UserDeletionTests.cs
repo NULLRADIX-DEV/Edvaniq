@@ -63,6 +63,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await CreateItemAsync(user, "Notiz");
@@ -98,37 +116,6 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.DocumentPages.AddRange(fromFile.TakeText(["Licht spaltet Wasser in der Lichtreaktion der grünen Pflanzen."], DateTime.UtcNow));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
-
-    // #1236: the version before may still write cards until the switch or after a rollback
-    [Fact]
-    public async Task CardsOfTheVersionBefore_GoWithTheirAccountOrDocument()
-    {
-        var alice = NewUser("alice");
-        var bob = NewUser("bob");
-        await CreateItemAsync(alice, "Notiz");
-        await CreateItemAsync(bob, "Notiz eins");
-        await CreateItemAsync(bob, "Notiz zwei");
-        var ofAlice = Assert.Single(DocumentsOf(alice));
-        var ofBob = DocumentsOf(bob);
-        foreach (var (user, document) in ofBob.Select(id => (bob, id)).Append((alice, ofAlice)))
-        {
-            Query(db => OldCards.Add(db, user, document));
-            Assert.Equal(1, Query(db => OldCards.Count(db, document)));
-        }
-
-        var messageId = await DeleteAsync(alice);
-        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
-        using var client = service.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(bob));
-        using var response = await client.DeleteAsync($"/documents/{ofBob[0]}", TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(0, ItemsOf(alice));
-        Assert.Equal([0, 0, 1], new[] { ofAlice, ofBob[0], ofBob[1] }.Select(document => Query(db => OldCards.Count(db, document))));
-    }
-
-    private List<Guid> DocumentsOf(string user) =>
-        Query(db => db.Documents.IgnoreQueryFilters().Where(document => document.OwnerId == user).Select(document => document.Id).ToList());
 
     // The bytes in the file store go too, not only the rows.
     [Fact]

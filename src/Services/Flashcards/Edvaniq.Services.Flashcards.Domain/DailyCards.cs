@@ -19,17 +19,23 @@ public static class DailyCards
     // Enough for a big learning goal, and the address still fits.
     public const int MaxTopics = 100;
 
+    // Planning names no more for one review.
+    public const int MaxSessions = 20;
+
     public static int CardsIn(int minutes) => minutes * 60 / SecondsPerCard;
 
     public static int NewCardsLeft(int learnedToday) => Math.Max(0, NewCardsPerDay - learnedToday);
 
     // Reviews first, new cards fill what is left. Without mastery only the due day counts.
-    public static DailyPick Pick(IReadOnlyCollection<DueCard> due, IReadOnlyDictionary<Guid, int>? mastery, int room, int newRoom)
+    // begun: rated "again" in this review, older cards don't push them out
+    public static DailyPick Pick(
+        IReadOnlyCollection<DueCard> due, IReadOnlyDictionary<Guid, int>? mastery, int room, int newRoom, IReadOnlySet<Guid>? begun = null)
     {
         ArgumentNullException.ThrowIfNull(due);
 
         var reviews = due.Where(card => card.DueOn is not null)
-            .OrderBy(card => card.DueOn)
+            .OrderBy(card => begun?.Contains(card.Id) != true)
+            .ThenBy(card => card.DueOn)
             .ThenBy(card => mastery?.GetValueOrDefault(card.TopicId) ?? 0)
             .ThenBy(card => card.Id)
             .Take(room)

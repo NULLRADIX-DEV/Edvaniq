@@ -50,8 +50,7 @@ public sealed class ModerationOptions
     public int PackageCharacters { get; set; } = ModerationCheck.DefaultPackageCharacters;
 }
 
-// The local list first, then the classifier package by package, through AiAnswers: the same text of the same user
-// is not checked and paid twice. The log names codes, never text.
+// A flagged answer is kept too, else retrying until the AI says safe gets material through
 internal sealed class AiModeration : IModeration
 {
     private readonly AiAnswers answers;
@@ -87,7 +86,7 @@ internal sealed class AiModeration : IModeration
                 texts,
                 (messages, request) => answers.AskAsync(
                     document, AiAttempt.Moderation, ModerationCheck.PromptVersion, reference, chat, messages, ModerationCheck.Read, request,
-                    cancellationToken),
+                    cancellationToken, ModerationCheck.Stored),
                 codes => ContentLog.ModerationFlagged(logger, document.Id, codes),
                 attempts => ContentLog.ModerationUnreadable(logger, document.Id, attempts));
 

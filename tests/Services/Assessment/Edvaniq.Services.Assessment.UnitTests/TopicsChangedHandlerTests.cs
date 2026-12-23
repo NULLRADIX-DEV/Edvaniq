@@ -133,6 +133,23 @@ public class TopicsChangedHandlerTests
         Assert.Contains(store.Topics, topic => (topic.OwnerId, topic.TopicId) == ("alice", ofAlice));
     }
 
+    // #549: only whether a topic is one of the upper level, never its parent.
+    [Fact]
+    public async Task Parents_SayWhichTopicsAreTopLevel_WithoutThemItIsUnknown()
+    {
+        var store = new FakeKnownTopics();
+        var (top, sub, late) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        await HandleAsync(store, Changed(First, [top, sub]));
+        Assert.All(store.Topics, topic => Assert.Null(topic.IsTopLevel));
+
+        await HandleAsync(store, Changed(First.AddSeconds(1), [top, sub], [late]) with { Parents = [new(sub, top), new(late, top)] });
+        Assert.Equal([(top, true), (sub, false), (late, false)], store.Topics.Select(topic => (topic.TopicId, topic.IsTopLevel!.Value)));
+
+        await HandleAsync(store, Changed(First.AddSeconds(2), [top, sub, late]) with { Parents = [] });
+        Assert.All(store.Topics, topic => Assert.True(topic.IsTopLevel));
+    }
+
     private static TopicsChanged Changed(DateTime changedAt, Guid[] topicIds, Guid[]? hidden = null, Guid? goal = null) =>
         new("alice", goal ?? Goal, changedAt, topicIds, hidden ?? []);
 

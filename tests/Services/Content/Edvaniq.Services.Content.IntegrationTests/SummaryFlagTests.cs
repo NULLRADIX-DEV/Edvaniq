@@ -3,11 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Api;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
+using Edvaniq.Services.Identity.Contracts;
 using Edvaniq.Testing;
 
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -211,6 +213,61 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
         await FlagAsync(alice, topic, new { reason = "inappropriate" });
         Assert.Equal(ReportReason.Inappropriate, Stored(topic).ReportReason);
         Assert.Contains($"{flagged.Id:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Decisions_AreForgottenAfterThirtyDays_OpenReportsStay()
+    {
+        var alice = NewUser();
+        var (old, recent, open) = ((await TopicAsync(alice)).Topic, (await TopicAsync(alice)).Topic, (await TopicAsync(alice)).Topic);
+        foreach (var topic in new[] { old, recent, open })
+        {
+            await ReadyAsync(alice, topic, "short");
+            await FlagAsync(alice, topic);
+        }
+
+        var limit = DateTime.UtcNow.AddDays(-ReportDecision.RetentionDays);
+        foreach (var (topic, decidedAt) in new[] { (old, limit.AddHours(-1)), (recent, limit.AddHours(1)) })
+        {
+            var id = Stored(topic).Id;
+            await RunAsync("reports", "release", $"{id}");
+            using var scope = service.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().ReportDecisions.IgnoreQueryFilters()
+                .Where(decision => decision.ItemId == id)
+                .ExecuteUpdateAsync(update => update.SetProperty(decision => decision.DecidedAt, decidedAt), Cancel);
+        }
+
+        service.Services.GetRequiredService<ReportDecisionRetention>().RunOnce();
+
+        Assert.Empty(Decisions(Stored(old).Id));
+        Assert.Single(Decisions(Stored(recent).Id));
+        Assert.NotNull(Stored(open).FlaggedAt);
+        Assert.Equal(HttpStatusCode.NoContent, await FlagAsync(alice, old));
+    }
+
+    [Fact]
+    public async Task DeletedUser_LeavesNoReportForTheTeam()
+    {
+        var alice = NewUser();
+        var (topic, _) = await TopicAsync(alice);
+        await ReadyAsync(alice, topic, "short");
+        await FlagAsync(alice, topic);
+        var id = Stored(topic).Id;
+        Assert.Contains($"{id:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
+
+        await service.Services.GetRequiredService<InMemoryTransport>().PublishAsync(
+            new OutgoingMessage(
+                EventRoute.For(typeof(UserDeleted)).Subject, Guid.NewGuid(), JsonSerializer.Serialize(new UserDeleted(alice), JsonSerializerOptions.Web), null),
+            Cancel);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (Query(db => db.TopicSummaries.IgnoreQueryFilters().Any(summary => summary.Id == id)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The deletion was not handled.");
+            await Task.Delay(100, Cancel);
+        }
+
+        Assert.DoesNotContain($"{id:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
     }
 
     [Fact]
