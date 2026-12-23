@@ -435,6 +435,8 @@ In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{i
 - Solange `remainingDue` nicht 0 ist, sagt die Ansicht nicht „Alles erledigt“, sondern bietet 20 Karten über das Tagesbudget hinaus an.
 - Kommt gar keine Karte, fragt sie `GET /cards/counts`, ob es zu dem Thema überhaupt welche gibt. Gibt es keine, sagt sie das und führt zum Üben, ohne Thema zu den Themen. Lädt die Zahl nicht, bleibt „Alles erledigt“.
 
+Home nennt die Zahl der Karten für heute und führt in die Lernansicht (`DueCards`, #460). Der Abschnitt stellt dieselbe Abfrage wie sie, die Zahl passt also immer zur Runde, die der Nutzer dann öffnet. Dafür lädt Home auch die Texte dieser Karten, obwohl es nur zählt. Ist nichts fällig, führt Home zur Kartenliste, und ganz ohne Karten zu den Themen. Fällt Flashcards aus, sagt das nur dieser Abschnitt, Tagesplan und Schwächen bleiben nutzbar.
+
 Die Mastery kommt aus LearningEngine (`GET /mastery`), beide Abfragen laufen gleichzeitig und mit dem Token des Nutzers. Fällt eine aus, kommt die Liste trotzdem, und das Log hält es fest: ohne Planning mit 30 Minuten, ohne LearningEngine nur nach Termin sortiert und mit `masteryAvailable: false`.
 
 Die Karten eines Themas holt der Client seitenweise mit `GET /cards?topicId=&origin=&cursor=`: `{ cards, nextCursor }`, 50 je Seite, die ältesten zuerst. `nextCursor` gibt er unverändert als `cursor` zurück, auf der letzten Seite ist er `null`. Unterthemen sind nicht dabei. `origin` (`own`, `generated` oder `mistake`) schränkt auf eine Herkunft ein. Ausgesetzte Karten gehören dazu, gemeldete nicht. Ein fremdes oder unbekanntes Thema ergibt eine leere Liste, ein fehlendes Thema, eine unbekannte Herkunft oder ein kaputter `cursor` 400.

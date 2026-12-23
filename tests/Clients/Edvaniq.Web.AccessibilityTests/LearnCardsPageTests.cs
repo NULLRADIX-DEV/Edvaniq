@@ -16,15 +16,15 @@ public sealed class LearnCardsPageTests(WebShell shell)
 
     private const string FirstBack = "In der Thylakoidmembran.";
 
-    // Two cards the first time, nothing due after that. The first ratings can fail.
-    internal static async Task AnswerCardsAsync(IPage page, List<string>? sent = null, int failures = 0)
+    // Two cards the first times, nothing due after that. The first ratings can fail.
+    internal static async Task AnswerCardsAsync(IPage page, List<string>? sent = null, int failures = 0, int rounds = 1)
     {
         sent ??= [];
         var asked = 0;
         await Material.AnswerAsync(page, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]);
         await page.RouteAsync("**/api/flashcards/cards/today*", route => FulfillAsync(route, new
         {
-            cards = asked++ == 0 ? new[] { Card(1, "Wo läuft die Lichtreaktion ab?", FirstBack), Card(2, Material.LongWord, Material.LongWord) } : [],
+            cards = asked++ < rounds ? new[] { Card(1, "Wo läuft die Lichtreaktion ab?", FirstBack), Card(2, Material.LongWord, Material.LongWord) } : [],
             remainingDue = 0,
             newCardLimitReached = false,
             masteryAvailable = true,
@@ -126,7 +126,7 @@ public sealed class LearnCardsPageTests(WebShell shell)
         await using var open = await shell.OpenSignedInAsync("/", SmallestPhone, prepare: async browser =>
         {
             await Material.AnswerPlanAsync(browser, Material.Plan());
-            await AnswerCardsAsync(browser);
+            await AnswerCardsAsync(browser, rounds: 2);
         });
 
         await open.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Karten lernen" }).PressAsync("Enter");
@@ -144,7 +144,7 @@ public sealed class LearnCardsPageTests(WebShell shell)
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = rating, Exact = true }).PressAsync("Enter");
     }
 
-    private static object Card(int id, string front, string back) => new
+    internal static object Card(int id, string front, string back) => new
     {
         id = new Guid(id, 0, 0, new byte[8]),
         topicId = Material.TopicId,

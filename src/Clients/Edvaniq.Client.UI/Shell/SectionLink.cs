@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components.Routing;
 
 namespace Edvaniq.Client.UI.Shell;
 
-// A NavLink also marks every page below its own, this one leaves out a page with an entry of its own
+// A NavLink also marks every page below its own, this one spares a page with its own entry
 public sealed class SectionLink : NavLink
 {
     [Inject]

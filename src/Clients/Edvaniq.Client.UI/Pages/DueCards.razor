@@ -97,7 +97,7 @@
         asking = true;
         try
         {
-            // The same question as the learn page asks, so its round has as many cards
+            // Asked like on the learn page, the number has to match its round
             var outcome = await Cards.ListTodayAsync(cancellationToken: life.Token);
             if (outcome.Value is { } cards)
             {
