@@ -15,18 +15,44 @@ public class SessionStepsTests
 
     [Fact]
     public void NewTopic_GetsTheUnitBeforeTheQuiz() =>
-        Assert.Equal(new[] { EmptyReview, Unit, Quiz }, SessionSteps.For(BlockKind.Learn, topicIsNew: true));
+        Assert.Equal(new[] { EmptyReview, Unit, Quiz }, SessionSteps.For(BlockKind.Learn, topicIsNew: true, reviewIsEmpty: true));
 
     [Fact]
     public void KnownTopic_GetsOnlyTheQuiz() =>
-        Assert.Equal(new[] { EmptyReview, Quiz }, SessionSteps.For(BlockKind.Learn, topicIsNew: false));
+        Assert.Equal(new[] { EmptyReview, Quiz }, SessionSteps.For(BlockKind.Learn, topicIsNew: false, reviewIsEmpty: true));
 
     // A review block never introduces a topic, even one LearningEngine calls new.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ReviewBlock_GetsOnlyTheQuiz(bool topicIsNew) =>
-        Assert.Equal(new[] { EmptyReview, Quiz }, SessionSteps.For(BlockKind.Review, topicIsNew));
+        Assert.Equal(new[] { EmptyReview, Quiz }, SessionSteps.For(BlockKind.Review, topicIsNew, reviewIsEmpty: true));
+
+    [Fact]
+    public void ReviewWithContent_IsAStepToDo() =>
+        Assert.Equal(new[] { new SessionStep(SessionStepKind.Review), Quiz }, SessionSteps.For(BlockKind.Review, topicIsNew: false, reviewIsEmpty: false));
+
+    public static TheoryData<int, int, int, bool> Contents => new()
+    {
+        { 0, 0, 0, true },
+        { 1, 0, 0, false },
+        { 0, 1, 0, false },
+        { 0, 0, 1, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Contents))]
+    public void Session_LeavesOutOnlyAReviewWithoutContent(int cards, int questions, int refresh, bool empty)
+    {
+        var block = DayBlocks.WithIds("alice", Goal, Today, [new Block(Topic, 15)])[0];
+        var session = Session.Start(Guid.NewGuid(), "alice", Goal, Today, block, Now);
+        var content = new ReviewContent(
+            cards, [], [.. Enumerable.Range(0, questions).Select(_ => Guid.NewGuid())], [.. Enumerable.Range(0, refresh).Select(_ => new ReviewRefresh(Topic, 2))]);
+
+        session.Attach(Review.Create(session.Id, "alice", 10, content, ReviewSources.None));
+
+        Assert.Equal(empty, session.Steps[0].Empty);
+    }
 
     [Fact]
     public void Session_KeepsTheStepsOfItsStart()

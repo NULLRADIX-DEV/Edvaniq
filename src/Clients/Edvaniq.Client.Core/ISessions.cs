@@ -20,6 +20,9 @@ public interface ISessions
 
     Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
+    // #459: asks for what is missing in the review, Rejected once the user is past it
+    Task<CallOutcome<SessionInfo>> RenewReviewAsync(Guid sessionId, CancellationToken cancellationToken = default);
+
     // #399: the user is working on it, a lost signal stays lost and never throws
     Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default);
 }
@@ -34,13 +37,28 @@ public sealed record SessionInfo(
     int CurrentStep,
     SessionOutcome? Outcome,
     bool Bonus,
-    bool TopicRemoved = false)
+    bool TopicRemoved = false,
+    SessionReview? Review = null)
 {
     public bool Running => Outcome == SessionOutcome.Running;
 }
 
-// Kind null when unknown, Empty means nothing to do until M4, Questions is the quiz size if given
+// Kind null when unknown, Empty means nothing to do, Questions is the quiz size if given
 public sealed record SessionStep(SessionStepKind? Kind, bool Empty, int? Questions);
+
+// #459: Cards null means none. The Missing ones gave Planning no answer, the rest is there anyway
+public sealed record SessionReview(
+    ReviewCards? Cards, IReadOnlyList<Guid> QuestionIds, IReadOnlyList<ReviewRefresh> Refresh, bool CardsMissing, bool QuestionsMissing)
+{
+    public bool HasQuestions => QuestionIds.Count + Refresh.Count > 0;
+
+    public bool IsIncomplete => CardsMissing || QuestionsMissing;
+}
+
+// What was rated in these sessions is off the limit already
+public sealed record ReviewCards(int Limit, IReadOnlyList<Guid> TopicIds, IReadOnlyList<Guid> SessionIds);
+
+public sealed record ReviewRefresh(Guid TopicId, int Count);
 
 public enum SessionStepKind
 {

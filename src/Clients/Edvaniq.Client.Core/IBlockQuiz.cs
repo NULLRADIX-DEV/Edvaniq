@@ -8,7 +8,14 @@ public interface IBlockQuiz
     // counts when the quiz is made. NotReady while the topic has no questions yet (or the block already has a quiz of
     // another topic), NotFound for a topic the user doesn't have.
     Task<CallOutcome<BlockQuiz>> OpenAsync(Guid topicId, Guid blockId, int size, CancellationToken cancellationToken = default);
+
+    // #459: the same set on every call, NotReady once none of its questions is left
+    Task<CallOutcome<ReviewQuiz>> OpenReviewAsync(
+        Guid blockId, IReadOnlyList<Guid> questionIds, IReadOnlyList<ReviewRefresh> refresh, CancellationToken cancellationToken = default);
 }
+
+// The questions come from several topics
+public sealed record ReviewQuiz(Guid Id, Guid BlockId, IReadOnlyList<BlockQuizQuestion> Questions);
 
 // PoolTooSmall: the topic had too few questions, so the quiz repeats one or has fewer than asked for.
 public sealed record BlockQuiz(Guid Id, Guid BlockId, Guid TopicId, IReadOnlyList<BlockQuizQuestion> Questions, bool PoolTooSmall);

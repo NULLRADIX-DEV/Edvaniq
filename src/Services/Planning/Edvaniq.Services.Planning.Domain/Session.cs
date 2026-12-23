@@ -54,7 +54,7 @@ public sealed class Session : IOwnedByUser
     // topic got introduced in this session or LearningEngine answers differently.
     public bool TopicIsNew { get; private set; }
 
-    public IReadOnlyList<SessionStep> Steps => SessionSteps.For(Kind, TopicIsNew);
+    public IReadOnlyList<SessionStep> Steps => SessionSteps.For(Kind, TopicIsNew, Review?.IsEmpty ?? true);
 
     // UTC.
     public DateTime StartedAt { get; private set; }

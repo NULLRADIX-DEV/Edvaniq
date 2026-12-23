@@ -19,6 +19,7 @@ public sealed class SessionRouteTests
         { "POST", $"/api/planning/sessions/{Id}/complete" },
         { "POST", $"/api/planning/sessions/{Id}/abort" },
         { "POST", $"/api/planning/sessions/{Id}/activity" },
+        { "POST", $"/api/planning/sessions/{Id}/review" },
     };
 
     [Theory]

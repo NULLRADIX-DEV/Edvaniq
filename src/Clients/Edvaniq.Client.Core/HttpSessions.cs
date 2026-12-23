@@ -34,6 +34,9 @@ public sealed class HttpSessions(HttpClient http) : ISessions
     public Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         PostAsync(PathOf(sessionId, "abort"), null, cancellationToken);
 
+    public Task<CallOutcome<SessionInfo>> RenewReviewAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        PostAsync(PathOf(sessionId, "review"), null, cancellationToken);
+
     public async Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
         try
@@ -94,7 +97,8 @@ internal sealed record SessionBody(
     string? Outcome = null,
     bool Existing = false,
     bool Bonus = false,
-    bool? TopicRemoved = null)
+    bool? TopicRemoved = null,
+    SessionReviewBody? Review = null)
 {
     // A session without steps, or standing on a step it doesn't have, can't be run.
     public SessionInfo? ToSession() =>
@@ -114,7 +118,8 @@ internal sealed record SessionBody(
                     _ => null,
                 },
                 Bonus,
-                TopicRemoved ?? false)
+                TopicRemoved ?? false,
+                Review?.ToReview())
             : null;
 }
 
@@ -130,6 +135,18 @@ internal sealed record StepBody(string? Kind, bool Empty = false, int? Questions
         },
         Empty,
         Questions is > 0 ? Questions : null);
+}
+
+// Missing: "cards", "mistakes" or "decayed", the last two are questions for the user
+internal sealed record SessionReviewBody(
+    ReviewCards? Cards = null, IReadOnlyList<Guid>? QuestionIds = null, IReadOnlyList<ReviewRefresh>? Refresh = null, IReadOnlyList<string>? Missing = null)
+{
+    public SessionReview ToReview() => new(
+        Cards is { Limit: > 0 } cards ? cards with { TopicIds = cards.TopicIds ?? [], SessionIds = cards.SessionIds ?? [] } : null,
+        QuestionIds ?? [],
+        Refresh ?? [],
+        Missing?.Contains("cards") ?? false,
+        Missing?.Any(source => source is "mistakes" or "decayed") ?? false);
 }
 
 // Source-generated for the trimmed browser app. A session without its ids fails.

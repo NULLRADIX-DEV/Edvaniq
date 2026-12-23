@@ -152,7 +152,7 @@ internal sealed record AdvanceRequest(int? Step);
 
 // Kind is "learn" or "review". Existing: the user had this session already, a start brought it back. EndedAt is null
 // while it runs. Steps: the fixed order of the session (#377), each "review", "introductionUnit" or "quiz", Empty when
-// there is nothing to do in it (the review until M4), Questions the size the client passes to POST /quizzes of
+// there is nothing to do in it, Questions the size the client passes to POST /quizzes of
 // Assessment for the quiz. CurrentStep: the index in Steps the user is at. Outcome: "running", "aborted" (#393) or "completed" (#395).
 // ActiveSeconds: the active learning time up to the last signal (#394). Bonus: a bonus review (#408), its block is no
 // block of the plan.
