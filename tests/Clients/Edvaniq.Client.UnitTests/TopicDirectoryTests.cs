@@ -123,6 +123,7 @@ public sealed class TopicDirectoryTests : BunitContext
             [
                 ($"themen/{id}/zusammenfassung", $"Zusammenfassung zu „{name}“"),
                 ($"themen/{id}/ueben", $"Üben zu „{name}“"),
+                ($"themen/{id}/karten/lernen", $"Karten lernen zu „{name}“"),
                 ($"karten?thema={id}", $"Karten ansehen zu „{name}“"),
             ],
             Links(page, name));
@@ -160,18 +161,6 @@ public sealed class TopicDirectoryTests : BunitContext
 
         Assert.Equal([$"Zusammenfassung zu „{name}“", $"Karten ansehen zu „{name}“"], Links(page, name).Select(link => link.Text));
         Assert.Equal(FeedbackTexts.TopicDirectory.HiddenPauses, Panel(page, name).QuerySelector(":scope > .topic-paused")!.TextContent);
-    }
-
-    [Fact]
-    public void OpenTopic_LeadsToItsCards()
-    {
-        var page = RenderPage(Directory());
-
-        Toggle(page, "Photosynthese").Click();
-
-        var link = Panel(page, "Photosynthese").QuerySelector("a.learn-cards-link")!;
-        Assert.Equal($"themen/{Photosynthese}/karten/lernen", link.GetAttribute("href"));
-        Assert.Equal("Karten lernen zu „Photosynthese“", link.TextContent);
     }
 
     [Fact]

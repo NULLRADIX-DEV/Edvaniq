@@ -41,7 +41,7 @@ public sealed class LimitedPagesTests : BunitContext
     }
 
     [Fact]
-    public void Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn()
+    public async Task Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn()
     {
         var material = new FakeLearningMaterial()
             .Documents(Document(DocumentStatus.Analyzing))
@@ -55,7 +55,7 @@ public sealed class LimitedPagesTests : BunitContext
         var page = Show<Topics>();
 
         // the next call comes after the pause, until its answer the page shows what it showed before
-        page.WaitForAssertion(() => Assert.Equal(3, material.DocumentCalls), Wait);
+        await material.GateReached.Task.WaitAsync(Wait, Xunit.TestContext.Current.CancellationToken);
         Assert.True(Stopwatch.GetElapsedTime(material.DocumentCallTimes[1], material.DocumentCallTimes[2]) > TimeSpan.FromMilliseconds(900));
         Assert.Contains("„Skript Bio“ wird analysiert", page.Find("[role=status]").TextContent);
         Assert.Empty(page.FindAll(".connection-problem"));

@@ -59,12 +59,15 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
     // Calls before this one pass the gate.
     public int GatedFrom { get; set; } = 1;
 
+    public TaskCompletionSource GateReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public async Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListDocumentsAsync(CancellationToken cancellationToken = default)
     {
         DocumentCallTimes.Add(Stopwatch.GetTimestamp());
         var next = Next(documents, CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([]));
         if (ListGate is not null && DocumentCalls >= GatedFrom)
         {
+            GateReached.TrySetResult();
             await ListGate.Task.WaitAsync(cancellationToken);
         }
 
