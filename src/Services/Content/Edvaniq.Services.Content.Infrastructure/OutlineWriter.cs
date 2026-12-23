@@ -279,21 +279,14 @@ public sealed partial class OutlineWriter(
         }
         catch (DbUpdateConcurrencyException)
         {
-            var charge = db.ChangeTracker.Entries<GenerationCharge>().SingleOrDefault()?.Entity;
+            var charges = OpenCharges.Of(db);
             db.ChangeTracker.Clear();
             if (await db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == outline.Id, cancellationToken))
             {
                 throw;
             }
 
-            // Else deleting the goal in time makes every outline free
-            var hash = DeletedUser.HashOf(outline.OwnerId);
-            if (charge is not null && !await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
-            {
-                db.GenerationCharges.Add(charge);
-                await db.SaveChangesAsync(cancellationToken);
-            }
-
+            await OpenCharges.SaveAsync(db, charges, cancellationToken);
             LogRemovedMeanwhile(outline.Id);
             return false;
         }
