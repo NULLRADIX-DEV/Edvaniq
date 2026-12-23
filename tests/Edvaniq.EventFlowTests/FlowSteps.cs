@@ -86,6 +86,10 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         await WaitForAsync(async () => await pools.FinishAsync(documentId, cancellationToken), "The worker never got the topics from Knowledge.");
     }
 
+    // One round of the worker for every summary asked for
+    public Task WriteSummariesAsync(CancellationToken cancellationToken) =>
+        ActivatorUtilities.CreateInstance<SummaryWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
+
     // Asks a question of the topic and answers it right, with the solution read from Assessment's database.
     public async Task<Guid> AnswerRightAsync(string token, Guid topicId, CancellationToken cancellationToken)
     {

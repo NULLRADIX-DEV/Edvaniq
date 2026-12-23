@@ -67,6 +67,11 @@ public static partial class PlanningLog
         Message = "{TopicCount} topics left learning goal {LearningGoalId}, {BlockCount} done blocks on them removed")]
     public static partial void DoneBlocksRemoved(ILogger logger, int topicCount, Guid learningGoalId, int blockCount);
 
+    [LoggerMessage(EventId = 41719, EventName = "SessionReviewComposed", Level = LogLevel.Information,
+        Message = "Review of session {SessionId}: {Cards} cards, {Questions} questions, {Topics} topics to refresh, {Minutes} min, missing {Missing}")]
+    public static partial void ReviewComposed(
+        ILogger logger, Guid sessionId, int cards, int questions, int topics, int minutes, Domain.ReviewSources missing);
+
     // Event ids of the queries to other services, each logs where it fails.
     public static class Queries
     {
@@ -77,5 +82,11 @@ public static partial class PlanningLog
         public const int AnswersUnavailable = 41712;
 
         public const int QuestionPoolsUnavailable = 41713;
+
+        public const int CardsUnavailable = 41720;
+
+        public const int MistakesUnavailable = 41721;
+
+        public const int DecayedUnavailable = 41722;
     }
 }

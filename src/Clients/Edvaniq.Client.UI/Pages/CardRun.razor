@@ -1,0 +1,276 @@
+@using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject IServiceProvider Services
+
+@* #443: one card after the other. The caller brings them and goes on after the last. *@
+@if (removed is { } result)
+{
+    <section class="card-removed" aria-labelledby="card-removed-heading">
+        <h2 id="card-removed-heading" tabindex="-1" @ref="removedHeading">@(result == CallResult.Ok ? FeedbackTexts.Report.CardDone : FeedbackTexts.Report.CardGone)</h2>
+        @if (result == CallResult.Ok)
+        {
+            <p>@FeedbackTexts.Report.CardDoneHint</p>
+        }
+        <button type="button" class="button card-next" @onclick="NextAsync">@(round!.Current is null ? FeedbackTexts.LearnCards.GoOn : FeedbackTexts.LearnCards.NextCard)</button>
+    </section>
+}
+else if (round?.Current is { } card)
+{
+    <p class="card-left">@LeftText</p>
+    <section class="learn-card" aria-labelledby="card-front-heading" @key="(card.Id, card.NextReviewNumber)">
+        <h2 id="card-front-heading" tabindex="-1" @ref="frontHeading">@FeedbackTexts.LearnCards.Front</h2>
+        <CardAiNote Card="card" Documents="Documents" />
+        <CardTextView Text="card.Front" HeadingOffset="2" />
+
+        @* Not even hidden: answer, source or topic could give it away *@
+        @if (!revealed)
+        {
+            <button type="button" class="button card-reveal" @onclick="Reveal">@FeedbackTexts.LearnCards.Reveal</button>
+        }
+        else
+        {
+            <div class="card-back" role="group" aria-label="@FeedbackTexts.Card.Answer" tabindex="-1" @ref="back">
+                <CardAnswer Card="card" Documents="Documents" Sections="Sections" Level="2" />
+                @if (TopicNames?.GetValueOrDefault(card.TopicId) is { } topic)
+                {
+                    <p class="card-topic">@topic</p>
+                }
+            </div>
+
+            <div class="card-rating" role="group" aria-labelledby="card-rating-label">
+                <p id="card-rating-label">@FeedbackTexts.LearnCards.Rate</p>
+                <div class="card-ratings">
+                    @foreach (var (rating, text) in Ratings)
+                    {
+                        <button type="button" class="card-rate" data-rating="@rating" @key="rating" @onclick="() => RateAsync(rating)">
+                            @(sending == rating ? FeedbackTexts.LearnCards.Saving : text)
+                        </button>
+                    }
+                </div>
+            </div>
+            <div role="alert">
+                @if (failure is { Result: CallResult.Limited })
+                {
+                    <ConnectionProblem Title="@FeedbackTexts.LearnCards.NotSaved" Problem="@failure.Problem" />
+                }
+                else if (failure is not null)
+                {
+                    <ConnectionProblem Title="@FeedbackTexts.LearnCards.NotSaved" Problem="@failure.Problem">
+                        <p>@FeedbackTexts.LearnCards.NotSavedHint</p>
+                    </ConnectionProblem>
+                }
+            </div>
+        }
+        @if (card.CanReport)
+        {
+            <ReportButton Kind="ReportKind.Card" BothDirections="card.PairId is not null" Send="reason => ReportAsync(card, reason)"
+                          OnReported="outcome => ReportedAsync(card, outcome)" />
+        }
+    </section>
+}
+
+@code {
+    private static readonly (CardRating Rating, string Text)[] Ratings =
+    [
+        (CardRating.Again, FeedbackTexts.LearnCards.Again),
+        (CardRating.Hard, FeedbackTexts.LearnCards.Hard),
+        (CardRating.Good, FeedbackTexts.LearnCards.Good),
+        (CardRating.Easy, FeedbackTexts.LearnCards.Easy),
+    ];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<CardInfo> Round { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyDictionary<Guid, string>? TopicNames { get; set; }
+
+    [Parameter]
+    public Guid? SessionId { get; set; }
+
+    // True when the user asked for these cards, the focus then goes to the first one
+    [Parameter]
+    public bool FocusOnShow { get; set; }
+
+    // How many cards were learned, 0 when all of them were reported or gone
+    [Parameter]
+    public EventCallback<int> OnFinished { get; set; }
+
+    private TimeProvider time = TimeProvider.System;
+    private IReadOnlyList<CardInfo>? loaded;
+    private CardRound? round;
+    private bool revealed;
+    private long shownAt;
+
+    // Measured once, a second try sends the same time
+    private int? responseTimeMs;
+    private CardRating? sending;
+    private Task ratingCall = Task.CompletedTask;
+    private bool reporting;
+    private CallOutcome<ReviewedCard>? failure;
+
+    // How a card left without a rating, Ok for reported or NotFound
+    private CallResult? removed;
+
+    private bool disposed;
+    private Focus focus;
+    private ElementReference frontHeading;
+    private ElementReference back;
+    private ElementReference removedHeading;
+
+    private enum Focus
+    {
+        Stay,
+        Front,
+        Back,
+        Removed,
+    }
+
+    private string LeftText => round!.Left == 1
+        ? FeedbackTexts.LearnCards.OneLeft
+        : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LearnCards.Left, round.Left);
+
+    protected override void OnInitialized() => time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(loaded, Round))
+        {
+            return;
+        }
+
+        loaded = Round;
+        round = new CardRound(Round);
+        Show();
+        focus = FocusOnShow ? Focus.Front : Focus.Stay;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focus switch
+        {
+            Focus.Front => frontHeading,
+            Focus.Back => back,
+            Focus.Removed => removedHeading,
+            _ => (ElementReference?)null,
+        };
+        focus = Focus.Stay;
+        if (target is not { } heading)
+        {
+            return;
+        }
+
+        try
+        {
+            await heading.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private void Show()
+    {
+        revealed = false;
+        removed = null;
+        failure = null;
+        responseTimeMs = null;
+        shownAt = time.GetTimestamp();
+    }
+
+    private void Reveal()
+    {
+        revealed = true;
+        focus = Focus.Back;
+    }
+
+    private async Task NextAsync()
+    {
+        Show();
+        focus = Focus.Front;
+        if (round!.Current is null)
+        {
+            focus = Focus.Stay;
+            await OnFinished.InvokeAsync(round.Learned);
+        }
+    }
+
+    private Task RateAsync(CardRating rating) =>
+        sending is not null || reporting ? Task.CompletedTask : ratingCall = SendAsync(round!.Current!, rating);
+
+    // The card stays until its rating is stored. Leaving the page doesn't stop a rating on its way.
+    private async Task SendAsync(CardInfo card, CardRating rating)
+    {
+        sending = rating;
+        failure = null;
+        responseTimeMs ??= (int)Math.Min(time.GetElapsedTime(shownAt).TotalMilliseconds, int.MaxValue);
+        var outcome = await Cards.ReviewAsync(
+            new CardReview(card.Id, card.NextReviewNumber, rating, responseTimeMs.Value, SessionId), CancellationToken.None);
+        sending = null;
+        if (disposed)
+        {
+            return;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok or CallResult.Rejected:
+                round!.Rate(outcome.Value);
+                await NextAsync();
+                break;
+            case CallResult.NotFound:
+                round!.Remove(card, withPair: false);
+                removed = CallResult.NotFound;
+                focus = Focus.Removed;
+                break;
+            case CallResult.SignedOut:
+                // The shell says so and leads to the login.
+                break;
+            default:
+                failure = outcome;
+                break;
+        }
+    }
+
+    // A rating still on its way comes first
+    private async Task<CallOutcome<bool>> ReportAsync(CardInfo card, ReportReason? reason)
+    {
+        reporting = true;
+        try
+        {
+            await ratingCall;
+            return await Cards.FlagAsync(card.Id, reason, CancellationToken.None);
+        }
+        finally
+        {
+            reporting = false;
+        }
+    }
+
+    // The rating may have moved the round on meanwhile, the next card then stays in view.
+    private async Task ReportedAsync(CardInfo card, CallResult outcome)
+    {
+        var current = round!.Current;
+        round.Remove(card, withPair: outcome == CallResult.Ok);
+        if (current?.Id == card.Id)
+        {
+            removed = outcome;
+            focus = Focus.Removed;
+        }
+        else if (current is not null && round.Current?.Id != current.Id)
+        {
+            await NextAsync();
+        }
+    }
+
+    public void Dispose() => disposed = true;
+}

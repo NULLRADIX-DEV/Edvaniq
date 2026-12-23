@@ -517,6 +517,72 @@ public static class FeedbackTexts
         public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
     }
 
+    // #443: learning the cards that are due
+    public static class LearnCards
+    {
+        public const string Heading = "Karten lernen";
+
+        public const string HeadingOf = "Karten zu „{0}“";
+
+        public const string Loading = "Karten werden geladen …";
+
+        public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
+
+        public const string OneLeft = "Noch 1 Karte";
+
+        public const string Left = "Noch {0} Karten";
+
+        public const string Front = "Frage";
+
+        public const string Reveal = "Antwort zeigen";
+
+        public const string Rate = "Wie gut wusstest du es?";
+
+        public const string Again = "Nochmal";
+
+        public const string Hard = "Schwer";
+
+        public const string Good = "Gut";
+
+        public const string Easy = "Leicht";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string NotSaved = "Deine Bewertung ist nicht angekommen.";
+
+        public const string NotSavedHint = "Wähl noch einmal, sie zählt nur einmal.";
+
+        public const string NextCard = "Nächste Karte";
+
+        public const string RoundDone = "Runde geschafft.";
+
+        public const string OneLearned = "Du hast 1 Karte gelernt.";
+
+        public const string Learned = "Du hast {0} Karten gelernt.";
+
+        public const string NoneLeft = "Keine Karte mehr übrig.";
+
+        public const string GoOn = "Weiter";
+
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
+        public const string AllDone = "Alles erledigt.";
+
+        public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";
+
+        public const string Enough = "Für heute genug.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder. Wenn du magst, lern jetzt schon weiter.";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+
+        public const string ToPlan = "Zum Tagesplan";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
@@ -752,8 +818,6 @@ public static class FeedbackTexts
             "Gib keine persönlichen Daten ein, etwa Namen, Adressen oder Telefonnummern. Eine KI wertet den Text aus.";
 
         public const string Empty = "Du hast noch keinen Text eingefügt.";
-
-        public const string EmptyHint = "Füge unten deinen ersten Text ein, dann erscheinen hier deine Themen.";
 
         // #532: the goal the page shows, new material goes there.
         public const string GoalLabel = "Lernziel";
@@ -1692,6 +1756,18 @@ public static class FeedbackTexts
         public const string AnalyzingHint = "Sobald dein Material ausgewertet ist, stehen die Themen hier.";
 
         public const string ToMaterial = "Zum Material";
+
+        public const string NoTopicsYet = "Aus deinem Material sind noch keine Themen entstanden.";
+
+        public const string AnalysisFailedHint = "Schau beim Material nach, woran es liegt.";
+
+        public const string MoreMaterialHint = "Füge mehr Material hinzu, dann erkennt Edvaniq daraus Themen.";
+
+        public const string AllHidden = "Alle Themen sind ausgeblendet.";
+
+        public const string AllHiddenHint = "Blende eins wieder ein, wenn du damit lernen willst.";
+
+        public const string ShowHidden = "Ausgeblendete Themen zeigen";
 
         public const string NoMaterial = "Du hast noch kein Material.";
 

@@ -11,7 +11,7 @@ internal static class PlanEndpoints
     {
         app.MapGet("/plan/today", async (TodayPlans plans, CancellationToken cancellationToken) =>
         {
-            var today = await plans.TodayAsync(cancellationToken);
+            var today = await plans.TodayWithCardsAsync(cancellationToken);
             return new TodayPlanResponse(
                 today.Plan.StudyDay,
                 BlocksOf(today.Blocks),
@@ -29,7 +29,9 @@ internal static class PlanEndpoints
                 today.NextBlockId,
                 today.NextExam,
                 TodayPlanner.DaysToExam(today.Plan.StudyDay, today.NextExam),
-                GoalsOf(today));
+                GoalsOf(today),
+                today.Cards is null ? null : today.CardsToReview,
+                today.Cards is not null);
         });
 
         // #379: the days from today on, today exactly as /plan/today.
@@ -94,7 +96,11 @@ internal sealed record TodayPlanResponse(
     // the next exam of all goals, null while none lies ahead
     DateOnly? ExamDate,
     int? DaysToExam,
-    IReadOnlyList<PlannedGoalResponse> LearningGoals);
+    IReadOnlyList<PlannedGoalResponse> LearningGoals,
+
+    // the ones a review can take today, null while Flashcards doesn't answer
+    int? DueCards,
+    bool CardsAvailable);
 
 // all days up to the last one with blocks
 internal sealed record WeekPlanResponse(

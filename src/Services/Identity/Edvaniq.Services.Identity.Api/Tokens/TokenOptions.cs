@@ -24,7 +24,7 @@ internal sealed class TokenOptions
     // Only while the key is changed: the next or the previous key, published but never signing.
     public string? PreviousSigningKey { get; set; }
 
-    // The clients by id: web, the web host, and content, Content's worker asking Knowledge.
+    // The clients by id: the web host as web, and the services that ask others without a user.
     public Dictionary<string, TokenClient> Clients { get; set; } = new(StringComparer.Ordinal);
 }
 

@@ -5,6 +5,11 @@ namespace Edvaniq.Services.Content.Application;
 // Each text is pasted as it is, its first heading is its title.
 public static class DemoMaterial
 {
+    public const string Author = "Edvaniq-Team";
+
+    // As in docs/licenses.md
+    public const string License = "CC0-1.0";
+
     private const string Prefix = "Demo.";
 
     public static IReadOnlyList<DemoDocument> Documents { get; } = Load();

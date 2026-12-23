@@ -238,21 +238,22 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.False(plan.MasteryAvailable);
     }
 
-    // #374 AC1: one plan asks LearningEngine and Assessment once each, both open at the same time, never more than 3.
+    // #374, #458: once each, side by side, never more than 3
     [Fact]
-    public async Task Plan_AsksLearningEngineAndAssessment_SideBySide_OnceEach()
+    public async Task Plan_AsksTheOtherServices_SideBySide_OnceEach()
     {
         var (alice, token) = NewUser("alice");
         var goal = LearningGoal.DefaultIdFor(alice);
         Seed(KnownTopic.Create(alice, Guid.NewGuid(), goal, hidden: false));
-        service.Calls.WaitForEachOther(token);
+        service.Calls.Linger(token);
 
         var plan = await PlanAsync(token);
 
         Assert.True(plan.MasteryAvailable);
         Assert.True(plan.QuestionPoolsAvailable);
-        Assert.Equal(2, service.Calls.Total(token));
-        Assert.Equal(2, service.Calls.MostAtOnce(token));
+        Assert.Equal(3, service.Calls.Total(token));
+        Assert.Equal(3, service.Calls.MostAtOnce(token));
+        Assert.Equal([FlashcardsStub.DuePath], service.Flashcards.RequestsWith(token));
         Assert.Equal("/question-pools", Assert.Single(service.Assessment.RequestsWith(token)).PathAndQuery);
         Assert.Single(service.LearningEngine.RequestsWith(token));
     }
