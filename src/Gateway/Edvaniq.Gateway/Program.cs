@@ -48,13 +48,17 @@ app.MapReverseProxy(proxy =>
     proxy.UsePassiveHealthChecks();
 });
 
+// Internal endpoints are for the services only, ahead of every route from the configuration.
+app.Map("/{service}/internal/{**rest}", NoService).WithOrder(-2).AllowAnonymous();
+
 // Whether the gateway itself answers. The web host forwards the status check of the shell here.
 app.MapGet("/status", () => TypedResults.NoContent()).AllowAnonymous();
 
 // Everything no route knows. "{**path}" instead of the default pattern, which leaves out paths that look like a file.
-app.MapFallback("{**path}", () => Results.Problem(
-    statusCode: StatusCodes.Status404NotFound,
-    detail: "No service answers to this path."))
-    .AllowAnonymous();
+app.MapFallback("{**path}", NoService).AllowAnonymous();
 
 app.Run();
+
+static IResult NoService() => Results.Problem(
+    statusCode: StatusCodes.Status404NotFound,
+    detail: "No service answers to this path.");

@@ -8,8 +8,6 @@ using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Flashcards.Infrastructure;
 using Edvaniq.Testing;
 
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,7 +27,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         await FlagAsync(alice, ofAlice.Id, "wrong");
         await FlagAsync(bob, ofBob.Id);
 
-        var (exitCode, output, error) = await RunAsync("reports", "list");
+        var (exitCode, output, error) = await service.RunReportsAsync("reports", "list");
 
         Assert.Equal((ReportCommand.Ok, ""), (exitCode, error));
         var flaggedAt = Stored(ofAlice.Id).FlaggedAt!.Value;
@@ -51,7 +49,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         await FlagAsync(alice, generated.Id);
         await FlagAsync(alice, edited.Id);
 
-        var output = (await RunAsync("reports", "list")).Output;
+        var output = (await service.RunReportsAsync("reports", "list")).Output;
 
         Assert.Contains($"  front: {front} [2J", output, StringComparison.Ordinal);
         Assert.Contains($"  back: {back}{Environment.NewLine}  made by: simulated, questions-9", output, StringComparison.Ordinal);
@@ -61,73 +59,49 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.DoesNotContain(alice, output, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("release", "released")]
+    [InlineData("delete", "deleted")]
+    public async Task MistakeCard_IsListedWithItsText_AndCanBeDecided(string command, string said)
+    {
+        var alice = NewUser("alice");
+        var (front, back, explanation) = ($"Frage {Guid.NewGuid():N}", $"Antwort {Guid.NewGuid():N}", $"Weil {Guid.NewGuid():N}");
+        var card = await service.AddMistakeCardAsync(alice, front, back, explanation);
+        await FlagAsync(alice, card.Id, "wrong");
+
+        var listed = (await service.RunReportsAsync("reports", "list")).Output;
+        var decided = await service.RunReportsAsync("reports", command, $"{card.Id:D}");
+
+        string[] lines = [$"  front: {front}", $"  back: {back}", $"  explanation: {explanation}", "  made by: simulated, questions-9"];
+        Assert.Contains(string.Join(Environment.NewLine, lines), listed, StringComparison.Ordinal);
+        Assert.DoesNotContain(alice, listed, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal((ReportCommand.Ok, $"{said} {card.Id:D}{Environment.NewLine}", ""), decided);
+        Assert.DoesNotContain($"{card.Id:D}", (await service.RunReportsAsync("reports", "list")).Output, StringComparison.Ordinal);
+    }
+
     [Fact]
-    public async Task BothDirections_AreOneReport_AndEitherIdHandlesIt()
+    public async Task BothDirections_AreOneReport()
     {
         var alice = NewUser("alice");
         var pair = await service.AddPairAsync(alice);
         await FlagAsync(alice, pair[0].Id);
-        var listed = pair.Single(card => card.Id == pair.Min(entry => entry.Id));
-        var other = pair.Single(card => card.Id != listed.Id);
-        var version = Stored(other.Id).Version;
+        var listed = pair.Min(card => card.Id);
 
-        var before = (await RunAsync("reports", "list")).Output;
-        var (exitCode, output, error) = await RunAsync("reports", "done", $"{other.Id}");
-        var after = (await RunAsync("reports", "list")).Output;
+        var output = (await service.RunReportsAsync("reports", "list")).Output;
 
-        Assert.Contains($"{listed.Id:D}", before, StringComparison.Ordinal);
-        Assert.DoesNotContain($"{other.Id:D}", before, StringComparison.Ordinal);
-        Assert.Equal((ReportCommand.Ok, $"done {other.Id:D}", ""), (exitCode, output.Trim(), error));
-        Assert.DoesNotContain($"{listed.Id:D}", after, StringComparison.Ordinal);
-        Assert.All(pair, card => Assert.NotNull(Stored(card.Id).ReportHandledAt));
-        Assert.All(pair, card => Assert.NotNull(Stored(card.Id).FlaggedAt));
-        Assert.All(pair, card => Assert.Equal(version + 1, Stored(card.Id).Version));
-    }
-
-    [Fact]
-    public async Task Done_LeavesOtherReportsOpen()
-    {
-        var alice = NewUser("alice");
-        var (handled, open) = (await service.AddCardAsync(alice), await service.AddCardAsync(alice));
-        await FlagAsync(alice, handled.Id);
-        await FlagAsync(alice, open.Id);
-
-        await RunAsync("reports", "done", $"{handled.Id}");
-
-        var (_, output, _) = await RunAsync("reports", "list");
-        Assert.DoesNotContain($"{handled.Id:D}", output, StringComparison.Ordinal);
-        Assert.Contains($"{open.Id:D}", output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Done_WithoutAnOpenReport_IsRefused_AndChangesNothing()
-    {
-        var alice = NewUser("alice");
-        var (unflagged, handled) = (await service.AddCardAsync(alice), await service.AddCardAsync(alice));
-        await FlagAsync(alice, handled.Id);
-        await RunAsync("reports", "done", $"{handled.Id}");
-        var handledAt = Stored(handled.Id).ReportHandledAt;
-        Assert.NotNull(handledAt);
-
-        foreach (var id in new[] { Guid.NewGuid(), unflagged.Id, handled.Id })
-        {
-            var (exitCode, output, error) = await RunAsync("reports", "done", $"{id}");
-
-            Assert.Equal((ReportCommand.Refused, "", $"no open report {id:D}"), (exitCode, output, error.Trim()));
-        }
-
-        Assert.Null(Stored(unflagged.Id).ReportHandledAt);
-        Assert.Equal(handledAt, Stored(handled.Id).ReportHandledAt);
+        Assert.Contains($"{listed:D}", output, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{pair.Single(card => card.Id != listed).Id:D}", output, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("reports")]
-    [InlineData("reports", "done")]
-    [InlineData("reports", "done", "not-a-guid")]
+    [InlineData("reports", "release")]
+    [InlineData("reports", "delete", "not-a-guid")]
+    [InlineData("reports", "done", "0d3f7a52-6a0e-4c4e-9a53-0c1c5b7c2f10")]
     [InlineData("reports", "list", "all")]
     public async Task OtherArguments_PrintTheUsage(params string[] args)
     {
-        var (exitCode, output, error) = await RunAsync(args);
+        var (exitCode, output, error) = await service.RunReportsAsync(args);
 
         Assert.Equal((ReportCommand.Invalid, ""), (exitCode, output));
         Assert.Contains("reports list", error, StringComparison.Ordinal);
@@ -174,16 +148,6 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
         using var response = await client.PostAsJsonAsync($"/cards/{cardId}/flag", new { reason }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    // The service as the command builds it: same database, plus what ReportCommand.Register adds.
-    private async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args)
-    {
-        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(ReportCommand.Register));
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var exitCode = await ReportCommand.RunAsync(host.Services, args, output, error);
-        return (exitCode, output.ToString(), error.ToString());
     }
 
     private List<TestLogEntry> Lines(string eventName) => [.. service.Logs.Entries.Where(entry => entry.EventName == eventName)];

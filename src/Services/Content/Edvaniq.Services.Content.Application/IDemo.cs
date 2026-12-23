@@ -9,8 +9,8 @@ public interface IDemo
     // Null if the user has no demo.
     Task<DemoState?> FindAsync(CancellationToken cancellationToken);
 
-    // Pastes the demo material into the goal. A user with a demo gets that one back, also when two requests meet.
-    Task<(bool Created, DemoState Demo)> CreateAsync(LearningGoalInfo learningGoal, CancellationToken cancellationToken);
+    // Gives back a demo made meanwhile, only the replaced one makes room
+    Task<(bool Created, DemoState Demo)> CreateAsync(LearningGoalInfo learningGoal, DemoState? replaced, CancellationToken cancellationToken);
 
     // Deletes the demo documents with everything made of them, and the demo itself. False if there was none.
     Task<bool> DeleteAsync(CancellationToken cancellationToken);
@@ -21,4 +21,4 @@ public interface IDemo
 }
 
 // The documents in the order of the material.
-public sealed record DemoState(Guid LearningGoalId, IReadOnlyList<Document> Documents);
+public sealed record DemoState(Guid LearningGoalId, DateTime CreatedAt, IReadOnlyList<Document> Documents);

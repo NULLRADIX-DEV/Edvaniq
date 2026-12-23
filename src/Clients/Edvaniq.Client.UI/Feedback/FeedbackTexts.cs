@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UI.Feedback;
@@ -43,6 +45,158 @@ public static class FeedbackTexts
         public const string Revealed = "Hier ist die Lösung.";
 
         public const string RevealedHint = "Schau dir die Erklärung in Ruhe an, so bleibt sie hängen.";
+    }
+
+    // Keeping a question as a flashcard, below its solution
+    public static class SaveCard
+    {
+        public const string Button = "Als Karte speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Saved = "Als Karte gespeichert";
+
+        public const string Done = "Die Frage ist jetzt eine Karte. Du findest sie unter „Karten“.";
+
+        public const string AlreadySaved = "Zu dieser Frage hast du schon eine Karte.";
+
+        public const string NotThrough = "Die Karte wurde nicht gespeichert.";
+
+        public const string Flagged = "Du hast diese Frage oder ihre Karte gemeldet. Wir prüfen das noch.";
+
+        public const string TooLong = "Diese Frage ist zu lang für eine Karte.";
+
+        public const string Removed = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
+
+        public const string Refused = "Diese Frage lässt sich nicht als Karte speichern.";
+
+        public const string SignedOut = "Die Karte ist nicht gespeichert, weil deine Anmeldung abgelaufen ist.";
+
+        public static string RefusalOf(CardRefusal? refusal) => refusal switch
+        {
+            CardRefusal.Flagged => Flagged,
+            CardRefusal.TooLong => TooLong,
+            CardRefusal.Removed => Removed,
+            _ => Refused,
+        };
+    }
+
+    // The cards by topic
+    public static class CardList
+    {
+        public const string Heading = "Karten";
+
+        public const string Intro = "Hier stehen deine Karteikarten, nach Themen sortiert.";
+
+        public const string OriginLabel = "Herkunft";
+
+        public const string AllOrigins = "Alle Karten";
+
+        public const string OnlyFromQuestions = "Aus Fragen gespeichert";
+
+        public const string OneCard = "1 Karte";
+
+        public const string Cards = "{0} Karten";
+
+        public const string SuspendedCount = "{0} ausgesetzt";
+
+        public const string Active = "Aktiv";
+
+        public const string Suspended = "Ausgesetzt";
+
+        public const string Own = "Eigene Karte";
+
+        public const string FromQuestion = "Aus einer Frage";
+
+        public const string Changed = "Von dir geändert";
+
+        public const string More = "Weitere Karten laden";
+
+        public const string TopicHidden = "Dieses Thema ist ausgeblendet. Seine Karten pausieren, bis du es wieder einblendest.";
+
+        public const string Link = "Karten ansehen";
+
+        public const string Empty = "Du hast noch keine Karten.";
+
+        public const string EmptyHint =
+            "Karten entstehen aus deinem Material. Eine Frage, die diesmal nicht richtig war, kannst du nach der Antwort als Karte speichern.";
+
+        public const string ToTopics = "Zu den Themen";
+
+        // Cards are there, but their topics are gone
+        public const string NoneInTopics = "Zu deinen Themen gibt es gerade keine Karten.";
+
+        public const string GoalEmpty = "Zu diesem Lernziel gibt es noch keine Karten.";
+
+        public const string GoalEmptyHint = "Füge Material hinzu oder wähl ein anderes Lernziel.";
+
+        public const string AddMaterial = "Material hinzufügen";
+
+        public const string NoneFromQuestions = "Hier gibt es keine Karten, die du aus Fragen gespeichert hast.";
+
+        public const string ShowAll = "Alle Karten anzeigen";
+
+        public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
+
+        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+
+        public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";
+
+        public static string Count(int cards, int suspended)
+        {
+            var count = cards == 1 ? OneCard : string.Format(CultureInfo.InvariantCulture, Cards, cards);
+            return suspended == 0 ? count : $"{count}, {string.Format(CultureInfo.InvariantCulture, SuspendedCount, suspended)}";
+        }
+    }
+
+    // #1218: the user's own cards whose topic was deleted
+    public static class LooseCards
+    {
+        public const string Heading = "Karten ohne Thema";
+
+        public const string Intro = "Diese Karten pausieren, bis du ihnen ein Thema gibst.";
+
+        public const string Oldest = "Hier stehen die ältesten {0} von {1} Karten.";
+
+        public const string TopicForAll = "Thema für alle Karten";
+
+        public const string TopicForOne = "Thema für diese Karte";
+
+        public const string AssignAll = "Alle {0} Karten zuordnen";
+
+        public const string Assign = "Zuordnen";
+
+        public const string Assigning = "Wird zugeordnet …";
+
+        public const string ChooseTopic = "Wähl zuerst ein Thema.";
+
+        public const string OneMoved = "1 Karte gehört jetzt zu „{0}“.";
+
+        public const string Moved = "{0} Karten gehören jetzt zu „{1}“.";
+
+        // Another tab was faster, or an earlier try got through after all
+        public const string NothingLeft = "Alle Karten haben schon ein Thema.";
+
+        public const string LoadFailed = "Die Karten ohne Thema ließen sich gerade nicht laden.";
+
+        public const string NotThrough = "Das Zuordnen hat nicht geklappt.";
+
+        public const string NothingChanged = "Es hat sich nichts geändert. Versuch es noch einmal.";
+
+        public const string SafeToRepeat = "Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string TopicGone = "Dieses Thema gibt es nicht mehr. Wähl ein anderes.";
+
+        public const string TopicHidden = "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.";
+
+        public const string NoTopic = "Du hast noch kein Thema, dem du sie zuordnen kannst.";
+
+        public static string MovedTo(int cards, string topic) => cards switch
+        {
+            0 => NothingLeft,
+            1 => string.Format(CultureInfo.InvariantCulture, OneMoved, topic),
+            _ => string.Format(CultureInfo.InvariantCulture, Moved, cards, topic),
+        };
     }
 
     // Label, hint and source at every question and summary (#351).
@@ -275,6 +429,72 @@ public static class FeedbackTexts
         public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
 
         public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
+    }
+
+    // #443: learning the cards that are due
+    public static class LearnCards
+    {
+        public const string Heading = "Karten lernen";
+
+        public const string HeadingOf = "Karten zu „{0}“";
+
+        public const string Loading = "Karten werden geladen …";
+
+        public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
+
+        public const string OneLeft = "Noch 1 Karte";
+
+        public const string Left = "Noch {0} Karten";
+
+        public const string Front = "Frage";
+
+        public const string Reveal = "Antwort zeigen";
+
+        public const string Rate = "Wie gut wusstest du es?";
+
+        public const string Again = "Nochmal";
+
+        public const string Hard = "Schwer";
+
+        public const string Good = "Gut";
+
+        public const string Easy = "Leicht";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string NotSaved = "Deine Bewertung ist nicht angekommen.";
+
+        public const string NotSavedHint = "Wähl noch einmal, sie zählt nur einmal.";
+
+        public const string NextCard = "Nächste Karte";
+
+        public const string RoundDone = "Runde geschafft.";
+
+        public const string OneLearned = "Du hast 1 Karte gelernt.";
+
+        public const string Learned = "Du hast {0} Karten gelernt.";
+
+        public const string NoneLeft = "Keine Karte mehr übrig.";
+
+        public const string GoOn = "Weiter";
+
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
+        public const string AllDone = "Alles erledigt.";
+
+        public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";
+
+        public const string Enough = "Für heute genug.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder. Wenn du magst, lern jetzt schon weiter.";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+
+        public const string ToPlan = "Zum Tagesplan";
     }
 
     // Hints on the practice page around the question.
@@ -512,8 +732,6 @@ public static class FeedbackTexts
             "Gib keine persönlichen Daten ein, etwa Namen, Adressen oder Telefonnummern. Eine KI wertet den Text aus.";
 
         public const string Empty = "Du hast noch keinen Text eingefügt.";
-
-        public const string EmptyHint = "Füge unten deinen ersten Text ein, dann erscheinen hier deine Themen.";
 
         // #532: the goal the page shows, new material goes there.
         public const string GoalLabel = "Lernziel";
@@ -1452,6 +1670,18 @@ public static class FeedbackTexts
         public const string AnalyzingHint = "Sobald dein Material ausgewertet ist, stehen die Themen hier.";
 
         public const string ToMaterial = "Zum Material";
+
+        public const string NoTopicsYet = "Aus deinem Material sind noch keine Themen entstanden.";
+
+        public const string AnalysisFailedHint = "Schau beim Material nach, woran es liegt.";
+
+        public const string MoreMaterialHint = "Füge mehr Material hinzu, dann erkennt Edvaniq daraus Themen.";
+
+        public const string AllHidden = "Alle Themen sind ausgeblendet.";
+
+        public const string AllHiddenHint = "Blende eins wieder ein, wenn du damit lernen willst.";
+
+        public const string ShowHidden = "Ausgeblendete Themen zeigen";
 
         public const string NoMaterial = "Du hast noch kein Material.";
 

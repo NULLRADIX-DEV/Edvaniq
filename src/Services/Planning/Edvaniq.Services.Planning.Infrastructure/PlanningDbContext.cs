@@ -1,8 +1,12 @@
+using System.Text.Json;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Planning.Domain;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
@@ -28,6 +32,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
     public DbSet<DoneBlock> DoneBlocks => Set<DoneBlock>();
 
     public DbSet<Session> Sessions => Set<Session>();
+
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
@@ -85,5 +91,23 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         session.Property(item => item.LastActivityAt).IsConcurrencyToken();
         session.Property(item => item.Outcome).HasConversion<string>().HasMaxLength(16);
         session.HasOne<LearningGoal>().WithMany().HasForeignKey(item => item.LearningGoalId).OnDelete(DeleteBehavior.Cascade);
+
+        // ids of other services as json, their rows would never be joined
+        var review = modelBuilder.Entity<Review>();
+        review.HasKey(item => item.SessionId);
+        review.Property(item => item.SessionId).ValueGeneratedNever();
+        AsJson(review.Property(item => item.CardTopicIds));
+        AsJson(review.Property(item => item.QuestionIds));
+        AsJson(review.Property(item => item.Refresh));
+        session.HasOne(item => item.Review).WithOne().HasForeignKey<Review>(item => item.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
+
+    private static void AsJson<T>(PropertyBuilder<IReadOnlyList<T>> property) =>
+        property.HasColumnType("json").HasConversion(
+            items => JsonSerializer.Serialize(items, JsonSerializerOptions.Web),
+            json => JsonSerializer.Deserialize<List<T>>(json, JsonSerializerOptions.Web) ?? new List<T>(),
+            new ValueComparer<IReadOnlyList<T>>(
+                (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                items => items.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)),
+                items => items.ToList()));
 }

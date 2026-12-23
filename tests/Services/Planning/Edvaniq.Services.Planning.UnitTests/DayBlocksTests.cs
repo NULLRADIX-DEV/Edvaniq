@@ -138,8 +138,139 @@ public class DayBlocksTests
 
         var day = DayBlocks.WithDone(Alice, Goal, Today, [new Block(A, 15), new Block(B, 15), new Block(A, 5)], [done], 40);
 
-        Assert.Equal([new Block(C, 20), new Block(A, 15), new Block(A, 5)], day.Select(entry => entry.Block));
-        Assert.True(day.Sum(entry => entry.Block.Minutes) <= 40);
+        Assert.Equal([new Block(C, 20), new Block(A, 15), new Block(B, 5)], day.Select(entry => entry.Block));
+        Assert.Equal(40, day.Sum(entry => entry.Block.Minutes));
+    }
+
+    // #1232: the last learn block takes what is left, but never less than 5 minutes
+    [Theory]
+    [InlineData(35, 15)]
+    [InlineData(27, 7)]
+    [InlineData(25, 5)]
+    [InlineData(24, null)]
+    [InlineData(20, null)]
+    [InlineData(10, null)]
+    public void OpenLearnBlock_IsCutToTheRestOfTheDay(int budget, int? expected)
+    {
+        var done = DoneBlock.Create(Guid.NewGuid(), Alice, Goal, Today, new Block(C, 20), Now);
+        Block[] fresh = [new(A, 15)];
+
+        var open = DayBlocks.WithDone(Alice, Goal, Today, fresh, [done], budget).Where(entry => !entry.Done).ToList();
+
+        Assert.Equal(expected, open.SingleOrDefault()?.Block.Minutes);
+        Assert.All(open, entry => Assert.Equal(DayBlocks.WithIds(Alice, Goal, Today, fresh)[0].Id, entry.Id));
+    }
+
+    [Fact]
+    public void Review_IsNeverCut()
+    {
+        var done = DoneBlock.Create(Guid.NewGuid(), Alice, Goal, Today, new Block(C, 15), Now);
+
+        var day = DayBlocks.WithDone(Alice, Goal, Today, [new Block(A, 10, BlockKind.Review), new Block(B, 15)], [done], 20);
+
+        Assert.Equal([new Block(C, 15), new Block(B, 5)], day.Select(entry => entry.Block));
+    }
+
+    // the time one goal can't use stays free, the other keeps to its share
+    [Fact]
+    public void CutBlock_StaysWithinTheShareOfItsGoal()
+    {
+        var other = Guid.NewGuid();
+        var done = DoneBlock.Create(Guid.NewGuid(), Alice, Goal, Today, new Block(A, 15), Now);
+
+        var day = DayBlocks.Of(
+            Alice,
+            new GoalsDay(Today, [new GoalDay(Goal, [new Block(B, 15), new Block(A, 5)], 20), new GoalDay(other, [new Block(C, 15)], 20)]),
+            [done],
+            [],
+            60);
+
+        Assert.Equal(
+            [(Goal, new Block(A, 15)), (Goal, new Block(B, 5)), (other, new Block(C, 15))],
+            day.Select(entry => (entry.LearningGoalId, entry.Block)));
+    }
+
+    // the fresh plan still has the block, with other minutes than its session
+    [Theory]
+    [InlineData(5)]
+    [InlineData(15)]
+    public void StartedBlock_KeepsTheMinutesOfItsSession(int minutes)
+    {
+        Block[] fresh = [new(A, 10), new(B, 15)];
+        var id = DayBlocks.WithIds(Alice, Goal, Today, fresh)[0].Id;
+
+        var day = DayBlocks.Of(
+            Alice, new GoalsDay(Today, [new GoalDay(Goal, fresh, 25)]), [], [new StartedBlock(id, Goal, new Block(A, minutes))], 25);
+
+        Assert.Equal([(id, new Block(A, minutes)), (day[1].Id, new Block(B, Math.Min(15, 25 - minutes)))], day.Select(entry => (entry.Id, entry.Block)));
+    }
+
+    [Fact]
+    public void TwoDoneAndOneStarted_LeaveTheRestToTheOpenBlocks()
+    {
+        var (d, e) = (Guid.NewGuid(), Guid.NewGuid());
+        var planned = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review), new Block(A, 15), new Block(B, 15), new Block(C, 10)]);
+        Block[] fresh = [new(B, 5, BlockKind.Review), new(d, 15), new(B, 10), new(e, 15)];
+
+        var day = DayBlocks.Of(
+            Alice,
+            new GoalsDay(Today, [new GoalDay(Goal, fresh, 45)]),
+            [Done(planned[0]), Done(planned[1])],
+            [new StartedBlock(planned[2].Id, Goal, planned[2].Block)],
+            45);
+
+        Assert.Equal(
+            [planned[0].Block, planned[1].Block, new Block(d, 10), planned[2].Block],
+            day.Select(entry => entry.Block));
+        Assert.Equal([true, true, false, false], day.Select(entry => entry.Done));
+    }
+
+    // someone lowers the budget after learning more than that
+    [Fact]
+    public void DoneBlocksOverTheBudget_Stay_AndNothingOpenComesOnTop()
+    {
+        var done = DoneBlock.Create(Guid.NewGuid(), Alice, Goal, Today, new Block(C, 30), Now);
+
+        var day = DayBlocks.WithDone(Alice, Goal, Today, [new Block(A, 15)], [done], 20);
+
+        Assert.Equal([new Block(C, 30)], day.Select(entry => entry.Block));
+    }
+
+    // two goals, some blocks done and maybe one started, all from the real planner
+    [Fact]
+    public void AnyDay_StaysWithinBudgetAndShares_AndUntouchedIsTheFreshPlan()
+    {
+        var random = new Random(1232);
+        for (var run = 0; run < 1000; run++)
+        {
+            var shares = new[] { 5 * random.Next(2, 10), 5 * random.Next(2, 10) };
+            var budget = shares.Sum();
+            var goals = shares.Select(_ => Guid.NewGuid()).ToList();
+            var topics = goals
+                .Select(_ => Enumerable.Range(0, random.Next(2, 7)).Select(_ => (Id: Guid.NewGuid(), Size: random.Next(1, 6), Mastery: random.Next(5, 90))).ToList())
+                .ToList();
+            GoalsDay Fresh() => new(Today, [.. goals.Select((goal, index) => new GoalDay(goal, PlanOf(topics[index], shares[index]), shares[index]))]);
+
+            var before = Fresh();
+            var planned = DayBlocks.Of(Alice, before, [], [], budget);
+            Assert.Equal(
+                before.Goals.SelectMany(goal => goal.Fresh).OrderBy(DayBlocks.PlaceOf), planned.Select(entry => entry.Block));
+
+            var touched = planned.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).ToList();
+            var started = random.Next(2) == 0 ? [] : touched.Take(1).Select(entry => new StartedBlock(entry.Id, entry.LearningGoalId, entry.Block)).ToList();
+            var done = touched.Skip(started.Count)
+                .Select(entry => DoneBlock.Create(entry.Id, Alice, entry.LearningGoalId, Today, entry.Block, Now)).ToList();
+            topics = [.. topics.Select(list => list
+                .Select(topic => touched.Any(entry => entry.Block.TopicId == topic.Id) ? topic with { Mastery = topic.Mastery + 10 } : topic).ToList())];
+
+            var day = DayBlocks.Of(Alice, Fresh(), done, started, budget);
+
+            Assert.InRange(day.Sum(entry => entry.Block.Minutes), 0, budget);
+            Assert.All(goals.Zip(shares), goal =>
+                Assert.InRange(day.Where(entry => entry.LearningGoalId == goal.First).Sum(entry => entry.Block.Minutes), 0, goal.Second));
+            Assert.All(day, entry => Assert.InRange(entry.Block.Minutes, StudyPlanner.Step, int.MaxValue));
+            Assert.All(touched, entry => Assert.Equal(entry.Block, day.Single(other => other.Id == entry.Id).Block));
+        }
     }
 
     // Blocks of another day don't count today.
@@ -185,6 +316,10 @@ public class DayBlocksTests
         Assert.True(Assert.Single(DayBlocks.WithDone(Alice, Goal, plannedFor, [new Block(A, 15)], [done], 15)).Done);
         Assert.False(Assert.Single(DayBlocks.WithDone(Alice, Goal, newDay, [new Block(A, 15)], [done], 15)).Done);
     }
+
+    private static IReadOnlyList<Block> PlanOf(IEnumerable<(Guid Id, int Size, int Mastery)> topics, int minutes) =>
+        StudyPlanner.Plan([.. topics.Select(topic => new TopicToPlan(topic.Id, topic.Size, topic.Mastery))], _ => minutes, Today, Today.AddDays(14))
+            .Days[0].Blocks;
 
     private static DoneBlock Done(DayBlock planned) =>
         DoneBlock.Create(planned.Id, Alice, Goal, Today, planned.Block, Now);

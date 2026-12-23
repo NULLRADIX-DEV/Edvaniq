@@ -41,6 +41,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // The file store of this factory, empty at the start and gone at the end.
     public string FilesDirectory { get; } = Path.Combine(Path.GetTempPath(), "edvaniq-content-files", Guid.NewGuid().ToString("N"));
 
+    // Names the learning goals deleted in Planning
+    public DeletedGoalsStub DeletedGoals { get; } = new("content");
+
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await mysql.CreateDatabaseAsync(InfrastructureExtensions.DatabaseName);
@@ -53,7 +56,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("services:identity-api:http:0", "http://identity-api")
             .UseSetting("services:planning-api:http:0", "http://planning-api")
+            .UseSetting("InternalToken:ClientSecret", IdentityStub.ClientSecret)
             .UseSetting("FileStorage:Directory", FilesDirectory)
             .UseSetting("Ai:Moderation:Model", ModerationModel)
             .ConfigureTestServices(services =>
@@ -75,6 +80,11 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddSingleton<IGoalProfiles>(Planning);
                 services.AddScoped(provider => Material.For(provider.GetRequiredService<ICurrentUser>()));
                 services.AddHttpClient<ILearningGoals, PlanningLearningGoals>().ConfigurePrimaryHttpMessageHandler(() => Planning);
+
+                // Only the tests ask for deleted goals, each in its own rounds
+                services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
+                services.AddHttpClient<PlanningDeletedGoals>().ConfigurePrimaryHttpMessageHandler(() => DeletedGoals);
+                services.Remove(services.Single(entry => entry.ImplementationType == typeof(DeletedLearningGoalPoll)));
             });
 
     public override async ValueTask DisposeAsync()

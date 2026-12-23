@@ -19,6 +19,8 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
 
     public DbSet<TopicsSnapshot> TopicsSnapshots => Set<TopicsSnapshot>();
 
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
     public DbSet<DeletedTopic> DeletedTopics => Set<DeletedTopic>();
@@ -73,6 +75,13 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
         var snapshot = modelBuilder.Entity<TopicsSnapshot>();
         snapshot.HasKey(entry => new { entry.OwnerId, entry.LearningGoalId });
         snapshot.Property(entry => entry.ChangedAt).IsConcurrencyToken();
+
+        var decision = modelBuilder.Entity<ReportDecision>();
+        decision.Property(entry => entry.Id).ValueGeneratedNever();
+        decision.Property(entry => entry.Verdict).HasConversion<string>().HasMaxLength(16);
+        decision.Property(entry => entry.Reason).HasConversion<string>().HasMaxLength(16);
+        decision.HasIndex(entry => entry.ItemId);
+        decision.HasIndex(entry => entry.QuestionId);
 
         modelBuilder.Entity<DeletedDocument>().HasKey(entry => new { entry.OwnerId, entry.DocumentId });
 

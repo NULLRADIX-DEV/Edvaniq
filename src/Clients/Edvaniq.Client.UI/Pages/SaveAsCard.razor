@@ -1,0 +1,62 @@
+@inject ICards Cards
+
+@* Never disabled for real, that would drop the keyboard focus. *@
+<div class="save-card">
+    <button type="button" class="button-secondary save-card-button" aria-disabled="@(settled ? "true" : null)" @onclick="SaveAsync">@Label</button>
+    <div class="save-card-status" role="status">
+        @if (failed)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.SaveCard.NotThrough" Problem="@problem" />
+        }
+        else if (message is not null)
+        {
+            <p>@message</p>
+        }
+    </div>
+</div>
+
+@code {
+    // The graded attempt, Assessment and Flashcards know the answer by the same id
+    [Parameter, EditorRequired]
+    public Guid AnswerId { get; set; }
+
+    private bool saving;
+    private bool saved;
+    private bool settled;
+    private bool failed;
+    private CallProblem? problem;
+    private string? message;
+
+    private string Label =>
+        saving ? FeedbackTexts.SaveCard.Saving
+        : saved ? FeedbackTexts.SaveCard.Saved
+        : failed ? FeedbackTexts.Connection.Retry
+        : FeedbackTexts.SaveCard.Button;
+
+    private async Task SaveAsync()
+    {
+        if (saving || settled)
+        {
+            return;
+        }
+
+        saving = true;
+        failed = false;
+        problem = null;
+        message = null;
+
+        // Goes through even if the user is already at the next question
+        var outcome = await Cards.SaveAnswerAsync(AnswerId, CancellationToken.None);
+        saving = false;
+        (saved, settled, message) = outcome.Result switch
+        {
+            CallResult.Ok => (true, true, outcome.Value!.AlreadySaved ? FeedbackTexts.SaveCard.AlreadySaved : FeedbackTexts.SaveCard.Done),
+            CallResult.Rejected => (false, true, FeedbackTexts.SaveCard.RefusalOf(outcome.Value?.Refusal)),
+            CallResult.NotFound => (false, true, FeedbackTexts.SaveCard.Refused),
+            CallResult.SignedOut => (false, false, FeedbackTexts.SaveCard.SignedOut),
+            _ => (false, false, null),
+        };
+        failed = message is null;
+        problem = failed ? outcome.Problem : null;
+    }
+}

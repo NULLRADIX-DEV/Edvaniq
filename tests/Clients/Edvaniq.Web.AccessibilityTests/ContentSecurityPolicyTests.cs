@@ -18,9 +18,11 @@ public sealed class ContentSecurityPolicyTests(WebShell shell)
         "/",
         "/themen",
         "/themen/verzeichnis",
+        "/karten",
         $"/themen/{Material.TopicId}/ueben",
         $"/themen/{Material.TopicId}/quiz/{Material.BlockId}",
         $"/themen/{Material.TopicId}/zusammenfassung",
+        LearnCardsPageTests.Path,
         $"/lernen/{Material.BlockId}",
         "/lernziele",
         "/lernziele/neu",
@@ -70,8 +72,10 @@ public sealed class ContentSecurityPolicyTests(WebShell shell)
     private static Task AnswerAsync(IPage browser, string path) => path switch
     {
         "/" => Material.AnswerPlanAsync(browser, Material.Plan()),
+        LearnCardsPageTests.Path => LearnCardsPageTests.AnswerCardsAsync(browser),
         "/themen" => Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]),
         "/themen/verzeichnis" => TopicDirectoryPageTests.AnswerAsync(browser),
+        "/karten" => CardListPageTests.AnswerAsync(browser),
         "/lernziele" => Material.AnswerGoalListAsync(browser, Material.Goals),
         "/lernziele/neu" => Material.AnswerGoalsAsync(browser, []),
         _ when path.EndsWith("/bearbeiten", StringComparison.Ordinal) => Material.AnswerGoalAsync(browser, []),

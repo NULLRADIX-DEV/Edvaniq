@@ -60,7 +60,7 @@ public static class BudgetSplit
         return shares;
     }
 
-    private static long Weight(GoalToShare goal, DateOnly studyDay) =>
+    internal static long Weight(GoalToShare goal, DateOnly studyDay) =>
         goal.ExamDay is { } exam
             ? NoExamWeight + (NoExamWeight * DoubleWeightDays / (exam.DayNumber - studyDay.DayNumber))
             : NoExamWeight;

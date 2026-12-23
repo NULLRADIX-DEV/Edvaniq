@@ -1,5 +1,6 @@
 @inject IWeekPlan Plans
 @inject ILearningMaterial Material
+@inject ILearningGoals Goals
 
 @* The plan is worked out anew on every call, so the page asks again when the user comes back. *@
 <RefreshOnReturn OnReturn="LoadAsync" />
@@ -108,6 +109,10 @@ else if (state == ViewState.Shown && IsEmpty)
     private ViewState state = ViewState.Loading;
     private WeekPlan? plan;
     private Dictionary<Guid, string> names = [];
+
+    // Why there are no topics yet, both stay empty if their call fails.
+    private bool hasGoal;
+    private DocumentInfo? analyzing;
     private CallProblem? trace;
     private int loads;
 
@@ -144,6 +149,26 @@ else if (state == ViewState.Shown && IsEmpty)
         }
         else
         {
+            var anyGoal = false;
+            DocumentInfo? running = null;
+            if (planned.Value!.Empty == PlanEmpty.NoTopics)
+            {
+                // The page waits for both, or the wrong next step would show for a moment.
+                var goalsCall = Goals.ListAsync();
+                var documentsCall = Material.ListDocumentsAsync();
+                var (goals, documents) = (await goalsCall, await documentsCall);
+                if (load != loads)
+                {
+                    return;
+                }
+
+                anyGoal = goals.Value is { Count: > 0 };
+                running = documents.Value?
+                    .Where(document => document.Status is DocumentStatus.Uploaded or DocumentStatus.Analyzing)
+                    .MaxBy(document => document.CreatedAt);
+            }
+
+            (hasGoal, analyzing) = (anyGoal, running);
             plan = planned.Value!;
             names = [];
             foreach (var topic in topics.Value!)
@@ -164,6 +189,9 @@ else if (state == ViewState.Shown && IsEmpty)
     // Without topics the next step is a learning goal, the other reasons point where Home points.
     private (string Title, string? Hint, string Href, string Link) Empty => plan?.Empty switch
     {
+        PlanEmpty.NoTopics when hasGoal && analyzing is not null => (
+            FeedbackTexts.Material.WithTitle(FeedbackTexts.Plan.Analyzing, analyzing.Title), FeedbackTexts.Plan.AnalyzingHint, "themen", FeedbackTexts.Plan.AnalyzingLink),
+        PlanEmpty.NoTopics when hasGoal => (FeedbackTexts.Week.NoTopics, FeedbackTexts.Plan.NoTopicsHint, "themen", FeedbackTexts.Plan.NoTopicsLink),
         PlanEmpty.NoTopics => (FeedbackTexts.Week.NoTopics, FeedbackTexts.Week.NoTopicsHint, "lernziele/neu", FeedbackTexts.Week.NoTopicsLink),
         PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, "themen", FeedbackTexts.Plan.QuestionsPendingLink),
         PlanEmpty.AllMastered => (FeedbackTexts.Week.AllMastered, FeedbackTexts.Plan.AllMasteredHint, "themen", FeedbackTexts.Plan.AllMasteredLink),

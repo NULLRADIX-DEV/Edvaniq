@@ -46,19 +46,42 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     public async ValueTask InitializeAsync()
     {
         var clientSecret = NewSecret();
-        identity = Start<identity::Program>(new()
+        var identitySettings = new Dictionary<string, string>
         {
             [$"ConnectionStrings:{InfrastructureExtensions.DatabaseName}"] = await mysql.CreateDatabaseAsync(InfrastructureExtensions.DatabaseName),
             ["Tokens:Issuer"] = TestTokens.Issuer,
             ["Tokens:SigningKey"] = Convert.ToBase64String(signingKey.ExportPkcs8PrivateKey()),
             ["Tokens:Clients:web:Secret"] = clientSecret,
             ["Tokens:Clients:content:Secret"] = NewSecret(),
+            ["Tokens:Clients:knowledge:Secret"] = NewSecret(),
             ["Mail:Provider"] = "Recording",
             ["Mail:PublicBaseUrl"] = "https://app.edvaniq.test/",
 
-            // both would start before the migration below made their tables
+            // they would start before the migration below made their tables
             ["Mail:Dispatch"] = "false",
             ["Accounts:Sweep"] = "false",
+            ["Deletion:Track"] = "false",
+        };
+        var asked = new Dictionary<string, Func<HttpMessageHandler>>
+        {
+            ["planning"] = flow.Planning.Server.CreateHandler,
+            ["content"] = flow.Content.Server.CreateHandler,
+            ["knowledge"] = flow.Knowledge.Server.CreateHandler,
+            ["assessment"] = flow.Assessment.Server.CreateHandler,
+            ["flashcards"] = flow.Flashcards.Server.CreateHandler,
+            ["learningengine"] = flow.LearningEngine.Server.CreateHandler,
+        };
+        foreach (var service in asked.Keys)
+        {
+            identitySettings[$"Deletion:Services:{service}"] = $"http://{service}-api.test";
+        }
+
+        identity = Start<identity::Program>(identitySettings, services =>
+        {
+            foreach (var (service, handler) in asked)
+            {
+                services.AddHttpClient($"deletion-{service}").ConfigurePrimaryHttpMessageHandler(handler);
+            }
         });
         using (var scope = identity.Services.CreateScope())
         {
@@ -148,6 +171,10 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
         await flow.Broker.EnsureStreamAsync(new StreamSpec(EventRoute.StreamOf("identity"), EventRoute.SubjectsOf("identity")), cancellationToken);
         await flow.Broker.PublishAsync(new OutgoingMessage(waiting.Subject, waiting.MessageId, waiting.Payload), cancellationToken);
     }
+
+    // One round of the background job.
+    public Task TrackDeletionsAsync(CancellationToken cancellationToken) =>
+        identity.Services.GetRequiredService<DeletionTracker>().RunOnceAsync(cancellationToken);
 
     // Same service as the operator's "invite create".
     public async Task<string> CreateInviteCodeAsync(CancellationToken cancellationToken)

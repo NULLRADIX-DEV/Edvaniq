@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
+builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
 // Planning gives every pasted text the user's default learning goal, asked with the caller's own token. The user waits
@@ -57,11 +58,6 @@ if (ReportCommand.Matches(args))
     ReportCommand.Register(builder.Services);
 }
 
-if (CardCommand.Matches(args))
-{
-    CardCommand.Register(builder.Services);
-}
-
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -77,15 +73,6 @@ if (DocumentCommand.Matches(args))
     await using (app)
     {
         return await DocumentCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
-    }
-}
-
-// Sends the cards Flashcards never got. Never starts the web server.
-if (CardCommand.Matches(args))
-{
-    await using (app)
-    {
-        return await CardCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
     }
 }
 
@@ -118,6 +105,7 @@ app.UseAuthorization();
 
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
+app.MapDeletedUserStatus();
 app.MapDocumentEndpoints();
 app.MapQuotaEndpoints();
 app.MapSummaryEndpoints();

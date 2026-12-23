@@ -39,10 +39,13 @@ def settings_of(file, broken):
         return {}, {}
     if file == "identity-tokens.env":
         found = {"Tokens__SigningKey": signing_key(), "Tokens__PreviousSigningKey": signing_key(),
-                 "Tokens__Clients__web__Secret": word, "Tokens__Clients__content__Secret": secrets.token_hex(24)}
+                 "Tokens__Clients__web__Secret": word, "Tokens__Clients__content__Secret": secrets.token_hex(24),
+                 "Tokens__Clients__knowledge__Secret": secrets.token_hex(24)}
         return {**found, "Mail__PublicBaseUrl": "https://edvaniq.example.org/"}, found
     if file == "web.env":
         return {"BackendToken__ClientSecret": word}, {"BackendToken__ClientSecret": word}
+    if file in ("content-token.env", "knowledge-token.env"):
+        return {"InternalToken__ClientSecret": word}, {"InternalToken__ClientSecret": word}
     if file == "content-worker.env":
         hidden = {"InternalToken__ClientSecret": word, "Ai__OpenAiCompatible__ApiKey": secrets.token_hex(24)}
         return {**hidden, "Ai__Provider": "OpenAiCompatible", "Ai__OpenAiCompatible__Endpoint": f"https://{NOWHERE}:1/", "Ai__OpenAiCompatible__Model": "none",

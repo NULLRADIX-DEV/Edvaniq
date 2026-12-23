@@ -120,7 +120,7 @@ public sealed class MistakeCardTests(ServiceFactory service) : IClassFixture<Ser
 
         using var again = await SaveAsync(client, answer.Id);
 
-        await AssertConflictAsync(again, "flagged", "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.");
+        await AssertConflictAsync(again, "flagged", "Du hast diese Karte gemeldet. Wir prüfen sie noch.");
     }
 
     [Theory]

@@ -27,6 +27,10 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDeletedDocuments, DeletedDocuments>();
         builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
         builder.Services.AddHostedService<DeletedLearningGoalSweep>();
+        builder.Services.AddInternalToken(ServiceKey);
+        builder.Services.AddHttpClient<PlanningDeletedGoals>(client => client.BaseAddress = PlanningDeletedGoals.Address)
+            .WithInternalToken();
+        builder.Services.AddHostedService<DeletedLearningGoalPoll>();
         builder.Services.AddScoped<TopicsChangedEvents>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 

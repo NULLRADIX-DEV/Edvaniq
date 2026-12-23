@@ -15,8 +15,8 @@ using Microsoft.Extensions.Options;
 namespace Edvaniq.Services.Knowledge.IntegrationTests;
 
 // The service starts and tells alive (/alive) apart from ready (/health), which also needs its own database.
-public sealed class HealthTests(WebApplicationFactory<Program> factory, ServiceFactory service)
-    : IClassFixture<WebApplicationFactory<Program>>, IClassFixture<ServiceFactory>
+public sealed class HealthTests(HealthTests.BareFactory factory, ServiceFactory service)
+    : IClassFixture<HealthTests.BareFactory>, IClassFixture<ServiceFactory>
 {
     // Nothing listens on port 1, so the connection is refused at once.
     private const string UnreachableDatabase = "Server=127.0.0.1;Port=1;Database=knowledgedb;User ID=test";
@@ -94,6 +94,15 @@ public sealed class HealthTests(WebApplicationFactory<Program> factory, ServiceF
         Assert.Contains("ValidIssuer", exception.Message);
     }
 
+    [Fact]
+    public void Start_WithoutClientSecret_Fails()
+    {
+        using var service = factory.WithWebHostBuilder(builder => builder.UseSetting("InternalToken:ClientSecret", ""));
+
+        var exception = StartFailure.Of<OptionsValidationException>(() => service.CreateClient());
+        Assert.Contains("InternalToken:ClientSecret", exception.Message);
+    }
+
     private WebApplicationFactory<Program> WithDatabase(string connectionString) =>
         factory.WithWebHostBuilder(builder =>
             builder.UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", connectionString));
@@ -105,6 +114,13 @@ public sealed class HealthTests(WebApplicationFactory<Program> factory, ServiceF
 
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(body, await response.Content.ReadAsStringAsync(cancellationToken));
+    }
+
+    // The service without a database of its own, only with what it needs to start.
+    public sealed class BareFactory : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.UseSetting("InternalToken:ClientSecret", IdentityStub.ClientSecret);
     }
 
     // The test server has no ports, so every request pretends to come in on the internal health port.

@@ -1,0 +1,121 @@
+@using Microsoft.JSInterop
+@inject ICards Cards
+
+@* One card of the list, the answer only once opened. A reported one leaves a note in its place. *@
+<div class="card-entry">
+    @if (gone is { } result)
+    {
+        @CardParts.Heading(Level, "card-gone", @<span tabindex="-1" @ref="goneHeading">@(result == CallResult.Ok ? FeedbackTexts.Report.CardDone : FeedbackTexts.Report.CardGone)</span>)
+        @if (result == CallResult.Ok)
+        {
+            <p>@FeedbackTexts.Report.CardDoneHint</p>
+        }
+    }
+    else
+    {
+        @CardParts.Heading(Level, "card-front",
+            @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@factsId" @onclick="() => open = !open" @ref="toggle">
+                <span class="disclosure-mark" aria-hidden="true"></span><span class="card-front-text"><CardTextView Text="Card.Front" Inline /></span>
+            </button>)
+        <p id="@factsId" class="card-facts">@string.Join(", ", Facts)</p>
+        <CardAiNote Card="Card" Documents="Documents" />
+
+        <div id="@panelId" class="card-panel" hidden="@(!open)">
+            @if (open)
+            {
+                <CardAnswer Card="Card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" />
+                @if (Card.CanReport)
+                {
+                    <ReportButton Kind="ReportKind.Card" BothDirections="@(Card.PairId is not null)"
+                                  Send="reason => Cards.FlagAsync(Card.Id, reason, Life)" OnReported="GoneAsync" />
+                }
+                @ChildContent
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly string panelId = $"card-{Guid.NewGuid():N}";
+    private readonly string factsId = $"card-facts-{Guid.NewGuid():N}";
+    private ElementReference toggle;
+    private bool open;
+    private ElementReference goneHeading;
+    private bool focusGone;
+
+    // Ok after a report, NotFound when it was gone before
+    private CallResult? gone;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    [Parameter]
+    public int Level { get; set; } = 3;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    // What else can be done with the open card
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    // Reported or gone, the note stays until the list is built anew
+    [Parameter]
+    public EventCallback<CardInfo> OnGone { get; set; }
+
+    private IEnumerable<string> Facts
+    {
+        get
+        {
+            yield return Card.Suspended ? FeedbackTexts.CardList.Suspended : FeedbackTexts.CardList.Active;
+            if (Card.IsOwn)
+            {
+                yield return FeedbackTexts.CardList.Own;
+                yield break;
+            }
+
+            if (Card.Origin == CardOrigins.Mistake)
+            {
+                yield return FeedbackTexts.CardList.FromQuestion;
+            }
+
+            if (Card.TextChanged)
+            {
+                yield return FeedbackTexts.CardList.Changed;
+            }
+        }
+    }
+
+    public ValueTask FocusAsync() => toggle.FocusAsync();
+
+    private Task GoneAsync(CallResult result)
+    {
+        gone = result;
+        focusGone = true;
+        return OnGone.InvokeAsync(Card);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusGone)
+        {
+            return;
+        }
+
+        focusGone = false;
+        try
+        {
+            await goneHeading.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}

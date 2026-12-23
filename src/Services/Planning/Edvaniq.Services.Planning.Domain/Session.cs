@@ -80,6 +80,9 @@ public sealed class Session : IOwnedByUser
     // UTC, the last signal. Also the concurrency token, so of two signals at once only one counts the gap.
     public DateTime LastActivityAt { get; private set; }
 
+    // null for a session started before there were reviews
+    public Review? Review { get; private set; }
+
     // previous: the session broken off last on this block. The new one goes on from its step with its steps, even if the
     // topic got introduced since.
     public static Session Start(
@@ -121,6 +124,17 @@ public sealed class Session : IOwnedByUser
         {
             IsBonus = true,
         };
+    }
+
+    public void Attach(Review review)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+        if (review.SessionId != Id || review.OwnerId != OwnerId)
+        {
+            throw new ArgumentException("The review belongs to another session.", nameof(review));
+        }
+
+        Review = review;
     }
 
     // Ends the session as broken off. False when it ended already, then nothing changes.

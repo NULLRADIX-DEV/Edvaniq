@@ -162,7 +162,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
             .Select(endpoint => endpoint.RoutePattern.RawText!.TrimEnd('/'))
             .Where(route => route is not ("/health" or "/alive" or "/me"))
             .Order();
-        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/review", "/quizzes/weaknesses"], routes);
+        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/internal/deleted-users/{hash:length(64)}", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/review", "/quizzes/weaknesses"], routes);
     }
 
     // A double click, a retry and a second answer to the same question all get the first answer back.

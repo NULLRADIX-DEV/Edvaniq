@@ -1,0 +1,15 @@
+.cards-done .state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+/* As easy to hit as the button next to it. */
+.cards-done .state-actions a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}

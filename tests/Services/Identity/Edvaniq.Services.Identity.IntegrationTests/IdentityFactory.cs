@@ -27,8 +27,9 @@ public sealed class IdentityFactory(
     public const string Issuer = "edvaniq-identity-tests";
     public const string ClientId = "web";
 
-    // Content's worker, a client whose tokens are only for other services' internal endpoints.
+    // Clients whose tokens are only for other services' internal endpoints.
     public const string InternalClientId = "content";
+    public const string OtherInternalClientId = "knowledge";
 
     // The web app the links in mails lead to.
     public const string PublicBaseUrl = "https://app.edvaniq.test/";
@@ -36,6 +37,8 @@ public sealed class IdentityFactory(
     public string ClientSecret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     public string InternalClientSecret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+    public string OtherInternalClientSecret { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     // What Identity logs.
     public TestLogs Logs { get; } = new();
@@ -104,10 +107,12 @@ public sealed class IdentityFactory(
             ["Tokens:SigningKey"] = NewSigningKey(),
             [$"Tokens:Clients:{ClientId}:Secret"] = ClientSecret,
             [$"Tokens:Clients:{InternalClientId}:Secret"] = InternalClientSecret,
+            [$"Tokens:Clients:{OtherInternalClientId}:Secret"] = OtherInternalClientSecret,
             ["Mail:Provider"] = "Recording",
             ["Mail:PublicBaseUrl"] = PublicBaseUrl,
             ["Mail:Dispatch"] = "false",
             ["Accounts:Sweep"] = "false",
+            ["Deletion:Track"] = "false",
         };
         if (connectionString is not null)
         {

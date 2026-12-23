@@ -1,3 +1,5 @@
+using Edvaniq.Services.Content.Application;
+
 namespace Edvaniq.ArchitectureTests;
 
 // docs/licenses.md: every third-party component stands in the license list with the license it really has, and every
@@ -50,6 +52,17 @@ public class LicenseTests
     [Fact]
     public void Components_MatchTheLicenseList() =>
         Rules.AssertNone(LicenseRule.Violations(Repository.Root), "The license list", "docs/licenses.md");
+
+    // #557: the demo shows its license to the user
+    [Fact]
+    public void DemoMaterial_NamesTheLicenseOfTheList()
+    {
+        var list = LicenseList.Read(File.ReadAllText(Path.Combine(Repository.Root, "docs", "licenses.md")));
+
+        var row = Assert.Single(list.Rows, row => row.Table == LicenseList.Contents && row.Component.StartsWith("Demo-Material", StringComparison.Ordinal));
+        Assert.Equal(DemoMaterial.License, row.License);
+        Assert.Contains(DemoMaterial.Author, row.Use, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void LicenseListOfTheRepository_IsRead()
