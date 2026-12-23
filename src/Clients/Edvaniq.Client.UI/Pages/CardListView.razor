@@ -29,7 +29,8 @@
             <ConnectionProblem Title="@FeedbackTexts.CardList.LoadFailed" Problem="@problem" />
             break;
         case ViewState.Shown when missing is not null:
-            <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing)" />
+            <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing.Name)"
+                        Hint="@(missing.Hidden ? FeedbackTexts.TopicDirectory.HiddenPauses : FeedbackTexts.CardList.TopicEmptyHint)" />
             break;
         case ViewState.Shown when !(ShowsLoose && Nothing == Missing.CardsInTopics):
             @switch (Nothing)
@@ -60,6 +61,11 @@
 }
 else if (state == ViewState.Shown)
 {
+    @if (missing is { Hidden: false })
+    {
+        <StateActions Href="@($"themen/{missing.Id:D}/ueben")" LinkText="@FeedbackTexts.LearnCards.Practice" />
+    }
+
     @switch (Nothing)
     {
         case Missing.CardsInTopics when ShowsLoose:
@@ -139,7 +145,7 @@ else if (state == ViewState.Shown)
     private Guid? focusNext;
 
     // The topic the link asked for has no cards
-    private string? missing;
+    private EmptyTopic? missing;
 
     [Parameter]
     public string? Goal { get; set; }
@@ -369,11 +375,11 @@ else if (state == ViewState.Shown)
             startOpen = focusNext = id;
         }
 
-        var name = topics.Where(topic => topic.Id == id).Select(topic => topic.Name)
-            .Concat(topics.SelectMany(topic => topic.Subtopics).Where(subtopic => subtopic.Id == id).Select(subtopic => subtopic.Name))
-            .FirstOrDefault();
+        var asked = topics.Select(topic => new EmptyTopic(topic.Id, topic.Name, topic.Hidden))
+            .Concat(topics.SelectMany(topic => topic.Subtopics.Select(subtopic => new EmptyTopic(subtopic.Id, subtopic.Name, topic.Hidden || subtopic.Hidden))))
+            .FirstOrDefault(topic => topic.Id == id);
         Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions), replace: true);
-        missing = startOpen is null && groups.Count > 0 ? name : null;
+        missing = startOpen is null && groups.Count > 0 ? asked : null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -395,6 +401,8 @@ else if (state == ViewState.Shown)
     }
 
     private sealed record Group(Guid Id, string Name, string? Note, int Cards, int Suspended, IReadOnlyList<Group> Subtopics);
+
+    private sealed record EmptyTopic(Guid Id, string Name, bool Hidden);
 
     private enum ViewState
     {

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UnitTests;
@@ -11,7 +13,9 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
     private readonly Queue<CallOutcome<DocumentInfo>> pastes = new();
     private readonly Queue<CallOutcome<DocumentInfo>> retries = new();
 
-    public int DocumentCalls { get; private set; }
+    public int DocumentCalls => DocumentCallTimes.Count;
+
+    public List<long> DocumentCallTimes { get; } = [];
 
     public int TopicCalls { get; private set; }
 
@@ -52,11 +56,14 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
     // While set, every list of documents waits until the test opens it.
     public TaskCompletionSource? ListGate { get; set; }
 
+    // Calls before this one pass the gate.
+    public int GatedFrom { get; set; } = 1;
+
     public async Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListDocumentsAsync(CancellationToken cancellationToken = default)
     {
-        DocumentCalls++;
+        DocumentCallTimes.Add(Stopwatch.GetTimestamp());
         var next = Next(documents, CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([]));
-        if (ListGate is not null)
+        if (ListGate is not null && DocumentCalls >= GatedFrom)
         {
             await ListGate.Task.WaitAsync(cancellationToken);
         }

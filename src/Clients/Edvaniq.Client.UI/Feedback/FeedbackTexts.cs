@@ -138,6 +138,8 @@ public static class FeedbackTexts
 
         public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
 
+        public const string TopicEmptyHint = "Beantworte Fragen zu diesem Thema. Eine, die nicht richtig war, kannst du danach als Karte speichern.";
+
         public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
 
         public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";

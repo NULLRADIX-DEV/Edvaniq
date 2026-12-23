@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Bunit;
 
 using Edvaniq.Client.Core;
@@ -47,17 +49,18 @@ public sealed class LimitedPagesTests : BunitContext
             .Documents(Document(DocumentStatus.Ready))
             .Topics()
             .Topics(Photosynthesis);
+        material.ListGate = new TaskCompletionSource();
+        material.GatedFrom = 3;
         Services.AddSingleton<ILearningMaterial>(material);
         var page = Show<Topics>();
 
-        page.WaitForAssertion(() => Assert.Equal(2, material.DocumentCalls), Wait);
-        Thread.Sleep(200);
-
-        // many intervals later it still waits, and shows what it showed before
-        Assert.Equal(2, material.DocumentCalls);
+        // the next call comes after the pause, until its answer the page shows what it showed before
+        page.WaitForAssertion(() => Assert.Equal(3, material.DocumentCalls), Wait);
+        Assert.True(Stopwatch.GetElapsedTime(material.DocumentCallTimes[1], material.DocumentCallTimes[2]) > TimeSpan.FromMilliseconds(900));
         Assert.Contains("„Skript Bio“ wird analysiert", page.Find("[role=status]").TextContent);
         Assert.Empty(page.FindAll(".connection-problem"));
 
+        material.ListGate.SetResult();
         page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll(".topic-list")), Wait);
         Assert.Empty(page.FindAll(".connection-problem"));
         Assert.DoesNotContain(FeedbackTexts.Connection.BackOnline, page.Markup);
