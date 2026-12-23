@@ -23,7 +23,7 @@ public sealed class CardReviews(IAnswers answers, IExamDates exams, IEventOutbox
         throw new InvalidOperationException($"The review of card {cardId} lost {Tries} times against another change.");
     }
 
-    // Asked once and before the card is loaded, a retry keeps the date. A forgotten card comes back today anyway.
+    // Asked once, a retry keeps the date. A forgotten card comes back today anyway.
     private async Task<DateOnly?> FindExamDateAsync(Guid cardId, CardReview review, CancellationToken cancellationToken) =>
         review.Rating != Domain.CardRating.Again && await answers.FindGoalAsync(cardId, review.Number, cancellationToken) is { } goal
             ? await exams.FindAsync(goal, cancellationToken)

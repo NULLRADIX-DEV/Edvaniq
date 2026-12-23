@@ -59,7 +59,7 @@ public class CardScheduleTests
         Assert.True(card.DueOn > Today, $"The card is due on {card.DueOn}.");
     }
 
-    // Easy means January 12. From the day before the exam on nothing is capped, or the card would never be done.
+    // Easy means January 12. From the day before the exam on nothing is capped.
     [Theory]
     [InlineData("2027-01-20", "2027-01-12")]
     [InlineData("2027-01-13", "2027-01-12")]

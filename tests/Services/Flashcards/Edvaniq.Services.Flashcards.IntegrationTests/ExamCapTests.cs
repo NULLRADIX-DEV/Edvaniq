@@ -16,7 +16,7 @@ using Microsoft.Extensions.Http.Resilience;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
-// #441: no review reaches past the exam, with Planning behind the real client. A new card rated easy waits 8 days.
+// #441: no review reaches past the exam. A new card rated easy would wait 8 days.
 public sealed class ExamCapTests(ReviewFactory service) : IClassFixture<ReviewFactory>
 {
     private const int EasyDays = 8;
