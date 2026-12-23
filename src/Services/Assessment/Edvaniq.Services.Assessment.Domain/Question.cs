@@ -66,7 +66,7 @@ public sealed class Question : IOwnedByUser
     // #477: why it was flagged, null if the user gave no reason
     public ReportReason? ReportReason { get; private set; }
 
-    // #477: when the team was done with the report, null while it is open
+    // Only set by the old reports done, nothing writes it anymore
     public DateTime? ReportHandledAt { get; private set; }
 
     public IReadOnlyList<int> RightOptions => Answers ?? [Answer];
@@ -151,16 +151,23 @@ public sealed class Question : IOwnedByUser
     public void MarkSavedAsCard(DateTime savedAt) => SavedAsCardAt ??= DateTime.SpecifyKind(savedAt, DateTimeKind.Utc);
 
     // True only for the first flag, a later one keeps the first time and reason
-    public bool Flag(DateTime now, ReportReason? reason = null)
+    public bool Flag(DateTime now, ReportReason? reason = null, DateTime? releasedAt = null)
     {
         if (FlaggedAt is not null)
         {
             return false;
         }
 
-        FlaggedAt = DateTime.SpecifyKind(now, DateTimeKind.Utc);
+        FlaggedAt = ReportTime.After(now, releasedAt);
         ReportReason = reason;
         return true;
+    }
+
+    // Back in the quizzes, the user may flag it again
+    public void Release()
+    {
+        FlaggedAt = null;
+        ReportReason = null;
     }
 
     private static bool Fits(string? value, int maxLength) =>

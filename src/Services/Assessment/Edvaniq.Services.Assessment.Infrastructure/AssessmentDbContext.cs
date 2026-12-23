@@ -39,6 +39,8 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
     // Own questions allowed to be asked at all, also counted in the pools. A flagged one is paused.
     public IQueryable<Question> PlayableQuestions => Questions.Where(question => question.FlaggedAt == null);
 
@@ -117,6 +119,12 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         var deleted = modelBuilder.Entity<DeletedDocument>();
         deleted.HasKey(item => new { item.OwnerId, item.DocumentId });
         deleted.Property(item => item.DocumentId).ValueGeneratedNever();
+
+        var decision = modelBuilder.Entity<ReportDecision>();
+        decision.Property(entry => entry.Id).ValueGeneratedNever();
+        decision.Property(entry => entry.Verdict).HasConversion<string>().HasMaxLength(16);
+        decision.Property(entry => entry.Reason).HasConversion<string>().HasMaxLength(16);
+        decision.HasIndex(entry => entry.ItemId);
     }
 }
 

@@ -1,0 +1,37 @@
+.card-group {
+    overflow-wrap: anywhere;
+}
+
+.card-group ::deep .card-group-heading {
+    margin: 0;
+    font-size: 1.125rem;
+}
+
+.card-group-name {
+    display: block;
+    padding: var(--space-2) 0;
+}
+
+.card-group-count,
+.card-group-note {
+    margin: 0 0 var(--space-2);
+    color: var(--color-ink-muted);
+}
+
+.card-group-panel {
+    padding: 0 0 var(--space-4);
+}
+
+.card-entries {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.card-entries > li {
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius);
+}

@@ -5,11 +5,23 @@ namespace Edvaniq.Services.Assessment.Application;
 // The flagged questions of every user, for the operator's command only
 public interface IReports
 {
-    // Not handled yet, oldest first
+    // Not decided yet, oldest first
     Task<IReadOnlyList<Report>> ListOpenAsync(CancellationToken cancellationToken);
 
-    // False if the id has no open report. The question stays paused for its user.
-    Task<bool> HandleAsync(Guid questionId, CancellationToken cancellationToken);
+    // The question is asked again and its answers count again
+    Task<ReleaseResult> ReleaseAsync(Guid questionId, CancellationToken cancellationToken);
+
+    // The question goes with its attempts for good. False if the id has no open report
+    Task<bool> DeleteAsync(Guid questionId, CancellationToken cancellationToken);
+}
+
+public enum ReleaseResult
+{
+    NoOpenReport,
+    Released,
+
+    // Released before, the same event went out once more
+    SentAgain,
 }
 
 // What the team needs to judge a question, nothing that says whose it is

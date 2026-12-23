@@ -1,0 +1,10 @@
+@* Leads to the cards of the topic, the name is for a screen reader. *@
+<a class="cards-link" href="@CardList.LinkTo(TopicId)">@FeedbackTexts.CardList.Link<span class="visually-hidden"> zu „@Name“</span></a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TopicId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

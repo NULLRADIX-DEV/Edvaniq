@@ -159,6 +159,10 @@
             <h3 class="quiz-source-heading">@FeedbackTexts.Sources.Heading</h3>
             <SourceView Lookup="Documents" DocumentId="source.DocumentId" SectionId="source.SectionId" />
         }
+        @if (!graded.Correct)
+        {
+            <SaveAsCard @key="graded.Id" AnswerId="graded.Id" />
+        }
         <AnswerProgress TopicId="TopicId" AnswerId="graded.Id" />
     </section>
 

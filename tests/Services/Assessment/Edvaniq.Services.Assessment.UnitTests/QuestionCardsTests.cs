@@ -34,6 +34,8 @@ public sealed class QuestionCardsTests
         public Task<Question?> FindAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Saves == 0 || flagged ? question : null);
 
+        public Task<DateTime?> LastReleaseAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult<DateTime?>(null);
+
         public Task<bool> SaveAsync(CancellationToken cancellationToken)
         {
             Saves++;

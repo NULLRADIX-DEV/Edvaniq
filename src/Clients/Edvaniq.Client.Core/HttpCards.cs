@@ -11,6 +11,33 @@ public sealed class HttpCards(HttpClient http) : ICards
 {
     public const string Path = "api/flashcards/cards";
 
+    public Task<CallOutcome<SavedCard>> SaveAnswerAsync(Guid answerId, CancellationToken cancellationToken = default) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                using var response = await http.PostAsJsonAsync(
+                    $"{Path}/from-answer", new AnswerToSave(answerId), CardJson.Default.AnswerToSave, cancellationToken);
+                switch (response.StatusCode)
+                {
+                    case HttpStatusCode.Created or HttpStatusCode.OK:
+                        return await response.Content.ReadFromJsonAsync(CardJson.Default.SavedAnswer, cancellationToken) is { } saved
+                            ? CallOutcome<SavedCard>.Ok(new SavedCard(saved.AlreadySaved))
+                            : CallOutcome<SavedCard>.Failed();
+                    case HttpStatusCode.Unauthorized:
+                        return CallOutcome<SavedCard>.SignedOut;
+                    case HttpStatusCode.TooManyRequests:
+                        return await LimitAnswer.ReadAsync<SavedCard>(response, cancellationToken);
+                    case HttpStatusCode.NotFound:
+                        return new CallOutcome<SavedCard>(CallResult.NotFound);
+                    case HttpStatusCode.Conflict:
+                        return new CallOutcome<SavedCard>(
+                            CallResult.Rejected, new SavedCard(Refusal: await RefusalAsync(response, cancellationToken)));
+                    default:
+                        return CallOutcome<SavedCard>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));
+                }
+            },
+            cancellationToken);
+
     public async Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default) =>
         Map(await GetAsync($"{Path}/counts", CardJson.Default.CardCounts, cancellationToken), counts => counts.Topics);
 
@@ -71,7 +98,38 @@ public sealed class HttpCards(HttpClient http) : ICards
             string.IsNullOrWhiteSpace(card.Explanation) ? null : text(card.Explanation),
             card.Source);
     }
+
+    // Only the code tells the refusals apart, never the text
+    private static async Task<CardRefusal> RefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase))
+        {
+            return CardRefusal.Other;
+        }
+
+        try
+        {
+            return (await response.Content.ReadFromJsonAsync(CardJson.Default.CardProblem, cancellationToken))?.Code switch
+            {
+                "notWrong" => CardRefusal.NotWrong,
+                "flagged" => CardRefusal.Flagged,
+                "tooLong" => CardRefusal.TooLong,
+                "removed" => CardRefusal.Removed,
+                _ => CardRefusal.Other,
+            };
+        }
+        catch (JsonException)
+        {
+            return CardRefusal.Other;
+        }
+    }
 }
+
+internal sealed record AnswerToSave(Guid AnswerId);
+
+internal sealed record SavedAnswer(bool AlreadySaved);
+
+internal sealed record CardProblem(string? Code = null);
 
 internal sealed record CardCounts(IReadOnlyList<TopicCardCount> Topics);
 
@@ -82,6 +140,9 @@ internal sealed record SentCard(
     Guid? PairId = null, DateOnly? DueOn = null, string? Explanation = null, CardSource? Source = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(AnswerToSave))]
+[JsonSerializable(typeof(SavedAnswer))]
+[JsonSerializable(typeof(CardProblem))]
 [JsonSerializable(typeof(CardCounts))]
 [JsonSerializable(typeof(SentCardPage))]
 internal sealed partial class CardJson : JsonSerializerContext;
