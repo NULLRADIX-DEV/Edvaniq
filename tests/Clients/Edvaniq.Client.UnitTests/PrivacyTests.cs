@@ -98,7 +98,7 @@ public sealed class PrivacyTests : BunitContext
             + "Der KI-Dienst erstellt sie aus deinem Material, oder du speicherst eine falsch beantwortete Frage als Karte. "
             + "Löschst du das Material, löscht Edvaniq auch die Karten daraus. "
             + "Karten, die du selbst schreibst, gehen nicht an den KI-Dienst. "
-            + "Löschst du Material und fällt damit ihr Thema weg, bleiben sie gespeichert, bis du sie löschst.",
+            + "Löschst du Material und fällt damit ihr Thema weg, entscheidest du, ob sie bleiben.",
             text);
     }
 
