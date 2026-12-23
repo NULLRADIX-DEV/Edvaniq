@@ -55,15 +55,18 @@ public sealed class SeveralGoalsTests(ServiceFactory service) : IClassFixture<Se
         var blocks = (await GetAsync<Plan>(client, "/plan/today")).Blocks;
         Assert.Equal(2, blocks.Select(block => block.LearningGoalId).Distinct().Count());
 
+        // an aborted session still counts as started, reviews stay ahead of learn blocks
+        List<PlannedBlock> begun = [];
         foreach (var block in blocks)
         {
             using var started = await client.PostAsJsonAsync("/sessions", new { blockId = block.Id }, Cancel);
             Assert.Equal(HttpStatusCode.Created, started.StatusCode);
             var session = (await started.Content.ReadFromJsonAsync<Session>(Cancel))!;
             Assert.Equal((block.Id, block.LearningGoalId), (session.BlockId, session.LearningGoalId));
-            var now = (await GetAsync<Plan>(client, "/plan/today")).Blocks;
-            Assert.Equal(blocks.OrderBy(entry => entry.Id), now.OrderBy(entry => entry.Id));
-            Assert.Equal(block.Id, now.First(entry => !entry.Done).Id);
+            begun.Insert(0, block);
+            Assert.Equal(
+                [.. begun.OrderBy(entry => entry.Kind == "review" ? 0 : 1), .. blocks.Except(begun)],
+                (await GetAsync<Plan>(client, "/plan/today")).Blocks);
             using var aborted = await client.PostAsync($"/sessions/{session.Id}/abort", null, Cancel);
             Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
         }
