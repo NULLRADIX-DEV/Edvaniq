@@ -310,7 +310,7 @@ dotnet Edvaniq.Services.Content.Api.dll ai budget none
 
 Ohne Budget gibt es kein Limit, der Worker schreibt dann beim Start eine Warnung ins Log. `ai status` zeigt, was im laufenden Monat schon ausgegeben ist, und das Budget. Beträge stehen nur in dieser Ausgabe, nie im Log. Die Summe beginnt jeden Monat bei 0, weil nur Versuche aus dem laufenden Monat zählen. Versuche ohne Preis zählen 0.
 
-Ist das Budget aufgebraucht, lehnt die Content-Api Einfügen, Upload und Neustart mit 429 und „Das KI-Kontingent für diesen Monat ist aufgebraucht. Versuch es im nächsten Monat noch einmal.“ ab, ohne etwas zu speichern. Der Worker lässt Dokumente, die die KI noch bräuchten, mit derselben Meldung scheitern. Ein Aufruf, der gerade läuft, kann das Budget um seine eigenen Kosten überschreiten.
+Ist das Budget aufgebraucht, lehnt die Content-Api Einfügen, Upload, Neustart, neue Zusammenfassungen und neue Themengerüste mit 429 und „Das KI-Kontingent für diesen Monat ist aufgebraucht. Versuch es im nächsten Monat noch einmal.“ ab, ohne etwas zu speichern. Der Worker lässt Dokumente, Zusammenfassungen und Themengerüste, die die KI noch bräuchten, mit derselben Meldung scheitern. Ein Aufruf, der gerade läuft, kann das Budget um seine eigenen Kosten überschreiten.
 
 Der erste KI-Aufruf eines Monats, der 80 % des Budgets verbraucht findet, schreibt einmal eine Warnung ins Log, der erste, der es aufgebraucht findet, einmal einen Fehler. Beide nennen nur den Prozentsatz. Für den Betrieb bestimmt sind alle Zeilen, deren Text mit „AI budget:“ beginnt. Dieser Anfang, die Stufe und die Event-IDs bleiben, auch wenn sich der übrige Text ändert:
 
@@ -325,9 +325,9 @@ Schalter und Budget sitzen vor dem `IChatClient` des Content-Workers (`AiGate`),
 
 ## Logzeilen des Workers
 
-Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
+Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
 
-Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline` mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
+Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline`, bei seiner Prüfung `moderation`, mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
 
 ## Zeitgrenzen der Analyse
 
@@ -353,13 +353,15 @@ Die Content-Api lehnt früher ab, wo sie kann, mit 429, der Meldung in `title` u
 
 ## Tageskontingent an Generierungen
 
-Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
+Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Ein Themengerüst ist ebenfalls eine Generierung (#561). Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
 
 Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema und Runde, der Pool ist Runde 0). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
 
+Ein Themengerüst bucht mit seiner eigenen ID statt der eines Themas und `Guid.Empty` als Dokument, im selben Speichern wie sein Ergebnis. Anders als ein Pool bucht es auch, wenn die Moderation es beanstandet oder die Antwort unbrauchbar ist: Jede neue Anforderung fragt dann wieder die KI. Nur ein Ausfall bucht nichts.
+
 Ein Dokument kann bis zu 30 Themen haben, mehr als ein ganzer Tag erlaubt. Damit es nicht für immer scheitert, darf ein Dokument mit mehr Themen als dem Tageskontingent an einem Tag starten, an dem noch nichts verbraucht ist. Es bucht dann alle seine Themen, und der Tag ist aufgebraucht. `generationsLeftToday` zeigt dann 0, nie weniger.
 
-Einfügen, Upload und Neustart lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
+Einfügen, Upload, Neustart und ein neues Themengerüst lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
 
 ## Demo-Lernziel
 
