@@ -1242,11 +1242,57 @@ public static class FeedbackTexts
         public const string MaterialLater =
             "Material kannst du jederzeit nachholen: über „Material und Themen“ an deinem Lernziel.";
 
+        // The goal's name follows for screen readers.
+        public const string Edit = "Bearbeiten";
+
         // {0} is the exam type, {1} the date.
         public const string ExamOn = "{0} am {1}";
 
         // {0} is the exam type.
         public const string ExamWithoutDate = "{0}, noch ohne Termin";
+    }
+
+    // Changing a goal (#517), its fields are named as in Goal.
+    public static class GoalEdit
+    {
+        public const string Heading = "Lernziel bearbeiten";
+
+        public const string LevelNote = "Eine Änderung gilt für Material, das danach analysiert wird.";
+
+        public const string TopicsHint = "Im Themenverzeichnis kannst du Themen hinzufügen, umbenennen und ausblenden.";
+
+        public const string ToTopics = "Zum Themenverzeichnis";
+
+        public const string LoadFailed = "Dein Lernziel ließ sich gerade nicht laden.";
+
+        public const string Saved = "Deine Änderungen sind gespeichert.";
+
+        public const string SavedHint = "Dein Plan richtet sich ab jetzt danach.";
+
+        public const string ToPlan = "Zu deinem Plan";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
+
+        public const string Gone = "Dieses Lernziel gibt es nicht mehr.";
+
+        public const string Changed = "Dieses Lernziel wurde inzwischen woanders geändert.";
+
+        public const string ChangedHint =
+            "Deine Änderungen sind nicht gespeichert. Lade den neuen Stand und trag sie dort noch einmal ein.";
+
+        public const string Reload = "Neuen Stand laden";
+
+        public const string LeaveQuestion = "Änderungen verwerfen?";
+
+        public const string LeaveHint = "Du hast Änderungen, die noch nicht gespeichert sind.";
+
+        public const string Stay = "Weiter bearbeiten";
+
+        public const string Discard = "Verwerfen";
+
+        public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
     }
 
     // The topic directory (#294).

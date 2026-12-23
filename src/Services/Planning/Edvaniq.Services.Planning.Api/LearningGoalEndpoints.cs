@@ -58,6 +58,12 @@ internal static class LearningGoalEndpoints
                 return Results.NotFound();
             }
 
+            // Two edits in the same moment can still both get through, the later one wins.
+            if (request.BasedOn is { } basedOn && basedOn != goal.ChangedAt)
+            {
+                return Results.Problem(title: ChangedElsewhere, statusCode: StatusCodes.Status409Conflict);
+            }
+
             var now = time.GetUtcNow().UtcDateTime;
             var fields = LearningGoalFields.Parse(
                 goal.Kind!.Value.ToString(),
@@ -68,7 +74,8 @@ internal static class LearningGoalEndpoints
                 request.OutputLanguage,
                 request.Goal,
                 now,
-                out var errors);
+                out var errors,
+                goal.ExamDate);
             if (fields is null)
             {
                 return Results.ValidationProblem(errors);
@@ -105,6 +112,8 @@ internal static class LearningGoalEndpoints
     public const string ContentClient = "content";
 
     public const string KnowledgeClient = "knowledge";
+
+    private const string ChangedElsewhere = "Dieses Lernziel wurde inzwischen woanders geändert.";
 }
 
 // Content and Knowledge read this, keep the fields.
@@ -142,14 +151,15 @@ internal sealed record NewLearningGoal(
     string? OutputLanguage,
     string? Goal);
 
-// The fields of NewLearningGoal without the kind, which can't change.
+// NewLearningGoal without the kind. BasedOn is ChangedAt as last read, null skips the check.
 internal sealed record EditedLearningGoal(
     string? Name,
     string? ExamType,
     string? ExamDate,
     string? Level,
     string? OutputLanguage,
-    string? Goal);
+    string? Goal,
+    DateTime? BasedOn = null);
 
 // InPlan marks the goal that plan, sessions and Content follow for now: the one that took over the default goal.
 // UpdatedAt: the last change by the user, null until there was one (#516). Both added last, Content reads this answer

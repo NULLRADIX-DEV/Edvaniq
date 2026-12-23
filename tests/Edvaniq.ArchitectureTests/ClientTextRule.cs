@@ -62,6 +62,12 @@ internal static class ClientTextRule
         "SummarySource.Origin",
 
         // typed by the user and only sent
+        "EditedLearningGoal.ExamDate",
+        "EditedLearningGoal.ExamType",
+        "EditedLearningGoal.Goal",
+        "EditedLearningGoal.Level",
+        "EditedLearningGoal.Name",
+        "EditedLearningGoal.OutputLanguage",
         "NewAccount.Email",
         "NewAccount.InviteCode",
         "NewAccount.Password",

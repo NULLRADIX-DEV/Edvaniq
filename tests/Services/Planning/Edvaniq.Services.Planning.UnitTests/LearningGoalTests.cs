@@ -52,11 +52,17 @@ public sealed class LearningGoalTests
             (goal.Kind, goal.Name, goal.ExamType, goal.ExamDate, goal.Level, goal.OutputLanguage, goal.Goal));
         Assert.Equal(Created, goal.CreatedAt);
         Assert.Equal(at.AddTicks(-7), goal.UpdatedAt);
+        Assert.Equal(goal.UpdatedAt, goal.ChangedAt);
     }
 
     [Fact]
-    public void UpdatedAt_IsNullUntilTheFirstChange() =>
-        Assert.Null(LearningGoal.Create(Guid.NewGuid(), "alice", Exam("Mathe", null), Created).UpdatedAt);
+    public void UpdatedAt_IsNullUntilTheFirstChange()
+    {
+        var goal = LearningGoal.Create(Guid.NewGuid(), "alice", Exam("Mathe", null), Created);
+
+        Assert.Null(goal.UpdatedAt);
+        Assert.Equal(Created, goal.ChangedAt);
+    }
 
     [Fact]
     public void Update_WithAnotherKind_Throws()

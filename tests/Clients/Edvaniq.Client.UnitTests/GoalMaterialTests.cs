@@ -152,7 +152,7 @@ public sealed class GoalMaterialTests : BunitContext
         Assert.Equal([Bio.Id], material.Goals);
         Assert.Equal(["Schleifen"], Titles(page));
         page.Find("#material-goal").Change(Bio.Id.ToString());
-        Assert.Equal(["Eingefügt", "Zellen"], Titles(page));
+        page.WaitForAssertion(() => Assert.Equal(["Eingefügt", "Zellen"], Titles(page)));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class GoalMaterialTests : BunitContext
         Assert.Equal([Bio.Id], material.Goals);
         Assert.Equal(["Schleifen"], Titles(page));
         page.Find("#material-goal").Change(Bio.Id.ToString());
-        Assert.Equal(["Hochgeladen", "Zellen"], Titles(page));
+        page.WaitForAssertion(() => Assert.Equal(["Hochgeladen", "Zellen"], Titles(page)));
     }
 
     // AC3: Content's sentence as it is, the text stays, and it doesn't follow to another goal.

@@ -122,6 +122,15 @@ public sealed class ReflowTests(WebShell shell)
             Assert.True(stop.Index == i, $"Stop {i} on {path} should be {stops[i]}, but Tab is at {(stop.Index < 0 ? "no known stop" : stops[stop.Index])}.");
             Assert.True(stop.Shown, $"The focus on {stops[i]} on {path} cannot be seen.");
             await page.Keyboard.PressAsync("Tab");
+
+            // A date field has its own stops inside: day, month, year and the calendar.
+            for (var part = 0; part < 3 && stops[i].Contains("type=\"date\"", StringComparison.Ordinal); part++)
+            {
+                if ((await page.EvaluateAsync<TabStop>(Stop)).Index == i)
+                {
+                    await page.Keyboard.PressAsync("Tab");
+                }
+            }
         }
     }
 
