@@ -12,7 +12,7 @@ internal sealed class FakeQuiz : IQuiz
 
     public List<(Guid AttemptId, int Option, int ResponseTimeMs)> Answered { get; } = [];
 
-    // While set, every answer waits until the test opens it.
+    // Once open, await the click it held up. The page goes on rendering on another thread until then.
     public TaskCompletionSource? AnswerGate { get; set; }
 
     public FakeQuiz Ask(CallOutcome<AskedQuestion> outcome)
