@@ -82,6 +82,21 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     {
         await ActivatorUtilities.CreateInstance<DocumentSplitter>(services.Content.Services).SplitAsync(documentId, cancellationToken);
         await ActivatorUtilities.CreateInstance<DocumentAnalyzer>(services.Content.Services, Chat).AnalyzeAsync(documentId, cancellationToken);
+        await AskForQuestionsAsync(documentId, cancellationToken);
+    }
+
+    public Task WriteOutlinesAsync(CancellationToken cancellationToken) =>
+        ActivatorUtilities.CreateInstance<OutlineWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
+
+    // A learning text and what follows from it
+    public async Task WriteLessonAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        await ActivatorUtilities.CreateInstance<LessonWriter>(services.Content.Services, Chat).WriteAsync(documentId, cancellationToken);
+        await AskForQuestionsAsync(documentId, cancellationToken);
+    }
+
+    private async Task AskForQuestionsAsync(Guid documentId, CancellationToken cancellationToken)
+    {
         var pools = ActivatorUtilities.CreateInstance<QuestionPools>(services.Content.Services, Chat);
         await WaitForAsync(async () => await pools.FinishAsync(documentId, cancellationToken), "The worker never got the topics from Knowledge.");
     }

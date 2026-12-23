@@ -137,6 +137,36 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal((DocumentStatus.Failed, Document.AnalysisTimedOut), StatusOf(material.Id));
     }
 
+    // A crash leaves the start behind, without a new one it would wait forever
+    [Fact]
+    public async Task LearningTextNeverWritten_IsStuck_OnceItWasStarted()
+    {
+        var old = DateTime.UtcNow.AddDays(-3);
+        var outline = TopicOutline.Request(NewUser(), Guid.NewGuid(), "Biologie", null, 4, usesTestDouble: false, old);
+        var topic = new OutlineTopic("Zelle", []);
+        var documents = Enumerable.Range(0, 2)
+            .Select(_ => Document.Paste(outline.OwnerId, outline.LearningGoalId, topic.Name, "", old, origin: DocumentOrigin.Synthetic)).ToList();
+        var lessons = documents.Select((document, position) => Lesson.For(outline, position, topic, document)).ToList();
+        lessons[0].Start(DateTime.UtcNow.AddMinutes(-5));
+        lessons[1].Start(DateTime.UtcNow.AddHours(-2));
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+            db.TopicOutlines.Add(outline);
+            db.Documents.AddRange(documents);
+            db.Lessons.AddRange(lessons);
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        await Sweep(TimeSpan.FromHours(1)).SweepAsync(Cancel);
+
+        Assert.Equal(DocumentStatus.Uploaded, StatusOf(documents[0].Id).Status);
+        Assert.Equal((DocumentStatus.Failed, Document.AnalysisTimedOut), StatusOf(documents[1].Id));
+        using var after = service.Services.CreateScope();
+        Assert.Null(after.ServiceProvider.GetRequiredService<ContentDbContext>().Lessons.IgnoreQueryFilters()
+            .Single(lesson => lesson.DocumentId == documents[1].Id).StartedAt);
+    }
+
     // The sweep fails the document while the worker asks the AI for its topics. The worker's save loses on the status,
     // the document stays failed and no DocumentAnalyzed goes out.
     [Fact]

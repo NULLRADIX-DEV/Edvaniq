@@ -95,10 +95,17 @@ public sealed class TopicOutline : IOwnedByUser
         Math.Clamp((examDate.DayNumber - StudyDay.Of(utcNow).DayNumber + 6) / 7, 1, MaxWeeks);
 
     // The confirmed topics, before that the AI's
-    public IReadOnlyList<OutlineTopic> TopicList() =>
-        (ConfirmedTopicsJson ?? TopicsJson) is { } topics
-            ? JsonSerializer.Deserialize<List<OutlineTopic>>(topics, JsonSerializerOptions.Web) ?? []
-            : [];
+    public IReadOnlyList<OutlineTopic> TopicList() => Read(ConfirmedTopicsJson ?? TopicsJson);
+
+    // The names of a topic the user changed or added, no check has seen them
+    public IReadOnlyList<string> NewNamesOf(OutlineTopic topic)
+    {
+        var checkedNames = Read(TopicsJson).SelectMany(item => item.Subtopics.Prepend(item.Name)).ToHashSet(StringComparer.Ordinal);
+        return [.. topic.Subtopics.Prepend(topic.Name).Where(name => !checkedNames.Contains(name))];
+    }
+
+    private static List<OutlineTopic> Read(string? topicsJson) =>
+        topicsJson is null ? [] : JsonSerializer.Deserialize<List<OutlineTopic>>(topicsJson, JsonSerializerOptions.Web) ?? [];
 
     public bool IsConfirmedWith(IReadOnlyList<OutlineTopic> topics) =>
         ConfirmedTopicsJson == JsonSerializer.Serialize(topics, JsonSerializerOptions.Web);

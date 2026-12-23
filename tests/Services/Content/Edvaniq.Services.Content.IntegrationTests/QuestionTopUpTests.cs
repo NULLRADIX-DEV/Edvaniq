@@ -96,6 +96,22 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.False(await DueAsync(topic));
     }
 
+    // #563: Knowledge can merge a topic with one whose learning text is not written yet
+    [Fact]
+    public async Task SectionWithoutText_DoesNotDisturbATopUp()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        script.Answers.Enqueue(Questions("Neue", 2));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client);
+        var known = Assert.Single(await service.Knowledge.OfDocumentAsync(document, Cancel));
+        service.Knowledge.Give(document, [known with { SectionIds = [Guid.NewGuid(), .. known.SectionIds] }]);
+
+        Assert.True(await TopUpAsync(topic));
+
+        Assert.Equal([5, 2], (await GeneratedAsync(document)).Select(generated => generated.Items.Count));
+    }
+
     // #1106: a top-up names the known questions, only those of the pool's owner.
     [Fact]
     public async Task TopUp_NamesTheKnownQuestions_OfItsOwnerOnly()
