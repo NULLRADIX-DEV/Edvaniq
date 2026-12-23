@@ -62,6 +62,9 @@ public sealed class Card : IOwnedByUser
     // When the user flagged the card as wrong or inappropriate, UTC. It's paused from then on.
     public DateTime? FlaggedAt { get; private set; }
 
+    // When the team was done with the report, UTC. Null while it is open.
+    public DateTime? ReportHandledAt { get; private set; }
+
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
         new(id, ownerId, topicId, front, back, createdAt, null);
 

@@ -1,10 +1,13 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Flashcards.Contracts;
 
+using Microsoft.Extensions.Logging;
+
 namespace Edvaniq.Services.Flashcards.Application;
 
 // Pauses a card and its other direction, each sends ItemFlagged once, in the same save
-public sealed class CardFlagging(IFlaggedCards cards, IEventOutbox outbox, TimeProvider time)
+public sealed partial class CardFlagging(
+    IFlaggedCards cards, IEventOutbox outbox, TimeProvider time, ILogger<CardFlagging> logger)
 {
     private const int Tries = 5;
 
@@ -26,13 +29,23 @@ public sealed class CardFlagging(IFlaggedCards cards, IEventOutbox outbox, TimeP
                 outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, card.FlaggedAt!.Value));
             }
 
-            // After a lost save look again, the other request may have changed only one of the two.
-            if (flagged.Count == 0 || await cards.SaveAsync(cancellationToken))
+            if (flagged.Count == 0)
             {
+                return true;
+            }
+
+            // After a lost save look again, the other request may have changed only one of the two.
+            if (await cards.SaveAsync(cancellationToken))
+            {
+                LogReceived();
                 return true;
             }
         }
 
         throw new InvalidOperationException($"The card kept changing, not flagged after {Tries} tries.");
     }
+
+    // Tells the team to look, so it names neither the card nor the user.
+    [LoggerMessage(EventId = 34200, EventName = "ReportReceived", Level = LogLevel.Information, Message = "A card was reported")]
+    private partial void LogReceived();
 }

@@ -190,6 +190,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<Guid?>("PairId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("ReportHandledAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<int>("ReviewCount")
                         .IsConcurrencyToken()
                         .HasColumnType("int");

@@ -409,7 +409,7 @@ Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte
 
 ## Karten melden
 
-Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war.
+Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war. Auch diese Meldung sieht das Team (#477), aber weder den Nutzer noch den Text der Karte, denn den hat der Nutzer selbst geschrieben.
 
 ## Fragen in Assessment
 
@@ -444,6 +444,8 @@ Für den Wiederholungsblock fragt Planning mit dem Token des Nutzers `GET /answe
 Eine Frage steht darin, wenn ihre letzte Antwort falsch war. „Lösung anzeigen“ zählt dabei als falsch. Wer sie danach richtig beantwortet, sieht sie nicht mehr. Weil Assessment Versuche nach 30 Tagen löscht ([Aufbewahrung](service-internals.md#aufbewahrung-gestellter-fragen-in-assessment)), reicht die Liste so weit zurück. `answerId` ist der letzte falsche Versuch und damit die `answerId` seines Lern-Nachweises.
 
 Gefragt werden nur Fragen, die Assessment überhaupt ausgeben darf: eigene Fragen eines bekannten Themas, das der Nutzer nicht ausgeblendet hat. Diese Regel steht an einer Stelle (`AssessmentDbContext.DeliverableQuestions`), Quiz, Checkfragen und das Quiz der Schwächen nutzen sie ebenso. Gemeldete Fragen gehören nicht dazu. `savedAsCard` sagt, ob der Nutzer aus der Frage schon eine Karte gemacht hat ([Fehlerkarte](spec/object-model.md#eine-fehlerkarte-ist-eine-neue-karte)). Den Zeitpunkt hält die Frage selbst, er geht mit ihr und mit dem Nutzer.
+
+Gemeldete Fragen prüft das Team (#477). Es sieht dafür die Frage mit Optionen, Lösung, Erklärung, Modell und Promptversion, aber weder den Nutzer noch sein Thema oder sein Material. Eine erledigte Meldung ändert für den Nutzer nichts, die Frage bleibt pausiert. Löscht er das Dokument oder sein Konto, geht die Meldung mit der Frage.
 
 ## Standard-Lernziel
 
