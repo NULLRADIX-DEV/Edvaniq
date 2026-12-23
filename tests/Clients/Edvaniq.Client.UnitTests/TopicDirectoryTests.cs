@@ -207,6 +207,60 @@ public sealed class TopicDirectoryTests : BunitContext
         Assert.Empty(page.FindAll(".directory-ai-hint"));
     }
 
+    [Fact]
+    public void FailedAnalysis_LeadsToTheReason_AtItsGoal()
+    {
+        var goal = Guid.NewGuid();
+        var page = RenderPage(WithoutTopics(PastedDocument, PdfDocument with { Status = DocumentStatus.Failed, LearningGoalId = goal }));
+
+        var status = page.Find(".directory-status").TextContent;
+        Assert.Contains(FeedbackTexts.TopicDirectory.NoTopicsYet, status);
+        Assert.Contains(FeedbackTexts.TopicDirectory.AnalysisFailedHint, status);
+        Assert.DoesNotContain(FeedbackTexts.TopicDirectory.NoMaterial, status);
+        AssertStep(page, $"themen?lernziel={goal}", FeedbackTexts.TopicDirectory.ToMaterial);
+    }
+
+    [Fact]
+    public void ReadyMaterialWithoutTopics_LeadsToMoreMaterial()
+    {
+        var page = RenderPage(WithoutTopics(PastedDocument));
+
+        var status = page.Find(".directory-status").TextContent;
+        Assert.Contains(FeedbackTexts.TopicDirectory.NoTopicsYet, status);
+        Assert.Contains(FeedbackTexts.TopicDirectory.MoreMaterialHint, status);
+        AssertStep(page, "themen", FeedbackTexts.TopicDirectory.AddMaterial);
+    }
+
+    [Fact]
+    public void RunningAnalysis_ComesBeforeAFailedOne()
+    {
+        var page = RenderPage(WithoutTopics(
+            PastedDocument with { Status = DocumentStatus.Failed }, PdfDocument with { Status = DocumentStatus.Analyzing }));
+
+        var status = page.Find(".directory-status").TextContent;
+        Assert.Contains(FeedbackTexts.TopicDirectory.Analyzing, status);
+        Assert.DoesNotContain(FeedbackTexts.TopicDirectory.AnalysisFailedHint, status);
+        AssertStep(page, "themen", FeedbackTexts.TopicDirectory.ToMaterial);
+    }
+
+    [Fact]
+    public void AllHidden_SaysSo_AndOpensThem()
+    {
+        var directory = WithoutTopics(PdfDocument);
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([new(Zellatmung, "Zellatmung", [], Hidden: true)]);
+        var page = RenderPage(directory);
+
+        Assert.Contains(FeedbackTexts.TopicDirectory.AllHidden, page.Find(".directory-status").TextContent);
+        var show = page.Find(".state-actions button");
+        Assert.Equal(FeedbackTexts.TopicDirectory.ShowHidden, show.TextContent);
+
+        show.Click();
+
+        Assert.False(page.Find("#hidden-topics").HasAttribute("hidden"));
+        Assert.Equal("true", page.Find(".directory-hidden h2 button").GetAttribute("aria-expanded"));
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
     [Theory]
     [InlineData(DocumentStatus.Analyzing)]
     [InlineData(DocumentStatus.Uploaded)]
@@ -281,6 +335,15 @@ public sealed class TopicDirectoryTests : BunitContext
         ]),
         Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([PdfDocument, PastedDocument]),
     };
+
+    private static FakeTopicDirectory WithoutTopics(params DocumentInfo[] documents) =>
+        new() { Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok(documents) };
+
+    private static void AssertStep(IRenderedComponent<TopicDirectory> page, string href, string text)
+    {
+        var link = page.Find(".state-actions a");
+        Assert.Equal((href, text), (link.GetAttribute("href"), link.TextContent));
+    }
 
     private IRenderedComponent<TopicDirectory> RenderPage(FakeTopicDirectory directory)
     {
