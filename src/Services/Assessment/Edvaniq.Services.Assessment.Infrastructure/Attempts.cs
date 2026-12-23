@@ -38,27 +38,29 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
     public Task<Attempt?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Attempts.FirstOrDefaultAsync(attempt => attempt.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Attempt>> AnsweredInAsync(
+    public async Task<IReadOnlyList<AnsweredAttempt>> AnsweredInAsync(
         Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
     {
-        var quizId = blockId is { } block
+        var kinds = blockId is { } block
             ? await db.BlockQuizzes.AsNoTracking()
                 .Where(quiz => quiz.BlockId == block)
-                .Select(quiz => (Guid?)quiz.Id)
-                .FirstOrDefaultAsync(cancellationToken)
-            : null;
-        if (quizId is null && sessionIds.Count == 0)
+                .ToDictionaryAsync(quiz => quiz.Id, quiz => quiz.Kind, cancellationToken)
+            : [];
+        var quizIds = kinds.Keys.ToList();
+        if (quizIds.Count == 0 && sessionIds.Count == 0)
         {
             return [];
         }
 
-        return await db.Attempts.AsNoTracking()
+        var answered = await db.Attempts.AsNoTracking()
             .Where(attempt => attempt.Answered
-                && ((quizId != null && attempt.QuizId == quizId)
+                && ((attempt.QuizId != null && quizIds.Contains(attempt.QuizId.Value))
                     || (attempt.SessionId != null && sessionIds.Contains(attempt.SessionId.Value))))
             .OrderBy(attempt => attempt.AnsweredAt)
             .ThenBy(attempt => attempt.Id)
             .ToListAsync(cancellationToken);
+        return [.. answered.Select(attempt => new AnsweredAttempt(
+            attempt, attempt.QuizId is { } quizId && kinds.TryGetValue(quizId, out var kind) ? kind : null))];
     }
 
     public async Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken)

@@ -20,7 +20,7 @@ public sealed class BlockQuizOpener(IBlockQuizzes quizzes, IAttempts attempts, I
             return new(QuizOutcome.UnknownTopic);
         }
 
-        if (await quizzes.FindAsync(blockId, cancellationToken) is { } existing)
+        if (await quizzes.FindAsync(blockId, BlockQuizKind.Topic, cancellationToken) is { } existing)
         {
             return await OfAsync(existing, topicId, cancellationToken);
         }
@@ -32,7 +32,9 @@ public sealed class BlockQuizOpener(IBlockQuizzes quizzes, IAttempts attempts, I
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        var selection = QuestionSelection.Pick(pool, await attempts.LastAnsweredAsync([topicId], cancellationToken), size, now, Random.Shared);
+        var lastAnswered = await attempts.LastAnsweredAsync([topicId], cancellationToken);
+        var selection = QuestionSelection.PickAvoiding(
+            pool, await ReviewedAsync(blockId, cancellationToken), lastAnswered, size, now, Random.Shared);
         var quiz = BlockQuiz.Create(currentUser.Id, blockId, topicId, now, selection.PoolTooSmall);
         var asked = selection.Questions.Select(question => Attempt.AskIn(quiz, question, now)).ToList();
         if (await quizzes.TryAddAsync(quiz, asked, cancellationToken))
@@ -41,10 +43,16 @@ public sealed class BlockQuizOpener(IBlockQuizzes quizzes, IAttempts attempts, I
         }
 
         // Another call for the same block was first, its quiz counts.
-        return await quizzes.FindAsync(blockId, cancellationToken) is { } winner
+        return await quizzes.FindAsync(blockId, BlockQuizKind.Topic, cancellationToken) is { } winner
             ? await OfAsync(winner, topicId, cancellationToken)
             : throw new InvalidOperationException("A quiz lost against one for the same block that is gone.");
     }
+
+    // The review of the same block comes right before the quiz.
+    private async Task<HashSet<Guid>> ReviewedAsync(Guid blockId, CancellationToken cancellationToken) =>
+        await quizzes.FindAsync(blockId, BlockQuizKind.Review, cancellationToken) is { } review
+            ? [.. (await quizzes.QuestionsOfAsync(review.Id, cancellationToken)).Select(entry => entry.Question.Id)]
+            : [];
 
     // A block belongs to one topic, so another topic for the same block is a mistake of the caller.
     private async Task<OpenedQuiz> OfAsync(BlockQuiz quiz, Guid topicId, CancellationToken cancellationToken) =>

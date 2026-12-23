@@ -12,8 +12,8 @@ internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
 {
     private const int DuplicateKey = 1062;
 
-    public Task<BlockQuiz?> FindAsync(Guid blockId, CancellationToken cancellationToken) =>
-        db.BlockQuizzes.AsNoTracking().FirstOrDefaultAsync(quiz => quiz.BlockId == blockId, cancellationToken);
+    public Task<BlockQuiz?> FindAsync(Guid blockId, BlockQuizKind kind, CancellationToken cancellationToken) =>
+        db.BlockQuizzes.AsNoTracking().FirstOrDefaultAsync(quiz => quiz.BlockId == blockId && quiz.Kind == kind, cancellationToken);
 
     public async Task<IReadOnlyList<(Attempt Attempt, Question Question)>> QuestionsOfAsync(Guid quizId, CancellationToken cancellationToken)
     {
@@ -23,6 +23,11 @@ internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
             .ToListAsync(cancellationToken);
         return [.. rows.Select(row => (row.Attempt, row.Question))];
     }
+
+    public async Task<IReadOnlyList<Question>> DeliverableAsync(IReadOnlyCollection<Guid> questionIds, CancellationToken cancellationToken) =>
+        await db.DeliverableQuestions.AsNoTracking()
+            .Where(question => questionIds.Contains(question.Id))
+            .ToListAsync(cancellationToken);
 
     public async Task<bool> TryAddAsync(BlockQuiz quiz, IReadOnlyList<Attempt> attempts, CancellationToken cancellationToken)
     {
@@ -35,7 +40,7 @@ internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
         }
         catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
         {
-            // The unique index on owner and block: another call for the block was first.
+            // The unique index says another call for the block was first.
             db.ChangeTracker.Clear();
             return false;
         }
