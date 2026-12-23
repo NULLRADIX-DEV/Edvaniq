@@ -42,11 +42,13 @@ var learningEngineMigrate = builder.AddMigration<Projects.Edvaniq_Services_Learn
 var signingKey = builder.AddSigningKey("identity-signing-key");
 var webClientSecret = builder.AddClientSecret("web-client-secret");
 var contentClientSecret = builder.AddClientSecret("content-client-secret");
+var knowledgeClientSecret = builder.AddClientSecret("knowledge-client-secret");
 var identityApi = builder.AddProject<Projects.Edvaniq_Services_Identity_Api>("identity-api")
     .WithDatabase(identityDb)
     .WaitForCompletion(identityMigrate)
     .WithTokenIssuer(signingKey, webClientSecret)
     .WithEnvironment("Tokens__Clients__content__Secret", contentClientSecret)
+    .WithEnvironment("Tokens__Clients__knowledge__Secret", knowledgeClientSecret)
     .WithMessaging(nats);
 
 // Services
@@ -58,11 +60,16 @@ var contentFiles = Path.Combine(builder.AppHostDirectory, ".data", "content-file
 var contentApi = AddService<Projects.Edvaniq_Services_Content_Api>("content-api", contentDb)
     .WaitForCompletion(contentMigrate)
     .WithMessaging(nats)
+    .WithReference(identityApi)
     .WithReference(planningApi)
+    .WithEnvironment("InternalToken__ClientSecret", contentClientSecret)
     .WithEnvironment("FileStorage__Directory", contentFiles);
 var knowledgeApi = AddService<Projects.Edvaniq_Services_Knowledge_Api>("knowledge-api", knowledgeDb)
     .WaitForCompletion(knowledgeMigrate)
-    .WithMessaging(nats);
+    .WithMessaging(nats)
+    .WithReference(identityApi)
+    .WithReference(planningApi)
+    .WithEnvironment("InternalToken__ClientSecret", knowledgeClientSecret);
 
 // Content asks Knowledge for the sections of a topic when a summary is requested (#344).
 contentApi.WithReference(knowledgeApi);

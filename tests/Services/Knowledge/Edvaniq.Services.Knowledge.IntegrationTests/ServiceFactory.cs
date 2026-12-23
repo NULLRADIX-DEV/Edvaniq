@@ -22,6 +22,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
+    // Names the learning goals deleted in Planning
+    public DeletedGoalsStub DeletedGoals { get; } = new("knowledge");
+
     public async ValueTask InitializeAsync()
     {
         ConnectionString = await mysql.CreateDatabaseAsync(InfrastructureExtensions.DatabaseName);
@@ -34,6 +37,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("services:identity-api:http:0", "http://identity-api")
+            .UseSetting("services:planning-api:http:0", "http://planning-api")
+            .UseSetting("InternalToken:ClientSecret", IdentityStub.ClientSecret)
             .ConfigureTestServices(services =>
             {
                 // Every scheme, the internal one for Content's worker too.
@@ -48,5 +54,10 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddInMemoryTransport();
                 services.AddTestResilience();
                 services.AddSingleton<ILoggerProvider>(Logs);
+
+                // Only the tests ask for deleted goals, each in its own rounds
+                services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
+                services.AddHttpClient<PlanningDeletedGoals>().ConfigurePrimaryHttpMessageHandler(() => DeletedGoals);
+                services.Remove(services.Single(entry => entry.ImplementationType == typeof(DeletedLearningGoalPoll)));
             });
 }

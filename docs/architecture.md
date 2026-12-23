@@ -371,7 +371,7 @@ Mit einem gelöschten Lernziel gehen in Knowledge alle seine Themen samt Abschni
 
 In Content gehen mit einem gelöschten Lernziel alle seine Dokumente, jedes auf demselben Weg wie ein einzelnes (`DocumentDeletion`), danach Zusammenfassungen, Themengerüste und Demo-Eintrag (#540). Jedes `DocumentDeleted` trägt die Wahl des Nutzers zu eigenen Karten. Zuerst speichert Content den Merker (`DeletedLearningGoal`, 30 Tage). Ab dann ergeben ein Upload, ein eingefügter Text, ein Themengerüst oder die Demo für dieses Lernziel 404, wie bei einem unbekannten. Bricht das Löschen ab, macht der nächste Versuch dort weiter, und es gilt die erste Wahl. Eine laufende Analyse oder ein laufendes Themengerüst scheitert beim Speichern an der fehlenden Zeile und hinterlässt nichts. Nach zwei Minuten sieht `DeletedLearningGoalSweep` noch einmal nach, falls ein Upload gerade beim Speichern war. Verbrauchte Seiten, Generierungen und KI-Kosten bleiben wie beim einzelnen Dokument.
 
-Ausgelöst wird das Löschen in Knowledge und Content noch nicht: Beide fragen Planning bisher nicht nach gelöschten Lernzielen.
+Ausgelöst wird das Löschen durch Planning: Beide APIs fragen dort alle 30 Sekunden nach gelöschten Lernzielen (`DeletedLearningGoalPoll`), jeweils mit dem eigenen [internen Token](tokens.md#interne-tokens). Jede Runde geht 5 Minuten hinter die letzte zurück, die erste nach einem Start 30 Tage. Scheitert eine Runde oder ein einzelnes Lernziel, fragt die nächste ab derselben Stelle noch einmal, und die übrigen Lernziele werden trotzdem gelöscht. Gelöscht wird nur, was in der Liste steht ([Lernziel löschen](decisions/deletion.md#lernziel-löschen)).
 
 ### Zusammenfassung je Thema
 

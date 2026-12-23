@@ -53,6 +53,7 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
             ["Tokens:SigningKey"] = Convert.ToBase64String(signingKey.ExportPkcs8PrivateKey()),
             ["Tokens:Clients:web:Secret"] = clientSecret,
             ["Tokens:Clients:content:Secret"] = NewSecret(),
+            ["Tokens:Clients:knowledge:Secret"] = NewSecret(),
             ["Mail:Provider"] = "Recording",
             ["Mail:PublicBaseUrl"] = "https://app.edvaniq.test/",
 

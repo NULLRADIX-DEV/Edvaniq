@@ -6,6 +6,7 @@ using System.Text.Json;
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
+using Edvaniq.Services.Planning.Infrastructure;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
+using PlanningGoal = Edvaniq.Services.Planning.Domain.DeletedLearningGoal;
 
 namespace Edvaniq.EventFlowTests;
 
@@ -82,6 +85,39 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         }
     }
 
+    // #540, #541: only Planning knows about the deletion, Content and Knowledge ask for it
+    [Fact(Timeout = 180_000)]
+    public async Task DeletedLearningGoal_LeavesNothing_TheOtherUserKeepsEverything()
+    {
+        var (alice, bob) = ($"alice-{Guid.NewGuid():N}", $"bob-{Guid.NewGuid():N}");
+        var deleted = await ReadyAsync(TestTokens.Create(alice), Deleted);
+        var kept = await ReadyAsync(TestTokens.Create(bob), Kept);
+        await WaitForAsync(
+            () => Task.FromResult(QuestionDocuments(alice).Count == 1 && QuestionDocuments(bob).Count == 1),
+            "Assessment did not take the questions over.");
+        var keptTopics = TopicsOf(kept);
+        var goal = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().First(topic => topic.DocumentId == deleted).LearningGoalId);
+
+        using (var scope = services.Planning.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+            db.DeletedLearningGoals.Add(PlanningGoal.Of(alice, goal, DateTime.UtcNow));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await WaitForAsync(
+            () => Task.FromResult(DocumentsOf(alice) == 0 && TopicsOf(deleted).Count == 0 && QuestionDocuments(alice).Count == 0),
+            "Content, Knowledge or Assessment kept something of the deleted learning goal.");
+        foreach (var receiver in services.Receivers)
+        {
+            await WaitForAsync(() => Task.FromResult(receiver.KnownTopics(alice).Count == 0), $"{receiver} still knows topics of the deleted learning goal.");
+        }
+
+        Assert.Equal(1, DocumentsOf(bob));
+        Assert.Equal(keptTopics.Order(), TopicsOf(kept).Order());
+        Assert.Equal([kept], QuestionDocuments(bob));
+    }
+
     public void Dispose() => ai.Dispose();
 
     private IChatClient Chat => ai.Services.GetRequiredService<IChatClient>();
@@ -138,6 +174,9 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
+
+    private int DocumentsOf(string user) =>
+        services.QueryContent(db => db.Documents.IgnoreQueryFilters().Count(document => document.OwnerId == user));
 
     private List<Guid> TopicsOf(Guid documentId) =>
         services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Where(topic => topic.DocumentId == documentId).Select(topic => topic.Id).ToList());

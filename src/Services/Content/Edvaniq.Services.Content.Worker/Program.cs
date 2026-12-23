@@ -1,9 +1,9 @@
 using Edvaniq.BuildingBlocks.AI;
+using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
 using Edvaniq.Services.Content.Infrastructure.Files;
-using Edvaniq.Services.Content.Worker;
 
 // The reading process of one file (FileReader), before anything else: no host, no database, no broker, no secret.
 if (args is [FileReadCommand.Name, var path, var format])
@@ -20,19 +20,13 @@ builder.AddContentAi();
 builder.AddAiSwitch();
 
 // Knowledge says which ids the topics of an analysis got, asked with the worker's own token.
-builder.Services.AddOptions<InternalTokenOptions>()
-    .BindConfiguration(InternalTokenOptions.Section)
-    .Validate(options => options.ClientSecret.Length > 0, "InternalToken:ClientSecret is missing.")
-    .ValidateOnStart();
-builder.Services.AddSingleton<InternalToken>();
-builder.Services.AddTransient<InternalTokenHandler>();
-builder.Services.AddHttpClient(InternalToken.ClientName, client => client.BaseAddress = InternalToken.IdentityAddress);
+builder.Services.AddInternalToken("content");
 builder.Services.AddHttpClient<IKnowledgeTopics, KnowledgeTopics>(client => client.BaseAddress = KnowledgeTopics.Address)
-    .AddHttpMessageHandler<InternalTokenHandler>();
+    .WithInternalToken();
 
 // Planning says level and output language of a document's goal before every AI step, asked with the same token.
 builder.Services.AddHttpClient<IGoalProfiles, PlanningGoalProfiles>(client => client.BaseAddress = PlanningGoalProfiles.Address)
-    .AddHttpMessageHandler<InternalTokenHandler>();
+    .WithInternalToken();
 
 var host = builder.Build();
 
