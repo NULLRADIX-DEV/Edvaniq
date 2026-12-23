@@ -21,6 +21,8 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
 
     public DbSet<MasteryCarry> MasteryCarries => Set<MasteryCarry>();
 
+    public DbSet<SelfAssessment> SelfAssessments => Set<SelfAssessment>();
+
     public DbSet<FlaggedItem> FlaggedItems => Set<FlaggedItem>();
 
     public DbSet<DeletedTopic> DeletedTopics => Set<DeletedTopic>();
@@ -53,6 +55,8 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         var carry = modelBuilder.Entity<MasteryCarry>();
         carry.HasKey(item => new { item.OwnerId, item.TopicId });
         carry.Property(item => item.Version).IsConcurrencyToken();
+
+        modelBuilder.Entity<SelfAssessment>().HasKey(item => new { item.OwnerId, item.TopicId });
 
         // Two processes on the same item clash, the broker brings the loser's event again
         var flagged = modelBuilder.Entity<FlaggedItem>();
