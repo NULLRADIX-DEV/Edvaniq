@@ -97,6 +97,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
         db.KnownTopics.Add(KnownTopic.Create(user, Guid.NewGuid(), Guid.Empty, hidden: false));
         db.TopicsSnapshots.Add(TopicsSnapshot.Create(user, Guid.Empty, DateTime.UtcNow));
+        db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
         var goal = LearningGoal.DefaultIdFor(user);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var block = new Block(Guid.NewGuid(), 15);
