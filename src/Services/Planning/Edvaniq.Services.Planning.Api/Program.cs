@@ -54,6 +54,7 @@ app.MapLearningGoalEndpoints();
 app.MapDailyBudgetEndpoints();
 app.MapPlanEndpoints();
 app.MapSessionEndpoints();
+app.MapActiveTimeEndpoints();
 app.MapExampleEndpoints();
 
 app.Run();

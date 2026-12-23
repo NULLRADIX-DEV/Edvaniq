@@ -77,6 +77,12 @@ public sealed class Session : IOwnedByUser
 
     public int ActiveSeconds => (int)(ActiveMilliseconds / 1000);
 
+    // the part of it on the study day of the last signal
+    public long ActiveDayMilliseconds { get; private set; }
+
+    // the part of it in the week of the last signal
+    public long ActiveWeekMilliseconds { get; private set; }
+
     // UTC, the last signal. Also the concurrency token, so of two signals at once only one counts the gap.
     public DateTime LastActivityAt { get; private set; }
 
@@ -231,6 +237,8 @@ public sealed class Session : IOwnedByUser
         ActiveMilliseconds += (long)ActiveTime.Between(LastActivityAt, stored).TotalMilliseconds;
         if (stored > LastActivityAt)
         {
+            (ActiveDayMilliseconds, ActiveWeekMilliseconds) =
+                new ActivePeriod(ActiveDayMilliseconds, ActiveWeekMilliseconds).Next(LastActivityAt, stored);
             LastActivityAt = stored;
         }
     }

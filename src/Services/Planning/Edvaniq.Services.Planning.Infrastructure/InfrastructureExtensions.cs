@@ -53,6 +53,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<SessionStarts>();
         builder.Services.AddScoped<SessionChanges>();
         builder.Services.AddScoped<SessionResults>();
+        builder.Services.AddScoped<IActiveTimeShares, ActiveTimeShares>();
+        builder.Services.AddScoped<ActiveTimes>();
         builder.Services.AddScoped<ITopicCleanup, TopicCleanup>();
         builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();
 
