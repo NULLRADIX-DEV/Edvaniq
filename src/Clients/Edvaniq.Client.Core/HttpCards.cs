@@ -55,9 +55,16 @@ public sealed class HttpCards(HttpClient http) : ICards
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default) =>
         ContentFlag.SendAsync(http, $"{Path}/{cardId:D}/flag", reason, cancellationToken);
 
-    public async Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default)
+    public Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default) =>
+        ListAsync(topicId is { } topic ? [topic] : [], limit, [], cancellationToken);
+
+    public Task<CallOutcome<TodaysCards>> ListForReviewAsync(ReviewCards cards, CancellationToken cancellationToken = default) =>
+        ListAsync(cards.TopicIds, cards.Limit, cards.SessionIds, cancellationToken);
+
+    private async Task<CallOutcome<TodaysCards>> ListAsync(
+        IReadOnlyList<Guid> topicIds, int? limit, IReadOnlyList<Guid> sessionIds, CancellationToken cancellationToken)
     {
-        var outcome = await GetAsync(TodayPath(topicId, limit), CardJson.Default.SentToday, cancellationToken);
+        var outcome = await GetAsync(TodayPath(topicIds, limit, sessionIds), CardJson.Default.SentToday, cancellationToken);
         return outcome is { Result: CallResult.Ok, Value.Cards: null }
             ? CallOutcome<TodaysCards>.Failed()
             : Map(outcome, today => new TodaysCards([.. today.Cards.Select(ToCard)], today.RemainingDue));
@@ -84,9 +91,14 @@ public sealed class HttpCards(HttpClient http) : ICards
             },
             cancellationToken);
 
-    private static string TodayPath(Guid? topicId, int? limit)
+    private static string TodayPath(IReadOnlyList<Guid> topicIds, int? limit, IReadOnlyList<Guid> sessionIds)
     {
-        string[] query = [.. topicId is { } topic ? [$"topicId={topic:D}"] : Array.Empty<string>(), .. limit is { } most ? [$"limit={most}"] : Array.Empty<string>()];
+        string[] query =
+        [
+            .. topicIds.Select(topic => $"topicId={topic:D}"),
+            .. limit is { } most ? [$"limit={most}"] : Array.Empty<string>(),
+            .. sessionIds.Select(session => $"sessionId={session:D}"),
+        ];
         return query.Length == 0 ? $"{Path}/today" : $"{Path}/today?{string.Join('&', query)}";
     }
 

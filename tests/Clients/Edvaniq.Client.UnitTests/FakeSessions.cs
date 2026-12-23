@@ -61,6 +61,9 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
     public Task<CallOutcome<SessionInfo>> AbortAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         AnswerAsync("abort", "abort", () => Session.Running ? Session with { Outcome = SessionOutcome.Aborted } : Session);
 
+    public Task<CallOutcome<SessionInfo>> RenewReviewAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        AnswerAsync("review", "review", () => Session);
+
     public Task ReportActivityAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
         Activity.Add(sessionId);

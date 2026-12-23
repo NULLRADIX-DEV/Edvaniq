@@ -40,9 +40,8 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         AssertSame(session.Review, (await user.GetAsync<Session>("/sessions/active")).Review);
     }
 
-    // the client of today only knows the steps, they switch over with #459
     [Fact]
-    public async Task FilledReview_LeavesTheStepsAsTheyWere()
+    public async Task FilledReview_IsTheFirstStep()
     {
         var user = new User(service);
         service.Flashcards.Set(user.Token, user.AddTopic(), 5);
@@ -50,7 +49,9 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         var session = await user.StartAsync("review");
 
         Assert.NotNull(session.Review!.Cards);
-        Assert.Equal([new Step("review", true, null), new Step("quiz", false, 5)], session.Steps);
+        Assert.Equal([new Step("review", false, null), new Step("quiz", false, 5)], session.Steps);
+        Assert.Equal(session.Steps, (await user.GetAsync<Session>($"/sessions/{session.Id}")).Steps);
+        Assert.Equal(session.Steps, (await user.GetAsync<Session>("/sessions/active")).Steps);
     }
 
     // A60, first user
@@ -60,8 +61,10 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         var user = new User(service);
         user.AddTopic();
 
-        var review = (await user.StartAsync("review")).Review!;
+        var session = await user.StartAsync("review");
+        var review = session.Review!;
 
+        Assert.True(session.Steps[0].Empty);
         Assert.Null(review.Cards);
         Assert.Empty(review.QuestionIds);
         Assert.Empty(review.Refresh);
@@ -182,7 +185,67 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
 
         Assert.NotEqual(first.Id, again.Id);
         AssertSame(first.Review!, aborted.Review);
-        AssertSame(first.Review!, again.Review);
+        Assert.Equal([first.Id], first.Review!.Cards!.SessionIds);
+        AssertSame(first.Review with { Cards = first.Review.Cards with { SessionIds = [first.Id, again.Id] } }, again.Review);
+    }
+
+    // #459: the learn block took the review of the day
+    [Fact]
+    public async Task ReviewedInTheLearnBlock_IsEmptyInTheReviewBlock()
+    {
+        var user = new User(service);
+        service.Flashcards.Set(user.Token, user.AddTopic(), 50);
+        var learned = await user.StartAsync("learn");
+        await user.PostAsync($"/sessions/{learned.Id}/advance", new { step = 1 });
+        await user.PostAsync($"/sessions/{learned.Id}/abort", new { });
+
+        var review = (await user.StartAsync("review")).Review!;
+
+        Assert.NotNull(learned.Review!.Cards);
+        Assert.Null(review.Cards);
+        Assert.Empty(review.Missing);
+    }
+
+    [Fact]
+    public async Task SourceIsBack_ComesWithTheNextTry()
+    {
+        var user = new User(service);
+        var topic = user.AddTopic();
+        var question = Guid.NewGuid();
+        service.Flashcards.Set(user.Token, topic, 2);
+        service.Assessment.SetMistakes(user.Token, user.Goal, new AssessmentStub.StubMistake(question, topic));
+        var block = await user.BlockAsync("review");
+        service.Calls.Refuse(user.Token, FlashcardsStub.DuePath);
+        var session = await user.StartAsync(block);
+
+        var stillDown = await user.PostAsync($"/sessions/{session.Id}/review", new { });
+        service.Calls.Allow(user.Token, FlashcardsStub.DuePath);
+        var renewed = await user.PostAsync($"/sessions/{session.Id}/review", new { });
+
+        Assert.Equal(["cards"], session.Review!.Missing);
+        AssertSame(session.Review, stillDown.Review);
+        Assert.Equal((session.Id, 2), (renewed.Id, renewed.Review!.Cards!.Limit));
+        Assert.Equal([question], renewed.Review.QuestionIds);
+        Assert.Empty(renewed.Review.Missing);
+        AssertSame(renewed.Review, (await user.GetAsync<Session>($"/sessions/{session.Id}")).Review);
+    }
+
+    [Fact]
+    public async Task PastTheReview_IsNotPutTogetherAgain()
+    {
+        var user = new User(service);
+        service.Flashcards.Set(user.Token, user.AddTopic(), 2);
+        var block = await user.BlockAsync("review");
+        service.Calls.Refuse(user.Token, FlashcardsStub.DuePath);
+        var session = await user.StartAsync(block);
+        await user.PostAsync($"/sessions/{session.Id}/advance", new { step = 1 });
+        service.Calls.Allow(user.Token, FlashcardsStub.DuePath);
+
+        Assert.Equal((HttpStatusCode.Conflict, "reviewPassed"), await user.TryRenewAsync(session.Id));
+        await user.PostAsync($"/sessions/{session.Id}/abort", new { });
+        Assert.Equal((HttpStatusCode.Conflict, null), await user.TryRenewAsync(session.Id));
+
+        Assert.Null((await user.GetAsync<Session>($"/sessions/{session.Id}")).Review!.Cards);
     }
 
     [Fact]
@@ -253,6 +316,13 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
             return (await response.Content.ReadFromJsonAsync<Session>(Cancel))!;
         }
 
+        public async Task<(HttpStatusCode Status, string? Code)> TryRenewAsync(Guid session)
+        {
+            using var client = Client();
+            using var response = await client.PostAsync($"/sessions/{session}/review", null, Cancel);
+            return (response.StatusCode, (await response.Content.ReadFromJsonAsync<Problem>(Cancel))!.Code);
+        }
+
         public async Task<T> GetAsync<T>(string path)
         {
             using var client = Client();
@@ -287,7 +357,9 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
 
     private sealed record Review(CardsToTake? Cards, List<Guid> QuestionIds, List<Refresh> Refresh, List<string> Missing);
 
-    private sealed record CardsToTake(int Limit, List<Guid> TopicIds);
+    private sealed record CardsToTake(int Limit, List<Guid> TopicIds, List<Guid> SessionIds);
+
+    private sealed record Problem(string? Code);
 
     private sealed record Refresh(Guid TopicId, int Count);
 }

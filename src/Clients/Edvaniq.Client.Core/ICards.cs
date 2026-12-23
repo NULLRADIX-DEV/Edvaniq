@@ -18,6 +18,9 @@ public interface ICards
     // #443: without a limit the daily budget decides how many come
     Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default);
 
+    // #459: what is left of the cards in a session's review
+    Task<CallOutcome<TodaysCards>> ListForReviewAsync(ReviewCards cards, CancellationToken cancellationToken = default);
+
     // The same number counts once. Rejected: it did long ago. NotFound: the card is gone.
     Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default);
 

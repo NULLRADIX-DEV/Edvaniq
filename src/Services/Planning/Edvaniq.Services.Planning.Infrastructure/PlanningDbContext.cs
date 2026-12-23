@@ -99,6 +99,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         AsJson(review.Property(item => item.CardTopicIds));
         AsJson(review.Property(item => item.QuestionIds));
         AsJson(review.Property(item => item.Refresh));
+        AsJson(review.Property(item => item.EarlierSessionIds));
+        review.Ignore(item => item.SessionIds);
         session.HasOne(item => item.Review).WithOne().HasForeignKey<Review>(item => item.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
 

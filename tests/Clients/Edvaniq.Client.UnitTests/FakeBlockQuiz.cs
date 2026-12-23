@@ -15,6 +15,23 @@ internal sealed class FakeBlockQuiz : IBlockQuiz
         return this;
     }
 
+    private readonly Queue<CallOutcome<ReviewQuiz>> reviews = new();
+
+    public List<(Guid BlockId, IReadOnlyList<Guid> QuestionIds, IReadOnlyList<ReviewRefresh> Refresh)> ReviewsOpened { get; } = [];
+
+    public FakeBlockQuiz Review(CallOutcome<ReviewQuiz> outcome)
+    {
+        reviews.Enqueue(outcome);
+        return this;
+    }
+
+    public Task<CallOutcome<ReviewQuiz>> OpenReviewAsync(
+        Guid blockId, IReadOnlyList<Guid> questionIds, IReadOnlyList<ReviewRefresh> refresh, CancellationToken cancellationToken = default)
+    {
+        ReviewsOpened.Add((blockId, questionIds, refresh));
+        return Task.FromResult(reviews.Count > 1 ? reviews.Dequeue() : reviews.Count == 1 ? reviews.Peek() : CallOutcome<ReviewQuiz>.Failed());
+    }
+
     public FakeBlockQuiz Open(BlockQuiz quiz) => Open(CallOutcome<BlockQuiz>.Ok(quiz));
 
     public Task<CallOutcome<BlockQuiz>> OpenAsync(Guid topicId, Guid blockId, int size, CancellationToken cancellationToken = default)

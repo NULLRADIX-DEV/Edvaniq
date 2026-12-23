@@ -13,6 +13,8 @@ internal static class SessionEndpoints
 
     public const string SessionEnded = "Diese Session ist schon beendet.";
 
+    public const string ReviewPassed = "Die Wiederholung dieser Session ist schon vorbei.";
+
     public const string SessionRunning = "Diese Session läuft noch, ein Ergebnis gibt es erst nach dem Ende.";
 
     public const string AnswersUnavailable = "Die Antworten können gerade nicht geladen werden. Versuch es gleich noch einmal.";
@@ -112,6 +114,20 @@ internal static class SessionEndpoints
             };
         });
 
+        // #459: asks the missing sources again, 200 without a change when none came back
+        group.MapPost("/{id:guid}/review", async (Guid id, ReviewRenewals renewals, CancellationToken cancellationToken) =>
+        {
+            var (result, session) = await renewals.RenewAsync(id, cancellationToken);
+            return result switch
+            {
+                null => Results.NotFound(),
+                ReviewRenewal.Ended => Results.Problem(title: SessionEnded, statusCode: StatusCodes.Status409Conflict),
+                ReviewRenewal.Passed => Results.Problem(
+                    title: ReviewPassed, statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "reviewPassed" }),
+                _ => Results.Ok(SessionResponse.From(session!, existing: true)),
+            };
+        });
+
         // The user is working on the session (#394): the client says so while a step is open, the server takes the
         // moment from its own clock.
         group.MapPost("/{id:guid}/activity", async (Guid id, SessionChanges changes, CancellationToken cancellationToken) =>
@@ -136,7 +152,7 @@ internal sealed record AdvanceRequest(int? Step);
 
 // Kind is "learn" or "review". Existing: the user had this session already, a start brought it back. EndedAt is null
 // while it runs. Steps: the fixed order of the session (#377), each "review", "introductionUnit" or "quiz", Empty when
-// there is nothing to do in it (the review until M4), Questions the size the client passes to POST /quizzes of
+// there is nothing to do in it, Questions the size the client passes to POST /quizzes of
 // Assessment for the quiz. CurrentStep: the index in Steps the user is at. Outcome: "running", "aborted" (#393) or "completed" (#395).
 // ActiveSeconds: the active learning time up to the last signal (#394). Bonus: a bonus review (#408), its block is no
 // block of the plan.
@@ -202,13 +218,14 @@ internal sealed record ReviewResponse(
 
     public static ReviewResponse From(Review review) =>
         new(
-            review.CardLimit > 0 ? new ReviewCardsResponse(review.CardLimit, review.CardTopicIds) : null,
+            review.CardLimit > 0 ? new ReviewCardsResponse(review.CardLimit, review.CardTopicIds, review.SessionIds) : null,
             review.QuestionIds,
             [.. review.Refresh.Select(topic => new RefreshResponse(topic.TopicId, topic.Count))],
             [.. Names.Where(entry => review.Missing.HasFlag(entry.Source)).Select(entry => entry.Name)]);
 }
 
-internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds);
+// SessionIds: cards rated in any of them are off the limit
+internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds, IReadOnlyList<Guid> SessionIds);
 
 internal sealed record RefreshResponse(Guid TopicId, int Count);
 
