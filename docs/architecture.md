@@ -427,6 +427,14 @@ Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Bloc
 
 Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig. `cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt.
 
+In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{id}/karten/lernen` (`LearnCardsView`). Die Karten selbst zeigt `CardRun`. Es lädt nichts, bekommt seine Karten von außen und meldet am Ende, wie viele gelernt sind:
+
+- Vor dem Aufdecken steht nur die Vorderseite im HTML. Rückseite, Erklärung, Quelle und Themenname könnten die Antwort verraten.
+- Eine Karte bleibt stehen, bis ihre Bewertung gespeichert ist. Der zweite Versuch schickt dieselbe Nummer und dieselbe Zeit, zählt also nicht doppelt.
+- „Nochmal“ bringt die Karte ans Ende der Runde. Dafür gilt die Stufe aus der Antwort, ein zweiter Tab kann schneller gewesen sein.
+- Solange `remainingDue` nicht 0 ist, sagt die Ansicht nicht „Alles erledigt“, sondern bietet 20 Karten über das Tagesbudget hinaus an.
+- Kommt gar keine Karte, fragt sie `GET /cards/counts`, ob es zu dem Thema überhaupt welche gibt. Gibt es keine, sagt sie das und führt zum Üben, ohne Thema zu den Themen. Lädt die Zahl nicht, bleibt „Alles erledigt“.
+
 Die Mastery kommt aus LearningEngine (`GET /mastery`), beide Abfragen laufen gleichzeitig und mit dem Token des Nutzers. Fällt eine aus, kommt die Liste trotzdem, und das Log hält es fest: ohne Planning mit 30 Minuten, ohne LearningEngine nur nach Termin sortiert und mit `masteryAvailable: false`.
 
 Die Karten eines Themas holt der Client seitenweise mit `GET /cards?topicId=&origin=&cursor=`: `{ cards, nextCursor }`, 50 je Seite, die ältesten zuerst. `nextCursor` gibt er unverändert als `cursor` zurück, auf der letzten Seite ist er `null`. Unterthemen sind nicht dabei. `origin` (`own`, `generated` oder `mistake`) schränkt auf eine Herkunft ein. Ausgesetzte Karten gehören dazu, gemeldete nicht. Ein fremdes oder unbekanntes Thema ergibt eine leere Liste, ein fehlendes Thema, eine unbekannte Herkunft oder ein kaputter `cursor` 400.
