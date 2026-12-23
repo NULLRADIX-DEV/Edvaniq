@@ -2,13 +2,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
-namespace Edvaniq.Services.Content.Worker;
+namespace Edvaniq.BuildingBlocks.Infrastructure;
 
-// The worker's own token for Knowledge's internal endpoint (docs/tokens.md): client credentials of the client content
-// at Identity. Its audience is only for internal endpoints, no other endpoint of any service takes it. Kept in memory
-// and fetched again a minute before it expires. Calls that come while a fetch runs wait for that fetch.
+// A service's own token for internal endpoints of other services, one fetch at a time
 internal sealed class InternalToken(IHttpClientFactory httpClientFactory, IOptions<InternalTokenOptions> options, TimeProvider time)
 {
     public const string ClientName = "identity";
@@ -34,7 +33,7 @@ internal sealed class InternalToken(IHttpClientFactory httpClientFactory, IOptio
             using var form = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
-                ["client_id"] = InternalTokenOptions.ClientId,
+                ["client_id"] = options.Value.ClientId,
                 ["client_secret"] = options.Value.ClientSecret,
             });
             using var client = httpClientFactory.CreateClient(ClientName);
@@ -62,7 +61,6 @@ internal sealed class InternalToken(IHttpClientFactory httpClientFactory, IOptio
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
 }
 
-// Puts the worker's own token on every request of the client it's added to, only the Knowledge client.
 internal sealed class InternalTokenHandler(InternalToken token) : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -72,12 +70,32 @@ internal sealed class InternalTokenHandler(InternalToken token) : DelegatingHand
     }
 }
 
-// The section InternalToken. The secret comes only from the environment, the start fails without it.
+// ClientId is set in code, the secret comes only from the environment.
 internal sealed class InternalTokenOptions
 {
     public const string Section = "InternalToken";
 
-    public const string ClientId = "content";
+    public string ClientId { get; set; } = "";
 
     public string ClientSecret { get; set; } = "";
+}
+
+public static class InternalTokenClientExtensions
+{
+    // The service's client at Identity, the start fails without its secret
+    public static IServiceCollection AddInternalToken(this IServiceCollection services, string clientId)
+    {
+        services.AddOptions<InternalTokenOptions>()
+            .BindConfiguration(InternalTokenOptions.Section)
+            .Configure(options => options.ClientId = clientId)
+            .Validate(options => options.ClientSecret.Length > 0, "InternalToken:ClientSecret is missing.")
+            .ValidateOnStart();
+        services.AddSingleton<InternalToken>();
+        services.AddTransient<InternalTokenHandler>();
+        services.AddHttpClient(InternalToken.ClientName, client => client.BaseAddress = InternalToken.IdentityAddress);
+        return services;
+    }
+
+    // Every request of this client carries the service's own token.
+    public static IHttpClientBuilder WithInternalToken(this IHttpClientBuilder client) => client.AddHttpMessageHandler<InternalTokenHandler>();
 }

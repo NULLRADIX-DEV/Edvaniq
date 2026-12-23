@@ -2,9 +2,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #379: the page /plan reads on a phone, a tablet and a desktop: nothing scrolls sideways, also with a topic name that
-// is one long word, axe-core finds nothing, and the keyboard gets from the menu to the page. Empty, it leads to a new
-// learning goal.
+// #379: the week at every width and by keyboard, an empty one leads to the next step
 public sealed class WeekPlanPageTests(WebShell shell)
 {
     private const string Path = "/plan";
@@ -47,8 +45,11 @@ public sealed class WeekPlanPageTests(WebShell shell)
     [Fact]
     public async Task EmptyWeek_LeadsToANewLearningGoal()
     {
-        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser =>
-            Material.AnswerWeekAsync(browser, Material.Week("noTopics")));
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, Material.Week("noTopics"));
+            await Material.AnswerGoalListAsync(browser, []);
+        });
         var next = page.Page.Locator(".state-actions").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Lernziel anlegen", Exact = true });
         await Assertions.Expect(next).ToBeVisibleAsync();
 
@@ -58,6 +59,24 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await next.FocusAsync();
         await page.Page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/lernziele/neu$"));
+    }
+
+    [Fact]
+    public async Task EmptyWeek_WithAGoal_LeadsToTheMaterial()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, 320, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, Material.Week("noTopics"));
+            await Material.AnswerGoalListAsync(browser, Material.Goals);
+        });
+        var next = page.Page.Locator(".state-actions").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Text einfügen", Exact = true });
+        await Assertions.Expect(next).ToBeVisibleAsync();
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} without material at 320 px");
+
+        await next.PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/themen(\\?.*)?$"));
     }
 
     private static async Task AssertNoSidewaysScrollAsync(IPage page)

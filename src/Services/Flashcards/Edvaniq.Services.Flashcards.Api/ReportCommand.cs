@@ -6,7 +6,7 @@ using Edvaniq.Services.Flashcards.Infrastructure;
 
 namespace Edvaniq.Services.Flashcards.Api;
 
-// reports list|done <id>, run by the operator on the server, never prints whose card it is (#477)
+// The operator's reports command, never prints whose card it is (#477)
 // Text only of generated cards the user never changed
 internal static partial class ReportCommand
 {
@@ -14,6 +14,8 @@ internal static partial class ReportCommand
     public const int Failed = 1;
     public const int Invalid = 2;
     public const int Refused = 3;
+
+    private const string NoReport = "no open report";
 
     public static bool Matches(string[] args) => args is ["reports", ..];
 
@@ -23,9 +25,9 @@ internal static partial class ReportCommand
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
     {
         var id = Guid.Empty;
-        if (args is not ["reports", "list"] && !(args is ["reports", "done", var text] && Guid.TryParse(text, out id)))
+        if (args is not ["reports", "list"] && !(args is ["reports", "release" or "delete", var card] && Guid.TryParse(card, out id)))
         {
-            await error.WriteLineAsync("Usage: reports list or reports done <id>, the id of the card as a GUID.");
+            await error.WriteLineAsync("Usage: reports list, reports release <id> or reports delete <id>, the id of the card as a GUID.");
             return Invalid;
         }
 
@@ -39,14 +41,11 @@ internal static partial class ReportCommand
                 return Ok;
             }
 
-            if (await reports.HandleAsync(id, CancellationToken.None))
-            {
-                await output.WriteLineAsync($"done {id:D}");
-                return Ok;
-            }
-
-            await error.WriteLineAsync($"no open report {id:D}");
-            return Refused;
+            var (done, text) = args[1] == "release"
+                ? Said(await reports.ReleaseAsync(id, CancellationToken.None))
+                : Said(await reports.DeleteAsync(id, CancellationToken.None));
+            await (done ? output : error).WriteLineAsync($"{text} {id:D}");
+            return done ? Ok : Refused;
         }
         catch (Exception exception)
         {
@@ -55,6 +54,20 @@ internal static partial class ReportCommand
             return Failed;
         }
     }
+
+    private static (bool Done, string Text) Said(ReleaseResult result) => result switch
+    {
+        ReleaseResult.Released => (true, "released"),
+        ReleaseResult.SentAgain => (true, "already released, sent again"),
+        _ => (false, NoReport),
+    };
+
+    private static (bool Done, string Text) Said(DeleteResult result) => result switch
+    {
+        DeleteResult.Deleted => (true, "deleted"),
+        DeleteResult.WrittenByUser => (false, "written by the user, it can only be released:"),
+        _ => (false, NoReport),
+    };
 
     private static async Task ListAsync(IReports reports, TextWriter output)
     {

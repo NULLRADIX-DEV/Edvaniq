@@ -32,7 +32,7 @@
         {
             @Tools
             <p class="topic-summary"><SummaryLink TopicId="TopicId" Name="@Name" /></p>
-            <p class="topic-cards"><CardsLink TopicId="TopicId" Name="@Name" /></p>
+            <p class="topic-cards"><CardsLink TopicId="TopicId" Name="@Name" /> <LearnCardsLink TopicId="TopicId" Name="@Name" /></p>
         }
 
         @if (details?.Result == CallResult.Failed)

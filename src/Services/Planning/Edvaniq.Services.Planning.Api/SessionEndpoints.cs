@@ -156,6 +156,7 @@ internal sealed record SessionResponse(
     string Outcome,
     int ActiveSeconds,
     bool Bonus,
+    ReviewResponse? Review,
     bool? TopicRemoved = null)
 {
     public static SessionResponse From(Session session, bool existing) =>
@@ -179,7 +180,8 @@ internal sealed record SessionResponse(
                 _ => "running",
             },
             session.ActiveSeconds,
-            session.IsBonus);
+            session.IsBonus,
+            session.Review is { } review ? ReviewResponse.From(review) : null);
 
     private static string NameOf(SessionStepKind kind) => kind switch
     {
@@ -190,6 +192,25 @@ internal sealed record SessionResponse(
 }
 
 internal sealed record StepResponse(string Kind, bool Empty, int? Questions);
+
+// Cards null: no cards in it. Missing: sources that gave no answer at the start
+internal sealed record ReviewResponse(
+    ReviewCardsResponse? Cards, IReadOnlyList<Guid> QuestionIds, IReadOnlyList<RefreshResponse> Refresh, IReadOnlyList<string> Missing)
+{
+    private static readonly (ReviewSources Source, string Name)[] Names =
+        [(ReviewSources.Cards, "cards"), (ReviewSources.Mistakes, "mistakes"), (ReviewSources.Decayed, "decayed")];
+
+    public static ReviewResponse From(Review review) =>
+        new(
+            review.CardLimit > 0 ? new ReviewCardsResponse(review.CardLimit, review.CardTopicIds) : null,
+            review.QuestionIds,
+            [.. review.Refresh.Select(topic => new RefreshResponse(topic.TopicId, topic.Count))],
+            [.. Names.Where(entry => review.Missing.HasFlag(entry.Source)).Select(entry => entry.Name)]);
+}
+
+internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds);
+
+internal sealed record RefreshResponse(Guid TopicId, int Count);
 
 // Outcome as in SessionResponse. Answered, Correct, Wrong: the answers on the block up to this session, a shown solution
 // counts as wrong. Complete: LearningEngine has every one of them and the introduction, only then Topics names the

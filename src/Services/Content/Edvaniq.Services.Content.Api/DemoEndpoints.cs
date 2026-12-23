@@ -3,15 +3,10 @@ using Edvaniq.Services.Content.Application;
 
 namespace Edvaniq.Services.Content.Api;
 
-// The demo learning goal (#411). The client asks GET /demo first. Without a demo it creates a learning goal in Planning
-// itself (POST /planning/learning-goals, Content gives Planning no orders, rule 4) and hands its id to POST /demo, which
-// pastes the demo material into it. The worker analyzes it like any document, from the answers that ship with it, no
-// AI is asked. One demo per user: POST with a demo there gives it back. DELETE takes the demo documents with everything
-// made of them, the learning goal stays with Planning until it can be deleted (#519). POST /demo/reset does both in the
-// goal the demo has.
+// The client makes the goal in Planning first, rule 4 keeps Content from doing it
 internal static class DemoEndpoints
 {
-    public const string NotAllowed = "Das Demo-Lernziel ist für dieses Konto nicht freigeschaltet.";
+    public const string ResetNotAllowed = "Das Zurücksetzen des Demo-Lernziels ist für dieses Konto nicht freigeschaltet.";
 
     public const string Unavailable = "Das Demo-Lernziel ließ sich gerade nicht anlegen. Versuch es gleich noch einmal.";
 
@@ -26,34 +21,28 @@ internal static class DemoEndpoints
             DemoRequest request,
             IDemo demo,
             ILearningGoals goals,
-            ITestDoubleCaller caller,
-            ICurrentUser user,
-            IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            if (!MayUse(caller, user, configuration))
-            {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotAllowed);
-            }
-
-            if (await demo.FindAsync(cancellationToken) is { } existing)
-            {
-                return Results.Ok(DemoResponse.From(existing));
-            }
-
-            if (request.LearningGoalId is not { } id)
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["learningGoalId"] = ["Es fehlt das Lernziel."] });
-            }
-
             try
             {
+                // Planning may have deleted its goal already, the demo goes a bit later
+                var existing = await demo.FindAsync(cancellationToken);
+                if (existing is { Documents.Count: > 0 } && await goals.FindAsync(existing.LearningGoalId, cancellationToken) is not null)
+                {
+                    return Results.Ok(DemoResponse.From(existing));
+                }
+
+                if (request.LearningGoalId is not { } id)
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["learningGoalId"] = ["Es fehlt das Lernziel."] });
+                }
+
                 if (await goals.FindAsync(id, cancellationToken) is not { } goal)
                 {
                     return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: FileUploadEndpoint.GoalNotFound);
                 }
 
-                var (created, made) = await demo.CreateAsync(goal, cancellationToken);
+                var (created, made) = await demo.CreateAsync(goal, existing, cancellationToken);
                 return created ? Results.Created("/demo", DemoResponse.From(made)) : Results.Ok(DemoResponse.From(made));
             }
             catch (LearningGoalDeletedException)
@@ -66,11 +55,8 @@ internal static class DemoEndpoints
             }
         });
 
-        demo.MapDelete("/", async (
-            IDemo demo, ITestDoubleCaller caller, ICurrentUser user, IConfiguration configuration, CancellationToken cancellationToken) =>
-            !MayUse(caller, user, configuration) ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotAllowed)
-            : await demo.DeleteAsync(cancellationToken) ? Results.NoContent()
-            : Results.NotFound());
+        demo.MapDelete("/", async (IDemo demo, CancellationToken cancellationToken) =>
+            await demo.DeleteAsync(cancellationToken) ? Results.NoContent() : Results.NotFound());
 
         // #412: the same goal again, so the plan Planning keeps for it starts over with the new topics.
         demo.MapPost("/reset", async (
@@ -81,9 +67,9 @@ internal static class DemoEndpoints
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            if (!MayUse(caller, user, configuration))
+            if (!MayReset(caller, user, configuration))
             {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: NotAllowed);
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: ResetNotAllowed);
             }
 
             if (await demo.FindAsync(cancellationToken) is not { } existing)
@@ -113,16 +99,20 @@ internal static class DemoEndpoints
         return app;
     }
 
-    // Until accounts get the right to it as a setting of their own: test accounts and the accounts the operator names
-    // under Demo:Accounts (#414). For creating and for resetting alike.
-    private static bool MayUse(ITestDoubleCaller caller, ICurrentUser user, IConfiguration configuration) =>
+    // Only for presentations, everybody else deletes the demo and makes a new one
+    private static bool MayReset(ITestDoubleCaller caller, ICurrentUser user, IConfiguration configuration) =>
         caller.UsesTestDouble || (configuration.GetSection("Demo:Accounts").Get<string[]>() ?? []).Contains(user.Id, StringComparer.Ordinal);
 }
 
 internal sealed record DemoRequest(Guid? LearningGoalId);
 
-// The goal of the demo and its documents in the order of the material, as GET /documents/{id} has them.
-internal sealed record DemoResponse(Guid LearningGoalId, IReadOnlyList<DocumentResponse> Documents)
+// The documents come in the order of the material
+internal sealed record DemoResponse(Guid LearningGoalId, IReadOnlyList<DocumentResponse> Documents, DemoMaterialResponse Material)
 {
-    public static DemoResponse From(DemoState demo) => new(demo.LearningGoalId, [.. demo.Documents.Select(DocumentResponse.From)]);
+    public static DemoResponse From(DemoState demo) => new(
+        demo.LearningGoalId,
+        [.. demo.Documents.Select(DocumentResponse.From)],
+        new DemoMaterialResponse(DemoMaterial.Author, DemoMaterial.License));
 }
+
+internal sealed record DemoMaterialResponse(string Author, string License);

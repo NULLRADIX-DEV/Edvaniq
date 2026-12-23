@@ -332,6 +332,45 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("Pings");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Review", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("CardLimit")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CardTopicIds")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Missing")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("QuestionIds")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Refresh")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.HasKey("SessionId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("Reviews");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -437,6 +476,15 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Review", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Planning.Domain.Session", null)
+                        .WithOne("Review")
+                        .HasForeignKey("Edvaniq.Services.Planning.Domain.Review", "SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Session", b =>
                 {
                     b.HasOne("Edvaniq.Services.Planning.Domain.LearningGoal", null)
@@ -444,6 +492,11 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .HasForeignKey("LearningGoalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Session", b =>
+                {
+                    b.Navigation("Review");
                 });
 #pragma warning restore 612, 618
         }

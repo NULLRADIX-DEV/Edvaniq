@@ -15,6 +15,12 @@ public interface ICards
     // A card studied both ways goes with its other direction
     Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default);
 
+    // #443: without a limit the daily budget decides how many come
+    Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default);
+
+    // The same number counts once. Rejected: it did long ago. NotFound: the card is gone.
+    Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default);
+
     // The user's own cards whose topic is gone, only the oldest come along
     Task<CallOutcome<CardsWithoutTopic>> WithoutTopicAsync(CancellationToken cancellationToken = default);
 
@@ -57,6 +63,23 @@ public enum MoveRefusal
     TopicHidden,
     Unavailable,
 }
+
+// RemainingDue are cards that stay due, too many for today
+public sealed record TodaysCards(IReadOnlyList<CardInfo> Cards, int RemainingDue);
+
+public enum CardRating
+{
+    Again,
+    Hard,
+    Good,
+    Easy,
+}
+
+// Number is the card's NextReviewNumber, ResponseTimeMs runs from showing the card to the rating
+public sealed record CardReview(Guid CardId, int Number, CardRating Rating, int ResponseTimeMs, Guid? SessionId = null);
+
+// Rating is the stored one, another tab may have been faster
+public sealed record ReviewedCard(CardRating Rating, int NextReviewNumber);
 
 public sealed record TopicCardCount(Guid TopicId, int Cards, int Suspended, int Mistakes);
 

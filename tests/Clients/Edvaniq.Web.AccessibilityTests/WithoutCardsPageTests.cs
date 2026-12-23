@@ -4,13 +4,13 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #384: Home and runner get by without cards, adapt this once they arrive in M4
+// #384: Home and runner get by without cards. Home only links to them since #443.
 public sealed class WithoutCardsPageTests(WebShell shell)
 {
     [Theory]
     [InlineData(1, "Schritt 1 von 3: Neues Thema")]
     [InlineData(3, "Schritt 1 von 2: Quiz")]
-    public async Task HomeAndSession_NeitherShowNorAskForCards(int done, string firstStep)
+    public async Task HomeAndSession_GetByWithoutCards(int done, string firstStep)
     {
         ConcurrentQueue<string> asked = [];
         ConcurrentQueue<string> failed = [];
@@ -30,7 +30,7 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         var page = shown.Page;
         var learn = page.Locator(".learn-now-button");
         await Assertions.Expect(learn).ToBeVisibleAsync();
-        await AssertNoCardsAsync(page);
+        await AssertNoCardsAsync(page, "Karten lernen");
 
         await learn.ClickAsync();
         await Assertions.Expect(page.Locator("#runner-heading")).ToHaveTextAsync(firstStep);
@@ -65,9 +65,10 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         await page.Locator(".quiz-feedback ~ .quiz-actions button").ClickAsync();
     }
 
-    private static async Task AssertNoCardsAsync(IPage page)
+    private static async Task AssertNoCardsAsync(IPage page, params string[] links)
     {
-        Assert.DoesNotContain("karte", await page.Locator("main").InnerTextAsync(), StringComparison.OrdinalIgnoreCase);
+        var lines = (await page.Locator("main").InnerTextAsync()).Split('\n', StringSplitOptions.TrimEntries);
+        Assert.Equal(links, lines.Where(line => line.Contains("karte", StringComparison.OrdinalIgnoreCase)));
         await Assertions.Expect(page.Locator(".notice-error")).ToHaveCountAsync(0);
     }
 }
