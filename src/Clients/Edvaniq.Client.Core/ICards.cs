@@ -16,5 +16,6 @@ public enum CardRefusal
     NotWrong,
     Flagged,
     TooLong,
+    Removed,
     Other,
 }

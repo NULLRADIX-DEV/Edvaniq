@@ -84,6 +84,7 @@ public sealed class SaveAsCardTests : BunitContext
     [Theory]
     [InlineData(CardRefusal.Flagged, FeedbackTexts.SaveCard.Flagged)]
     [InlineData(CardRefusal.TooLong, FeedbackTexts.SaveCard.TooLong)]
+    [InlineData(CardRefusal.Removed, FeedbackTexts.SaveCard.Removed)]
     [InlineData(CardRefusal.NotWrong, FeedbackTexts.SaveCard.Refused)]
     [InlineData(CardRefusal.Other, FeedbackTexts.SaveCard.Refused)]
     [InlineData(null, FeedbackTexts.SaveCard.Refused)]

@@ -30,6 +30,7 @@ public sealed class HttpCardsTests
     [InlineData("notWrong", CardRefusal.NotWrong)]
     [InlineData("flagged", CardRefusal.Flagged)]
     [InlineData("tooLong", CardRefusal.TooLong)]
+    [InlineData("removed", CardRefusal.Removed)]
     [InlineData("somethingNew", CardRefusal.Other)]
     public async Task Refusal_IsToldByItsCode(string code, CardRefusal refusal)
     {

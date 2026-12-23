@@ -52,6 +52,7 @@ public sealed class HttpCards(HttpClient http) : ICards
                 "notWrong" => CardRefusal.NotWrong,
                 "flagged" => CardRefusal.Flagged,
                 "tooLong" => CardRefusal.TooLong,
+                "removed" => CardRefusal.Removed,
                 _ => CardRefusal.Other,
             };
         }

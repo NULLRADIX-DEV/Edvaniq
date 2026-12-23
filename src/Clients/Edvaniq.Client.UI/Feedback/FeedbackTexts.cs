@@ -60,9 +60,11 @@ public static class FeedbackTexts
 
         public const string NotThrough = "Die Karte wurde nicht gespeichert.";
 
-        public const string Flagged = "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.";
+        public const string Flagged = "Du hast diese Frage oder ihre Karte gemeldet. Wir prüfen das noch.";
 
         public const string TooLong = "Diese Frage ist zu lang für eine Karte.";
+
+        public const string Removed = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
 
         public const string Refused = "Diese Frage lässt sich nicht als Karte speichern.";
 
@@ -72,6 +74,7 @@ public static class FeedbackTexts
         {
             CardRefusal.Flagged => Flagged,
             CardRefusal.TooLong => TooLong,
+            CardRefusal.Removed => Removed,
             _ => Refused,
         };
     }
