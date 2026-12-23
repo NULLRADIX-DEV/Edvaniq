@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure.Ai;
@@ -278,10 +279,19 @@ public sealed partial class OutlineWriter(
         }
         catch (DbUpdateConcurrencyException)
         {
+            var charge = db.ChangeTracker.Entries<GenerationCharge>().SingleOrDefault()?.Entity;
             db.ChangeTracker.Clear();
             if (await db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == outline.Id, cancellationToken))
             {
                 throw;
+            }
+
+            // Else deleting the goal in time makes every outline free
+            var hash = DeletedUser.HashOf(outline.OwnerId);
+            if (charge is not null && !await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
+            {
+                db.GenerationCharges.Add(charge);
+                await db.SaveChangesAsync(cancellationToken);
             }
 
             LogRemovedMeanwhile(outline.Id);
@@ -313,7 +323,7 @@ public sealed partial class OutlineWriter(
     [LoggerMessage(EventId = 33947, Level = LogLevel.Error, Message = "The AI refused outline {OutlineId} ({Error}), it is marked as failed")]
     private partial void LogUnavailable(Guid outlineId, string error);
 
-    [LoggerMessage(EventId = 33976, Level = LogLevel.Information, Message = "Outline {OutlineId} went with its learning goal meanwhile, nothing of it was saved")]
+    [LoggerMessage(EventId = 33976, Level = LogLevel.Information, Message = "Outline {OutlineId} went with its learning goal meanwhile, its topics were not saved")]
     private partial void LogRemovedMeanwhile(Guid outlineId);
 
     [LoggerMessage(EventId = 33974, Level = LogLevel.Information, Message = "Outline {OutlineId} is ready with the topics of outline {EarlierId}, the AI was not asked")]
