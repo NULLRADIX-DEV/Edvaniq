@@ -88,7 +88,7 @@ public class TopicsChangedHandlerTests
 
         Assert.Equal(before, store.Topics);
         Assert.Equal([(shown, false), (hidden, true)], store.Topics.Select(topic => (topic.TopicId, topic.Hidden)));
-        Assert.Empty(store.RemovedWithQuestions);
+        Assert.Empty(store.Deleted);
     }
 
     // The column keeps microseconds, so the redelivered event must not count as newer than what was stored.
