@@ -51,7 +51,21 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public async ValueTask InitializeAsync()
     {
-        Knowledge = await StartAsync<knowledge::Program, KnowledgeInfra.KnowledgeDbContext>(KnowledgeInfra.InfrastructureExtensions.DatabaseName);
+        // Asks the Planning below for deleted learning goals
+        Knowledge = await StartAsync<knowledge::Program, KnowledgeInfra.KnowledgeDbContext>(
+            KnowledgeInfra.InfrastructureExtensions.DatabaseName,
+            services =>
+            {
+                services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
+                services.AddHttpClient<KnowledgeInfra.PlanningDeletedGoals>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+            },
+            new()
+            {
+                ["services:identity-api:http:0"] = "http://identity-api",
+                ["services:planning-api:http:0"] = "http://planning-api",
+                ["InternalToken:ClientSecret"] = IdentityStub.ClientSecret,
+            });
         // Planning asks the LearningEngine and the Assessment below for the mastery and the ready question pools, with
         // the token of the user whose plan it is. Those hosts start later, so the handlers are only made on the first
         // call. Without the pools a plan waited for the resilience timeouts of an address that isn't there (#378).
@@ -101,14 +115,20 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<Edvaniq.Services.Content.Application.ILearningGoals, ContentInfra.PlanningLearningGoals>()
                     .ConfigurePrimaryHttpMessageHandler(() => planningHost.Server.CreateHandler());
 
+                services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
+                services.AddHttpClient<ContentInfra.PlanningDeletedGoals>()
+                    .ConfigurePrimaryHttpMessageHandler(() => planningHost.Server.CreateHandler());
+
                 // The sections of a topic for its summary, from the Knowledge above with the user's token.
                 services.AddHttpClient<Edvaniq.Services.Content.Application.ITopicMaterial, ContentInfra.KnowledgeTopicMaterial>()
                     .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
             },
             new()
             {
+                ["services:identity-api:http:0"] = "http://identity-api",
                 ["services:planning-api:http:0"] = "http://planning-api",
                 ["services:knowledge-api:http:0"] = "http://knowledge-api",
+                ["InternalToken:ClientSecret"] = IdentityStub.ClientSecret,
                 ["FileStorage:Directory"] = Path.Combine(Path.GetTempPath(), "edvaniq-flow-files", Guid.NewGuid().ToString("N")),
             });
         Planning = planningHost;
