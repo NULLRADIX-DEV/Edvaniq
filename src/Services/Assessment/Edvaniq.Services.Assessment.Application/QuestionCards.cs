@@ -7,7 +7,7 @@ public sealed class QuestionCards(IAttempts attempts, IFlaggedQuestions question
 {
     public async Task<CardContent> SaveAsync(Guid attemptId, CancellationToken cancellationToken)
     {
-        if (await attempts.FindAsync(attemptId, cancellationToken) is not { } attempt)
+        if (await attempts.FindAsync(attemptId, cancellationToken) is not { Placement: false } attempt)
         {
             return new(CardContentOutcome.NotFound);
         }
