@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UI.Feedback;
@@ -43,6 +45,108 @@ public static class FeedbackTexts
         public const string Revealed = "Hier ist die Lösung.";
 
         public const string RevealedHint = "Schau dir die Erklärung in Ruhe an, so bleibt sie hängen.";
+    }
+
+    // Keeping a question as a flashcard, below its solution
+    public static class SaveCard
+    {
+        public const string Button = "Als Karte speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Saved = "Als Karte gespeichert";
+
+        public const string Done = "Die Frage ist jetzt eine Karte. Du findest sie unter „Karten“.";
+
+        public const string AlreadySaved = "Zu dieser Frage hast du schon eine Karte.";
+
+        public const string NotThrough = "Die Karte wurde nicht gespeichert.";
+
+        public const string Flagged = "Du hast diese Frage oder ihre Karte gemeldet. Wir prüfen das noch.";
+
+        public const string TooLong = "Diese Frage ist zu lang für eine Karte.";
+
+        public const string Removed = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
+
+        public const string Refused = "Diese Frage lässt sich nicht als Karte speichern.";
+
+        public const string SignedOut = "Die Karte ist nicht gespeichert, weil deine Anmeldung abgelaufen ist.";
+
+        public static string RefusalOf(CardRefusal? refusal) => refusal switch
+        {
+            CardRefusal.Flagged => Flagged,
+            CardRefusal.TooLong => TooLong,
+            CardRefusal.Removed => Removed,
+            _ => Refused,
+        };
+    }
+
+    // The cards by topic
+    public static class CardList
+    {
+        public const string Heading = "Karten";
+
+        public const string Intro = "Hier stehen deine Karteikarten, nach Themen sortiert.";
+
+        public const string OriginLabel = "Herkunft";
+
+        public const string AllOrigins = "Alle Karten";
+
+        public const string OnlyFromQuestions = "Aus Fragen gespeichert";
+
+        public const string OneCard = "1 Karte";
+
+        public const string Cards = "{0} Karten";
+
+        public const string SuspendedCount = "{0} ausgesetzt";
+
+        public const string Active = "Aktiv";
+
+        public const string Suspended = "Ausgesetzt";
+
+        public const string Own = "Eigene Karte";
+
+        public const string FromQuestion = "Aus einer Frage";
+
+        public const string Changed = "Von dir geändert";
+
+        public const string More = "Weitere Karten laden";
+
+        public const string TopicHidden = "Dieses Thema ist ausgeblendet. Seine Karten pausieren, bis du es wieder einblendest.";
+
+        public const string Link = "Karten ansehen";
+
+        public const string Empty = "Du hast noch keine Karten.";
+
+        public const string EmptyHint =
+            "Karten entstehen aus deinem Material. Eine Frage, die diesmal nicht richtig war, kannst du nach der Antwort als Karte speichern.";
+
+        public const string ToTopics = "Zu den Themen";
+
+        // Cards are there, but their topics are gone
+        public const string NoneInTopics = "Zu deinen Themen gibt es gerade keine Karten.";
+
+        public const string GoalEmpty = "Zu diesem Lernziel gibt es noch keine Karten.";
+
+        public const string GoalEmptyHint = "Füge Material hinzu oder wähl ein anderes Lernziel.";
+
+        public const string AddMaterial = "Material hinzufügen";
+
+        public const string NoneFromQuestions = "Hier gibt es keine Karten, die du aus Fragen gespeichert hast.";
+
+        public const string ShowAll = "Alle Karten anzeigen";
+
+        public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
+
+        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+
+        public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";
+
+        public static string Count(int cards, int suspended)
+        {
+            var count = cards == 1 ? OneCard : string.Format(CultureInfo.InvariantCulture, Cards, cards);
+            return suspended == 0 ? count : $"{count}, {string.Format(CultureInfo.InvariantCulture, SuspendedCount, suspended)}";
+        }
     }
 
     // Label, hint and source at every question and summary (#351).
@@ -206,6 +310,75 @@ public static class FeedbackTexts
         public const string AddMaterial = "Material hinzufügen";
 
         public const string BackToTopics = "Zurück zu den Themen";
+    }
+
+    // What a card says besides its own text
+    public static class Card
+    {
+        public const string Answer = "Antwort";
+
+        public const string Explanation = "Erklärung";
+    }
+
+    // #475: reporting a question, a summary or a card
+    public static class Report
+    {
+        public const string Open = "Melden";
+
+        public const string OpenQuestion = "Frage melden";
+
+        public const string OpenSummary = "Zusammenfassung melden";
+
+        public const string OpenCard = "Karte melden";
+
+        public const string AskQuestion = "Was stimmt mit dieser Frage nicht?";
+
+        public const string AskSummary = "Was stimmt mit dieser Zusammenfassung nicht?";
+
+        public const string AskCard = "Was stimmt mit dieser Karte nicht?";
+
+        public const string Consequence = "Wir prüfen sie. Bis dahin blenden wir sie aus. Du kannst das nicht zurücknehmen.";
+
+        public const string ConsequenceBoth =
+            "Wir prüfen sie. Bis dahin blenden wir sie aus, auch die Gegenrichtung. Du kannst das nicht zurücknehmen.";
+
+        public const string Wrong = "Inhalt stimmt nicht";
+
+        public const string Inappropriate = "Inhalt ist unangemessen";
+
+        public const string WithoutReason = "Ohne Grund melden";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Sending = "Wird gemeldet …";
+
+        public const string NotThrough = "Deine Meldung ist nicht angekommen.";
+
+        public const string NotThroughHint = "Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string QuestionDone = "Du hast diese Frage gemeldet.";
+
+        public const string QuestionDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string QuestionGone = "Diese Frage gibt es nicht mehr.";
+
+        public const string SummaryGone = "Diese Zusammenfassung gibt es nicht mehr.";
+
+        public const string CardDone = "Du hast diese Karte gemeldet.";
+
+        public const string CardDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string CardGone = "Diese Karte gibt es nicht mehr.";
+
+        public const string QuizEmpty = "In diesem Quiz ist keine Frage mehr übrig.";
+
+        public const string QuizEmptyHint = "Du hast die offenen Fragen gemeldet. Es geht trotzdem weiter.";
+
+        public const string ChecksEmpty = "Es ist keine Checkfrage mehr übrig.";
+
+        public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
+
+        public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
     }
 
     // Hints on the practice page around the question.
@@ -519,6 +692,38 @@ public static class FeedbackTexts
             DocumentStatus.Ready => "Bereit",
             _ => "Fehlgeschlagen",
         };
+
+        public const string Delete = "Löschen";
+
+        public static string DeleteQuestion(string title) => $"„{title}“ löschen?";
+
+        public const string WhatGoes = "Das wird mit gelöscht:";
+
+        public static readonly IReadOnlyList<string> Goes =
+        [
+            "Themen, zu denen du kein anderes Material hast",
+            "die Fragen und Karteikarten aus diesem Material",
+            "Zusammenfassungen, die dieses Material nutzen",
+        ];
+
+        public const string Progress =
+            "Bleibt ein Thema, bleibt auch dein Lernstand dazu. Fällt ein Thema weg, ist auch dein Lernstand dazu verloren. " +
+            "Fügst du das Material später wieder hinzu, fängst du dort von vorn an.";
+
+        public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public const string ConfirmDelete = "Endgültig löschen";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Cancel = "Abbrechen";
+
+        public static string Deleted(string title) => $"„{title}“ ist gelöscht. Deine Themen werden gleich aktualisiert.";
+
+        public static string StillThere(string title) => $"„{title}“ ist noch da. Das Löschen hat nicht geklappt.";
+
+        public const string DeleteUnclear =
+            "Wir haben keine Antwort bekommen. Vielleicht ist das Material schon gelöscht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
     }
 
     public static class Session
@@ -601,6 +806,29 @@ public static class FeedbackTexts
         public const string StepProgress = "Du beantwortest Fragen und siehst, wie gut du jedes Thema schon kannst.";
 
         public const string CheckAi = "Vergleiche die Inhalte im Zweifel mit deinen Unterlagen.";
+
+        public const string FaqHeading = "Häufige Fragen";
+
+        public const string FaqAi = "Stimmt alles, was die KI schreibt?";
+
+        public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
+
+        public const string FaqData = "Was passiert mit meinen Daten?";
+
+        public const string FaqDataAnswer = "Edvaniq speichert dein Material und deine Antworten in deinem Konto. Den Text aus deinem Material wertet ein externer KI-Dienst aus. Werbung und Tracker gibt es nicht. Dein Konto kannst du in den Einstellungen selbst löschen.";
+
+        public const string FaqDataLink = "Zum Datenschutzhinweis";
+
+        public const string FaqMaterial = "Welches Material kann ich nutzen?";
+
+        public const string FaqMaterialAnswer = "Du kannst Text einfügen oder eine Datei mit .pdf, .docx, .txt oder .md hochladen. Nimm nur Material, das von dir ist oder das du nutzen darfst, und keins mit Daten anderer Personen. Du kannst es später wieder löschen.";
+
+        public const string FaqContact = "Wie erreiche ich euch?";
+
+        // #496 brings the address for this answer
+        public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
+
+        public const string FaqContactLink = "Zum Impressum";
 
         public const string AccessHeading = "Zugang";
 
@@ -845,13 +1073,17 @@ public static class FeedbackTexts
 
         public const string SummaryLabel = "Heute";
 
-        // The countdown to the exam of the goal in the plan. {0} is the days, {1} the date.
-        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung am {1}";
+        // The countdown to the next exam. {0} is the days, {1} the date, {2} the learning goal.
+        public const string ExamInDays = "Noch {0} Tage bis zur Prüfung „{2}“ am {1}";
 
-        // {0} is the date.
-        public const string ExamTomorrow = "Morgen ist die Prüfung, am {0}";
+        // {0} is the date, {1} the learning goal.
+        public const string ExamTomorrow = "Morgen ist die Prüfung „{1}“, am {0}";
 
-        public const string ExamToday = "Heute ist die Prüfung";
+        // {0} is the learning goal.
+        public const string ExamToday = "Heute ist die Prüfung „{0}“";
+
+        // Only for screen readers, in front of a block's learning goal.
+        public const string GoalLabel = "Lernziel:";
 
         // A block whose topic Knowledge doesn't name (yet).
         public const string UnnamedTopic = "Thema ohne Namen";
@@ -879,6 +1111,17 @@ public static class FeedbackTexts
         public const string AllMasteredHint = "Deine Themen sitzen gerade. Mit einem neuen Text kommen neue Themen dazu.";
 
         public const string AllMasteredLink = "Neuen Text einfügen";
+
+        public const string ExamDay = "Heute ist deine Prüfung.";
+
+        public const string ExamDayHint = "Deshalb steht heute nichts im Plan. Viel Erfolg!";
+
+        public const string ExamOver = "Der Prüfungstermin ist vorbei.";
+
+        public const string ExamOverHint =
+            "Dafür ist nichts mehr geplant. Ändere den Termin oder leg ein neues Lernziel an, wenn du weiterlernen willst.";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
 
         // No blocks, for a reason this client doesn't know yet.
         public const string Nothing = "Für heute ist nichts geplant.";
@@ -921,7 +1164,7 @@ public static class FeedbackTexts
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
         // Followed by the names of the topics.
-        public const string Shortened = "Diese Woche reicht die Zeit nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
+        public const string Shortened = "Die Zeit reicht gerade nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
@@ -1047,9 +1290,6 @@ public static class FeedbackTexts
         public const string MaterialSkip = "Überspringen";
 
         public const string ToTopics = "Weiter zu deinen Themen";
-
-        // Only goals after the first: plan, sessions and texts stay with the first one for now.
-        public const string NotFirst = "Dein Plan richtet sich vorerst nach deinem ersten Lernziel.";
 
         public const string SaveFailed = "Dein Lernziel ließ sich gerade nicht speichern.";
 
@@ -1242,11 +1482,57 @@ public static class FeedbackTexts
         public const string MaterialLater =
             "Material kannst du jederzeit nachholen: über „Material und Themen“ an deinem Lernziel.";
 
+        // The goal's name follows for screen readers.
+        public const string Edit = "Bearbeiten";
+
         // {0} is the exam type, {1} the date.
         public const string ExamOn = "{0} am {1}";
 
         // {0} is the exam type.
         public const string ExamWithoutDate = "{0}, noch ohne Termin";
+    }
+
+    // Changing a goal (#517), its fields are named as in Goal.
+    public static class GoalEdit
+    {
+        public const string Heading = "Lernziel bearbeiten";
+
+        public const string LevelNote = "Eine Änderung gilt für Material, das danach analysiert wird.";
+
+        public const string TopicsHint = "Im Themenverzeichnis kannst du Themen hinzufügen, umbenennen und ausblenden.";
+
+        public const string ToTopics = "Zum Themenverzeichnis";
+
+        public const string LoadFailed = "Dein Lernziel ließ sich gerade nicht laden.";
+
+        public const string Saved = "Deine Änderungen sind gespeichert.";
+
+        public const string SavedHint = "Dein Plan richtet sich ab jetzt danach.";
+
+        public const string ToPlan = "Zu deinem Plan";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
+
+        public const string Gone = "Dieses Lernziel gibt es nicht mehr.";
+
+        public const string Changed = "Dieses Lernziel wurde inzwischen woanders geändert.";
+
+        public const string ChangedHint =
+            "Deine Änderungen sind nicht gespeichert. Lade den neuen Stand und trag sie dort noch einmal ein.";
+
+        public const string Reload = "Neuen Stand laden";
+
+        public const string LeaveQuestion = "Änderungen verwerfen?";
+
+        public const string LeaveHint = "Du hast Änderungen, die noch nicht gespeichert sind.";
+
+        public const string Stay = "Weiter bearbeiten";
+
+        public const string Discard = "Verwerfen";
+
+        public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
     }
 
     // The topic directory (#294).

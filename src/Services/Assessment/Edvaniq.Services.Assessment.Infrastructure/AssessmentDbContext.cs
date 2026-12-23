@@ -39,6 +39,8 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
 
     public DbSet<DeletedDocument> DeletedDocuments => Set<DeletedDocument>();
 
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
     // Own questions allowed to be asked at all, also counted in the pools. A flagged one is paused.
     public IQueryable<Question> PlayableQuestions => Questions.Where(question => question.FlaggedAt == null);
 
@@ -96,10 +98,11 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         // The retention finds the old ones by these (#962).
         attempt.HasIndex(entry => entry.AskedAt);
 
-        // One quiz per user and block (#393), so two first calls at once leave one. Its attempts go with it.
+        // Two first calls at once leave one of each kind. Its attempts go with it.
         var quiz = modelBuilder.Entity<BlockQuiz>();
         quiz.Property(entry => entry.Id).ValueGeneratedNever();
-        quiz.HasIndex(entry => new { entry.OwnerId, entry.BlockId }).IsUnique();
+        quiz.Property(entry => entry.Kind).HasConversion<string>().HasMaxLength(16);
+        quiz.HasIndex(entry => new { entry.OwnerId, entry.BlockId, entry.Kind }).IsUnique();
         quiz.HasIndex(entry => entry.CreatedAt);
         attempt.HasOne<BlockQuiz>().WithMany().HasForeignKey(entry => entry.QuizId).OnDelete(DeleteBehavior.Cascade);
 
@@ -116,6 +119,12 @@ public sealed class AssessmentDbContext(DbContextOptions<AssessmentDbContext> op
         var deleted = modelBuilder.Entity<DeletedDocument>();
         deleted.HasKey(item => new { item.OwnerId, item.DocumentId });
         deleted.Property(item => item.DocumentId).ValueGeneratedNever();
+
+        var decision = modelBuilder.Entity<ReportDecision>();
+        decision.Property(entry => entry.Id).ValueGeneratedNever();
+        decision.Property(entry => entry.Verdict).HasConversion<string>().HasMaxLength(16);
+        decision.Property(entry => entry.Reason).HasConversion<string>().HasMaxLength(16);
+        decision.HasIndex(entry => entry.ItemId);
     }
 }
 

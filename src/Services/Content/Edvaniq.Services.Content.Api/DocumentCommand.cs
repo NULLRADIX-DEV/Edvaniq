@@ -88,7 +88,7 @@ internal static partial class DocumentCommand
     private static Task<bool> DeleteAsAsync(IServiceProvider scope, string owner, Guid id)
     {
         scope.GetRequiredService<OperatorUser>().ActAs(owner);
-        return scope.GetRequiredService<IDocuments>().DeleteAsync(id, CancellationToken.None);
+        return scope.GetRequiredService<IDocuments>().DeleteAsync(id, deleteOwnCards: null, CancellationToken.None);
     }
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Deleting the document failed")]

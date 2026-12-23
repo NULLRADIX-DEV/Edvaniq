@@ -56,6 +56,46 @@ public sealed class PlainTextTests
         AssertSameElements(expected.Nodes, page.Nodes);
     }
 
+    // #517: name and goal in their fields, never as markup
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void GoalEdit_ShowsMarkupAsText(string text)
+    {
+        using var plain = new BunitContext();
+        using var hostile = new BunitContext();
+        var expected = RenderGoalEdit(plain, Harmless);
+        var page = RenderGoalEdit(hostile, text);
+
+        Assert.Equal(text, page.Find("#goal-name").GetAttribute("value"));
+        Assert.Equal(text, page.Find("#goal-goal").GetAttribute("value"));
+        AssertSameElements(expected.Nodes, page.Nodes);
+    }
+
+    // #1188: goal names at the blocks and in the countdown
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void BlockGoal_ShowsMarkupAsText(string text)
+    {
+        using var context = new BunitContext();
+        var expected = RenderBlockGoal(context, Harmless);
+        var goal = RenderBlockGoal(context, text);
+
+        Assert.Equal($"Lernziel: {text}", goal.Find(".block-goal").TextContent);
+        AssertSameElements(expected.Nodes, goal.Nodes);
+    }
+
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void ExamCountdown_ShowsMarkupAsText(string text)
+    {
+        using var context = new BunitContext();
+        var expected = RenderCountdown(context, Harmless);
+        var summary = RenderCountdown(context, text);
+
+        Assert.Equal($"Heute ist die Prüfung „{text}“", summary.Find(".today-exam").TextContent);
+        AssertSameElements(expected.Nodes, summary.Nodes);
+    }
+
     // #316: topic names, AI terms and definitions and source titles in the directory
     [Theory]
     [MemberData(nameof(Payloads))]
@@ -167,6 +207,30 @@ public sealed class PlainTextTests
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return context.Render<GoalList>();
+    }
+
+    private static IRenderedComponent<GoalEdit> RenderGoalEdit(BunitContext context, string text)
+    {
+        var goals = new FakeLearningGoals();
+        goals.Loads.Enqueue(CallOutcome<LearningGoalInfo>.Ok(new LearningGoalInfo(
+            Topic, "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
+        context.Services.AddSingleton<ILearningGoals>(goals);
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
+        return context.Render<GoalEdit>(parameters => parameters.Add(page => page.Id, Topic));
+    }
+
+    private static IRenderedComponent<BlockGoal> RenderBlockGoal(BunitContext context, string text) =>
+        context.Render<BlockGoal>(parameters => parameters
+            .Add(component => component.Goals, [new PlanGoal(Topic, text)])
+            .Add(component => component.GoalId, Topic));
+
+    // no blocks, the progress ring has an svg of its own
+    private static IRenderedComponent<TodaySummary> RenderCountdown(BunitContext context, string text)
+    {
+        var day = new DateOnly(2026, 11, 11);
+        var plan = new TodayPlan(day, [], PlanEmpty.ExamToday, true, [], []) { Goals = [new PlanGoal(Topic, text, day, 0)] };
+        return context.Render<TodaySummary>(parameters => parameters.Add(component => component.Plan, plan));
     }
 
     // topic opened to show its terms and sources

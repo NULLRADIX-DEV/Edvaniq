@@ -164,7 +164,7 @@ public sealed class SessionStartTests(ServiceFactory service) : IClassFixture<Se
         {
             db.LearningGoals.Add(LearningGoal.CreateDefault(alice, DateTime.UtcNow));
             db.DoneBlocks.Add(DoneBlock.Create(
-                block.Id, alice, plan.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, KindOf(block.Kind)), DateTime.UtcNow));
+                block.Id, alice, block.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, KindOf(block.Kind)), DateTime.UtcNow));
             return db.SaveChanges();
         });
 
@@ -268,9 +268,9 @@ public sealed class SessionStartTests(ServiceFactory service) : IClassFixture<Se
         return action(scope.ServiceProvider.GetRequiredService<PlanningDbContext>());
     }
 
-    private sealed record Plan(DateOnly StudyDay, Guid LearningGoalId, List<PlannedBlock> Blocks);
+    private sealed record Plan(DateOnly StudyDay, List<PlannedBlock> Blocks);
 
-    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
 
     private sealed record Session(
         Guid Id, Guid BlockId, Guid TopicId, string Kind, int Minutes, DateOnly StudyDay, Guid LearningGoalId, DateTime StartedAt, DateTime? EndedAt, bool Existing);

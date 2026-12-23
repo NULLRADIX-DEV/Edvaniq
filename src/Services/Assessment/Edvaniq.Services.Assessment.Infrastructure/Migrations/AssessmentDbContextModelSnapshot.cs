@@ -180,6 +180,11 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -198,7 +203,7 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
-                    b.HasIndex("OwnerId", "BlockId")
+                    b.HasIndex("OwnerId", "BlockId", "Kind")
                         .IsUnique();
 
                     b.ToTable("BlockQuizzes");
@@ -335,6 +340,44 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.HasIndex("OwnerId", "DocumentId", "TopicPosition");
 
                     b.ToTable("Questions");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Assessment.Domain.ReportDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("FlaggedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Verdict")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("ReportDecisions");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Assessment.Domain.TopicsSnapshot", b =>

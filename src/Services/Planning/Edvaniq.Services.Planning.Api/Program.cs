@@ -43,6 +43,7 @@ app.UseAuthorization();
 
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
+app.MapDeletedUserStatus();
 app.MapPingEndpoints();
 app.MapLearningGoalEndpoints();
 app.MapDailyBudgetEndpoints();

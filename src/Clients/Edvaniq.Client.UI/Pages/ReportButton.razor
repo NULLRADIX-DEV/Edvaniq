@@ -1,0 +1,160 @@
+@using Microsoft.JSInterop
+
+@* #475: reports AI content in two clicks, there is no way back and only the first reason counts *@
+@if (!open)
+{
+    <button type="button" class="report-open" aria-label="@OpenLabel" @ref="openButton" @onclick="Open">@FeedbackTexts.Report.Open</button>
+}
+else
+{
+    <div class="report" role="group" aria-labelledby="@headingId">
+        <p class="report-heading" id="@headingId" tabindex="-1" @ref="heading">@Heading</p>
+        <p>@(BothDirections ? FeedbackTexts.Report.ConsequenceBoth : FeedbackTexts.Report.Consequence)</p>
+        <div role="alert">
+            @if (failure is { Result: CallResult.Limited })
+            {
+                <Notice Kind="NoticeKind.Warning" class="report-limited">
+                    @foreach (var message in FeedbackTexts.Limit.Or(failure.Messages))
+                    {
+                        <p>@message</p>
+                    }
+                </Notice>
+            }
+            else if (failure is not null)
+            {
+                <ConnectionProblem Title="@FeedbackTexts.Report.NotThrough" Problem="@failure.Problem">
+                    <p>@FeedbackTexts.Report.NotThroughHint</p>
+                </ConnectionProblem>
+            }
+        </div>
+        <div class="report-ways">
+            @foreach (var (way, reason, text) in Ways)
+            {
+                <button type="button" class="report-way" data-report="@way" @key="way" @onclick="() => SendAsync(way, reason)">
+                    @(sending == way ? FeedbackTexts.Report.Sending : text)
+                </button>
+            }
+            @if (sending is null)
+            {
+                <button type="button" class="report-cancel" @onclick="Cancel">@FeedbackTexts.Report.Cancel</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Way, ReportReason? Reason, string Text)[] Ways =
+    [
+        ("wrong", ReportReason.Wrong, FeedbackTexts.Report.Wrong),
+        ("inappropriate", ReportReason.Inappropriate, FeedbackTexts.Report.Inappropriate),
+        ("none", null, FeedbackTexts.Report.WithoutReason),
+    ];
+
+    [Parameter, EditorRequired]
+    public ReportKind Kind { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<ReportReason?, Task<CallOutcome<bool>>> Send { get; set; } = default!;
+
+    // A card with a PairId, its other direction pauses too
+    [Parameter]
+    public bool BothDirections { get; set; }
+
+    // Ok, or NotFound for content that is gone. The caller takes it away and moves the focus.
+    [Parameter]
+    public EventCallback<CallResult> OnReported { get; set; }
+
+    private readonly string headingId = $"report-{Guid.NewGuid():N}";
+    private bool open;
+
+    // The way pressed while its call runs. A disabled button would lose the focus.
+    private string? sending;
+    private CallOutcome<bool>? failure;
+    private bool focusHeading;
+    private bool focusOpen;
+    private ElementReference heading;
+    private ElementReference openButton;
+
+    private string OpenLabel => Kind switch
+    {
+        ReportKind.Summary => FeedbackTexts.Report.OpenSummary,
+        ReportKind.Card => FeedbackTexts.Report.OpenCard,
+        _ => FeedbackTexts.Report.OpenQuestion,
+    };
+
+    private string Heading => Kind switch
+    {
+        ReportKind.Summary => FeedbackTexts.Report.AskSummary,
+        ReportKind.Card => FeedbackTexts.Report.AskCard,
+        _ => FeedbackTexts.Report.AskQuestion,
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusHeading ? heading : focusOpen ? openButton : (ElementReference?)null;
+        focusHeading = focusOpen = false;
+        if (target is not { } element)
+        {
+            return;
+        }
+
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private void Open()
+    {
+        open = focusHeading = true;
+        failure = null;
+    }
+
+    private void Cancel()
+    {
+        open = false;
+        focusOpen = true;
+    }
+
+    private async Task SendAsync(string way, ReportReason? reason)
+    {
+        if (sending is not null)
+        {
+            return;
+        }
+
+        sending = way;
+        failure = null;
+        CallOutcome<bool> outcome;
+        try
+        {
+            outcome = await Send(reason);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            sending = null;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok or CallResult.NotFound:
+                open = false;
+                await OnReported.InvokeAsync(outcome.Result);
+                break;
+            case CallResult.SignedOut:
+                // The shell says so and leads to the login.
+                break;
+            default:
+                failure = outcome;
+                break;
+        }
+    }
+}

@@ -20,9 +20,9 @@ public sealed class GoalListPageTests(WebShell shell)
         await Assertions.Expect(cards.Nth(0)).ToContainTextAsync("Klausur am 1. März 2027");
         await Assertions.Expect(cards.Nth(1)).ToContainTextAsync("Freies Lernen");
 
-        // Material and, since #294, the topic directory.
+        // Material, topic directory (#294) and editing (#517).
         var links = cards.Nth(0).GetByRole(AriaRole.Link);
-        await Assertions.Expect(links).ToHaveCountAsync(2);
+        await Assertions.Expect(links).ToHaveCountAsync(3);
         foreach (var link in await links.AllAsync())
         {
             await AssertLargeEnoughAsync(link);

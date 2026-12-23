@@ -27,6 +27,9 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<ContentDbContext>(DatabaseName);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IDocuments, Documents>();
+        builder.Services.AddScoped<DocumentDeletion>();
+        builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddHostedService<DeletedLearningGoalSweep>();
         builder.Services.AddScoped<IDemo, Demo>();
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
         builder.Services.AddSingleton<ReportReminder>();
@@ -131,8 +134,6 @@ public static class InfrastructureExtensions
 
     // Only for the operator's command.
     public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
-
-    public static IServiceCollection AddCardResend(this IServiceCollection services) => services.AddScoped<ICardResend, CardResend>();
 
     // Without a directory neither process starts. The API writes to it, the worker only reads (FileStorage:Directory).
     private static void AddFileStore(this IServiceCollection services)

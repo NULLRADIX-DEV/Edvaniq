@@ -20,6 +20,8 @@ public sealed class TodayPlanPageTests(WebShell shell)
         await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("Wiederholen");
         await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("10 Minuten");
         await Assertions.Expect(blocks.Nth(2)).ToContainTextAsync(Material.LongWord);
+        await Assertions.Expect(blocks.Nth(1).Locator(".block-goal")).ToHaveTextAsync("Lernziel: C# lernen");
+        await Assertions.Expect(blocks.Nth(2).Locator(".block-goal")).ToHaveTextAsync($"Lernziel: Biologie-Klausur {Material.LongWord}");
         await Assertions.Expect(page.Page.Locator(".plan-mastery")).ToBeVisibleAsync();
         await Assertions.Expect(page.Page.Locator(".plan-shortened")).ToContainTextAsync(Material.LongWord);
 
@@ -28,10 +30,12 @@ public sealed class TodayPlanPageTests(WebShell shell)
     }
 
     [Theory]
-    [InlineData("noTopics", "Text einfügen", WebShell.PhoneWidth)]
-    [InlineData("questionsPending", "Zu deinen Themen", WebShell.PhoneWidth)]
-    [InlineData("allMastered", "Neuen Text einfügen", WebShell.DesktopWidth)]
-    public async Task EmptyPlan_LeadsToTheNextStep(string reason, string link, int width)
+    [InlineData("noTopics", "Text einfügen", "themen", WebShell.PhoneWidth)]
+    [InlineData("questionsPending", "Zu deinen Themen", "themen", WebShell.PhoneWidth)]
+    [InlineData("allMastered", "Neuen Text einfügen", "themen", WebShell.DesktopWidth)]
+    [InlineData("examToday", "Zu deinen Lernzielen", "lernziele", WebShell.PhoneWidth)]
+    [InlineData("examOver", "Zu deinen Lernzielen", "lernziele", WebShell.DesktopWidth)]
+    public async Task EmptyPlan_LeadsToTheNextStep(string reason, string link, string path, int width)
     {
         await using var page = await shell.OpenSignedInAsync("/", width, prepare: browser =>
             Material.AnswerPlanAsync(browser, Material.Plan(reason)));
@@ -42,7 +46,7 @@ public sealed class TodayPlanPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ with an empty plan ({reason}) at {width} px");
 
         await next.ClickAsync();
-        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/themen$"));
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/{path}$"));
     }
 
     // AC1 in the browser: back on the tab after an answer elsewhere, Home shows the new plan by itself.
@@ -76,7 +80,7 @@ public sealed class TodayPlanPageTests(WebShell shell)
             Material.AnswerPlanAsync(browser, Material.Plan(daysToExam: 110)));
 
         await Assertions.Expect(page.Page.Locator(".today-total")).ToHaveTextAsync("Heute: 45 Minuten in 3 Blöcken");
-        await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveTextAsync("Noch 110 Tage bis zur Prüfung am 1. März 2027");
+        await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveTextAsync($"Noch 110 Tage bis zur Prüfung „Biologie-Klausur {Material.LongWord}“ am 1. März 2027");
 
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ with summary and countdown at {width} px");
@@ -110,7 +114,7 @@ public sealed class TodayPlanPageTests(WebShell shell)
 
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Erneut versuchen" }).ClickAsync();
 
-        await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveTextAsync("Noch 3 Tage bis zur Prüfung am 1. März 2027");
+        await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveTextAsync($"Noch 3 Tage bis zur Prüfung „Biologie-Klausur {Material.LongWord}“ am 1. März 2027");
     }
 
     // #383: the ring with its text and a done block, at both widths.

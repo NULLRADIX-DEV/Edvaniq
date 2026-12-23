@@ -1,4 +1,5 @@
 using Edvaniq.Services.Planning.Application;
+using Edvaniq.Services.Planning.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -7,12 +8,12 @@ namespace Edvaniq.Services.Planning.Infrastructure;
 // Through the owner filter, so a user only ever reads their own sessions.
 internal sealed class StartedBlocks(PlanningDbContext db) : IStartedBlocks
 {
-    public async Task<IReadOnlySet<Guid>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken)
-    {
-        var ids = await db.Sessions.AsNoTracking()
-            .Where(session => session.LearningGoalId == learningGoalId && session.StudyDay == studyDay && !session.IsBonus)
-            .Select(session => session.BlockId)
+    public async Task<IReadOnlyList<StartedBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
+        await db.Sessions.AsNoTracking()
+            .Where(session => session.StudyDay == studyDay && !session.IsBonus)
+            .OrderByDescending(session => session.StartedAt)
+            .ThenBy(session => session.Id)
+            .Select(session => new StartedBlock(
+                session.BlockId, session.LearningGoalId, new Block(session.TopicId, session.Minutes, session.Kind)))
             .ToListAsync(cancellationToken);
-        return ids.ToHashSet();
-    }
 }

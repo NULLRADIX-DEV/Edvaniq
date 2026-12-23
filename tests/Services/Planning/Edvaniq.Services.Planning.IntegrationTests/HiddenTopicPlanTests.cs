@@ -120,14 +120,14 @@ public sealed class HiddenTopicPlanTests(ServiceFactory service) : IClassFixture
     {
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
-        if (!db.LearningGoals.IgnoreQueryFilters().Any(goal => goal.Id == plan.LearningGoalId))
+        if (!db.LearningGoals.IgnoreQueryFilters().Any(goal => goal.Id == block.LearningGoalId))
         {
             db.LearningGoals.Add(LearningGoal.CreateDefault(user, DateTime.UtcNow));
         }
 
         var kind = block.Kind == "review" ? BlockKind.Review : BlockKind.Learn;
         db.DoneBlocks.Add(DoneBlock.Create(
-            block.Id, user, plan.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, kind), DateTime.UtcNow));
+            block.Id, user, block.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, kind), DateTime.UtcNow));
         db.SaveChanges();
     }
 
@@ -162,11 +162,11 @@ public sealed class HiddenTopicPlanTests(ServiceFactory service) : IClassFixture
         return (await response.Content.ReadFromJsonAsync<T>(TestContext.Current.CancellationToken))!;
     }
 
-    private sealed record Today(DateOnly StudyDay, Guid LearningGoalId, List<PlannedBlock> Blocks, Guid? NextBlockId);
+    private sealed record Today(DateOnly StudyDay, List<PlannedBlock> Blocks, Guid? NextBlockId);
 
     private sealed record Week(List<Day> Days);
 
     private sealed record Day(DateOnly StudyDay, List<PlannedBlock> Blocks);
 
-    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
 }

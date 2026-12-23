@@ -6,8 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Edvaniq.BuildingBlocks.Messaging;
 
-// Deletes sent outbox rows and inbox rows once they are older than the retention, deleted users after theirs. Unsent
-// events stay. Every process may run it, deleting an old row twice does no harm.
+// Unsent events stay. Every process may run it, deleting an old row twice does no harm.
 internal sealed class MessagingCleanup(
     IServiceScopeFactory scopes,
     MessagingStore store,
@@ -57,13 +56,14 @@ internal sealed class MessagingCleanup(
     internal (int Outbox, int Inbox, int DeletedUsers) RunOnce()
     {
         var now = time.GetUtcNow().UtcDateTime;
-        var cutoff = now - options.Value.Retention;
+        var sentCutoff = now - options.Value.SentRetention;
+        var inboxCutoff = now - options.Value.InboxRetention;
         var deletedUsersCutoff = now - options.Value.DeletedUserRetention;
         using var scope = scopes.CreateScope();
         var database = store.Resolve(scope.ServiceProvider).Database;
 
-        var outbox = DeleteInChunks(() => database.ExecuteSql($"DELETE FROM outbox_messages WHERE SentAt < {cutoff} LIMIT {Chunk}"));
-        var inbox = DeleteInChunks(() => database.ExecuteSql($"DELETE FROM inbox_messages WHERE ReceivedAt < {cutoff} LIMIT {Chunk}"));
+        var outbox = DeleteInChunks(() => database.ExecuteSql($"DELETE FROM outbox_messages WHERE SentAt < {sentCutoff} LIMIT {Chunk}"));
+        var inbox = DeleteInChunks(() => database.ExecuteSql($"DELETE FROM inbox_messages WHERE ReceivedAt < {inboxCutoff} LIMIT {Chunk}"));
         var deletedUsers = DeleteInChunks(() => database.ExecuteSql($"DELETE FROM deleted_users WHERE DeletedAt < {deletedUsersCutoff} LIMIT {Chunk}"));
         return (outbox, inbox, deletedUsers);
     }

@@ -115,19 +115,20 @@ public sealed class QuestionCardTests : BunitContext
 
     // AK4: a second click while the answer is on its way sends nothing more.
     [Fact]
-    public void DoubleClick_SendsTheAnswerOnce()
+    public async Task DoubleClick_SendsTheAnswerOnce()
     {
         var gate = new TaskCompletionSource();
         var quiz = new FakeQuiz { AnswerGate = gate }.Answer(Graded(option: 1, answer: 1));
         var card = RenderCard(quiz, Single);
         card.Find("#option-1").Change("1");
 
-        card.Find("form").Submit();
+        var answer = card.Find("form").SubmitAsync();
         card.Find("form").Submit();
         card.Find(".quiz-reveal").Click();
         gate.SetResult();
+        await answer;
 
-        card.WaitForAssertion(() => Assert.NotNull(card.Find(".quiz-feedback")));
+        Assert.NotNull(card.Find(".quiz-feedback"));
         Assert.Single(quiz.Answered);
         Assert.Empty(quiz.Revealed);
         Assert.Single(reported);
@@ -200,6 +201,48 @@ public sealed class QuestionCardTests : BunitContext
 
         Assert.Equal(1, gone);
         Assert.Empty(reported);
+    }
+
+    // #451: only what wasn't right can become a card, a revealed solution counts as that
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(null, true)]
+    public void SaveAsCard_IsOffered_OnlyWithoutARightAnswer(int? option, bool offered)
+    {
+        var cards = new FakeCards();
+        Services.AddSingleton<ICards>(cards);
+        var card = RenderCard(new FakeQuiz().Answer(Graded(option, answer: 1)), Single);
+        Assert.Empty(card.FindAll(".save-card-button"));
+
+        Answer(card, 1);
+
+        Assert.Equal(offered ? 1 : 0, card.FindAll(".quiz-feedback .save-card-button").Count);
+        Assert.Empty(cards.Saved);
+        if (offered)
+        {
+            card.Find(".save-card-button").Click();
+            Assert.Equal([Attempt], cards.Saved);
+        }
+    }
+
+    [Fact]
+    public void SaveAsCard_StartsAfresh_WithTheNextQuestion()
+    {
+        var next = Single with { Id = Guid.NewGuid() };
+        var cards = new FakeCards();
+        Services.AddSingleton<ICards>(cards);
+        var card = RenderCard(new FakeQuiz().Answer(Graded(option: 2, answer: 1)).Answer(Graded(option: 2, answer: 1) with { Id = next.Id }), Single);
+        Answer(card, 2);
+        card.Find(".save-card-button").Click();
+        Assert.Equal(FeedbackTexts.SaveCard.Saved, card.Find(".save-card-button").TextContent);
+
+        card.Render(parameters => parameters.Add(p => p.Question, next).Add(p => p.Round, 1));
+        Answer(card, 2);
+
+        Assert.Equal(FeedbackTexts.SaveCard.Button, card.Find(".save-card-button").TextContent);
+        card.Find(".save-card-button").Click();
+        Assert.Equal([Attempt, next.Id], cards.Saved);
     }
 
     private IRenderedComponent<QuestionCard> RenderCard(FakeQuiz quiz, AskedQuestion question)

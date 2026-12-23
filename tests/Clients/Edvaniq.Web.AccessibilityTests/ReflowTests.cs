@@ -21,8 +21,8 @@ public sealed class ReflowTests(WebShell shell)
     private const string Stops = """
         () => {
             const groups = new Set();
-            window.tabStops = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
-                .filter(e => e.tabIndex >= 0 && !e.matches(":disabled") && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden")
+            window.tabStops = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")]
+                .filter(e => e.tabIndex >= 0 && !e.matches(":disabled") && e.getClientRects().length > 0 && e.checkVisibility({ visibilityProperty: true }))
                 .filter(e => e.type !== "radio" || (!groups.has(e.name) && groups.add(e.name)));
             document.activeElement?.blur();
             return window.tabStops.map(e => e.outerHTML.slice(0, 120));
@@ -46,7 +46,7 @@ public sealed class ReflowTests(WebShell shell)
     private static readonly string[] Public =
         ["/", "/registrieren", "/konto/bestaetigen", "/login", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source"];
 
-    private static readonly string[] SignedIn = ["/lernziele/neu", "/lernziele", "/themen", "/themen/verzeichnis", "/einstellungen", "/einstellungen/konto-loeschen"];
+    private static readonly string[] SignedIn = ["/lernziele/neu", "/lernziele", "/themen", "/themen/verzeichnis", "/karten", "/einstellungen", "/einstellungen/konto-loeschen"];
 
     public static TheoryData<string> Pages { get; } = [.. Public, .. SignedIn];
 
@@ -122,6 +122,15 @@ public sealed class ReflowTests(WebShell shell)
             Assert.True(stop.Index == i, $"Stop {i} on {path} should be {stops[i]}, but Tab is at {(stop.Index < 0 ? "no known stop" : stops[stop.Index])}.");
             Assert.True(stop.Shown, $"The focus on {stops[i]} on {path} cannot be seen.");
             await page.Keyboard.PressAsync("Tab");
+
+            // A date field has its own stops inside: day, month, year and the calendar.
+            for (var part = 0; part < 3 && stops[i].Contains("type=\"date\"", StringComparison.Ordinal); part++)
+            {
+                if ((await page.EvaluateAsync<TabStop>(Stop)).Index == i)
+                {
+                    await page.Keyboard.PressAsync("Tab");
+                }
+            }
         }
     }
 
@@ -142,8 +151,12 @@ public sealed class ReflowTests(WebShell shell)
             return open;
         }
 
-        var page = await shell.OpenSignedInAsync(path, width, prepare: browser =>
-            path == "/themen/verzeichnis" ? TopicDirectoryPageTests.AnswerAsync(browser) : Task.CompletedTask);
+        var page = await shell.OpenSignedInAsync(path, width, prepare: browser => path switch
+        {
+            "/themen/verzeichnis" => TopicDirectoryPageTests.AnswerAsync(browser),
+            "/karten" => CardListPageTests.AnswerAsync(browser),
+            _ => Task.CompletedTask,
+        });
         await ShellScanTests.WaitForContentAsync(page.Page, path);
         return page;
     }

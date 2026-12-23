@@ -61,7 +61,7 @@ public sealed class StudyDayBoundaryTests(StudyDayBoundaryTests.ClockedService s
             {
                 var kind = block.Kind == "review" ? BlockKind.Review : BlockKind.Learn;
                 db.DoneBlocks.Add(DoneBlock.Create(
-                    block.Id, user, ending.LearningGoalId, ending.StudyDay, new Block(block.TopicId, block.Minutes, kind), service.Clock.Now.UtcDateTime));
+                    block.Id, user, block.LearningGoalId, ending.StudyDay, new Block(block.TopicId, block.Minutes, kind), service.Clock.Now.UtcDateTime));
             }
 
             return db.SaveChanges();
@@ -114,7 +114,7 @@ public sealed class StudyDayBoundaryTests(StudyDayBoundaryTests.ClockedService s
 
     private sealed record Plan(DateOnly StudyDay);
 
-    private sealed record GoalPlan(DateOnly StudyDay, Guid LearningGoalId, List<PlannedBlock> Blocks, string DailyGoal);
+    private sealed record GoalPlan(DateOnly StudyDay, List<PlannedBlock> Blocks, string DailyGoal);
 
-    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
 }

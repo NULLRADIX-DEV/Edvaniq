@@ -80,9 +80,8 @@ public sealed class HttpBlockQuizTests
         Assert.Null(outcome.Value);
     }
 
-    // A quiz without questions, or one the page couldn't show, didn't really get through.
+    // One without a list of questions, or one the page couldn't show, didn't really get through.
     [Theory]
-    [InlineData("\"questions\":[]")]
     [InlineData("\"options\":[\"A\"]")]
     [InlineData("\"options\":[\"A\",null]")]
     [InlineData("\"options\":null")]

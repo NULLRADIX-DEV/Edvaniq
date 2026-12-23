@@ -161,7 +161,7 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal([new Change(topic, new(50, "new"), new(72, "building"))], complete.Topics);
         Assert.Contains(
             service.LearningEngine.RequestsWith(token).Skip(asked),
-            request => request.PathAndQuery.StartsWith("/mastery?", StringComparison.Ordinal));
+            request => request.PathAndQuery == "/mastery");
         Assert.True(planAfter.Blocks.Single(entry => entry.Id == block.Id).Done);
     }
 

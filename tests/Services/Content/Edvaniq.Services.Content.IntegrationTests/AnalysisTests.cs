@@ -695,16 +695,8 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
                 Assert.False(string.IsNullOrWhiteSpace(card.Card.Back));
             });
         });
-        var sentCards = sent.SelectMany(generated => generated.Items.Where(item => item.Kind == ItemKind.Card)
-            .Select(item => (item.ItemId, generated.TopicId!.Value, item.SectionId, item.ModelId, item.PromptVersion, item.Card!.Front, item.Card.Back)))
-            .OrderBy(card => card.ItemId).ToList();
-        var stored = Query(db => db.Cards.IgnoreQueryFilters().Where(card => card.DocumentId == id).OrderBy(card => card.Id).ToList());
-        Assert.Equal(sentCards, stored.Select(card => (card.Id, card.TopicId, card.SectionId, card.ModelId, card.PromptVersion, card.Front, card.Back)));
-        Assert.All(stored, card => Assert.Equal(alice, card.OwnerId));
-
-        using var deleted = await client.DeleteAsync($"/documents/{id}", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.Equal(0, Query(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == id)));
+        Assert.All(sent, generated => Assert.Equal(alice, generated.UserId));
+        Assert.Equal(0, Query(db => OldCards.Count(db, id)));
     }
 
     // An answer with questions but no card that holds up is asked again once (#340). If the second has none either, the
@@ -728,7 +720,6 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(analyzed.Topics.Count, sent.Count);
         Assert.All(sent, generated => Assert.Equal(["Was?"], generated.Items.Select(item => item.Question!.Text)));
         Assert.Equal(2 * analyzed.Topics.Count, questions.Calls);
-        Assert.Equal(0, Query(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == id)));
         Assert.Equal(analyzed.Topics.Count, logs.Entries.Count(entry => entry.Level == LogLevel.Warning
             && entry.Message.Contains("gets its question pool without cards", StringComparison.Ordinal)));
     }
@@ -1905,25 +1896,6 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Claim[] claims = testDouble ? [new Claim("test_double", "true", ClaimValueTypes.Boolean)] : [];
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(userId, claims: claims));
         return client;
-    }
-
-    // Deletes the document, as the user would, while the AI works on the first prompt of the task.
-    private sealed class DeletingChatClient(IChatClient inner, string task, Func<Task> delete) : DelegatingChatClient(inner)
-    {
-        private bool deleted;
-
-        public override async Task<ChatResponse> GetResponseAsync(
-            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            var list = messages.ToList();
-            if (!deleted && list[0].Text.StartsWith(task, StringComparison.Ordinal))
-            {
-                deleted = true;
-                await delete();
-            }
-
-            return await base.GetResponseAsync(list, options, cancellationToken);
-        }
     }
 
     private sealed class RecordingChatClient(IChatClient inner, List<ChatMessage> prompts, List<ChatOptions?> requestOptions)

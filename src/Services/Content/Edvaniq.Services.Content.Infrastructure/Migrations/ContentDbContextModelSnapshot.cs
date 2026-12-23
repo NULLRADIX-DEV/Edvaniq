@@ -308,62 +308,32 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("AiUsageDays");
                 });
 
-            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Card", b =>
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.DeletedLearningGoal", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("Back")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("varchar(1000)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<Guid>("DocumentId")
-                        .HasColumnType("char(36)");
-
-                    b.Property<string>("Front")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
-
-                    b.Property<string>("ModelId")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("varchar(128)");
-
                     b.Property<string>("OwnerId")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
-                    b.Property<string>("PromptVersion")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("varchar(32)");
-
-                    b.Property<Guid>("SectionId")
+                    b.Property<Guid>("LearningGoalId")
                         .HasColumnType("char(36)");
 
-                    b.Property<DateTime?>("SentAt")
-                        .IsConcurrencyToken()
+                    b.Property<bool>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<Guid>("TopicId")
-                        .HasColumnType("char(36)");
+                    b.Property<bool>("Swept")
+                        .HasColumnType("tinyint(1)");
 
-                    b.HasKey("Id");
+                    b.HasKey("OwnerId", "LearningGoalId");
 
-                    b.HasIndex("DocumentId");
+                    b.HasIndex("DeletedAt");
 
                     b.HasIndex("OwnerId");
 
-                    b.HasIndex("TopicId");
-
-                    b.ToTable("Cards");
+                    b.ToTable("DeletedLearningGoals");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.DemoGoal", b =>
@@ -841,6 +811,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("InputHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<Guid>("LearningGoalId")
                         .HasColumnType("char(36)");
 
@@ -886,6 +860,8 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "InputHash");
 
                     b.HasIndex("Status", "NextAttemptAt");
 
@@ -1008,15 +984,6 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.AiAnswer", b =>
-                {
-                    b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
-                        .WithMany()
-                        .HasForeignKey("DocumentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Card", b =>
                 {
                     b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
                         .WithMany()

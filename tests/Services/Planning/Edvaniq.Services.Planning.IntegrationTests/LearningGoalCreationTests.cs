@@ -97,7 +97,7 @@ public sealed class LearningGoalCreationTests(ServiceFactory service) : IClassFi
         Assert.Equal(defaultId, await DefaultGoalAsync(alice));
     }
 
-    // #281: the goal that took over the default goal is the one the plan follows, and says so. The others don't.
+    // Content puts text without a goal there
     [Fact]
     public async Task InPlan_MarksOnlyTheGoalThatTookOverTheDefault()
     {

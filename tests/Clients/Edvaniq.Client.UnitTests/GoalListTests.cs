@@ -56,7 +56,7 @@ public sealed class GoalListTests : BunitContext
         Assert.Equal("lernziele/neu", page.Find(".state-actions a").GetAttribute("href"));
     }
 
-    // #532: every goal leads to its own material, those the plan doesn't follow say so.
+    // #532: every goal leads to its own material.
     [Fact]
     public void EveryGoal_LeadsToItsMaterial()
     {
@@ -66,12 +66,24 @@ public sealed class GoalListTests : BunitContext
 
         var cards = page.FindAll(".goal-card");
         Assert.Equal($"themen?lernziel={Csharp.Id}", cards[0].QuerySelector("a.goal-material")!.GetAttribute("href"));
-        Assert.Equal(FeedbackTexts.Goal.NotFirst, cards[0].QuerySelector(".goal-not-in-plan")!.TextContent);
         var material = cards[1].QuerySelector("a.goal-material")!;
         Assert.Equal($"themen?lernziel={Bio.Id}", material.GetAttribute("href"));
         Assert.Equal(FeedbackTexts.GoalList.Material, material.TextContent.Trim());
         Assert.StartsWith(FeedbackTexts.GoalList.Material, material.GetAttribute("aria-label"));
-        Assert.Null(cards[1].QuerySelector(".goal-not-in-plan"));
+    }
+
+    // #517: every goal can be changed, the label says which one.
+    [Fact]
+    public void EveryGoal_LeadsToItsEditing()
+    {
+        goals.List(Bio, Csharp);
+
+        var page = Render<GoalList>();
+
+        var links = page.FindAll(".goal-card a[href$='/bearbeiten']");
+        Assert.Equal(
+            [($"lernziele/{Bio.Id}/bearbeiten", "Bearbeiten: Biologie-Klausur"), ($"lernziele/{Csharp.Id}/bearbeiten", "Bearbeiten: C# lernen")],
+            links.Select(link => (link.GetAttribute("href"), link.GetAttribute("aria-label"))));
     }
 
     // #280 AC3: skipping the material ends here with a hint how to catch up

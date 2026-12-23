@@ -19,6 +19,22 @@ public static class QuestionSelection
         return PickAcross([pool], lastAnswered, count, now, random);
     }
 
+    // Like Pick, but the avoided questions only fill the places nothing else is left for.
+    public static Selection PickAvoiding(
+        IReadOnlyList<Question> pool, IReadOnlySet<Guid> avoided, IReadOnlyDictionary<Guid, DateTime> lastAnswered, int count, DateTime now, Random random)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        ArgumentNullException.ThrowIfNull(avoided);
+        var first = Pick([.. pool.Where(question => !avoided.Contains(question.Id))], lastAnswered, count, now, random);
+        if (first.Questions.Count == count)
+        {
+            return first;
+        }
+
+        var rest = Pick([.. pool.Where(question => avoided.Contains(question.Id))], lastAnswered, count - first.Questions.Count, now, random);
+        return new([.. first.Questions, .. rest.Questions], PoolTooSmall: rest.PoolTooSmall || first.Questions.Any(question => IsRecent(question, lastAnswered, now)));
+    }
+
     // The questions of several topics, the first topic first: the topics take turns, each in the order of Pick. For the
     // weaknesses, severest first.
     public static Selection PickAcross(

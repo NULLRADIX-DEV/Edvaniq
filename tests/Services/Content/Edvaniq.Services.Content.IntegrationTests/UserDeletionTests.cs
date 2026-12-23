@@ -82,12 +82,12 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.QuestionPools.Add(pool);
         db.PoolMaterials.Add(PoolMaterial.Added(pool, sections[0].Id, [QuestionGeneration.KeyOf("Was spaltet Wasser?")]));
         db.PoolQuestions.Add(PoolQuestion.Of(pool, QuestionGeneration.KeyOf("Was spaltet Licht?"), sections[0].Id, "Was spaltet Licht?"));
-        db.Cards.Add(Card.Of(pool, Guid.NewGuid(), sections[0].Id, "Simulated", QuestionGeneration.PromptVersion, "Was spaltet Licht?", "Wasser.", DateTime.UtcNow));
         db.PageCharges.Add(PageCharge.For(document, 1, DateTime.UtcNow));
         db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow));
         db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow, round: 1));
         db.AiAnswers.Add(AiAnswer.Of(document, new string('a', AiAnswer.KeyLength), AiAttempt.Topics, "topics-5", "Simulated", "{\"topics\":[]}", DateTime.UtcNow));
         db.DemoGoals.Add(DemoGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow, deleteOwnCards: false));
         var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
         db.TopicOutlines.Add(outline);
         db.AiAttempts.Add(AiAttempt.Of(
@@ -98,6 +98,37 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.DocumentPages.AddRange(fromFile.TakeText(["Licht spaltet Wasser in der Lichtreaktion der grünen Pflanzen."], DateTime.UtcNow));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
+
+    // #1236: the version before may still write cards until the switch or after a rollback
+    [Fact]
+    public async Task CardsOfTheVersionBefore_GoWithTheirAccountOrDocument()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await CreateItemAsync(alice, "Notiz");
+        await CreateItemAsync(bob, "Notiz eins");
+        await CreateItemAsync(bob, "Notiz zwei");
+        var ofAlice = Assert.Single(DocumentsOf(alice));
+        var ofBob = DocumentsOf(bob);
+        foreach (var (user, document) in ofBob.Select(id => (bob, id)).Append((alice, ofAlice)))
+        {
+            Query(db => OldCards.Add(db, user, document));
+            Assert.Equal(1, Query(db => OldCards.Count(db, document)));
+        }
+
+        var messageId = await DeleteAsync(alice);
+        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
+        using var client = service.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(bob));
+        using var response = await client.DeleteAsync($"/documents/{ofBob[0]}", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(0, ItemsOf(alice));
+        Assert.Equal([0, 0, 1], new[] { ofAlice, ofBob[0], ofBob[1] }.Select(document => Query(db => OldCards.Count(db, document))));
+    }
+
+    private List<Guid> DocumentsOf(string user) =>
+        Query(db => db.Documents.IgnoreQueryFilters().Where(document => document.OwnerId == user).Select(document => document.Id).ToList());
 
     // The bytes in the file store go too, not only the rows.
     [Fact]

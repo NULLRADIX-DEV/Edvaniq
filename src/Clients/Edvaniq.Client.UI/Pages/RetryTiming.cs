@@ -18,6 +18,9 @@ public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeS
     // #402: Planning hears of a deleted topic a moment after the question pool
     public TimeSpan GoneFor { get; init; } = TimeSpan.FromSeconds(6);
 
+    // #533: how long a page asks for the topics after a document is gone
+    public TimeSpan TopicsFollowFor { get; init; } = TimeSpan.FromSeconds(15);
+
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 
     // doubles after each failed poll, up to the cap

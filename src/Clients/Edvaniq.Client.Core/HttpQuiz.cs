@@ -16,6 +16,8 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
 
     public const string CheckQuestionsPath = "api/assessment/check-questions";
 
+    public const string QuestionsPath = "api/assessment/questions";
+
     // Assessment's words. Any other status, or "ready" without questions, didn't really get through.
     private const string Ready = "ready";
     private const string NotReady = "notReady";
@@ -90,6 +92,9 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
             QuizJson.Default.GradedAnswer,
             cancellationToken);
 
+    public Task<CallOutcome<bool>> FlagAsync(Guid questionId, ReportReason? reason, CancellationToken cancellationToken = default) =>
+        ContentFlag.SendAsync(http, $"{QuestionsPath}/{questionId:D}/flag", reason, cancellationToken);
+
     private static Task<CallOutcome<T>> CallAsync<T>(
         Func<CancellationToken, Task<HttpResponseMessage>> send, JsonTypeInfo<T> answer, CancellationToken cancellationToken) =>
         HostCall.GuardAsync(
@@ -121,7 +126,8 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
     private static bool Valid<T>(T value) => value switch
     {
         AskedQuestion question => Shows(question.Text, question.Options),
-        BlockQuiz quiz => quiz.Questions is { Count: > 0 } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
+        // None left once the user reported all of them
+        BlockQuiz quiz => quiz.Questions is { } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
         CheckResponse check => check.Status switch
         {
             Ready => check.Questions is { Count: > 0 } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),

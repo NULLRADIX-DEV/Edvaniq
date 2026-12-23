@@ -85,6 +85,12 @@ public static class DocumentFailures
     // #560: the AI answered, but no outline held up in the check.
     public static readonly DocumentFailure OutlineUnusable = new(FailureCode.Unknown, TopicOutline.Unusable);
 
+    // #561: subject or goal is not fit for learning, no outline is written
+    public static readonly DocumentFailure OutlineRequestInappropriate = new(FailureCode.Inappropriate, TopicOutline.RequestInappropriate);
+
+    // #561: the topics the AI wrote are not fit for learning, they are not kept
+    public static readonly DocumentFailure OutlineInappropriate = new(FailureCode.Inappropriate, TopicOutline.TopicsInappropriate);
+
     public static readonly DocumentFailure Unknown = new(
         FailureCode.Unknown, "Etwas ist schiefgegangen. Starte die Analyse neu, und wenn es wieder scheitert, lade das Material noch einmal hoch.");
 
@@ -93,7 +99,7 @@ public static class DocumentFailures
         NothingToLearn, NoTextInFile, FileUnreadable, FileNotProcessable, PdfProtected, PackedTooTightly, TakesTooLong,
         FileTextTooLong, TooManyPages, AiBudgetReached, AiUnavailable, AiPaused, Inappropriate, SplitFailed, AnalysisFailed,
         QuestionsFailed, TopicsMissing, GoalUnavailable, GoalGone, AnalysisTimedOut, SummaryNoMaterial, SummaryUnusable, SummaryInappropriate,
-        OutlineUnusable, Unknown,
+        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, Unknown,
     ];
 
     // The daily quotas name numbers and a time, so their texts are built from a template.
@@ -101,6 +107,7 @@ public static class DocumentFailures
     [
         (PageQuota.TooManyPagesReason, FailureCode.LimitReached),
         (GenerationQuota.TooManyReason, FailureCode.LimitReached),
+        (GenerationQuota.UsedUpReason, FailureCode.LimitReached),
     ];
 
     public static DocumentFailure PagesOverQuota(int pages, int left, DateTime now) =>
@@ -108,6 +115,8 @@ public static class DocumentFailures
 
     public static DocumentFailure GenerationsOverQuota(int topics, int left, DateTime now) =>
         new(FailureCode.LimitReached, GenerationQuota.TooMany(topics, left, now));
+
+    public static DocumentFailure GenerationsUsedUp(DateTime now) => new(FailureCode.LimitReached, GenerationQuota.UsedUp(now));
 
     // The code of a stored text. A text that is no longer on the list counts as Unknown.
     public static FailureCode CodeOf(string text) =>

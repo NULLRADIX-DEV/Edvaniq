@@ -16,6 +16,9 @@ public interface ILearningMaterial
     // (any more) comes back as Failed, the newest state tells what happened.
     Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default);
 
+    // Ok also for one that is gone already. The topics follow a moment later.
+    Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default);
+
     // All of the user's topics on both levels, oldest first.
     Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default);
 }
@@ -98,6 +101,9 @@ public enum CallResult
 
     // It's there, but what was asked for isn't ready yet, the questions of a new topic for instance.
     NotReady,
+
+    // Changed elsewhere since it was read, nothing was saved.
+    Conflict,
 
     // Did not get through: no connection, no answer in time, an error of the server.
     Failed,

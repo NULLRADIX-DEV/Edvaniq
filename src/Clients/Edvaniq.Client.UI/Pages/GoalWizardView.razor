@@ -14,10 +14,6 @@
     @if (saved is not null)
     {
         <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Goal.Saved" class="goal-saved">
-            @if (notFirst)
-            {
-                <p>@FeedbackTexts.Goal.NotFirst</p>
-            }
             @if (topicsDone && pendingTopics.Count == 0 && rejectedTopics.Count == 0 && addedTopics > 0)
             {
                 <p>@FeedbackTexts.Goal.TopicsAdded</p>
@@ -244,9 +240,6 @@ else
     private bool signedOut;
     private bool draftBack;
     private LearningGoalInfo? saved;
-
-    // Planning says whether the plan follows the new goal (InPlan). Only the first one does for now.
-    private bool notFirst;
 
     // The topics go to Knowledge once the goal is saved. What didn't get there waits for another go (pendingTopics),
     // what Knowledge refused stays with its reason.
@@ -574,7 +567,6 @@ else
             case CallResult.Ok:
                 saved = outcome.Value;
                 signedOut = false;
-                notFirst = !outcome.Value!.InPlan;
                 focusNext = "heading";
                 break;
             case CallResult.SignedOut:

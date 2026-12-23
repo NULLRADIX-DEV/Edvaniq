@@ -19,6 +19,8 @@ public sealed class HttpLimitTests
         ["budget set"] = async http => Of(await new HttpDailyBudget(http).SetAsync(30)),
         ["goals"] = async http => Of(await new HttpLearningGoals(http).ListAsync()),
         ["goal new"] = async http => Of(await new HttpLearningGoals(http).CreateAsync(new("examPreparation", "Bio", null, null, null, "de", null))),
+        ["cards"] = async http => Of(await new HttpCards(http).PageAsync(Id)),
+        ["card counts"] = async http => Of(await new HttpCards(http).CountAsync()),
         ["documents"] = async http => Of(await new HttpLearningMaterial(http).ListDocumentsAsync()),
         ["topics"] = async http => Of(await new HttpLearningMaterial(http).ListTopicsAsync()),
         ["paste"] = async http => Of(await new HttpLearningMaterial(http).PasteAsync(null, "Text")),
@@ -37,6 +39,7 @@ public sealed class HttpLimitTests
         ["terms"] = async http => Of(await new HttpTopicDirectory(http).TermsAsync(Id)),
         ["topic new"] = async http => Of(await new HttpTopicEntries(http).AddAsync(Id, "Photosynthese")),
         ["topic name"] = async http => Of(await new HttpTopicEntries(http).RenameAsync(Id, "Photosynthese")),
+        ["card"] = async http => Of(await new HttpCards(http).SaveAnswerAsync(Id)),
         ["summary"] = async http => Of(await new HttpTopicSummaries(http).GetAsync(Id, SummaryLength.Standard)),
     };
 

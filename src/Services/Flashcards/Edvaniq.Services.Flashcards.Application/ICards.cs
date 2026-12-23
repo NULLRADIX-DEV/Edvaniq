@@ -21,7 +21,10 @@ public interface ICards
     Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken);
 
     // The cards CountDueAsync counts, no topics means all of them.
-    Task<IReadOnlyList<Card>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DueCard>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+
+    // In the order of the ids, without cards that are no longer due.
+    Task<IReadOnlyList<Card>> LoadDueAsync(DateOnly studyDay, IReadOnlyList<Guid> ids, CancellationToken cancellationToken);
 
     // Only for today, counts every rating.
     Task<ReviewsDone> CountReviewsAsync(DateOnly today, CancellationToken cancellationToken);

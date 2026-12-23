@@ -122,6 +122,35 @@ public sealed class LearningGoalFieldsTests
         Assert.Null(Parse("ExamPreparation", "Mathe", "Ex", "2026-11-10", null, null, null, atFour));
     }
 
+    // #517: an exam that is over must not keep the user from changing the rest of the goal.
+    [Fact]
+    public void StoredExamDate_LeftAsItIs_MayBeOver() =>
+        Assert.Equal(new DateOnly(2026, 11, 3), Edited("2026-11-03", stored: "2026-11-03", Noon)?.ExamDate);
+
+    [Theory]
+    [InlineData("2026-11-02")]
+    [InlineData("2026-11-04")]
+    [InlineData("2026-11-10")]
+    public void AnotherExamDateInThePast_IsRejected(string date) => Assert.Null(Edited(date, stored: "2026-11-03", Noon));
+
+    // Moving an exam to the 10th works until 04:00 in Berlin, leaving it there always does.
+    [Fact]
+    public void OnTheDayOfTheExam_TheStudyDayDecides()
+    {
+        var earlyMorning = new DateTime(2026, 11, 11, 2, 59, 0, DateTimeKind.Utc);
+        var atFour = new DateTime(2026, 11, 11, 3, 0, 0, DateTimeKind.Utc);
+
+        Assert.NotNull(Edited("2026-11-10", stored: "2026-12-01", earlyMorning));
+        Assert.Null(Edited("2026-11-10", stored: "2026-12-01", atFour));
+        Assert.NotNull(Edited("2026-11-10", stored: "2026-11-10", earlyMorning));
+        Assert.NotNull(Edited("2026-11-10", stored: "2026-11-10", atFour));
+    }
+
+    private static LearningGoalFields? Edited(string date, string stored, DateTime now) =>
+        LearningGoalFields.Parse(
+            "ExamPreparation", "Mathe", "Ex", date, null, null, null, now, out _,
+            DateOnly.Parse(stored, System.Globalization.CultureInfo.InvariantCulture));
+
     private static LearningGoalFields? Parse(
         string? kind, string? name, string? examType, string? examDate, string? level, string? language, string? goal, DateTime? now = null) =>
         LearningGoalFields.Parse(kind, name, examType, examDate, level, language, goal, now ?? Noon, out _);

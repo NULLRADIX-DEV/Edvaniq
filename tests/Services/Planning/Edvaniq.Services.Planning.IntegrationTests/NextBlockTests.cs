@@ -96,14 +96,14 @@ public sealed class NextBlockTests(ServiceFactory service) : IClassFixture<Servi
     private void MarkDone(string user, Plan plan, PlannedBlock block) =>
         Execute(db =>
         {
-            if (!db.LearningGoals.IgnoreQueryFilters().Any(goal => goal.Id == plan.LearningGoalId))
+            if (!db.LearningGoals.IgnoreQueryFilters().Any(goal => goal.Id == block.LearningGoalId))
             {
                 db.LearningGoals.Add(LearningGoal.CreateDefault(user, DateTime.UtcNow));
             }
 
             var kind = block.Kind == "review" ? BlockKind.Review : BlockKind.Learn;
             db.DoneBlocks.Add(DoneBlock.Create(
-                block.Id, user, plan.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, kind), DateTime.UtcNow));
+                block.Id, user, block.LearningGoalId, plan.StudyDay, new Block(block.TopicId, block.Minutes, kind), DateTime.UtcNow));
             return db.SaveChanges();
         });
 
@@ -135,7 +135,7 @@ public sealed class NextBlockTests(ServiceFactory service) : IClassFixture<Servi
         return action(scope.ServiceProvider.GetRequiredService<PlanningDbContext>());
     }
 
-    private sealed record Plan(DateOnly StudyDay, Guid LearningGoalId, List<PlannedBlock> Blocks, string DailyGoal, Guid? NextBlockId);
+    private sealed record Plan(DateOnly StudyDay, List<PlannedBlock> Blocks, string DailyGoal, Guid? NextBlockId);
 
-    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
 }

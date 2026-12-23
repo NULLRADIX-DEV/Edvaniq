@@ -1,0 +1,18 @@
+.save-card {
+    margin: var(--space-4) 0;
+}
+
+.save-card-button[aria-disabled="true"] {
+    color: var(--color-ink-muted);
+    border-style: dashed;
+    cursor: default;
+}
+
+.save-card-button[aria-disabled="true"]:hover {
+    border-color: var(--color-ink-muted);
+}
+
+.save-card-status > p,
+.save-card-status ::deep .connection-problem {
+    margin: var(--space-3) 0 0;
+}

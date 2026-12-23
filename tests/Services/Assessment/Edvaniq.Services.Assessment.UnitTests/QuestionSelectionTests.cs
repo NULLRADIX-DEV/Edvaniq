@@ -35,6 +35,25 @@ public sealed class QuestionSelectionTests
         Assert.True(picked.PoolTooSmall);
     }
 
+    // Only two are free to choose, the third has to be an avoided one.
+    [Fact]
+    public void AvoidedQuestions_OnlyFillUp()
+    {
+        var pool = CheckQuestionsTests.Pool(1, 2, 3, 1, 2);
+        var avoided = pool.Take(3).Select(question => question.Id).ToHashSet();
+
+        var enough = QuestionSelection.PickAvoiding(pool, avoided, NeverAnswered, 2, Now, new Random(7));
+        var filled = QuestionSelection.PickAvoiding(pool, avoided, NeverAnswered, 3, Now, new Random(7));
+        var allAvoided = QuestionSelection.PickAvoiding(pool, pool.Select(question => question.Id).ToHashSet(), NeverAnswered, 6, Now, new Random(7));
+
+        Assert.Equal(pool.Skip(3).ToHashSet(), enough.Questions.ToHashSet());
+        Assert.False(enough.PoolTooSmall);
+        Assert.Equal(pool.Skip(3).ToHashSet(), filled.Questions.Take(2).ToHashSet());
+        Assert.Contains(filled.Questions[2].Id, avoided);
+        Assert.Equal(pool.ToHashSet(), allAvoided.Questions.ToHashSet());
+        Assert.True(allAvoided.PoolTooSmall);
+    }
+
     [Fact]
     public void Pick_LeavesThePoolAsItWas()
     {
