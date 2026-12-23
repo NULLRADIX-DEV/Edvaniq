@@ -8,8 +8,11 @@ public interface IReports
     // Oldest first
     Task<IReadOnlyList<Report>> ListOpenAsync(CancellationToken cancellationToken);
 
-    // Deletes the flagged summary. False if the id has no open report.
-    Task<bool> HandleAsync(Guid summaryId, CancellationToken cancellationToken);
+    // The user sees the same text again. False if the id has no open report
+    Task<bool> ReleaseAsync(Guid summaryId, CancellationToken cancellationToken);
+
+    // The next request asks the AI for a new one. False if the id has no open report
+    Task<bool> DeleteAsync(Guid summaryId, CancellationToken cancellationToken);
 }
 
 // What the team needs to judge a summary, nothing that says whose it is or what topic it belongs to

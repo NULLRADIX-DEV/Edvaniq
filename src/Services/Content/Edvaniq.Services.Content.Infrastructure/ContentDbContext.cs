@@ -46,6 +46,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
 
+    public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
+
     public DbSet<Card> Cards => Set<Card>();
 
     public const string DuplicateIndex = "IX_Documents_Material";
@@ -182,6 +184,11 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         summary.HasIndex(item => new { item.Status, item.NextAttemptAt });
         summary.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.SummaryId).OnDelete(DeleteBehavior.Cascade);
         summary.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var decision = modelBuilder.Entity<ReportDecision>();
+        decision.Property(item => item.Id).ValueGeneratedNever();
+        decision.Property(item => item.Verdict).HasConversion<string>().HasMaxLength(16);
+        decision.Property(item => item.Reason).HasConversion<string>().HasMaxLength(16);
 
         var outline = modelBuilder.Entity<TopicOutline>();
         outline.Property(item => item.Id).ValueGeneratedNever();

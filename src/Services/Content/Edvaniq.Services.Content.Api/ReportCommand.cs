@@ -6,7 +6,7 @@ using Edvaniq.Services.Content.Infrastructure;
 
 namespace Edvaniq.Services.Content.Api;
 
-// reports list|done <id>, run by the operator on the server, never prints whose summary it is (#474)
+// The operator's reports command, never prints whose summary it is (#474)
 internal static partial class ReportCommand
 {
     public const int Ok = 0;
@@ -22,9 +22,9 @@ internal static partial class ReportCommand
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
     {
         var id = Guid.Empty;
-        if (args is not ["reports", "list"] && !(args is ["reports", "done", var text] && Guid.TryParse(text, out id)))
+        if (args is not ["reports", "list"] && !(args is ["reports", "release" or "delete", var text] && Guid.TryParse(text, out id)))
         {
-            await error.WriteLineAsync("Usage: reports list or reports done <id>, the id of the summary as a GUID.");
+            await error.WriteLineAsync("Usage: reports list, reports release <id> or reports delete <id>, the id of the summary as a GUID.");
             return Invalid;
         }
 
@@ -38,9 +38,10 @@ internal static partial class ReportCommand
                 return Ok;
             }
 
-            if (await reports.HandleAsync(id, CancellationToken.None))
+            var release = args[1] == "release";
+            if (await (release ? reports.ReleaseAsync(id, CancellationToken.None) : reports.DeleteAsync(id, CancellationToken.None)))
             {
-                await output.WriteLineAsync($"done {id:D}");
+                await output.WriteLineAsync($"{(release ? "released" : "deleted")} {id:D}");
                 return Ok;
             }
 
