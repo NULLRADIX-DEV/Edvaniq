@@ -261,9 +261,9 @@ public sealed class DeletedTopicTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal([recent], Remembered(alice));
     }
 
-    private static readonly Stored Nothing = new(0, 0, 0, 0, 0);
+    private static readonly Stored Nothing = new(0, 0, 0, 0, 0, 0);
 
-    private static readonly Stored Everything = new(1, 1, 1, 1, 1);
+    private static readonly Stored Everything = new(1, 1, 1, 1, 1, 1);
 
     private DeletedTopicSweep Sweep => service.Services.GetServices<IHostedService>().OfType<DeletedTopicSweep>().Single();
 
@@ -296,6 +296,7 @@ public sealed class DeletedTopicTests(ServiceFactory service) : IClassFixture<Se
         db.TopicIntroductions.Add(TopicIntroduction.Create(user, topic, Guid.NewGuid(), now));
         db.KnownTopics.Add(KnownTopic.Create(user, topic, learningGoalId ?? goal, hidden: false));
         db.FlaggedItems.Add(FlaggedItem.Create(user, record.ItemId, topic, now));
+        db.SelfAssessments.Add(SelfAssessment.Create(user, topic, 4, now));
         await db.SaveChangesAsync(Cancel);
     }
 
@@ -304,7 +305,8 @@ public sealed class DeletedTopicTests(ServiceFactory service) : IClassFixture<Se
         db.MasteryCarries.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic),
         db.TopicIntroductions.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic),
         db.KnownTopics.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic),
-        db.FlaggedItems.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic)));
+        db.FlaggedItems.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic),
+        db.SelfAssessments.IgnoreQueryFilters().Count(row => row.OwnerId == user && row.TopicId == topic)));
 
     private List<FlaggedItem> FlagsOf(string user) => Query(db => db.FlaggedItems.IgnoreQueryFilters().Where(item => item.OwnerId == user).ToList());
 
@@ -377,5 +379,5 @@ public sealed class DeletedTopicTests(ServiceFactory service) : IClassFixture<Se
 
     private static LearningEngineDbContext DbIn(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
 
-    private sealed record Stored(int Records, int Carries, int Introductions, int Known, int Flags);
+    private sealed record Stored(int Records, int Carries, int Introductions, int Known, int Flags, int Assessments);
 }

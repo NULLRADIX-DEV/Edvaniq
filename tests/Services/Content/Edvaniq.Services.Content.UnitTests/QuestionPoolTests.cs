@@ -100,6 +100,15 @@ public class QuestionPoolTests
         Assert.Equal([1, 2, 3], [pool.NextRound(), pool.NextRound(), pool.NextRound()]);
     }
 
+    // #1255: a charge outlives its deleted pool
+    [Fact]
+    public void Rounds_GoOnAfterTheLastCharge()
+    {
+        var pool = Pool(10);
+
+        Assert.Equal([4, 5, 6], [pool.NextRound(3), pool.NextRound(3), pool.NextRound(5)]);
+    }
+
     // The material a pool was made from carries no keys, material added later the keys of its questions.
     [Fact]
     public void Material_KeepsTheKeysOfWhatItBrought()

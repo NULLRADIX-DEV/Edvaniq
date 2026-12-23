@@ -124,8 +124,8 @@ public sealed class QuestionPool : IOwnedByUser
         return true;
     }
 
-    // The number of the next job of the AI for the topic.
-    public int NextRound() => ++Rounds;
+    // A charge outlives its deleted pool, the numbers go on after it
+    public int NextRound(int lastCharged = 0) => Rounds = Math.Max(Rounds, lastCharged) + 1;
 
     // Nothing asked: the quota, the budget or the emergency stop. Tried again from then.
     public void WaitUntil(DateTime then) => NextTopUpAt = then;

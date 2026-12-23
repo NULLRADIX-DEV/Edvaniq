@@ -31,11 +31,14 @@ internal sealed class DeletedTopics(LearningEngineDbContext db, TimeProvider tim
             .Where(introduction => introduction.OwnerId == ownerId && topicIds.Contains(introduction.TopicId)).ToListAsync(cancellationToken);
         var known = await db.KnownTopics.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(topic => topic.OwnerId == ownerId && topicIds.Contains(topic.TopicId)).ToListAsync(cancellationToken);
+        var assessments = await db.SelfAssessments.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(assessment => assessment.OwnerId == ownerId && topicIds.Contains(assessment.TopicId)).ToListAsync(cancellationToken);
         db.LearningRecords.RemoveRange(records);
         db.MasteryCarries.RemoveRange(carries);
         db.TopicIntroductions.RemoveRange(introductions);
         db.KnownTopics.RemoveRange(known);
-        return records.Count + carries.Count + introductions.Count + known.Count
+        db.SelfAssessments.RemoveRange(assessments);
+        return records.Count + carries.Count + introductions.Count + known.Count + assessments.Count
             + await RemoveFlagsAsync(ownerId, topicIds, cancellationToken);
     }
 

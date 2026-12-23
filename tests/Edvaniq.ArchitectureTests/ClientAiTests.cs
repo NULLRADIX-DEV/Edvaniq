@@ -31,6 +31,38 @@ public class ClientAiTests
         }
     }
 
+    [Fact]
+    public void NameInThePrivacyNotice_IsAllowed() =>
+        Assert.Empty(ViolationsWith("Privacy.razor", "<p>Der KI-Dienst ist OpenRouter in den USA, das Modell führt DeepInfra aus.</p>\n<p>Mehr weiß OpenRouter.</p>"));
+
+    [Theory]
+    [InlineData("Privacy.razor", "OpenRouter, https://openrouter.ai", "openrouter")]
+    [InlineData("Privacy.razor", "https://OpenRouter.ai", "OpenRouter")]
+    [InlineData("Privacy.razor", "OpenRouter.ai", "OpenRouter")]
+    [InlineData("Privacy.razor", "api.deepinfra.com", "deepinfra")]
+    [InlineData("Privacy.razor", "api.DeepInfra.com", "DeepInfra")]
+    [InlineData("Privacy.razor", "OpenAI", "OpenAI")]
+    [InlineData("Terms.razor", "OpenRouter", "OpenRouter")]
+    [InlineData("Terms.razor", "DeepInfra", "DeepInfra")]
+    public void AddressInTheNotice_OrNameElsewhere_IsFound(string page, string text, string named) =>
+        Assert.Equal([$"src/Clients/Edvaniq.Client.UI/Pages/{page}:1 names {named}"], ViolationsWith(page, $"<p>{text}</p>"));
+
+    private static List<string> ViolationsWith(string page, string content)
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Project(root, "Clients", "Edvaniq.Client.UI", "");
+            var pages = Directory.CreateDirectory(Path.Combine(root, "src", "Clients", "Edvaniq.Client.UI", "Pages")).FullName;
+            File.WriteAllText(Path.Combine(pages, page), content);
+            return [.. ClientAiRule.Violations(root)];
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void Project(string root, string area, string name, string references)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "src", area, name)).FullName;

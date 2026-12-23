@@ -261,7 +261,7 @@ Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein
 dotnet Edvaniq.Services.Content.Api.dll document delete <id>
 ```
 
-Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte, Karten und die Fragenpools, die nur auf ihm beruhen, samt den Texten ihrer Fragen gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
+Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte und die Fragenpools, die nur auf ihm beruhen, samt den Texten ihrer Fragen gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
 ## Fehlende Fragen nachholen (Betreiber)
 
@@ -273,20 +273,19 @@ dotnet Edvaniq.Services.Content.Api.dll document reopen <id>
 
 Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Das gilt auch für ein Dokument, das schon vor den Fragenpools fertig war und deshalb keinen Zeitpunkt der Analyse hat: Den bekommt es beim Öffnen, damit der Worker es nicht für eines hält, dessen Themen noch fehlen. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
-## Karten und Themen nachsenden (Betreiber)
+## Themen nachsenden (Betreiber)
 
-Flashcards hört erst seit #431 zu. Die Karten, die Content vorher erzeugt hat, und der Stand der Themen, die sich seitdem nicht geändert haben, fehlen dort. Zwei Befehle holen das nach, ihre Reihenfolge ist egal:
+Fehlt einem Empfänger der Stand der Themen, etwa weil er erst später dazukam, schickt ihn ein Befehl im Prozess der Knowledge-Api noch einmal:
 
 ```bash
-dotnet Edvaniq.Services.Content.Api.dll cards resend
 dotnet Edvaniq.Services.Knowledge.Api.dll topics announce
 ```
 
-`cards resend` schickt jede Karte, die noch nie an Flashcards ging, je Dokument und Thema als `ItemsGenerated` und merkt sich im selben Speichern den Zeitpunkt (`SentAt`). Ein zweiter Lauf schickt sie nicht noch einmal, eine Karte, die der Nutzer inzwischen gelöscht hat, kommt also nicht zurück. Karten, die der Worker neu erzeugt, gelten sofort als gesendet. Karten gelöschter Dokumente und Nutzer lässt der Befehl aus.
+Er schickt für jedes Lernziel mit Themen den aktuellen Stand als `TopicsChanged`, genau so wie nach einer Änderung, und lässt gelöschte Nutzer aus. Ändert jemand gleichzeitig ein Thema, geht die Änderung vor, und der Befehl schickt den neuen Stand. Wer den Stand schon hat, ändert nichts. Der Befehl lässt sich beliebig oft wiederholen.
 
-`topics announce` schickt für jedes Lernziel mit Themen den aktuellen Stand als `TopicsChanged`, genau so wie nach einer Änderung, und lässt gelöschte Nutzer aus. Ändert jemand gleichzeitig ein Thema, geht die Änderung vor, und der Befehl schickt den neuen Stand. Bei Planning, Assessment und LearningEngine ändert derselbe Stand nichts. Der Befehl lässt sich beliebig oft wiederholen.
+Er startet keinen Webserver und schreibt nur Zahlen. Er endet mit 0, bei falschen Argumenten mit 2, bei einem anderen Fehler mit 1.
 
-Beide starten keinen Webserver und schreiben nur Zahlen, zum Beispiel `cards sent: 12, left out: 0`. Sie enden mit 0, bei falschen Argumenten mit 2, bei einem anderen Fehler mit 1. Nach einem Abbruch macht ein neuer Lauf dort weiter oder fängt ohne Schaden von vorn an.
+Karten lassen sich nicht nachsenden. Sie liegen nur in Flashcards, Content behält nach `ItemsGenerated` keine Kopie (#1236).
 
 ## KI pausieren (Betreiber)
 
@@ -358,7 +357,11 @@ Die Content-Api lehnt früher ab, wo sie kann, mit 429, der Meldung in `title` u
 
 Eine Generierung ist ein KI-Auftrag, der Lerninhalt zu einem Thema erzeugt, heute der Fragenpool eines Themas samt seinen Karten (#340) und jede Runde, die ihn auffüllt. Ein Themengerüst ist ebenfalls eine Generierung (#561). Später zählen Zusammenfassungen dazu. Die Themenanalyse eines Dokuments zählt nicht, sie gehört zu den verarbeiteten Seiten. Jeder Nutzer hat je Lerntag eine bestimmte Zahl, Standard 20 (`Content:GenerationsPerDay`).
 
-Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema und Runde, der Pool ist Runde 0). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
+Bevor der Worker die erste Frage eines Dokuments stellt, zählt er die Themen, die noch einen Pool brauchen. Passen sie nicht in den Rest des Tages, fragt er die KI gar nicht, und das Dokument scheitert mit einer Meldung, die Themen, freie Generierungen und den Zeitpunkt der Rücksetzung nennt. Sonst bucht jedes Thema seine Generierung im selben Speichern wie sein Pool (`GenerationCharges`, eindeutig je Thema und Runde). Scheitert die KI, wird nichts gespeichert und nichts gebucht, ein Neustart bucht kein Thema doppelt.
+
+Löscht der Nutzer das Dokument, während die KI Fragen erzeugt oder einen Pool auffüllt, geht das Ergebnis weg, die Generierung bleibt gebucht (#1255). Sonst ließe sich das Kontingent durch rechtzeitiges Löschen umgehen. Vor jedem Thema sieht der Worker nach, ob es das Dokument noch gibt. Fehlt es, fragt er die übrigen Themen nicht mehr ab und bucht nur die schon gefragten. Löscht der Nutzer sein Konto, bleibt keine Buchung zurück.
+
+Die Runden eines Themas zählen über seinen Pool hinaus weiter. Der erste Pool eines Themas ist Runde 0. Wird er mit seinem Dokument gelöscht und bekommt das Thema später einen neuen, nimmt dieser die nächste freie Nummer und zählt als weitere Generierung, denn die KI läuft dafür noch einmal. Der Worker liest die gebuchten Runden vor den Pools. So wollen zwei gleichzeitige Läufe dieselbe Nummer, und nur einer kann speichern.
 
 Ein Themengerüst bucht mit seiner eigenen ID statt der eines Themas und `Guid.Empty` als Dokument, im selben Speichern wie sein Ergebnis. Anders als ein Pool bucht es auch, wenn die Moderation es beanstandet oder die Antwort unbrauchbar ist: Jede neue Anforderung fragt dann wieder die KI. Nur ein Ausfall bucht nichts. Löscht der Nutzer das Lernziel, während die KI schreibt, geht das Gerüst weg, die Generierung bleibt gebucht.
 
