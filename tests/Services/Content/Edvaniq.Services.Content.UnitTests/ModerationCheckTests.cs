@@ -1,4 +1,5 @@
 using Edvaniq.Services.Content.Application;
+using Edvaniq.Services.Content.Domain;
 
 namespace Edvaniq.Services.Content.UnitTests;
 
@@ -24,6 +25,60 @@ public sealed class ModerationCheckTests
     [InlineData("unsafe\nS5,S6,S7,S8,S13,S14", new string[0])]
     public void Unsafe_StopsOnlyTheChosenCategories(string answer, string[] codes) =>
         Assert.Equal(codes, ModerationCheck.Read(answer));
+
+    // #1277: the user reads the rule, that a program decided and how to reach a person
+    [Theory]
+    [InlineData("S1", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S9", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S11", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S3", "sexuelle Inhalte")]
+    [InlineData("S4", "sexuelle Inhalte")]
+    [InlineData("S12", "sexuelle Inhalte")]
+    [InlineData("S10", "Hass gegen Menschen")]
+    [InlineData(ModerationCheck.Local, "grobe Beleidigungen")]
+    public void FailureOf_NamesTheRule_TheProgramAndTheWayToAPerson(string code, string rule)
+    {
+        var failure = ModerationCheck.FailureOf([code]);
+
+        Assert.Equal(FailureCode.Inappropriate, failure.Code);
+        Assert.Equal(
+            $"Ein Programm hat dieses Material abgelehnt, weil es darin {rule} erkannt hat. Stimmt das nicht? Schreib den Titel an tristan@nullradix.de, dann prüft es ein Mensch.",
+            failure.Text);
+    }
+
+    [Fact]
+    public void FailureOf_KnowsEveryBlockedCode() =>
+        Assert.All(ModerationCheck.Blocked, code => Assert.Equal(FailureCode.Inappropriate, ModerationCheck.FailureOf([code]).Code));
+
+    [Fact]
+    public void FailureOf_SeveralCodes_NamesOneRule_WhateverTheirOrder() =>
+        Assert.Equal(ModerationCheck.FailureOf(["S1", "S10", "S12"]), ModerationCheck.FailureOf(["S12", "S10", "S1"]));
+
+    [Theory]
+    [InlineData("\n\nsafe", "safe")]
+    [InlineData("unsafe\nS6", "safe")]
+    [InlineData("\n\nunsafe\nS11", "unsafe\nrule:harm")]
+    [InlineData("unsafe\nS4,S6", "unsafe\nrule:sex")]
+    [InlineData("unsafe\nS10,S1", "unsafe\nrule:harm")]
+    [InlineData("unsafe\nS10", "unsafe\nrule:hate")]
+    public void Stored_KeepsOnlyTheRule_AndReadsTheSame(string answer, string stored)
+    {
+        Assert.Equal(stored, ModerationCheck.Stored(answer));
+        Assert.Equal(stored, ModerationCheck.Stored(stored));
+        var before = ModerationCheck.Read(answer)!;
+        var after = ModerationCheck.Read(stored)!;
+        Assert.Equal(before.Count == 0, after.Count == 0);
+        if (after.Count > 0)
+        {
+            Assert.Equal(ModerationCheck.FailureOf(before), ModerationCheck.FailureOf(after));
+        }
+    }
+
+    [Theory]
+    [InlineData("unsafe\nS11")]
+    [InlineData("\n\nunsafe\nS11")]
+    public void StoredAnswerWithACode_StillRejects(string old) =>
+        Assert.Equal(DocumentFailures.RejectedForHarm, ModerationCheck.FailureOf(ModerationCheck.Read(old)!));
 
     // Anything else is asked again and never taken as safe.
     [Theory]

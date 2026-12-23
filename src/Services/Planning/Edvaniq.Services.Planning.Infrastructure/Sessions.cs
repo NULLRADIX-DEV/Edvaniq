@@ -32,6 +32,13 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
     public async Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken) =>
         await db.Sessions.AsNoTracking().Where(session => session.BlockId == blockId).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken) =>
+        await db.Sessions.AsNoTracking()
+            .Where(session => session.StudyDay == studyDay && session.LearningGoalId == learningGoalId
+                && !session.IsBonus && session.CurrentStep > 0 && session.Review != null)
+            .Select(session => new ReviewedBlock(session.BlockId, session.Review!.Minutes))
+            .ToListAsync(cancellationToken);
+
     // LastActivityAt is a concurrency token: the later of two changes updates no row, and the tracker forgets the
     // session so the next read gets the stored one. Finishing also inserts the done block (#395): which of the two
     // statements fails first for the later finish is up to EF, the block's key counts as the same lost race.

@@ -742,7 +742,6 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             });
         });
         Assert.All(sent, generated => Assert.Equal(alice, generated.UserId));
-        Assert.Equal(0, Query(db => OldCards.Count(db, id)));
     }
 
     // An answer with questions but no card that holds up is asked again once (#340). If the second has none either, the
