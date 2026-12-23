@@ -44,7 +44,14 @@ public static class DayBlocks
         }
 
         List<DayBlock> result = [.. finished.Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: true))];
-        List<DayBlock> ordered = [.. kept.Concat(open).OrderBy(block => PlaceOf(block.Block))];
+        var own = running.ToDictionary(block => block.Id, block => block.Block);
+        List<DayBlock> ordered =
+        [
+            // a started block keeps the minutes of its session
+            .. kept.Concat(open)
+                .Select(block => own.TryGetValue(block.Id, out var asStarted) ? block with { Block = asStarted } : block)
+                .OrderBy(block => PlaceOf(block.Block)),
+        ];
         var left = day.Goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.Minutes);
         foreach (var block in result.Concat(ordered.Where(block => runningIds.Contains(block.Id))))
         {
@@ -58,16 +65,22 @@ public static class DayBlocks
             {
                 result.Add(block);
             }
-            else if (block.Block.Minutes <= budgetMinutes && block.Block.Minutes <= left[block.LearningGoalId])
+            else if (Fit(block.Block, Math.Min(budgetMinutes, left[block.LearningGoalId])) is { } fitting)
             {
-                result.Add(block);
-                budgetMinutes -= block.Block.Minutes;
-                left[block.LearningGoalId] -= block.Block.Minutes;
+                result.Add(block with { Block = fitting });
+                budgetMinutes -= fitting.Minutes;
+                left[block.LearningGoalId] -= fitting.Minutes;
             }
         }
 
         return result;
     }
+
+    // only learn blocks are cut, and never below one step
+    private static Block? Fit(Block block, int room) =>
+        block.Minutes <= room ? block
+        : block.Kind == BlockKind.Learn && room >= StudyPlanner.Step ? block with { Minutes = room }
+        : null;
 
     // reviews of all goals come before the first learn block
     public static int PlaceOf(Block block) => block.Kind == BlockKind.Review ? 0 : 1;

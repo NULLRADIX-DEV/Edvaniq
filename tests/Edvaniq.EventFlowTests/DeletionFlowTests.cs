@@ -229,8 +229,14 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters()
             .Where(card => card.OwnerId == user && card.DocumentId == documentId).Select(card => card.Id).ToList());
 
-    private int GeneratedCards(Guid documentId) =>
-        services.QueryContent(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == documentId));
+    private int GeneratedCards(Guid documentId)
+    {
+        var subject = EventRoute.For(typeof(ItemsGenerated)).Subject;
+        return services.QueryContent(db => db.Set<OutboxMessage>().AsNoTracking().Where(message => message.Subject == subject).ToList())
+            .Select(message => JsonSerializer.Deserialize<ItemsGenerated>(message.Payload, JsonSerializerOptions.Web)!)
+            .Where(generated => generated.DocumentId == documentId)
+            .Sum(generated => generated.Items.Count(item => item.Card is not null));
+    }
 
     private int RecordsOf(string user, List<Guid> topics) =>
         services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters()

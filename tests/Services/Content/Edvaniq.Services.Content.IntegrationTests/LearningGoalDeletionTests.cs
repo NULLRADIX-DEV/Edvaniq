@@ -254,7 +254,6 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             db.QuestionPools.Add(pool);
             db.PoolMaterials.Add(PoolMaterial.Added(pool, others[0].Id, [QuestionGeneration.KeyOf("Was entsteht dabei?")]));
             db.PoolQuestions.Add(PoolQuestion.Of(pool, QuestionGeneration.KeyOf("Was spaltet Licht?"), sections[0].Id, "Was spaltet Licht?"));
-            db.Cards.Add(Card.Of(pool, Guid.NewGuid(), sections[0].Id, "Simulated", QuestionGeneration.PromptVersion, "Was spaltet Licht?", "Wasser.", now));
             db.AiAnswers.Add(AiAnswer.Of(first, $"{Guid.NewGuid():N}{Guid.NewGuid():N}", AiAttempt.Topics, "topics-5", "Simulated", "{}", now));
             db.TopicSummaries.Add(TopicSummary.Request(user, topic, goal, SummaryLength.Short, [(first.Id, sections[0].Id)], now));
 
@@ -287,7 +286,6 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             db.Sections.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.QuestionPools.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.PoolMaterials.IgnoreQueryFilters().Count(item => db.QuestionPools.Any(pool => pool.TopicId == item.TopicId && documents.Contains(pool.DocumentId))),
-            db.Cards.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.AiAnswers.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.TopicSummaries.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.TopicOutlines.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),

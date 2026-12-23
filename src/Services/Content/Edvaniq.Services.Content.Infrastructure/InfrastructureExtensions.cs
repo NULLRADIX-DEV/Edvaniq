@@ -139,8 +139,6 @@ public static class InfrastructureExtensions
     // Only for the operator's command.
     public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();
 
-    public static IServiceCollection AddCardResend(this IServiceCollection services) => services.AddScoped<ICardResend, CardResend>();
-
     // Without a directory neither process starts. The API writes to it, the worker only reads (FileStorage:Directory).
     private static void AddFileStore(this IServiceCollection services)
     {
