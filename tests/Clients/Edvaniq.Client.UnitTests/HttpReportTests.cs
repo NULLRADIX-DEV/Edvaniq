@@ -5,7 +5,7 @@ using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #475: how a report goes out and what comes back, the same for questions and summaries
+// #475: how a report goes out and what comes back, the same for questions, summaries and cards
 public sealed class HttpReportTests
 {
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -24,10 +24,15 @@ public sealed class HttpReportTests
 
         var question = await new HttpQuiz(http).FlagAsync(Id, reason, TestContext.Current.CancellationToken);
         var summary = await new HttpTopicSummaries(http).FlagAsync(Id, SummaryLength.Short, reason, TestContext.Current.CancellationToken);
+        var card = await new HttpCards(http).FlagAsync(Id, reason, TestContext.Current.CancellationToken);
 
-        Assert.Equal((CallResult.Ok, CallResult.Ok), (question.Result, summary.Result));
+        Assert.Equal((CallResult.Ok, CallResult.Ok, CallResult.Ok), (question.Result, summary.Result, card.Result));
         Assert.Equal(
-            [("POST", $"/api/assessment/questions/{Id:D}/flag", body), ("POST", $"/api/content/topics/{Id:D}/summaries/short/flag", body)],
+            [
+                ("POST", $"/api/assessment/questions/{Id:D}/flag", body),
+                ("POST", $"/api/content/topics/{Id:D}/summaries/short/flag", body),
+                ("POST", $"/api/flashcards/cards/{Id:D}/flag", body),
+            ],
             host.Calls);
     }
 

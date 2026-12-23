@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.AI;
+using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
 using Edvaniq.Testing;
@@ -55,6 +57,10 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
             () => Task.FromResult(QuestionDocuments(alice).Count == 2),
             () => $"Assessment did not take the questions of both documents over. {services.QuestionsOf(deleted, alice)}{Environment.NewLine}{services.QuestionsOf(kept, alice)}",
             Timeout);
+        await WaitForAsync(
+            () => Task.FromResult(new[] { deleted, kept }.All(id => CardsOf(alice, id).Count is > 0 and var count && count == GeneratedCards(id))),
+            "Flashcards did not take the cards of both documents over.");
+        var keptCards = CardsOf(alice, kept);
         var deletedSummary = await SummaryAsync(token, deleted);
         var keptSummary = await SummaryAsync(token, kept);
         var deletedTopics = TopicsOf(deleted);
@@ -86,6 +92,14 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
 
         // #543: the learning state goes with its topic
         Assert.Equal(0, RecordsOf(alice, deletedTopics));
+        Assert.Equal(1, RecordsOf(alice, keptTopics));
+
+        // #500: generated cards too, and a second deletion changes nothing
+        await WaitForAsync(() => Task.FromResult(CardsOf(alice, deleted).Count == 0), "Flashcards kept cards of the deleted document.");
+        await DeleteAgainAsync(token, deleted);
+        Assert.Equal(keptCards.Order(), CardsOf(alice, kept).Order());
+        Assert.Equal(keptTopics.Order(), TopicsOf(kept).Order());
+        Assert.Equal([kept], QuestionDocuments(alice));
         Assert.Equal(1, RecordsOf(alice, keptTopics));
     }
 
@@ -156,6 +170,31 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
         await WaitForAsync(() => Task.FromResult(RecordsOf(user, topics) == 1), "LearningEngine has no learning record of the answer.");
     }
+
+    // Over the API, and once more as an event under a new id, or the broker would drop it.
+    private async Task DeleteAgainAsync(string token, Guid documentId)
+    {
+        using var client = ContentClient(token);
+        using var response = await client.DeleteAsync($"/documents/{documentId}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        var subject = EventRoute.For(typeof(DocumentDeleted)).Subject;
+        var sent = services.QueryContent(db => db.Set<OutboxMessage>().AsNoTracking()
+            .Where(message => message.Subject == subject).ToList()).Single(message => message.Payload.Contains($"{documentId}", StringComparison.Ordinal));
+        var id = Guid.NewGuid();
+        await services.Broker.PublishAsync(new OutgoingMessage(subject, id, sent.Payload), TestContext.Current.CancellationToken);
+        bool Handled(DbContext db) => db.Set<InboxMessage>().Any(entry => entry.MessageId == id);
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryKnowledge(Handled) && services.QueryAssessment(Handled) && services.QueryFlashcards(Handled)),
+            "The repeated deletion was not handled everywhere.");
+    }
+
+    private List<Guid> CardsOf(string user, Guid documentId) =>
+        services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters()
+            .Where(card => card.OwnerId == user && card.DocumentId == documentId).Select(card => card.Id).ToList());
+
+    private int GeneratedCards(Guid documentId) =>
+        services.QueryContent(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == documentId));
 
     private int RecordsOf(string user, List<Guid> topics) =>
         services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters()

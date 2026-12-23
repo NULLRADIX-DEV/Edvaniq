@@ -83,6 +83,15 @@ assessmentApi.WithReference(learningEngineApi);
 flashcardsApi.WithReference(learningEngineApi);
 planningApi.WithReference(assessmentApi);
 planningApi.WithReference(flashcardsApi);
+
+// Identity asks every service with user data whether it has deleted an account (#535).
+identityApi
+    .WithReference(planningApi)
+    .WithReference(contentApi)
+    .WithReference(knowledgeApi)
+    .WithReference(assessmentApi)
+    .WithReference(flashcardsApi)
+    .WithReference(learningEngineApi);
 var tutorApi = AddService<Projects.Edvaniq_Services_Tutor_Api>("tutor-api", tutorDb);
 var gamificationApi = AddService<Projects.Edvaniq_Services_Gamification_Api>("gamification-api", gamificationDb);
 var analyticsApi = AddService<Projects.Edvaniq_Services_Analytics_Api>("analytics-api", analyticsDb);

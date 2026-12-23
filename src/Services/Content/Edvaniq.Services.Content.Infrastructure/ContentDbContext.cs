@@ -205,7 +205,9 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
         outline.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
         outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+        outline.Property(item => item.InputHash).HasMaxLength(MaterialHash.Length);
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
+        outline.HasIndex(item => new { item.OwnerId, item.InputHash });
 
         // #340: the cards go with their document.
         var card = modelBuilder.Entity<Card>();
