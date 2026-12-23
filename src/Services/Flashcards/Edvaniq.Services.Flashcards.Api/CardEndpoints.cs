@@ -6,6 +6,7 @@ namespace Edvaniq.Services.Flashcards.Api;
 internal static class CardEndpoints
 {
     public const string TopicMissing = "Wähle ein Thema für die Karte.";
+    public const string CardsTopicMissing = "Wähle ein Thema für die Karten.";
     public const string TopicHidden = "Das Thema ist ausgeblendet. Blende es zuerst ein.";
     public const string KnowledgeUnavailable = "Die Themen sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
@@ -15,6 +16,9 @@ internal static class CardEndpoints
     public const string QuestionTooLong = "Diese Frage ist zu lang für eine Karte.";
     public const string AssessmentUnavailable = "Die Frage ist gerade nicht erreichbar. Versuch es gleich noch einmal.";
     public const string ExplanationTooLong = "Die Erklärung ist zu lang. Erlaubt sind höchstens 4000 Zeichen.";
+
+    // Enough for one page, the count names all.
+    private const int WithoutTopicLimit = 200;
 
     public static IEndpointRouteBuilder MapCardEndpoints(this IEndpointRouteBuilder app)
     {
@@ -27,6 +31,16 @@ internal static class CardEndpoints
         // Planning asks this for the plan, so keep the fields.
         app.MapGet("/cards/due", async (ICards cards, CancellationToken cancellationToken) =>
             new DueCardsResponse(await cards.CountDueAsync(cancellationToken)));
+
+        app.MapGet("/cards/own-counts", async (ICards cards, CancellationToken cancellationToken) =>
+            new OwnCardsResponse([.. (await cards.CountOwnAsync(cancellationToken)).Select(topic => new OwnCardsOfTopic(topic.TopicId, topic.Count))]));
+
+        app.MapGet("/cards/without-topic", async (ICards cards, CancellationToken cancellationToken) =>
+        {
+            var (count, oldest) = await cards.WithoutTopicAsync(WithoutTopicLimit, cancellationToken);
+            return new CardsWithoutTopicResponse(count, [.. oldest.Select(CardResponse.From)]);
+        });
+        app.MapPut("/cards/without-topic/topic", AssignWithoutTopicAsync);
 
         app.MapPost("/cards", CreateAsync);
         app.MapPost("/cards/from-answer", CreateFromAnswerAsync);
@@ -186,6 +200,38 @@ internal static class CardEndpoints
         };
     }
 
+    private static async Task<IResult> AssignWithoutTopicAsync(
+        TopicToAssign request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
+    {
+        if (request.TopicId is not { } topicId || topicId == Guid.Empty)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["topicId"] = [CardsTopicMissing] });
+        }
+
+        TopicState? topic;
+        try
+        {
+            topic = await topics.FindAsync(topicId, cancellationToken);
+        }
+        catch (TopicSourceUnavailableException)
+        {
+            return Unavailable();
+        }
+
+        if (topic is null)
+        {
+            return TopicNotFound();
+        }
+
+        var assigned = await cards.AssignWithoutTopicAsync(topic, cancellationToken);
+        return assigned.Error switch
+        {
+            null => Results.Ok(new AssignedCardsResponse(assigned.Count)),
+            TopicError.Hidden => Hidden(),
+            _ => TopicNotFound(),
+        };
+    }
+
     private static async Task<IResult> SetSuspendedAsync(Guid id, bool suspended, ICards cards, CancellationToken cancellationToken) =>
         await cards.SetSuspendedAsync(id, suspended, cancellationToken) is { } card
             ? Results.Ok(CardResponse.From(card))
@@ -218,6 +264,16 @@ internal sealed record SavedCardResponse(CardResponse Card, bool AlreadySaved);
 internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null, string? Explanation = null);
 
 internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics);
+
+internal sealed record OwnCardsResponse(IReadOnlyList<OwnCardsOfTopic> Topics);
+
+internal sealed record OwnCardsOfTopic(Guid TopicId, int OwnCards);
+
+internal sealed record CardsWithoutTopicResponse(int Count, IReadOnlyList<CardResponse> Cards);
+
+internal sealed record TopicToAssign(Guid? TopicId);
+
+internal sealed record AssignedCardsResponse(int Assigned);
 
 internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
