@@ -2,11 +2,7 @@ using Edvaniq.SharedKernel;
 
 namespace Edvaniq.Services.Planning.Domain;
 
-// Today's blocks for the topics of one learning goal, weaker topics first (#210). The first day of the rolling plan
-// without an exam (#371), so today gets its share of the week: weight size × (100 - mastery), the heaviest introduced
-// topic gets the review block first, the heaviest the first learn block, ties go by the order of topicIds, which is the
-// order of the material (#380). Mastery and state are LearningEngine's (#367): a topic is new exactly when
-// LearningEngine says so or knows nothing of it. A pure function, the same input always gives the same plan.
+// one learning goal on its own, GoalsPlanner puts them together
 public static class TodayPlanner
 {
     // The size of a topic sizes doesn't name.
@@ -41,37 +37,43 @@ public static class TodayPlanner
         DateTime utcNow,
         IReadOnlySet<Guid>? readyTopics = null,
         IReadOnlySet<Guid>? foundations = null,
-        IReadOnlyDictionary<Guid, int>? sizes = null)
+        IReadOnlyDictionary<Guid, int>? sizes = null) =>
+        Week(
+            new GoalToPlan(Guid.Empty, ExamDay: null, topicIds) { Foundations = foundations, Sizes = sizes },
+            standings,
+            budget.MinutesOn,
+            StudyDay.Of(utcNow),
+            readyTopics);
+
+    // minutesOn is the goal's own share of the day
+    public static WeekPlan Week(
+        GoalToPlan goal,
+        IReadOnlyDictionary<Guid, TopicStanding> standings,
+        Func<DateOnly, int> minutesOn,
+        DateOnly today,
+        IReadOnlySet<Guid>? readyTopics)
     {
-        ArgumentNullException.ThrowIfNull(topicIds);
+        ArgumentNullException.ThrowIfNull(goal);
         ArgumentNullException.ThrowIfNull(standings);
-        ArgumentNullException.ThrowIfNull(budget);
 
-        var today = StudyDay.Of(utcNow);
+        if (goal.ExamDay <= today)
+        {
+            return WeekPlan.Of(today, StudyPlan.Empty, goal.ExamDay == today ? TodayPlanEmpty.ExamToday : TodayPlanEmpty.ExamOver);
+        }
 
-        if (topicIds.Count == 0)
+        if (goal.TopicIds.Count == 0)
         {
             return WeekPlan.Of(today, StudyPlan.Empty, TodayPlanEmpty.NoTopics);
         }
 
-        var distinct = topicIds.Distinct().ToList();
-        List<Guid> notReady = readyTopics is null ? [] : [.. distinct.Where(id => !readyTopics.Contains(id)).Order()];
-        if (notReady.Count == distinct.Count)
+        var topics = TopicsOf(goal, standings, readyTopics);
+        List<Guid> notReady = [.. goal.TopicIds.Except(topics.Select(topic => topic.TopicId)).Order()];
+        if (topics.Count == 0)
         {
             return WeekPlan.Of(today, StudyPlan.Empty, TodayPlanEmpty.QuestionsPending) with { NotReady = notReady };
         }
 
-        var topics = distinct
-            .Select((id, rank) => (Id: id, Rank: rank))
-            .Where(topic => !notReady.Contains(topic.Id))
-            .Select(topic => ToPlan(topic.Id, standings) with
-            {
-                IsFoundation = foundations?.Contains(topic.Id) == true,
-                Size = sizes?.GetValueOrDefault(topic.Id, DefaultSize) ?? DefaultSize,
-                Rank = topic.Rank,
-            })
-            .ToList();
-        var week = StudyPlanner.Plan(topics, budget, today, examDay: null);
+        var week = StudyPlanner.Plan(topics, minutesOn, today, goal.ExamDay);
         return WeekPlan.Of(today, week, TodayPlanEmpty.AllMastered) with
         {
             Shortened = week.Shortened,
@@ -79,16 +81,26 @@ public static class TodayPlanner
         };
     }
 
-    // How many days of the week the list shows (#379): without an exam all of them, with one only the study days before
-    // the exam day, as StudyPlanner counts them, and never less than today. The planner itself doesn't weigh the exam
-    // yet (#513, #524), so this only cuts the list and today stays as it is.
+    // false: minutes given to this goal would be lost
+    public static bool HasWork(GoalToPlan goal, IReadOnlyDictionary<Guid, TopicStanding> standings, DateOnly today, IReadOnlySet<Guid>? readyTopics) =>
+        !(goal.ExamDay <= today) && TopicsOf(goal, standings, readyTopics).Any(topic => topic.Weight > 0);
+
+    private static List<TopicToPlan> TopicsOf(
+        GoalToPlan goal, IReadOnlyDictionary<Guid, TopicStanding> standings, IReadOnlySet<Guid>? readyTopics) =>
+        [.. goal.TopicIds
+            .Distinct()
+            .Select((id, rank) => ToPlan(id, standings) with
+            {
+                IsFoundation = goal.Foundations?.Contains(id) == true,
+                Size = goal.Sizes?.GetValueOrDefault(id, DefaultSize) ?? DefaultSize,
+                Rank = rank,
+            })
+            .Where(topic => readyTopics?.Contains(topic.TopicId) != false)];
+
     // Days from the study day to the exam (#382): 0 on its day, null without one or once it is over. Only Planning knows
     // the study day, so the client takes the number as it is.
     public static int? DaysToExam(DateOnly today, DateOnly? examDay) =>
         examDay is { } exam && exam >= today ? exam.DayNumber - today.DayNumber : null;
-
-    public static int DaysShown(DateOnly today, DateOnly? examDay) =>
-        examDay is { } exam ? Math.Clamp(exam.DayNumber - today.DayNumber, 1, StudyPlanner.RollingDays) : StudyPlanner.RollingDays;
 
     // Mastery kept in 0 to 100, so a wrong value from outside can't break the plan. A state Planning doesn't know is
     // one LearningEngine worked out for a topic it knows, so it isn't new.
@@ -130,6 +142,11 @@ public sealed record WeekPlan(IReadOnlyList<DayPlan> Days, TodayPlanEmpty? Empty
 
     public DateOnly StudyDay => Days[0].StudyDay;
 
+    // up to the last day with blocks, once every exam is over only today
+    public int DaysShown => Days.Where(day => day.Blocks.Count > 0).LastOrDefault() is { } last
+        ? last.StudyDay.DayNumber - StudyDay.DayNumber + 1
+        : EmptyDay is TodayPlanEmpty.ExamToday or TodayPlanEmpty.ExamOver ? 1 : Days.Count;
+
     public TodayPlan Today => new(StudyDay, Days[0].Blocks, Days[0].Blocks.Count == 0 ? EmptyDay : null)
     {
         Shortened = Shortened,
@@ -156,4 +173,9 @@ public enum TodayPlanEmpty
 
     // There are topics, but none has a ready question pool yet, so none can be practised.
     QuestionsPending,
+
+    // the exam day is no study day
+    ExamToday,
+
+    ExamOver,
 }

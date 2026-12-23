@@ -48,12 +48,12 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.Null(alicePlan.EmptyReason);
         Assert.True(alicePlan.MasteryAvailable);
         Assert.Empty(alicePlan.ShortenedTopicIds);
-        Assert.Equal(LearningGoal.DefaultIdFor(alice), alicePlan.LearningGoalId);
+        Assert.All(alicePlan.Blocks, block => Assert.Equal(LearningGoal.DefaultIdFor(alice), block.LearningGoalId));
         Assert.Equal([bobsTopic], bobPlan.Blocks.Select(block => block.TopicId).Distinct());
 
         var aliceCalls = service.LearningEngine.RequestsWith(aliceToken);
-        Assert.Equal($"/mastery?learningGoalId={LearningGoal.DefaultIdFor(alice)}", Assert.Single(aliceCalls).PathAndQuery);
-        Assert.Equal($"/mastery?learningGoalId={LearningGoal.DefaultIdFor(bob)}", Assert.Single(service.LearningEngine.RequestsWith(bobToken)).PathAndQuery);
+        Assert.Equal("/mastery", Assert.Single(aliceCalls).PathAndQuery);
+        Assert.Equal("/mastery", Assert.Single(service.LearningEngine.RequestsWith(bobToken)).PathAndQuery);
     }
 
     // #369: the day starts with the review block, the rest are learn blocks, the kind in lower case.
@@ -69,7 +69,7 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
 
         var plan = await PlanAsync(token);
 
-        Assert.Equal(new PlannedBlock(first, 5, "review"), plan.Blocks[0]);
+        Assert.Equal(new PlannedBlock(first, 5, "review", LearningGoal.DefaultIdFor(alice)), plan.Blocks[0]);
         Assert.All(plan.Blocks.Skip(1), block => Assert.Equal("learn", block.Kind));
         Assert.Equal(30, plan.Blocks.Sum(block => block.Minutes));
     }
@@ -91,7 +91,7 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         var bobPlan = await PlanAsync(bobToken);
 
         Assert.All(alicePlan.Blocks, block => Assert.Equal("learn", block.Kind));
-        Assert.Equal(new PlannedBlock(bobsTopic, 5, "review"), bobPlan.Blocks[0]);
+        Assert.Equal(new PlannedBlock(bobsTopic, 5, "review", LearningGoal.DefaultIdFor(bob)), bobPlan.Blocks[0]);
     }
 
     // A state Planning doesn't know yet still gives a plan, with the mastery.
@@ -253,7 +253,7 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.True(plan.QuestionPoolsAvailable);
         Assert.Equal(2, service.Calls.Total(token));
         Assert.Equal(2, service.Calls.MostAtOnce(token));
-        Assert.Equal($"/question-pools?learningGoalId={goal}", Assert.Single(service.Assessment.RequestsWith(token)).PathAndQuery);
+        Assert.Equal("/question-pools", Assert.Single(service.Assessment.RequestsWith(token)).PathAndQuery);
         Assert.Single(service.LearningEngine.RequestsWith(token));
     }
 
@@ -363,12 +363,8 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
 
         Assert.Equal("questionsPending", alicePlan.EmptyReason);
         Assert.Equal([bobsTopic], bobPlan.Blocks.Select(block => block.TopicId).Distinct());
-        Assert.Equal(
-            $"/question-pools?learningGoalId={LearningGoal.DefaultIdFor(alice)}",
-            Assert.Single(service.Assessment.RequestsWith(aliceToken)).PathAndQuery);
-        Assert.Equal(
-            $"/question-pools?learningGoalId={LearningGoal.DefaultIdFor(bob)}",
-            Assert.Single(service.Assessment.RequestsWith(bobToken)).PathAndQuery);
+        Assert.Equal("/question-pools", Assert.Single(service.Assessment.RequestsWith(aliceToken)).PathAndQuery);
+        Assert.Equal("/question-pools", Assert.Single(service.Assessment.RequestsWith(bobToken)).PathAndQuery);
         Assert.DoesNotContain(service.Assessment.Requests, request => request.Token is null);
     }
 
@@ -527,7 +523,6 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
 
     private sealed record Plan(
         DateOnly StudyDay,
-        Guid LearningGoalId,
         List<PlannedBlock> Blocks,
         string? EmptyReason,
         bool MasteryAvailable,
@@ -535,5 +530,5 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         bool QuestionPoolsAvailable,
         List<Guid> NotReadyTopicIds);
 
-    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid LearningGoalId);
 }

@@ -6,6 +6,6 @@ namespace Edvaniq.Services.Planning.Application;
 // Infrastructure implements it with the caller's own token.
 public interface IMasterySource
 {
-    // Mastery and state per topic id of the learning goal, null when LearningEngine can't be asked.
-    Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfLearningGoalAsync(Guid learningGoalId, CancellationToken cancellationToken);
+    // per topic id, null when LearningEngine can't be asked
+    Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfAllTopicsAsync(CancellationToken cancellationToken);
 }

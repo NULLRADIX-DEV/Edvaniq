@@ -4,50 +4,89 @@ using System.Text;
 namespace Edvaniq.Services.Planning.Domain;
 
 // A block of a study day with its id and whether it is done.
-public sealed record DayBlock(Guid Id, Block Block, bool Done);
+public sealed record DayBlock(Guid Id, Guid LearningGoalId, Block Block, bool Done);
+
+// an open block with a session on it, as that session has it
+public sealed record StartedBlock(Guid Id, Guid LearningGoalId, Block Block);
 
 // The blocks of one study day: the ones done that day stay as they were, the open ones come from the fresh plan (#375).
 // A pure function, the same input always gives the same blocks with the same ids.
 public static class DayBlocks
 {
-    // Done first, by the time they were done. Each done block takes the fresh block with its id out of the plan, or else
-    // the first one of the same topic and kind, so nothing is planned twice. The open ones follow in the planner's order
-    // as long as done and open together stay within the day's budget, so a mastery that changed after a block can't
-    // make the day longer.
+    // one goal with the whole budget
     public static IReadOnlyList<DayBlock> WithDone(
-        string ownerId, Guid learningGoalId, DateOnly studyDay, IReadOnlyList<Block> fresh, IReadOnlyList<DoneBlock> done, int budgetMinutes)
-    {
-        ArgumentNullException.ThrowIfNull(fresh);
-        ArgumentNullException.ThrowIfNull(done);
+        string ownerId, Guid learningGoalId, DateOnly studyDay, IReadOnlyList<Block> fresh, IReadOnlyList<DoneBlock> done, int budgetMinutes) =>
+        Of(ownerId, new GoalsDay(studyDay, [new GoalDay(learningGoalId, fresh, budgetMinutes)]), done, [], budgetMinutes);
 
-        var open = WithIds(ownerId, learningGoalId, studyDay, fresh);
-        var finished = done.Where(block => block.StudyDay == studyDay).OrderBy(block => block.DoneAt).ThenBy(block => block.Id).ToList();
+    // done and started blocks stay, the others fill what is left of the goal's share and the day
+    public static IReadOnlyList<DayBlock> Of(
+        string ownerId, GoalsDay day, IReadOnlyList<DoneBlock> done, IReadOnlyList<StartedBlock> started, int budgetMinutes)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+        ArgumentNullException.ThrowIfNull(done);
+        ArgumentNullException.ThrowIfNull(started);
+
+        var finished = done.Where(block => block.StudyDay == day.StudyDay).OrderBy(block => block.DoneAt).ThenBy(block => block.Id).ToList();
+        var running = started.Where(block => finished.All(entry => entry.Id != block.Id)).DistinctBy(block => block.Id).ToList();
+        var runningIds = running.Select(block => block.Id).ToHashSet();
+        var open = day.Goals.SelectMany(goal => WithIds(ownerId, goal.LearningGoalId, day.StudyDay, goal.Fresh)).ToList();
+
         foreach (var block in finished)
         {
-            var match = open.FindIndex(candidate => candidate.Id == block.Id);
-            if (match < 0)
-            {
-                match = open.FindIndex(candidate => candidate.Block.TopicId == block.TopicId && candidate.Block.Kind == block.Kind);
-            }
-
-            if (match >= 0)
-            {
-                open.RemoveAt(match);
-            }
+            Replace(open, block.Id, block.LearningGoalId, block.Block, runningIds);
         }
 
-        var used = finished.Sum(block => block.Minutes);
-        var result = finished.Select(block => new DayBlock(block.Id, block.Block, Done: true)).ToList();
-        foreach (var block in open)
+        var kept = new List<DayBlock>();
+        foreach (var block in running.Where(block => open.All(entry => entry.Id != block.Id)))
         {
-            if (used + block.Block.Minutes <= budgetMinutes)
+            Replace(open, block.Id, block.LearningGoalId, block.Block, runningIds);
+            kept.Add(new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: false));
+        }
+
+        List<DayBlock> result = [.. finished.Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: true))];
+        List<DayBlock> ordered = [.. kept.Concat(open).OrderBy(block => PlaceOf(block.Block))];
+        var left = day.Goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.Minutes);
+        foreach (var block in result.Concat(ordered.Where(block => runningIds.Contains(block.Id))))
+        {
+            budgetMinutes -= block.Block.Minutes;
+            left[block.LearningGoalId] = left.GetValueOrDefault(block.LearningGoalId) - block.Block.Minutes;
+        }
+
+        foreach (var block in ordered)
+        {
+            if (runningIds.Contains(block.Id))
             {
                 result.Add(block);
-                used += block.Block.Minutes;
+            }
+            else if (block.Block.Minutes <= budgetMinutes && block.Block.Minutes <= left[block.LearningGoalId])
+            {
+                result.Add(block);
+                budgetMinutes -= block.Block.Minutes;
+                left[block.LearningGoalId] -= block.Block.Minutes;
             }
         }
 
         return result;
+    }
+
+    // reviews of all goals come before the first learn block
+    public static int PlaceOf(Block block) => block.Kind == BlockKind.Review ? 0 : 1;
+
+    // takes the block out by its id, or else one like it, but never one with a session of its own
+    private static void Replace(List<DayBlock> open, Guid id, Guid learningGoalId, Block block, HashSet<Guid> runningIds)
+    {
+        var match = open.FindIndex(entry => entry.Id == id);
+        if (match < 0)
+        {
+            // a goal has one review a day, on whatever topic the fresh plan picks by now
+            match = open.FindIndex(entry => entry.LearningGoalId == learningGoalId && entry.Block.Kind == block.Kind
+                && (block.Kind == BlockKind.Review || entry.Block.TopicId == block.TopicId) && !runningIds.Contains(entry.Id));
+        }
+
+        if (match >= 0)
+        {
+            open.RemoveAt(match);
+        }
     }
 
     // The blocks of a fresh plan with their ids, all open.
@@ -60,7 +99,7 @@ public static class DayBlocks
             var key = (block.TopicId, block.Kind);
             var occurrence = seen.GetValueOrDefault(key);
             seen[key] = occurrence + 1;
-            result.Add(new DayBlock(IdFor(ownerId, learningGoalId, studyDay, block.TopicId, block.Kind, occurrence), block, Done: false));
+            result.Add(new DayBlock(IdFor(ownerId, learningGoalId, studyDay, block.TopicId, block.Kind, occurrence), learningGoalId, block, Done: false));
         }
 
         return result;

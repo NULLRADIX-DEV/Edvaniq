@@ -1,16 +1,15 @@
 @using System.Globalization
 
-@* The head of "Heute" (#382): today's minutes and blocks as the list below has them, and the days to the exam of the goal
-   in the plan. The progress ring is #383. Later parts of Home (cards due, "Jetzt lernen") go in here too. *@
+@* The head of "Heute" (#382): today's minutes and blocks as the list below has them, and the days to the next exam *@
 <div class="today-summary">
     @if (Plan.Blocks.Count > 0)
     {
         <ProgressRing Done="Plan.Blocks.Count(block => block.Done)" Total="Plan.Blocks.Count" />
         <p class="today-total"><span class="today-label">@FeedbackTexts.Plan.SummaryLabel:</span> @Total</p>
     }
-    @if (Countdown is { } countdown)
+    @foreach (var goal in NextExams)
     {
-        <p class="today-exam">@countdown</p>
+        <p @key="goal.Id" class="today-exam">@CountdownOf(goal)</p>
     }
 </div>
 
@@ -34,12 +33,14 @@
         }
     }
 
-    // Planning counts the days, the date is only written out.
-    private string? Countdown => (Plan.DaysToExam, Plan.ExamDate) switch
+    // two exams on the same day both get their line
+    private IEnumerable<PlanGoal> NextExams =>
+        Plan.Goals.Where(goal => goal is { ExamDate: not null, DaysToExam: not null } && goal.DaysToExam == Plan.Goals.Min(other => other.DaysToExam));
+
+    private static string CountdownOf(PlanGoal goal) => goal.DaysToExam switch
     {
-        (0, _) => FeedbackTexts.Plan.ExamToday,
-        (1, { } date) => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Plan.ExamTomorrow, GermanDates.Long(date)),
-        ( > 1 and var days, { } date) => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Plan.ExamInDays, days, GermanDates.Long(date)),
-        _ => null,
+        0 => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Plan.ExamToday, goal.Name),
+        1 => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Plan.ExamTomorrow, GermanDates.Long(goal.ExamDate!.Value), goal.Name),
+        var days => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Plan.ExamInDays, days, GermanDates.Long(goal.ExamDate!.Value), goal.Name),
     };
 }

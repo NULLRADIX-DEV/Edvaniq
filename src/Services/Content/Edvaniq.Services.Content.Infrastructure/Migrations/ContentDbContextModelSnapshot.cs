@@ -811,6 +811,10 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("InputHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<Guid>("LearningGoalId")
                         .HasColumnType("char(36)");
 
@@ -856,6 +860,8 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "InputHash");
 
                     b.HasIndex("Status", "NextAttemptAt");
 

@@ -182,7 +182,8 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
 
         Assert.Equal([(next, OutlineStatus.Ready)], Query(db => db.TopicOutlines.IgnoreQueryFilters().AsNoTracking()
             .Where(outline => outline.OwnerId == alice || outline.OwnerId == bob).ToList()).Select(outline => (outline.Id, outline.Status)));
-        Assert.Contains(service.Logs.Entries, entry => entry.Message == $"Outline {gone} went with its learning goal meanwhile, nothing of it was saved");
+        Assert.Contains(service.Logs.Entries, entry => entry.Message == $"Outline {gone} went with its learning goal meanwhile, its topics were not saved");
+        Assert.Equal([gone], Query(db => db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.OwnerId == alice).Select(charge => charge.TopicId).ToList()));
     }
 
     // An upload that saved right after the deletion looked

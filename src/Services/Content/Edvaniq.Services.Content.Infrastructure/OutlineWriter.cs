@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure.Ai;
@@ -19,6 +20,7 @@ public sealed partial class OutlineWriter(
     IChatClient ai,
     TestDoubleAi testDouble,
     IOptions<AnalysisOptions> options,
+    IModeration moderation,
     AiUsageLog usage,
     TimeProvider time,
     ILogger<OutlineWriter> logger) : BackgroundService
@@ -112,7 +114,34 @@ public sealed partial class OutlineWriter(
             return;
         }
 
+        var inputHash = TopicOutlineGeneration.InputHash(outline, profile);
+        if (await EarlierAsync(db, outline, inputHash, cancellationToken) is { } earlier)
+        {
+            outline.Reuse(earlier, time.GetUtcNow().UtcDateTime);
+            if (await SavedAsync(db, outline, cancellationToken))
+            {
+                LogReused(outline.Id, earlier.Id);
+            }
+
+            return;
+        }
+
+        // Other jobs of the user may have used up the day since the request
+        var quota = scope.ServiceProvider.GetRequiredService<IGenerationQuota>();
+        if ((await quota.StateOfAsync(outline.OwnerId, cancellationToken)).Left == 0)
+        {
+            LogQuotaUsedUp(outline.Id);
+            await FailAsync(db, outline, DocumentFailures.GenerationsUsedUp(time.GetUtcNow().UtcDateTime), cancellationToken);
+            return;
+        }
+
         var chat = outline.UsesTestDouble ? testDouble.Client : ai;
+        IReadOnlyList<string> asked = outline.Goal is null ? [outline.Subject] : [outline.Subject, outline.Goal];
+        if (!await PassesAsync(db, quota, outline, chat, asked, DocumentFailures.OutlineRequestInappropriate, cancellationToken))
+        {
+            return;
+        }
+
         var checks = new List<OutlineCheck>();
         var answer = await chat.AskAsync(
             [
@@ -129,19 +158,11 @@ public sealed partial class OutlineWriter(
             time,
             cancellationToken);
         await usage.RecordOutlineAsync(
-            outline.OwnerId, outline.Id, TopicOutlineGeneration.PromptVersion, answer.Tries, ContentAi.ModelOf(chat, null), cancellationToken);
+            outline, AiAttempt.Outline, TopicOutlineGeneration.PromptVersion, answer.Tries, ContentAi.ModelOf(chat, null), cancellationToken);
 
         if (answer.Failure is { } failure)
         {
-            if (Handle(outline, failure) is { } reason)
-            {
-                await FailAsync(db, outline, reason, cancellationToken);
-            }
-            else
-            {
-                await SavedAsync(db, outline, cancellationToken);
-            }
-
+            await WaitOrFailAsync(db, outline, failure, cancellationToken);
             return;
         }
 
@@ -153,14 +174,72 @@ public sealed partial class OutlineWriter(
             }
 
             LogUnusable(outline.Id, answer.Attempts);
+            quota.Charge(outline);
             await FailAsync(db, outline, DocumentFailures.OutlineUnusable, cancellationToken);
             return;
         }
 
-        outline.Finish(topics, ContentAi.ModelOf(chat, answer.ModelId), TopicOutlineGeneration.PromptVersion, time.GetUtcNow().UtcDateTime);
+        if (!await PassesAsync(
+            db, quota, outline, chat, [TopicOutlineGeneration.Text(topics)], DocumentFailures.OutlineInappropriate, cancellationToken))
+        {
+            return;
+        }
+
+        outline.Finish(
+            topics, ContentAi.ModelOf(chat, answer.ModelId), TopicOutlineGeneration.PromptVersion, inputHash, time.GetUtcNow().UtcDateTime);
+        quota.Charge(outline);
         if (await SavedAsync(db, outline, cancellationToken))
         {
             LogReady(outline.Id, topics.Count, topics.Sum(topic => topic.Subtopics.Count), (long)time.GetElapsedTime(started).TotalMilliseconds);
+        }
+    }
+
+    private static Task<TopicOutline?> EarlierAsync(
+        ContentDbContext db, TopicOutline outline, string inputHash, CancellationToken cancellationToken) =>
+        db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .AsNoTracking()
+            .Where(item => item.OwnerId == outline.OwnerId && item.InputHash == inputHash && item.Status == OutlineStatus.Ready)
+            .OrderByDescending(item => item.ReadyAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    // False once it is flagged or waits for the check, both are saved then
+    private async Task<bool> PassesAsync(
+        ContentDbContext db, IGenerationQuota quota, TopicOutline outline, IChatClient chat, IReadOnlyList<string> texts,
+        DocumentFailure flagged, CancellationToken cancellationToken)
+    {
+        var verdict = await moderation.CheckAsync(outline, chat, texts, cancellationToken);
+        if (verdict.Failure is { } failure)
+        {
+            // Only an outage is free, here the AI did answer
+            if (failure is ModerationUnreadableException)
+            {
+                quota.Charge(outline);
+            }
+
+            await WaitOrFailAsync(db, outline, failure, cancellationToken);
+            return false;
+        }
+
+        if (verdict.Flagged)
+        {
+            // The AI has answered, a refused text costs like a good one
+            quota.Charge(outline);
+            await FailAsync(db, outline, flagged, cancellationToken);
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task WaitOrFailAsync(ContentDbContext db, TopicOutline outline, Exception failure, CancellationToken cancellationToken)
+    {
+        if (Handle(outline, failure) is { } reason)
+        {
+            await FailAsync(db, outline, reason, cancellationToken);
+        }
+        else
+        {
+            await SavedAsync(db, outline, cancellationToken);
         }
     }
 
@@ -200,10 +279,19 @@ public sealed partial class OutlineWriter(
         }
         catch (DbUpdateConcurrencyException)
         {
+            var charge = db.ChangeTracker.Entries<GenerationCharge>().SingleOrDefault()?.Entity;
             db.ChangeTracker.Clear();
             if (await db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == outline.Id, cancellationToken))
             {
                 throw;
+            }
+
+            // Else deleting the goal in time makes every outline free
+            var hash = DeletedUser.HashOf(outline.OwnerId);
+            if (charge is not null && !await db.Set<DeletedUser>().AnyAsync(user => user.Hash == hash, cancellationToken))
+            {
+                db.GenerationCharges.Add(charge);
+                await db.SaveChangesAsync(cancellationToken);
             }
 
             LogRemovedMeanwhile(outline.Id);
@@ -235,6 +323,12 @@ public sealed partial class OutlineWriter(
     [LoggerMessage(EventId = 33947, Level = LogLevel.Error, Message = "The AI refused outline {OutlineId} ({Error}), it is marked as failed")]
     private partial void LogUnavailable(Guid outlineId, string error);
 
-    [LoggerMessage(EventId = 33948, Level = LogLevel.Information, Message = "Outline {OutlineId} went with its learning goal meanwhile, nothing of it was saved")]
+    [LoggerMessage(EventId = 33976, Level = LogLevel.Information, Message = "Outline {OutlineId} went with its learning goal meanwhile, its topics were not saved")]
     private partial void LogRemovedMeanwhile(Guid outlineId);
+
+    [LoggerMessage(EventId = 33974, Level = LogLevel.Information, Message = "Outline {OutlineId} is ready with the topics of outline {EarlierId}, the AI was not asked")]
+    private partial void LogReused(Guid outlineId, Guid earlierId);
+
+    [LoggerMessage(EventId = 33975, Level = LogLevel.Information, Message = "No generation is left today for outline {OutlineId}, it is marked as failed")]
+    private partial void LogQuotaUsedUp(Guid outlineId);
 }

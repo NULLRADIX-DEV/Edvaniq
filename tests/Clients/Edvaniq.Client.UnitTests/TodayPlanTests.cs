@@ -19,6 +19,8 @@ public sealed class TodayPlanTests : BunitContext
     private static readonly Guid LightReaction = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     private static readonly Guid Respiration = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
+    private static readonly Guid Biology = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
+
     private static readonly TopicInfo[] Topics =
     [
         new(Photosynthesis, "Photosynthese", [new SubtopicInfo(LightReaction, "Lichtreaktion")]),
@@ -123,11 +125,13 @@ public sealed class TodayPlanTests : BunitContext
 
     // AC2: each reason for an empty plan names the next step and leads there with one click.
     [Theory]
-    [InlineData(PlanEmpty.NoTopics, FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsLink)]
-    [InlineData(PlanEmpty.QuestionsPending, FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingLink)]
-    [InlineData(PlanEmpty.AllMastered, FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredLink)]
-    [InlineData(null, FeedbackTexts.Plan.Nothing, FeedbackTexts.Plan.NothingLink)]
-    public void EmptyPlan_ShowsTheNextStep(PlanEmpty? reason, string title, string link)
+    [InlineData(PlanEmpty.NoTopics, FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsLink, "themen")]
+    [InlineData(PlanEmpty.QuestionsPending, FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingLink, "themen")]
+    [InlineData(PlanEmpty.AllMastered, FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredLink, "themen")]
+    [InlineData(PlanEmpty.ExamToday, FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ToGoals, "lernziele")]
+    [InlineData(PlanEmpty.ExamOver, FeedbackTexts.Plan.ExamOver, FeedbackTexts.Plan.ToGoals, "lernziele")]
+    [InlineData(null, FeedbackTexts.Plan.Nothing, FeedbackTexts.Plan.NothingLink, "themen")]
+    public void EmptyPlan_ShowsTheNextStep(PlanEmpty? reason, string title, string link, string href)
     {
         var page = Render(new FakeTodayPlan().Answer(Plan() with { Empty = reason }));
 
@@ -137,7 +141,7 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Null(status.QuerySelector("a"));
         var next = page.Find(".state-actions a.button");
         Assert.Equal(link, next.TextContent);
-        Assert.Equal("themen", next.GetAttribute("href"));
+        Assert.Equal(href, next.GetAttribute("href"));
         Assert.Empty(page.FindAll(".plan-block"));
     }
 
@@ -258,9 +262,9 @@ public sealed class TodayPlanTests : BunitContext
     // #382 AC2: the countdown comes with an exam and says the date in German, whatever the culture; without one it is not
     // there. The number is Planning's, the client counts nothing.
     [Theory]
-    [InlineData(110, "Noch 110 Tage bis zur Prüfung am 1. März 2027")]
-    [InlineData(1, "Morgen ist die Prüfung, am 1. März 2027")]
-    [InlineData(0, "Heute ist die Prüfung")]
+    [InlineData(110, "Noch 110 Tage bis zur Prüfung „Bio-Klausur“ am 1. März 2027")]
+    [InlineData(1, "Morgen ist die Prüfung „Bio-Klausur“, am 1. März 2027")]
+    [InlineData(0, "Heute ist die Prüfung „Bio-Klausur“")]
     public void Countdown_ComesWithAnExam(int days, string says)
     {
         var culture = System.Globalization.CultureInfo.CurrentCulture;
@@ -268,7 +272,7 @@ public sealed class TodayPlanTests : BunitContext
         try
         {
             var page = Render(new FakeTodayPlan().Answer(
-                Plan(new PlanBlock(Respiration, 10, BlockKind.Learn)) with { ExamDate = new DateOnly(2027, 3, 1), DaysToExam = days }));
+                Plan(new PlanBlock(Respiration, 10, BlockKind.Learn)) with { Goals = [Exam(days)] }));
 
             Assert.Equal(says, page.Find(".today-exam").TextContent);
         }
@@ -283,10 +287,57 @@ public sealed class TodayPlanTests : BunitContext
     public void Countdown_AlsoOnAnEmptyDay()
     {
         var page = Render(new FakeTodayPlan().Answer(
-            Plan() with { Empty = PlanEmpty.AllMastered, ExamDate = new DateOnly(2027, 3, 1), DaysToExam = 3 }));
+            Plan() with { Empty = PlanEmpty.AllMastered, Goals = [Exam(3)] }));
 
-        Assert.Equal("Noch 3 Tage bis zur Prüfung am 1. März 2027", page.Find(".today-exam").TextContent);
+        Assert.Equal("Noch 3 Tage bis zur Prüfung „Bio-Klausur“ am 1. März 2027", page.Find(".today-exam").TextContent);
         Assert.Empty(page.FindAll(".today-total"));
+    }
+
+    // #1188: only the next exam counts down, one that is over or later stays out
+    [Fact]
+    public void Countdown_IsForTheNextExam()
+    {
+        var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Respiration, 10, BlockKind.Learn)) with
+        {
+            Goals =
+            [
+                new(Guid.NewGuid(), "Vorbei", new DateOnly(2026, 11, 1)),
+                Exam(110) with { Id = Guid.NewGuid(), Name = "Später" },
+                new(Guid.NewGuid(), "C# lernen"),
+                Exam(3),
+            ],
+        }));
+
+        Assert.Equal("Noch 3 Tage bis zur Prüfung „Bio-Klausur“ am 1. März 2027", Assert.Single(page.FindAll(".today-exam")).TextContent);
+    }
+
+    [Fact]
+    public void Countdown_NamesBothExamsOfTheSameDay()
+    {
+        var page = Render(new FakeTodayPlan().Answer(
+            Plan() with { Empty = PlanEmpty.ExamToday, Goals = [Exam(0), Exam(0) with { Id = Guid.NewGuid(), Name = "Mathe" }] }));
+
+        Assert.Equal(
+            ["Heute ist die Prüfung „Bio-Klausur“", "Heute ist die Prüfung „Mathe“"],
+            page.FindAll(".today-exam").Select(line => line.TextContent));
+    }
+
+    // #1188 AC2: each block names its goal, one without a name shows none
+    [Fact]
+    public void Blocks_NameTheirGoal()
+    {
+        var other = new PlanGoal(Guid.NewGuid(), "C# lernen");
+        var page = Render(new FakeTodayPlan().Answer(Plan(
+            new PlanBlock(Respiration, 5, BlockKind.Review, LearningGoalId: other.Id),
+            new PlanBlock(Photosynthesis, 15, BlockKind.Learn, LearningGoalId: Biology),
+            new PlanBlock(LightReaction, 10, BlockKind.Learn, LearningGoalId: Guid.NewGuid())) with
+        { Goals = [Exam(3), other] }));
+
+        var blocks = page.FindAll(".plan-block");
+        Assert.Equal("Lernziel: C# lernen", blocks[0].QuerySelector(".block-goal")!.TextContent);
+        Assert.Equal("Lernziel: Bio-Klausur", blocks[1].QuerySelector(".block-goal")!.TextContent);
+        Assert.Equal("Lernziel: ", blocks[1].QuerySelector(".block-goal .visually-hidden")!.TextContent);
+        Assert.Null(blocks[2].QuerySelector(".block-goal"));
     }
 
     // #382 AC3: back on the page the summary follows the new plan.
@@ -294,11 +345,10 @@ public sealed class TodayPlanTests : BunitContext
     public void Return_BringsTheNewSummary()
     {
         var plans = new FakeTodayPlan()
-            .Answer(Plan(new PlanBlock(Respiration, 20, BlockKind.Learn)) with { ExamDate = new DateOnly(2027, 3, 1), DaysToExam = 2 })
+            .Answer(Plan(new PlanBlock(Respiration, 20, BlockKind.Learn)) with { Goals = [Exam(2)] })
             .Answer(Plan(new PlanBlock(Respiration, 20, BlockKind.Learn), new PlanBlock(Photosynthesis, 10, BlockKind.Learn)) with
             {
-                ExamDate = new DateOnly(2027, 3, 1),
-                DaysToExam = 1,
+                Goals = [Exam(1)],
             });
         var page = Render(plans);
         Assert.Equal("Heute: 20 Minuten in 1 Block", page.Find(".today-total").TextContent);
@@ -306,7 +356,7 @@ public sealed class TodayPlanTests : BunitContext
         signal.Return();
 
         page.WaitForAssertion(() => Assert.Equal("Heute: 30 Minuten in 2 Blöcken", page.Find(".today-total").TextContent));
-        Assert.Equal("Morgen ist die Prüfung, am 1. März 2027", page.Find(".today-exam").TextContent);
+        Assert.Equal("Morgen ist die Prüfung „Bio-Klausur“, am 1. März 2027", page.Find(".today-exam").TextContent);
     }
 
     // #382 AC4: without a connection there is no summary of an old plan, only the problem and the retry.
@@ -332,6 +382,8 @@ public sealed class TodayPlanTests : BunitContext
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<TodayPlanView>();
     }
+
+    private static PlanGoal Exam(int days) => new(Biology, "Bio-Klausur", new DateOnly(2027, 3, 1), days);
 
     private static TodayPlan Plan(params PlanBlock[] blocks) => new(Today, blocks, Empty: null, MasteryAvailable: true, [], []);
 }

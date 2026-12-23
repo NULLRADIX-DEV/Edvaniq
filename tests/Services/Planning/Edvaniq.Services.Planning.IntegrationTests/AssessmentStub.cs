@@ -6,9 +6,7 @@ using System.Text.Json;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// Assessment's GET /question-pools?learningGoalId= as the service sees it over HTTP. A pool belongs to the token it was
-// set with, so it only comes back when the service hands on the caller's own token. Every request is recorded with
-// the token it came with.
+// answers only with what was set for the token of the request and keeps every request
 public sealed class AssessmentStub(OutgoingCalls calls)
 {
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, string>> pools = new();

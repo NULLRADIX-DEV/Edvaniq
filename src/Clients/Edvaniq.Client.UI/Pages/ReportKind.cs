@@ -4,4 +4,5 @@ public enum ReportKind
 {
     Question,
     Summary,
+    Card,
 }

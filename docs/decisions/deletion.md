@@ -29,9 +29,11 @@ Weil sich das nicht zurücknehmen lässt, löscht LearningEngine nur Themen, die
 - Es ist in ein anderes Lernziel umgezogen. Das `TopicsChanged` des alten Lernziels nennt es dann nicht mehr und kann vor dem des neuen ankommen.
 - Knowledge läuft nach einem Restore mit einem älteren Stand, der das Thema noch nicht kennt.
 
-Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es nur aus den Listen, und seine Nachweise und Fragen bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
+Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es nur aus den Listen, und seine Nachweise und Fragen bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Aus demselben Grund räumt LearningEngine Nachweise, deren Thema schon vor #543 wegfiel, nicht nachträglich auf: An einem unbekannten Thema sieht es nicht, welcher der vier Gründe zutrifft. Diese Nachweise sind nirgends zu sehen und gehen mit ihrer Frist, ein daraus berechneter Übertrag mit dem Konto. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
 
 Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen etwas, das passiert ist. Ein Empfänger wertet das Feld deshalb auch in einer Nachricht aus, deren Stand schon überholt ist. Das ist sicher, weil Knowledge die ID eines gelöschten Themas nie wieder vergibt.
+
+Eine Karte kann ihr Thema wechseln und deshalb Antworten unter zwei Themen haben. Wurde sie gemeldet und fällt das Thema ihrer Meldung weg, bleibt die Meldung, solange es unter einem anderen Thema noch Nachweise zu ihr gibt. Sonst zählten die Antworten dort wieder. Fällt auch das letzte dieser Themen weg, geht die Meldung mit.
 
 ## Eigene Karten
 
@@ -78,6 +80,10 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 
 Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
 
+## Gesendete Ereignisse
+
+Die Ereignisse, die vor der Löschung hinausgingen, löscht niemand eigens. Sie tragen aber Inhalte: `DocumentAnalyzed` und `TopicsChanged` Themen, `ItemsGenerated` Fragen und Karten, und fast alle die Nutzer-ID. Sie verschwinden mit ihrer Frist, in der Outbox des Senders 6 Tage nach dem Senden, im Stream des Brokers nach 7 ([Aufbewahrung](outbox.md#aufbewahrung)). Diese Frist nennt der Datenschutzhinweis. Die Einträge der Inbox bleiben länger, enthalten aber nichts vom Nutzer.
+
 ## Bestätigung
 
 Ein Ereignis kennt keine Antwort ([Regeln für Ereignisse](../spec/events.md#regeln-für-ereignisse)). Wer eine Löschung ausgelöst hat, fragt deshalb nach, ob sie erledigt ist. Eine Abfrage lässt sich beliebig oft wiederholen, doppelte Bestätigungen können also keinen Schaden anrichten.
@@ -98,8 +104,8 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 |---|---|
 | #498 | Flashcards: erzeugte Karten gehen mit ihrem Dokument, Merker für gelöschte Dokumente |
 | #499 | Flashcards: Karten zu gelöschten Themen, eigene Karten nach `deletedTopics`, Merker für gelöschte Themen |
-| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels. Heute plant Planning nur für das Standard-Lernziel, hier entscheidet sich auch, welches Lernziel nach dem Löschen den Tagesplan bekommt. |
-| #522 | Warnung und Frage zu eigenen Karten beim Lernziel |
+| #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels |
+| #522 | Warnung und Frage zu eigenen Karten beim Lernziel. Im Datenschutzhinweis kommt „oder sein Lernziel“ zum Satz über weggefallene Themen dazu. |
 | #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
 | #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden, für Konto und Lernziel |
 | #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
@@ -108,13 +114,11 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es nach `deletedTopics`, nicht nach dem Fehlen im Stand. |
 | #543 | LearningEngine: Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen |
 
-Für LearningEngine reichen die Akzeptanzkriterien von #543 allein nicht. Dazu kommen der Übertrag, die Einführung, die gemeldeten Items, der Merker für gelöschte Themen, die Auswertung von `deletedTopics` auch in einem überholten Stand und Tests dafür, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen. Neu berechnen muss es nichts, denn die Mastery entsteht bei jeder Abfrage.
+LearningEngine muss nach dem Löschen nichts neu berechnen, denn die Mastery entsteht bei jeder Abfrage aus den Nachweisen. `DeletedTopicTests` prüft auch, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen.
 
 In keinem dieser Issues stehen bisher:
 
 - die Vorschau in Knowledge, welche Themen mit einem Dokument wegfielen, und die Zahl eigener Karten je Thema in Flashcards
 - die Gruppe der Karten ohne Thema mit Pause und Zuordnung, im Service und in der Oberfläche
 - interne Clients für Knowledge, Planning und Identity und Endpunkte für mehrere Clients
-- das einmalige Aufräumen von Lern-Nachweisen, deren Thema schon vor #543 wegfiel
 - das Wiederholen gelöschter Lernziele und Dokumente nach einem Restore, #546 deckt nur Konten ab
-- der angepasste Satz zu Lern-Nachweisen im Datenschutzhinweis, er ändert sich zusammen mit #543

@@ -1,3 +1,4 @@
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 
@@ -28,6 +29,9 @@ internal static class OutlineEndpoints
             ITopicOutlines outlines,
             IAiSwitch aiSwitch,
             IAiBudget budget,
+            IPageQuota pages,
+            IGenerationQuota generations,
+            ICurrentUser user,
             TimeProvider time,
             CancellationToken cancellationToken) =>
         {
@@ -52,6 +56,17 @@ internal static class OutlineEndpoints
             if (request.Weeks is < 1 or > TopicOutline.MaxWeeks)
             {
                 errors["weeks"] = [$"Die Wochen liegen zwischen 1 und {TopicOutline.MaxWeeks}."];
+            }
+
+            // Only the local list, the worker asks the classifier
+            if (ModerationCheck.HitsLocalList(subject))
+            {
+                errors["subject"] = [TopicOutline.RequestInappropriate];
+            }
+
+            if (goal is not null && ModerationCheck.HitsLocalList(goal))
+            {
+                errors["goal"] = [TopicOutline.RequestInappropriate];
             }
 
             if (errors.Count > 0)
@@ -89,6 +104,11 @@ internal static class OutlineEndpoints
             if (await BudgetRefusal.OfAsync(budget, cancellationToken) is { } refused)
             {
                 return refused;
+            }
+
+            if (await QuotaEndpoints.RefusalAsync(pages, generations, user, null, time, cancellationToken, askPages: false) is { } overQuota)
+            {
+                return overQuota;
             }
 
             try

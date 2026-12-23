@@ -93,11 +93,7 @@ public sealed class SessionEndsTests
         public Task<IReadOnlyList<KnownTopic>> ListAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<KnownTopic>>([.. topics]);
 
-        public Task<IReadOnlyList<Guid>> ActiveAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyDictionary<Guid, int>> SizesAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlySet<Guid>> FoundationsAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<KnownTopic>> ActiveAsync(string ownerId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public void Add(TopicsSnapshot snapshot) => this.snapshot = snapshot;
 
@@ -108,7 +104,7 @@ public sealed class SessionEndsTests
 
     private sealed class NoDoneBlocks : IDoneBlocks
     {
-        public Task<IReadOnlyList<DoneBlock>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<DoneBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public void Add(DoneBlock block)

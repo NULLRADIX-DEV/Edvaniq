@@ -53,6 +53,7 @@ else if (state == ViewState.Shown && IsEmpty)
                                         <span class="week-kind">@kind</span>
                                     }
                                     <span class="week-minutes">@MinutesOf(block.Minutes)</span>
+                                    <BlockGoal Goals="plan.Goals" GoalId="block.LearningGoalId" />
                                     @if (plan.ShortenedTopicIds.Contains(block.TopicId))
                                     {
                                         <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
@@ -166,6 +167,8 @@ else if (state == ViewState.Shown && IsEmpty)
         PlanEmpty.NoTopics => (FeedbackTexts.Week.NoTopics, FeedbackTexts.Week.NoTopicsHint, "lernziele/neu", FeedbackTexts.Week.NoTopicsLink),
         PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, "themen", FeedbackTexts.Plan.QuestionsPendingLink),
         PlanEmpty.AllMastered => (FeedbackTexts.Week.AllMastered, FeedbackTexts.Plan.AllMasteredHint, "themen", FeedbackTexts.Plan.AllMasteredLink),
+        PlanEmpty.ExamToday => (FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ExamDayHint, "lernziele", FeedbackTexts.Plan.ToGoals),
+        PlanEmpty.ExamOver => (FeedbackTexts.Plan.ExamOver, FeedbackTexts.Plan.ExamOverHint, "lernziele", FeedbackTexts.Plan.ToGoals),
         _ => (FeedbackTexts.Week.Nothing, null, "themen", FeedbackTexts.Plan.NothingLink),
     };
 

@@ -16,6 +16,11 @@ public sealed class TopicOutline : IOwnedByUser
 
     public const string Unusable = "Die KI hat kein brauchbares Themengerüst geliefert. Versuch es noch einmal.";
 
+    public const string RequestInappropriate = "Dieses Thema eignet sich hier nicht zum Lernen. Gib ein anderes Fach oder Ziel an.";
+
+    public const string TopicsInappropriate =
+        "Das Themengerüst eignet sich nicht zum Lernen und wurde nicht gespeichert. Versuch es mit einem anderen Fach oder Ziel.";
+
     private TopicOutline(
         string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime createdAt)
     {
@@ -53,6 +58,9 @@ public sealed class TopicOutline : IOwnedByUser
 
     public string? PromptVersion { get; private set; }
 
+    // The same user gets the topics again for the same input, null until ready
+    public string? InputHash { get; private set; }
+
     public FailureCode? FailureCode { get; private set; }
 
     public string? FailureReason { get; private set; }
@@ -84,7 +92,22 @@ public sealed class TopicOutline : IOwnedByUser
     public IReadOnlyList<OutlineTopic> TopicList() =>
         TopicsJson is null ? [] : JsonSerializer.Deserialize<List<OutlineTopic>>(TopicsJson, JsonSerializerOptions.Web) ?? [];
 
-    public void Finish(IReadOnlyList<OutlineTopic> topics, string model, string promptVersion, DateTime now)
+    public void Finish(IReadOnlyList<OutlineTopic> topics, string model, string promptVersion, string inputHash, DateTime now) =>
+        Finish(JsonSerializer.Serialize(topics, JsonSerializerOptions.Web), model, promptVersion, inputHash, now);
+
+    // The topics of an earlier outline with the same input, without asking the AI
+    public void Reuse(TopicOutline earlier, DateTime now)
+    {
+        if (earlier is not { Status: OutlineStatus.Ready, TopicsJson: { } topics, Model: { } model, PromptVersion: { } version, InputHash: { } hash }
+            || earlier.OwnerId != OwnerId || earlier.UsesTestDouble != UsesTestDouble)
+        {
+            throw new InvalidOperationException($"Outline {earlier.Id} can't be reused for {Id}.");
+        }
+
+        Finish(topics, model, version, hash, now);
+    }
+
+    private void Finish(string topicsJson, string model, string promptVersion, string inputHash, DateTime now)
     {
         if (Status != OutlineStatus.Pending)
         {
@@ -92,9 +115,10 @@ public sealed class TopicOutline : IOwnedByUser
         }
 
         Status = OutlineStatus.Ready;
-        TopicsJson = JsonSerializer.Serialize(topics, JsonSerializerOptions.Web);
+        TopicsJson = topicsJson;
         Model = model;
         PromptVersion = promptVersion;
+        InputHash = inputHash;
         ReadyAt = now;
         ClearOutages();
     }

@@ -16,6 +16,9 @@ internal sealed class FakeTopicDirectory : ITopicDirectory
 
     public Dictionary<Guid, CallOutcome<IReadOnlyList<DocumentSectionInfo>>> DocumentSections { get; } = [];
 
+    // While a document has one, its sections wait until the test opens it
+    public Dictionary<Guid, TaskCompletionSource> SectionGates { get; } = [];
+
     public List<Guid> TermCalls { get; } = [];
 
     public List<Guid> TopicSectionCalls { get; } = [];
@@ -54,9 +57,14 @@ internal sealed class FakeTopicDirectory : ITopicDirectory
         return Task.FromResult(CallOutcome<IReadOnlyList<TopicSectionInfo>>.Ok(TopicSections.GetValueOrDefault(topicId, [])));
     }
 
-    public Task<CallOutcome<IReadOnlyList<DocumentSectionInfo>>> DocumentSectionsAsync(Guid documentId, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<IReadOnlyList<DocumentSectionInfo>>> DocumentSectionsAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
         DocumentSectionCalls.Add(documentId);
-        return Task.FromResult(DocumentSections.GetValueOrDefault(documentId, CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([])));
+        if (SectionGates.TryGetValue(documentId, out var gate))
+        {
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        return DocumentSections.GetValueOrDefault(documentId, CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([]));
     }
 }

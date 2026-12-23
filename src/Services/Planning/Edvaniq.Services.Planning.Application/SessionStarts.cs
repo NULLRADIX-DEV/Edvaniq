@@ -99,21 +99,15 @@ public sealed class SessionStarts(
             return new SessionStart(SessionStartResult.MasteryUnavailable);
         }
 
-        if (today.BonusTopic is not { } topic)
+        if (today.Bonus is not { } bonus)
         {
             return new SessionStart(SessionStartResult.NoBonusTopic);
         }
 
-        // The session takes the goal of the plan its topic came from. The plan follows the default goal, which may not
-        // be in the database yet.
-        if (today.LearningGoalId == LearningGoal.DefaultIdFor(currentUser.Id))
-        {
-            await goals.DefaultAsync(cancellationToken);
-        }
-
+        await StoreDefaultGoalAsync(bonus.LearningGoalId, cancellationToken);
         var now = time.GetUtcNow();
         var session = Session.StartBonus(
-            Guid.CreateVersion7(now), currentUser.Id, today.LearningGoalId, Guid.CreateVersion7(now), today.Plan.StudyDay, topic, now.UtcDateTime);
+            Guid.CreateVersion7(now), currentUser.Id, bonus.LearningGoalId, Guid.CreateVersion7(now), today.Plan.StudyDay, bonus.TopicId, now.UtcDateTime);
         if (await sessions.TryAddAsync(session, cancellationToken))
         {
             return new SessionStart(SessionStartResult.Started, session);
@@ -142,8 +136,7 @@ public sealed class SessionStarts(
             return new SessionStart(SessionStartResult.BlockDone);
         }
 
-        // A session needs its goal in the database, the default goal may not be there yet.
-        var goal = await goals.DefaultAsync(cancellationToken);
+        await StoreDefaultGoalAsync(block.LearningGoalId, cancellationToken);
         var now = time.GetUtcNow();
 
         // The steps are fixed here (#377): a topic LearningEngine can't vouch for gets the introduction unit. A block
@@ -151,13 +144,22 @@ public sealed class SessionStarts(
         // session of today's block can match.
         var previous = await sessions.LastAbortedAsync(block.Id, cancellationToken);
         var session = Session.Start(
-            Guid.CreateVersion7(now), currentUser.Id, goal.Id, today.Plan.StudyDay, block, now.UtcDateTime, today.IsNew(block.Block.TopicId), previous);
+            Guid.CreateVersion7(now), currentUser.Id, block.LearningGoalId, today.Plan.StudyDay, block, now.UtcDateTime, today.IsNew(block.Block.TopicId), previous);
         if (await sessions.TryAddAsync(session, cancellationToken))
         {
             return new SessionStart(SessionStartResult.Started, session);
         }
 
         return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
+    }
+
+    // a session needs its goal in the database, only the default goal may not be there yet
+    private async Task StoreDefaultGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        if (learningGoalId == LearningGoal.DefaultIdFor(currentUser.Id))
+        {
+            await goals.DefaultAsync(cancellationToken);
+        }
     }
 }
 

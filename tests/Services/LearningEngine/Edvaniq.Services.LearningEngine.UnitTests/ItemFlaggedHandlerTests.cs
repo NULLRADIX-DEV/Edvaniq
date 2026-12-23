@@ -34,9 +34,9 @@ public sealed class ItemFlaggedHandlerTests
 
         var items = new FakeItems();
         await (name == "Flashcards.ItemFlagged"
-            ? new CardFlaggedHandler(items).HandleAsync(
+            ? new CardFlaggedHandler(items, new FakeDeletedTopics()).HandleAsync(
                 message.Deserialize<Flashcards.Contracts.ItemFlagged>(EventJson.Options)!, TestContext.Current.CancellationToken)
-            : new QuestionFlaggedHandler(items).HandleAsync(
+            : new QuestionFlaggedHandler(items, new FakeDeletedTopics()).HandleAsync(
                 message.Deserialize<Assessment.Contracts.ItemFlagged>(EventJson.Options)!, TestContext.Current.CancellationToken));
 
         var item = Assert.Single(items.Added);
@@ -85,15 +85,51 @@ public sealed class ItemFlaggedHandlerTests
     {
         var items = new FakeItems();
 
-        await HandleAsync(items, card, FlaggedAt.AddHours(1));
+        await HandleAsync(items, card, releasedAt: FlaggedAt.AddHours(1));
 
         Assert.Equal((FlaggedAt, FlaggedAt.AddHours(1)), (Assert.Single(items.Added).FlaggedAt, items.Added[0].ReleasedAt));
     }
 
-    private static Task HandleAsync(FakeItems items, bool card, DateTime? releasedAt = null) => card
-        ? new CardFlaggedHandler(items).HandleAsync(
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletedTopic_KeepsNoFlag(bool card)
+    {
+        var items = new FakeItems();
+
+        await HandleAsync(items, card, new FakeDeletedTopics(Topic));
+
+        Assert.Empty(items.Added);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletedTopic_WithAnswersOnAnotherOne_KeepsTheFlagThere(bool card)
+    {
+        var items = new FakeItems();
+        var other = Guid.NewGuid();
+
+        await HandleAsync(items, card, new FakeDeletedTopics(Topic) { RemainingTopic = other });
+
+        Assert.Equal((other, FlaggedAt), (Assert.Single(items.Added).TopicId, items.Added[0].FlaggedAt));
+    }
+
+    [Fact]
+    public async Task DeletedTopic_StillUpdatesAFlagKeptOnAnotherOne()
+    {
+        var other = Guid.NewGuid();
+        var known = FlaggedItem.Create("alice", Item, other, FlaggedAt.AddHours(-2), FlaggedAt.AddHours(-1));
+
+        await HandleAsync(new FakeItems { Known = known }, card: true, new FakeDeletedTopics(Topic));
+
+        Assert.Equal((other, FlaggedAt), (known.TopicId, known.FlaggedAt));
+    }
+
+    private static Task HandleAsync(FakeItems items, bool card, FakeDeletedTopics? deleted = null, DateTime? releasedAt = null) => card
+        ? new CardFlaggedHandler(items, deleted ?? new FakeDeletedTopics()).HandleAsync(
             new Flashcards.Contracts.ItemFlagged("alice", Item, Topic, FlaggedAt, releasedAt), TestContext.Current.CancellationToken)
-        : new QuestionFlaggedHandler(items).HandleAsync(
+        : new QuestionFlaggedHandler(items, deleted ?? new FakeDeletedTopics()).HandleAsync(
             new Assessment.Contracts.ItemFlagged("alice", Item, Topic, FlaggedAt, releasedAt), TestContext.Current.CancellationToken);
 
     private sealed class FakeItems : IFlaggedItems

@@ -102,7 +102,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var block = new Block(Guid.NewGuid(), 15);
         db.DoneBlocks.Add(DoneBlock.Create(Guid.NewGuid(), user, goal, today, block, DateTime.UtcNow));
-        db.Sessions.Add(Session.Start(Guid.NewGuid(), user, goal, today, new DayBlock(Guid.NewGuid(), block, Done: false), DateTime.UtcNow));
+        db.Sessions.Add(Session.Start(Guid.NewGuid(), user, goal, today, new DayBlock(Guid.NewGuid(), goal, block, Done: false), DateTime.UtcNow));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
