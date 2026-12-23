@@ -103,6 +103,37 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         Assert.Equal(before, await AnswersAsync(grace, paths));
     }
 
+    // Expired cards keep their small step, a topic with nothing but cards stays new
+    [Fact]
+    public async Task ExpiredCards_LeaveTheMasteryAsItIs()
+    {
+        var heidi = NewUser("heidi");
+        var (mixed, introduced, onlyCards) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(heidi, mixed, Guid.NewGuid()), Topic(heidi, introduced, Guid.NewGuid()), Topic(heidi, onlyCards, Guid.NewGuid())],
+            [
+                Card(heidi, mixed, Now.AddDays(-60), CardRating.Again),
+                Record(heidi, mixed, Now.AddDays(-55), true, 3),
+                Card(heidi, mixed, Now.AddDays(-50), CardRating.Good),
+                Card(heidi, mixed, Now.AddDays(-1), CardRating.Good),
+                Card(heidi, introduced, Now.AddDays(-45), CardRating.Good),
+                Card(heidi, onlyCards, Now.AddDays(-45), CardRating.Again),
+            ]);
+        Query(db =>
+        {
+            db.TopicIntroductions.Add(TopicIntroduction.Create(heidi, introduced, Guid.NewGuid(), Now.AddDays(-46)));
+            return db.SaveChanges();
+        });
+        var paths = new[] { "/mastery", $"/mastery/{mixed}", $"/mastery/{introduced}", $"/mastery/{onlyCards}" };
+        var before = await AnswersAsync(heidi, paths);
+        Assert.Contains("\"new\"", before[3], StringComparison.Ordinal);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Query(db => Records(db, heidi).Count()));
+        Assert.Equal(before, await AnswersAsync(heidi, paths));
+    }
+
     // Nothing older than the retention: the run keeps every record and writes no carry.
     [Fact]
     public async Task NothingExpired_WritesNoCarry()
@@ -205,6 +236,10 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, int difficulty) =>
         LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt);
+
+    private static LearningRecord Card(string owner, Guid topicId, DateTime answeredAt, CardRating rating) =>
+        LearningRecord.Create(
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, rating != CardRating.Again, null, 3200, null, Mode.Practice, answeredAt, rating);
 
     private static IQueryable<LearningRecord> Records(LearningEngineDbContext db, string owner) =>
         db.LearningRecords.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(record => record.OwnerId == owner);

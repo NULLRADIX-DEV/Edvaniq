@@ -104,20 +104,20 @@ public sealed class TopicIntroductionTests
         Assert.Equal(new TopicStanding(50, TopicState.Building), TopicStates.Assess([before], Introduction(Monday), Monday));
     }
 
-    // The transition until #396: no introduction, so the first record introduces the topic and every record counts.
+    // Without an introduction the first question introduces the topic and every answer counts
     [Fact]
     public void WithoutIntroduction_UntilSessionsExist_EveryRecordCounts()
     {
         var records = new List<LearningRecord> { Answer(true, Monday, Guid.NewGuid()), Answer(true, Monday, null) };
 
-        var (introduced, counted) = TopicStates.IntroducedByFirstRecord(records);
+        var (introduced, counted) = TopicStates.IntroducedByFirstQuestion(records);
 
         Assert.True(introduced);
-        Assert.Equal(records, counted);
+        Assert.Equal(records.OrderBy(record => record.AnswerId), counted);
         Assert.Equal(
             new TopicStanding(Mastery.Percent(Mastery.Of(records, Monday)), TopicState.Building),
             TopicStates.Assess(records, null, Monday));
-        Assert.False(TopicStates.IntroducedByFirstRecord([]).Introduced);
+        Assert.False(TopicStates.IntroducedByFirstQuestion([]).Introduced);
     }
 
     // AK3: a start value of the user's own replaces the default, every step stays the same: a correct medium answer

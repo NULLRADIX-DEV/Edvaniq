@@ -90,6 +90,36 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
         }
     }
 
+    // The failed card never counts, whether its flag or its rating comes first
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FlaggedCard_BeforeOrAfterItsRating_DropsOut(bool flaggedFirst)
+    {
+        var alice = NewUser("alice");
+        var (topic, card) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync([Topic(alice, topic)], [Record(alice, topic, Now.AddMinutes(-3), true)]);
+        var flag = new Flashcards.Contracts.ItemFlagged(alice, card, topic, Now);
+        var review = new Flashcards.Contracts.CardReviewed(
+            Flashcards.Contracts.CardReviewed.CurrentVersion, alice, topic, card, null, Guid.NewGuid(), false, null, 3200, null,
+            Flashcards.Contracts.Mode.Practice, Now.AddMinutes(-2), Flashcards.Contracts.CardRating.Again);
+
+        if (flaggedFirst)
+        {
+            await DeliverAsync(flag);
+            await DeliverAsync(review);
+        }
+        else
+        {
+            await DeliverAsync(review);
+            Assert.Equal((59, "building"), await StandingAsync(alice, topic));
+            await DeliverAsync(flag);
+        }
+
+        Assert.Equal((62, "building"), await StandingAsync(alice, topic));
+        Assert.Equal(2, Query(db => db.LearningRecords.IgnoreQueryFilters().Count(record => record.OwnerId == alice)));
+    }
+
     [Fact]
     public async Task FlagOfAnotherUser_ChangesNothing()
     {

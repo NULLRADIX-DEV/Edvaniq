@@ -68,18 +68,22 @@ public static class TopicStates
             : records.Where(record => !excludedItemIds.Contains(record.ItemId)).ToList();
 
     // A carry without a value only held uncounted records, it introduces no more than they did
-    private static (bool Introduced, List<LearningRecord> Counted) Counted(
+    internal static (bool Introduced, List<LearningRecord> Counted) Counted(
         List<LearningRecord> records, TopicIntroduction? introduction, MasteryCarry? carry) =>
-        introduction is null
-            ? (IntroducedByFirstRecord(records).Introduced || carry?.Value is not null, records)
-            : (true, records.Where(introduction.Counts).ToList());
+        introduction is not null ? (true, records.Where(introduction.Counts).ToList())
+        : carry?.Value is not null ? (true, records)
+        : IntroducedByFirstQuestion(records);
 
-    // Transition until the client runs sessions (#396): practice outside a session brings no introduction, so a topic
-    // without one counts as introduced from its first learning record on, with all its records. Practising keeps moving
-    // the mastery.
-    // Once a topic has an introduction, only that decides.
-    public static (bool Introduced, List<LearningRecord> Counted) IntroducedByFirstRecord(List<LearningRecord> records) =>
-        (records.Count > 0, records);
+    // Without an introduction the first question stands in, cards alone never do
+    public static (bool Introduced, List<LearningRecord> Counted) IntroducedByFirstQuestion(List<LearningRecord> records)
+    {
+        var counted = records
+            .OrderBy(record => record.AnsweredAt)
+            .ThenBy(record => record.AnswerId)
+            .SkipWhile(record => record.IsCard)
+            .ToList();
+        return (counted.Count > 0, counted);
+    }
 
     public static TopicState Of(bool introduced, int mastery, IEnumerable<LearningRecord> records, MasteryFold? from = null)
     {
@@ -96,11 +100,11 @@ public static class TopicStates
         return mastery >= SecureFrom ? TopicState.Secure : TopicState.Building;
     }
 
-    // Same order as Mastery.Of, so "the last answers" are the same ones the value saw last. Fewer than three records
-    // take the rest from the fold of the records that went.
+    // Questions only, or a single "Nochmal" would weigh as much here as a wrong quiz answer
     public static bool HasHighRecentErrorRate(IEnumerable<LearningRecord> records, MasteryFold? from = null)
     {
         var recent = records
+            .Where(record => !record.IsCard)
             .OrderByDescending(record => record.AnsweredAt)
             .ThenByDescending(record => record.AnswerId)
             .Take(RecentAnswers)
@@ -108,7 +112,7 @@ public static class TopicStates
             .ToList();
         if (from is not null)
         {
-            recent.AddRange(new bool?[] { from.LastCorrect, from.PreviousCorrect }.OfType<bool>());
+            recent.AddRange(new bool?[] { from.LastCorrect, from.PreviousCorrect, from.EarlierCorrect }.OfType<bool>());
         }
 
         recent = [.. recent.Take(RecentAnswers)];

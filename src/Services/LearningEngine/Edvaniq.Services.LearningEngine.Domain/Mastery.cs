@@ -11,8 +11,8 @@ namespace Edvaniq.Services.LearningEngine.Domain;
 // rule made it.
 public static class Mastery
 {
-    // 4 since #1040, answers count from the unit's start. 5 since #476, those on flagged items don't
-    public const int RuleVersion = 5;
+    // 5 since #476, answers on flagged items don't count. 6 since #444, cards do
+    public const int RuleVersion = 6;
 
     public const double Start = 50;
 
@@ -24,6 +24,9 @@ public static class Mastery
     public const double MediumStep = 0.25;
 
     public const double HardStep = 0.35;
+
+    // Users grade cards themselves, ten good ones alone must not make a topic secure
+    public const double CardStep = 0.05;
 
     // Without answers the value halves every 90 days: 90 % drops below "sicher" (80) after about two weeks and below
     // 50 after about two and a half months, so a weekend off changes little but weeks without review show.
@@ -45,14 +48,18 @@ public static class Mastery
         foreach (var record in records.OrderBy(record => record.AnsweredAt).ThenBy(record => record.AnswerId))
         {
             var value = fold is { } previous ? Decay(previous.Value, record.AnsweredAt - previous.At) : Math.Clamp(start, 0, 100);
-            value += StepFor(record.Difficulty) * ((record.Correct ? 100 : 0) - value);
-            fold = new MasteryFold(value, record.AnsweredAt, record.Correct, fold?.LastCorrect);
+            value += Step(record) * ((record.Correct ? 100 : 0) - value);
+            fold = record.IsCard
+                ? new MasteryFold(value, record.AnsweredAt, fold?.LastCorrect, fold?.PreviousCorrect, fold?.EarlierCorrect)
+                : new MasteryFold(value, record.AnsweredAt, record.Correct, fold?.LastCorrect, fold?.PreviousCorrect);
         }
 
         return fold;
     }
 
-    // Cards (M4) bring their own, smaller step. A question without a difficulty counts as a middle one.
+    private static double Step(LearningRecord record) => record.IsCard ? CardStep : StepFor(record.Difficulty);
+
+    // A question without a difficulty counts as a middle one
     public static double StepFor(int? difficulty) =>
         Math.Clamp(difficulty ?? 2, 1, 3) switch
         {
