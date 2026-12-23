@@ -10,7 +10,6 @@ using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
-using Edvaniq.Services.Content.Infrastructure.Migrations;
 using Edvaniq.Services.Content.UnitTests;
 using Edvaniq.Testing;
 
@@ -19,6 +18,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
+using FlaggedAnswers = Edvaniq.Services.Content.Infrastructure.Migrations.FlaggedAnswers;
 
 namespace Edvaniq.Services.Content.IntegrationTests;
 
