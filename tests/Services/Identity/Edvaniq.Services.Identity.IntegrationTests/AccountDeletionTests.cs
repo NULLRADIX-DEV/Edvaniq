@@ -158,7 +158,7 @@ public sealed class AccountDeletionTests(IdentityDatabase database) : IClassFixt
         Assert.Equal(1, await EventsAsync(identity, user.Id));
     }
 
-    // Only the event that tells the services may still name the account's id.
+    // Only the event and the still open deletion may name the account's id.
     [Fact]
     public async Task NothingOfTheAccount_IsLeft_InAnyTable()
     {
@@ -178,7 +178,7 @@ public sealed class AccountDeletionTests(IdentityDatabase database) : IClassFixt
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal([nameof(Account), nameof(AccountToken), nameof(OutgoingMail)], before);
-        Assert.Equal([nameof(OutboxMessage)], after);
+        Assert.Equal([nameof(DeletionOperation), nameof(OutboxMessage)], after);
     }
 
     private static async Task<IReadOnlyList<string>> TablesNamingAsync(IdentityFactory identity, Account user)

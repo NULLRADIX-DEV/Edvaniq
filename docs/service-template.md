@@ -54,6 +54,8 @@ Den Namen schreibst du in PascalCase, etwa `LearningEngine`. Daraus werden die P
        .WithMessaging(nats);
    ```
 
+   Identity fragt jeden Service, ob er ein gelöschtes Konto entfernt hat ([Bestätigung](decisions/deletion.md#bestätigung)). Trag den Service dafür in der `appsettings.json` von Identity unter `Deletion:Services` ein und gib `identityApi` im AppHost `WithReference(<name>Api)`. Sonst wird `DeletionServicesTests` rot.
+
    Die Variablen schreibst du in camelCase wie die übrigen im AppHost, für LearningEngine also `learningEngineDb`. `WithMessaging(nats)` gibt dem Service die Adresse von NATS. Ein Service, der nichts sendet oder empfängt, lässt es weg.
 
 6. Lokal prüfen. Starte den AppHost mit `dotnet run --project src/Aspire/Edvaniq.AppHost`. Den Port des Service zeigt das Aspire-Dashboard, er steht auch im Profil `http` von `Properties/launchSettings.json` der Api. `curl -i http://localhost:<port>/health` antwortet mit 200 `Healthy`, sobald der Service seine Datenbank erreicht. Mit einem [Dev-Token](service-internals.md#token-prüfung) antwortet `curl -i -H "Authorization: Bearer <token>" http://localhost:<port>/me` mit dem Nutzer aus dem Token. Ohne Docker entfällt dieser Schritt, dasselbe prüfen `HealthTests` und `TokenTests` in der CI.
