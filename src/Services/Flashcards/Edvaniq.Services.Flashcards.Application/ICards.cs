@@ -11,6 +11,15 @@ public interface ICards
     // Across all learning goals, only topics with a due card.
     Task<IReadOnlyList<DueTopic>> CountDueAsync(CancellationToken cancellationToken);
 
+    // Suspended and flagged cards count too, a deleted topic can take them all.
+    Task<IReadOnlyList<OwnCards>> CountOwnAsync(CancellationToken cancellationToken);
+
+    // The oldest of the user's own cards whose topic is gone, and how many there are.
+    Task<CardsWithoutTopic> WithoutTopicAsync(int limit, CancellationToken cancellationToken);
+
+    // Gives all of them the topic, they keep their history. Zero if there are none.
+    Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken);
+
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 
@@ -32,6 +41,12 @@ public interface ICards
 
 // NewCards are the due ones without a history.
 public sealed record DueTopic(Guid LearningGoalId, Guid TopicId, int DueCards, int NewCards);
+
+public sealed record OwnCards(Guid TopicId, int Count);
+
+public sealed record CardsWithoutTopic(int Count, IReadOnlyList<Card> Cards);
+
+public sealed record AssignedCards(int Count, TopicError? Error);
 
 public enum MistakeOutcome
 {

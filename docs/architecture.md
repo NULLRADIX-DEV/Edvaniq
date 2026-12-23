@@ -455,6 +455,16 @@ Karten hängen an der `topicId`. Was mit ihnen passiert, wenn sich ein Thema in 
 
 `deletedTopics` zählt auch in einem überholten Stand. Flashcards merkt sich ein gelöschtes Thema 30 Tage (`DeletedTopic`), danach vergisst es `DeletedTopicRetention`. Solange der Merker steht, legen späte `ItemsGenerated` keine Karten zu dem Thema an, und ein älterer Stand macht es nicht wieder bekannt. Laufen Löschung und neue Karten gleichzeitig, wartet wie beim Dokument das eine auf das andere.
 
+Eigene Karten, deren Thema Flashcards nicht kennt, bilden die Gruppe „Karten ohne Thema“. Ausgesetzte gehören dazu, gemeldete nicht:
+
+- `GET /cards/without-topic` liefert `{ count, cards }`, die ältesten zuerst und höchstens 200. `count` zählt alle.
+- `PUT /cards/without-topic/topic { topicId }` ordnet alle auf einmal zu und antwortet mit `{ assigned }`. Ohne passende Karten ist das 0. Das Thema prüft Flashcards wie beim Bearbeiten: 404 mit `code` `topicNotFound`, 409 mit `topicHidden`, 503, wenn Knowledge nicht antwortet. Dann ändert sich keine Karte.
+- Eine einzelne Karte bekommt ihr Thema mit `PUT /cards/{id}`.
+
+Der Verlauf bleibt in beiden Fällen, ausgesetzte Karten bleiben ausgesetzt. Wird ein Thema gerade in ein anderes Lernziel verschoben, stehen seine Karten kurz in der Gruppe. Wer in dem Moment alle zuordnet, nimmt sie mit.
+
+`GET /cards/own-counts` sagt vor dem Löschen, wie viele eigene Karten an den Themen hängen: `{ topics: [{ topicId, ownCards }] }`. Ausgesetzte und gemeldete zählen mit, weil sie mit dem Thema weg wären.
+
 ## Karten bewerten
 
 Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rating` (`again`, `hard`, `good` oder `easy`), die Antwortzeit `responseTimeMs` und in einer Session die `sessionId`. Die Nummer hat er mit der Karte als `nextReviewNumber` bekommen. Flashcards terminiert die Karte neu und speichert dabei die Bewertung (`Answer`) und `CardReviewed` im selben Speichern. Die Antwort nennt die Bewertung, den neuen Termin `dueOn` und die nächste Nummer.

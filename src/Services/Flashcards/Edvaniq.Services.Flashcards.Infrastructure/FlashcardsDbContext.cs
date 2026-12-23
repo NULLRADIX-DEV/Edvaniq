@@ -31,6 +31,10 @@ public sealed class FlashcardsDbContext(DbContextOptions<FlashcardsDbContext> op
     public IQueryable<Card> DueCards(DateOnly studyDay) =>
         LearnableCards.Where(card => card.DueOn == null || card.DueOn <= studyDay);
 
+    // Own cards left behind by a topic. The others go with it, and a flagged card shows nowhere.
+    public IQueryable<Card> CardsWithoutTopic => Cards.Where(card =>
+        card.Origin == CardOrigin.Own && card.FlaggedAt == null && !KnownTopics.Any(topic => topic.TopicId == card.TopicId));
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var card = modelBuilder.Entity<Card>();

@@ -67,6 +67,7 @@ public sealed partial class RateLimitTests
 
         { "flashcards", "POST", "/flashcards/cards", "changes" },
         { "flashcards", "POST", "/flashcards/cards/from-answer", "changes" },
+        { "flashcards", "PUT", "/flashcards/cards/without-topic/topic", "changes" },
         { "flashcards", "PUT", $"/flashcards/cards/{Guid.Empty}", "changes" },
         { "flashcards", "DELETE", $"/flashcards/cards/{Guid.Empty}", "changes" },
         { "flashcards", "PUT", $"/flashcards/cards/{Guid.Empty}/suspended", "changes" },
