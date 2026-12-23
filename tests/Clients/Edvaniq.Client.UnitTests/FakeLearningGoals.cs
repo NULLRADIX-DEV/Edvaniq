@@ -10,6 +10,16 @@ internal sealed class FakeLearningGoals : ILearningGoals
 
     public List<NewLearningGoal> Created { get; } = [];
 
+    // One goal: the answers to loading it and to changing it.
+    public Queue<CallOutcome<LearningGoalInfo>> Loads { get; } = new();
+
+    public Queue<CallOutcome<LearningGoalInfo>> Changes { get; } = new();
+
+    public List<(Guid Id, EditedLearningGoal Goal)> Changed { get; } = [];
+
+    // Set, a change waits for it.
+    public TaskCompletionSource? HoldChange { get; set; }
+
     public int ListCalls { get; private set; }
 
     public bool HasLists => lists.Count > 0;
@@ -54,6 +64,20 @@ internal sealed class FakeLearningGoals : ILearningGoals
             DateTime.UnixEpoch,
             InPlan: Created.Count == 1);
         return Task.FromResult(Next(creates, CallOutcome<LearningGoalInfo>.Ok(made)));
+    }
+
+    public Task<CallOutcome<LearningGoalInfo>> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Next(Loads, new CallOutcome<LearningGoalInfo>(CallResult.NotFound)));
+
+    public async Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default)
+    {
+        Changed.Add((id, goal));
+        if (HoldChange is { } hold)
+        {
+            await hold.Task;
+        }
+
+        return Next(Changes, CallOutcome<LearningGoalInfo>.Failed());
     }
 
     private static T Next<T>(Queue<T> queue, T otherwise) =>

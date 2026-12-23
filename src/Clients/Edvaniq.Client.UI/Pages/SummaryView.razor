@@ -1,4 +1,5 @@
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
 @implements IDisposable
 @inject ITopicSummaries Summaries
 @inject ILearningMaterial Material
@@ -47,7 +48,7 @@ else
                 <p>@(Current!.FailureReason ?? FeedbackTexts.Summary.FailedHint)</p>
             </Notice>
             break;
-        case ViewState.Flagged:
+        case ViewState.Flagged when reportedLength != selected:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Summary.Flagged" class="summary-flagged">
                 <p>@FeedbackTexts.Summary.FlaggedHint</p>
             </Notice>
@@ -79,6 +80,20 @@ else
 
 @switch (ActionState)
 {
+    case ViewState.Flagged when reportedLength == selected:
+        @* Outside the live region, it takes the focus and would be read out twice *@
+        <div class="summary-reported" tabindex="-1" @ref="reportedNote">
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Summary.Flagged" class="summary-flagged">
+                <p>@FeedbackTexts.Summary.FlaggedHint</p>
+            </Notice>
+        </div>
+        break;
+    case ViewState.Removed:
+        <div class="summary-reported" tabindex="-1" @ref="reportedNote">
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Report.SummaryGone" class="summary-removed" />
+        </div>
+        <StateActions ActionText="@FeedbackTexts.Summary.TryAgain" OnAction="RetryAsync" />
+        break;
     case ViewState.Slow:
         <StateActions ActionText="@FeedbackTexts.Summary.CheckAgain" OnAction="CheckAgainAsync" />
         break;
@@ -100,7 +115,12 @@ else
         </article>
         @* Label, hint and the documents the summary rests on (#351). *@
         <div class="summary-meta">
-            <AiNote WithoutMaterial="WithoutMaterial(Current.Sources)" FromDemo="FromDemo(Current.Sources)" />
+            <div class="summary-note">
+                <AiNote WithoutMaterial="WithoutMaterial(Current.Sources)" FromDemo="FromDemo(Current.Sources)" />
+                @{ var shown = (Topic: TopicId, Length: selected); }
+                <ReportButton @key="shown" Kind="ReportKind.Summary" Send="reason => Summaries.FlagAsync(shown.Topic, shown.Length, reason, life.Token)"
+                              OnReported="result => Reported(shown.Topic, shown.Length, result)" />
+            </div>
             @if (Current.Sources.Count > 0)
             {
                 @if (Embedded)
@@ -166,7 +186,12 @@ else
     // A call for the selected length that brought no summary.
     private CallOutcome<TopicSummary>? problem;
 
-    private SummaryState? reported;
+    private SummaryState? told;
+
+    // #475: the length reported or found gone just now
+    private SummaryLength? reportedLength;
+    private bool focusReported;
+    private ElementReference reportedNote;
 
     private enum ViewState
     {
@@ -181,6 +206,7 @@ else
         Limited,
         LoadFailed,
         SignedOut,
+        Removed,
     }
 
     private TopicSummary? Current => summaries.GetValueOrDefault(selected);
@@ -189,10 +215,11 @@ else
 
     private string SourcesHeading => Current!.Sources.Count == 1 ? FeedbackTexts.Sources.Heading : FeedbackTexts.Sources.HeadingMany;
 
-    private SummaryState Reported => State switch
+    private SummaryState Told => State switch
     {
         ViewState.Loading or ViewState.Writing => SummaryState.Pending,
         ViewState.Ready => SummaryState.Ready,
+        ViewState.Flagged => SummaryState.Reported,
         ViewState.NotFound => SummaryState.Gone,
         _ => SummaryState.Unavailable,
     };
@@ -211,6 +238,7 @@ else
             SummaryStatus.Failed => ViewState.Failed,
             SummaryStatus.Flagged => ViewState.Flagged,
             SummaryStatus.Pending => slow ? ViewState.Slow : ViewState.Writing,
+            _ when reportedLength == selected => ViewState.Removed,
             _ => ViewState.Loading,
         },
     };
@@ -232,13 +260,26 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!OnStateChanged.HasDelegate || reported == Reported)
+        if (focusReported)
+        {
+            focusReported = false;
+            try
+            {
+                await reportedNote.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // The element went away between render and focus, nothing to do.
+            }
+        }
+
+        if (!OnStateChanged.HasDelegate || told == Told)
         {
             return;
         }
 
-        reported = Reported;
-        await OnStateChanged.InvokeAsync(reported.Value);
+        told = Told;
+        await OnStateChanged.InvokeAsync(told.Value);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -251,6 +292,7 @@ else
         loadedTopic = TopicId;
         topicName = null;
         summaries.Clear();
+        reportedLength = null;
         selected = SummaryLength.Standard;
         await Task.WhenAll(ShowAsync(selected), LoadTopicNameAsync());
     }
@@ -265,7 +307,32 @@ else
         }
 
         selected = length;
+        reportedLength = null;
         await ShowAsync(length);
+    }
+
+    // The user may have picked another length meanwhile, that one stays and keeps the focus.
+    private void Reported(Guid topic, SummaryLength length, CallResult result)
+    {
+        if (topic != TopicId)
+        {
+            return;
+        }
+
+        if (result == CallResult.Ok && summaries.GetValueOrDefault(length) is { } summary)
+        {
+            summaries[length] = summary with { Status = SummaryStatus.Flagged, Text = null, Sources = [] };
+        }
+        else
+        {
+            summaries.Remove(length);
+        }
+
+        if (length == selected)
+        {
+            reportedLength = length;
+            focusReported = true;
+        }
     }
 
     // Shows what the page has for the length. Only a length it never asked for goes to Content (POST makes it once), a
@@ -305,6 +372,7 @@ else
         StopPolling();
         problem = null;
         slow = false;
+        reportedLength = reportedLength == length ? null : reportedLength;
         CallOutcome<TopicSummary> outcome;
         try
         {

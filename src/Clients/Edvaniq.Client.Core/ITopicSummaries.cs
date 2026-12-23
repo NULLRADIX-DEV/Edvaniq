@@ -10,6 +10,9 @@ public interface ITopicSummaries
 
     // Reads it while it is made. NotFound when it was never asked for.
     Task<CallOutcome<TopicSummary>> GetAsync(Guid topicId, SummaryLength length, CancellationToken cancellationToken = default);
+
+    // #475: sent twice it counts once, NotFound when there is no such summary any more
+    Task<CallOutcome<bool>> FlagAsync(Guid topicId, SummaryLength length, ReportReason? reason, CancellationToken cancellationToken = default);
 }
 
 public enum SummaryLength

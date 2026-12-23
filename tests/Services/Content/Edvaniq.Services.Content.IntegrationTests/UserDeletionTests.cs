@@ -88,6 +88,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.GenerationCharges.Add(GenerationCharge.For(document, pooled, DateTime.UtcNow, round: 1));
         db.AiAnswers.Add(AiAnswer.Of(document, new string('a', AiAnswer.KeyLength), AiAttempt.Topics, "topics-5", "Simulated", "{\"topics\":[]}", DateTime.UtcNow));
         db.DemoGoals.Add(DemoGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow, deleteOwnCards: false));
         var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
         db.TopicOutlines.Add(outline);
         db.AiAttempts.Add(AiAttempt.Of(

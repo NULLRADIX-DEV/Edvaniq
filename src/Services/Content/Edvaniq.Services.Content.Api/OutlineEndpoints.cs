@@ -91,8 +91,15 @@ internal static class OutlineEndpoints
                 return refused;
             }
 
-            var outline = await outlines.RequestAsync(found.Id, subject, goal, duration, cancellationToken);
-            return Results.Json(OutlineResponse.From(outline), statusCode: StatusCodes.Status202Accepted);
+            try
+            {
+                var outline = await outlines.RequestAsync(found.Id, subject, goal, duration, cancellationToken);
+                return Results.Json(OutlineResponse.From(outline), statusCode: StatusCodes.Status202Accepted);
+            }
+            catch (LearningGoalDeletedException)
+            {
+                return Results.NotFound();
+            }
         });
 
         return app;

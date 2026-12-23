@@ -85,6 +85,30 @@ internal sealed class FakeQuiz : IQuiz
         return Next(answers, CallOutcome<GradedAnswer>.Failed());
     }
 
+    private readonly Queue<CallOutcome<bool>> flags = new();
+
+    public List<(Guid QuestionId, ReportReason? Reason)> Flagged { get; } = [];
+
+    // While set, every report waits until the test opens it.
+    public TaskCompletionSource? FlagGate { get; set; }
+
+    public FakeQuiz Flag(CallOutcome<bool> outcome)
+    {
+        flags.Enqueue(outcome);
+        return this;
+    }
+
+    public async Task<CallOutcome<bool>> FlagAsync(Guid questionId, ReportReason? reason, CancellationToken cancellationToken = default)
+    {
+        Flagged.Add((questionId, reason));
+        if (FlagGate is not null)
+        {
+            await FlagGate.Task;
+        }
+
+        return flags.Count > 1 ? flags.Dequeue() : flags.Count == 1 ? flags.Peek() : CallOutcome<bool>.Ok(true);
+    }
+
     private static T Next<T>(Queue<T> queue, T otherwise) =>
         queue.Count > 1 ? queue.Dequeue() : queue.Count == 1 ? queue.Peek() : otherwise;
 }

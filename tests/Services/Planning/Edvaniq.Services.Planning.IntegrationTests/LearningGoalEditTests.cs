@@ -3,8 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Edvaniq.Services.Planning.Domain;
+using Edvaniq.Services.Planning.Infrastructure;
 using Edvaniq.SharedKernel;
 using Edvaniq.Testing;
+
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
@@ -76,6 +80,74 @@ public sealed class LearningGoalEditTests(ServiceFactory service) : IClassFixtur
         Assert.Equal(created, await GetAsync(alice, created.Id));
     }
 
+    // #517: once the exam is over the rest can still change, just not to another past day.
+    [Fact]
+    public async Task ExamThatIsOver_KeepsItsDate_WhenTheRestChanges()
+    {
+        var aliceId = NewUser("alice");
+        using var alice = ClientFor(aliceId);
+        var over = StudyDay.Of(DateTime.UtcNow).AddDays(-7);
+        var id = Guid.NewGuid();
+        await SeedAsync(LearningGoal.Create(
+            id, aliceId, new LearningGoalFields(LearningGoalKind.ExamPreparation, "Mathe", ExamType.Klausur, over, null, "de", null), DateTime.UtcNow));
+
+        var (kept, edited) = await PutAsync(alice, id, new EditedGoal("Mathe 2", "Klausur", Day(-7), null, null, null));
+        var (moved, _) = await PutAsync(alice, id, new EditedGoal("Mathe 3", "Klausur", Day(-6), null, null, null));
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest), (kept, moved));
+        Assert.Equal(("Mathe 2", Day(-7)), (edited!.Name, edited.ExamDate));
+        Assert.Equal(edited, await GetAsync(alice, id));
+    }
+
+    // #517: the page saves again without loading, the answer must name the time as the database keeps it.
+    [Fact]
+    public async Task SavingTwiceInARow_BasedOnTheAnswerBefore_Works()
+    {
+        using var alice = ClientFor(NewUser("alice"));
+        var created = await CreateAsync(alice, new NewGoal("FreeLearning", "C#", null, null, null, null, null));
+
+        var (first, once) = await PutAsync(alice, created.Id, new EditedGoal("C# 1", null, null, null, null, null, created.CreatedAt));
+        Assert.Equal(HttpStatusCode.OK, first);
+        Assert.Equal(once, await GetAsync(alice, created.Id));
+
+        var (second, twice) = await PutAsync(alice, created.Id, new EditedGoal("C# 2", null, null, null, null, null, once!.UpdatedAt));
+        Assert.Equal(HttpStatusCode.OK, second);
+        Assert.Equal(twice, await GetAsync(alice, created.Id));
+        Assert.Equal("C# 2", twice!.Name);
+    }
+
+    // #517: an older tab never overwrites a newer change, not even with invalid entries.
+    [Fact]
+    public async Task ChangedElsewhereMeanwhile_IsAConflict_AndNothingChanges()
+    {
+        using var alice = ClientFor(NewUser("alice"));
+        var created = await CreateAsync(alice, new NewGoal("FreeLearning", "C#", null, null, null, null, null));
+        var (_, newer) = await PutAsync(alice, created.Id, new EditedGoal("Vom Handy", null, null, null, null, null, created.CreatedAt));
+
+        using var response = await alice.PutAsJsonAsync(
+            $"/learning-goals/{created.Id}", new EditedGoal("Vom alten Tab", null, null, null, null, null, created.CreatedAt), Cancel);
+        var (invalid, _) = await PutAsync(alice, created.Id, new EditedGoal("", null, null, null, null, null, created.CreatedAt));
+
+        Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.Conflict), (response.StatusCode, invalid));
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(newer, await GetAsync(alice, created.Id));
+    }
+
+    // #517: the next plan already goes by the new date.
+    [Fact]
+    public async Task NewExamDate_IsInTheNextPlan()
+    {
+        using var alice = ClientFor(NewUser("alice"));
+        var created = await CreateAsync(alice, new NewGoal("ExamPreparation", "Mathe", "Schulaufgabe", InAMonth, null, null, null));
+        Assert.Contains(InAMonth, await alice.GetStringAsync("/plan/today", Cancel));
+
+        await PutAsync(alice, created.Id, new EditedGoal("Mathe", "Schulaufgabe", InTwoMonths, null, null, null, created.CreatedAt));
+
+        var plan = await alice.GetStringAsync("/plan/today", Cancel);
+        Assert.Contains(InTwoMonths, plan);
+        Assert.DoesNotContain(InAMonth, plan);
+    }
+
     // The rules go by the stored kind: free learning gets no exam.
     [Fact]
     public async Task FreeLearning_WithAnExam_IsRejected()
@@ -122,7 +194,7 @@ public sealed class LearningGoalEditTests(ServiceFactory service) : IClassFixtur
 
         var (foreign, _) = await PutAsync(bob, created.Id, edit);
         var (missing, _) = await PutAsync(alice, Guid.NewGuid(), edit);
-        var (untaken, _) = await PutAsync(carol, Domain.LearningGoal.DefaultIdFor(carolId), edit);
+        var (untaken, _) = await PutAsync(carol, LearningGoal.DefaultIdFor(carolId), edit);
 
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound), (foreign, missing, untaken));
         Assert.Equal(created, await GetAsync(alice, created.Id));
@@ -150,6 +222,14 @@ public sealed class LearningGoalEditTests(ServiceFactory service) : IClassFixtur
         var client = service.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
         return client;
+    }
+
+    private async Task SeedAsync(LearningGoal goal)
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+        db.LearningGoals.Add(goal);
+        await db.SaveChangesAsync(Cancel);
     }
 
     private static async Task<StoredGoal> CreateAsync(HttpClient client, NewGoal request)
@@ -184,7 +264,7 @@ public sealed class LearningGoalEditTests(ServiceFactory service) : IClassFixtur
     private sealed record NewGoal(
         string? Kind, string? Name, string? ExamType, string? ExamDate, string? Level, string? OutputLanguage, string? Goal);
 
-    private sealed record EditedGoal(string? Name, string? ExamType, string? ExamDate, string? Level, string? OutputLanguage, string? Goal);
+    private sealed record EditedGoal(string? Name, string? ExamType, string? ExamDate, string? Level, string? OutputLanguage, string? Goal, DateTime? BasedOn = null);
 
     private sealed record StoredGoal(
         Guid Id,

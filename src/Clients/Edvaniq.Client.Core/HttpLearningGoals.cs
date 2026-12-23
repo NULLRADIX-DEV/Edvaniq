@@ -38,10 +38,20 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
             cancellationToken);
 
     public Task<CallOutcome<LearningGoalInfo>> CreateAsync(NewLearningGoal goal, CancellationToken cancellationToken = default) =>
+        OneAsync(() => http.PostAsJsonAsync(Path, goal, GoalJson.Default.NewLearningGoal, cancellationToken), cancellationToken);
+
+    public Task<CallOutcome<LearningGoalInfo>> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        OneAsync(() => http.GetAsync($"{Path}/{id}", cancellationToken), cancellationToken);
+
+    public Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default) =>
+        OneAsync(() => http.PutAsJsonAsync($"{Path}/{id}", goal, GoalJson.Default.EditedLearningGoal, cancellationToken), cancellationToken);
+
+    // Every call about one goal is answered with that goal.
+    private static Task<CallOutcome<LearningGoalInfo>> OneAsync(Func<Task<HttpResponseMessage>> call, CancellationToken cancellationToken) =>
         HostCall.GuardAsync(
             async () =>
             {
-                using var response = await http.PostAsJsonAsync(Path, goal, GoalJson.Default.NewLearningGoal, cancellationToken);
+                using var response = await call();
                 switch (response.StatusCode)
                 {
                     case HttpStatusCode.Unauthorized:
@@ -53,12 +63,16 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
                         return fields.Count > 0
                             ? new CallOutcome<LearningGoalInfo>(CallResult.Rejected, FieldErrors: fields, Messages: [.. fields.Values])
                             : CallOutcome<LearningGoalInfo>.Failed(traceId);
+                    case HttpStatusCode.NotFound:
+                        return new CallOutcome<LearningGoalInfo>(CallResult.NotFound);
+                    case HttpStatusCode.Conflict:
+                        return new CallOutcome<LearningGoalInfo>(CallResult.Conflict);
                     case var _ when !response.IsSuccessStatusCode:
                         return CallOutcome<LearningGoalInfo>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken));
                 }
 
-                return await response.Content.ReadFromJsonAsync(GoalJson.Default.LearningGoalInfo, cancellationToken) is { } created
-                    ? CallOutcome<LearningGoalInfo>.Ok(created)
+                return await response.Content.ReadFromJsonAsync(GoalJson.Default.LearningGoalInfo, cancellationToken) is { } stored
+                    ? CallOutcome<LearningGoalInfo>.Ok(stored)
                     : CallOutcome<LearningGoalInfo>.Failed();
             },
             cancellationToken);
@@ -103,5 +117,6 @@ internal sealed record FieldProblem(Dictionary<string, string[]?>? Errors = null
 [JsonSerializable(typeof(IReadOnlyList<LearningGoalInfo>))]
 [JsonSerializable(typeof(LearningGoalInfo))]
 [JsonSerializable(typeof(NewLearningGoal))]
+[JsonSerializable(typeof(EditedLearningGoal))]
 [JsonSerializable(typeof(FieldProblem))]
 internal sealed partial class GoalJson : JsonSerializerContext;

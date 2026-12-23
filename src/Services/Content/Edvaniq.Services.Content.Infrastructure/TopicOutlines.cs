@@ -16,6 +16,8 @@ internal sealed class TopicOutlines(
     public async Task<TopicOutline> RequestAsync(
         Guid learningGoalId, string subject, string? goal, int weeks, CancellationToken cancellationToken)
     {
+        await db.RefuseDeletedGoalAsync(learningGoalId, cancellationToken);
+
         // One AI job per user at a time, a new request while one waits gets that one back
         if (await db.TopicOutlines.AsNoTracking().FirstOrDefaultAsync(item => item.Status == OutlineStatus.Pending, cancellationToken) is { } waiting)
         {

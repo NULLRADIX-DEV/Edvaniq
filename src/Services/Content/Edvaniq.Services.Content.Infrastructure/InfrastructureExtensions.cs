@@ -27,6 +27,9 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<ContentDbContext>(DatabaseName);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<IDocuments, Documents>();
+        builder.Services.AddScoped<DocumentDeletion>();
+        builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddHostedService<DeletedLearningGoalSweep>();
         builder.Services.AddScoped<IDemo, Demo>();
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
         builder.Services.AddSingleton<ReportReminder>();

@@ -91,6 +91,47 @@ public sealed class HttpLearningGoalsTests
         Assert.Equal(("FreeLearning", "C#", "en", true), (goal.Kind, goal.Name, goal.OutputLanguage, goal.InPlan));
     }
 
+    // #517: the time goes back to the last digit, or Planning sees a change that never was.
+    [Theory]
+    [InlineData("null", "2026-11-12T10:00:00.123456Z")]
+    [InlineData("\"2026-12-23T08:15:30.000001Z\"", "2026-12-23T08:15:30.000001Z")]
+    public async Task Change_SendsTheTimeOfTheStateItStartedFrom(string updatedAt, string expected)
+    {
+        var requests = new List<(HttpRequestMessage Request, string Body)>();
+        var answer = $$"""
+            {"id":"{{Id}}","kind":"FreeLearning","name":"C#","outputLanguage":"de","examType":null,"examDate":null,"level":null,
+             "goal":null,"createdAt":"2026-11-12T10:00:00.123456Z","updatedAt":{{updatedAt}}}
+            """;
+        var read = await Goals(requests, Answer(HttpStatusCode.OK, answer)).GetAsync(Guid.Parse(Id), TestContext.Current.CancellationToken);
+
+        var outcome = await Goals(requests, Answer(HttpStatusCode.OK, answer)).ChangeAsync(
+            Guid.Parse(Id), new EditedLearningGoal("C# 2", null, null, null, "en", null, read.Value!.ChangedAt), TestContext.Current.CancellationToken);
+
+        Assert.Equal([HttpMethod.Get, HttpMethod.Put], requests.Select(sent => sent.Request.Method));
+        Assert.All(requests, sent => Assert.Equal(new Uri($"https://edvaniq.test/api/planning/learning-goals/{Id}"), sent.Request.RequestUri));
+        using var body = JsonDocument.Parse(requests[1].Body);
+        Assert.Equal(expected, body.RootElement.GetProperty("basedOn").GetString());
+        Assert.Equal("C# 2", body.RootElement.GetProperty("name").GetString());
+        Assert.Equal("en", body.RootElement.GetProperty("outputLanguage").GetString());
+        Assert.False(body.RootElement.TryGetProperty("kind", out _));
+        Assert.Equal(CallResult.Ok, outcome.Result);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, CallResult.NotFound)]
+    [InlineData(HttpStatusCode.Conflict, CallResult.Conflict)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Limited)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, CallResult.Failed)]
+    public async Task Change_TellsTheAnswersApart(HttpStatusCode status, CallResult expected)
+    {
+        var edited = new EditedLearningGoal("C#", null, null, null, "de", null, DateTime.UnixEpoch);
+
+        var outcome = await Goals([], Problem(status)).ChangeAsync(Guid.Parse(Id), edited, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome.Result);
+    }
+
     [Fact]
     public async Task SignedOut_IsSaid()
     {

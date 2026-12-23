@@ -51,6 +51,7 @@ public sealed record LearningGoalFields(
     // The spec names no languages. German is the default, English the one other language the app is built to write in.
     public static readonly IReadOnlyList<string> OutputLanguages = [DefaultOutputLanguage, "en"];
 
+    // storedExamDate is what an edited goal has now: left as it is, it may be over.
     public static LearningGoalFields? Parse(
         string? kind,
         string? name,
@@ -60,7 +61,8 @@ public sealed record LearningGoalFields(
         string? outputLanguage,
         string? goal,
         DateTime utcNow,
-        out Dictionary<string, string[]> errors)
+        out Dictionary<string, string[]> errors,
+        DateOnly? storedExamDate = null)
     {
         errors = [];
 
@@ -96,7 +98,7 @@ public sealed record LearningGoalFields(
                 {
                     errors[nameof(ExamDate)] = ["Das Datum ist ungültig."];
                 }
-                else if (date < StudyDay.Of(utcNow))
+                else if (date < StudyDay.Of(utcNow) && date != storedExamDate)
                 {
                     errors[nameof(ExamDate)] = ["Der Prüfungstermin darf nicht in der Vergangenheit liegen."];
                 }

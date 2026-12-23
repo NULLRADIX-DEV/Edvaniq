@@ -43,6 +43,9 @@ public sealed class LearningGoal : IOwnedByUser
     // it: a plan worked out before this time was made with other inputs.
     public DateTime? UpdatedAt { get; private set; }
 
+    // An edit names the state it started from by this time (#517).
+    public DateTime ChangedAt => UpdatedAt ?? CreatedAt;
+
     public static LearningGoal CreateDefault(string ownerId, DateTime createdAt) =>
         new(DefaultIdFor(ownerId), ownerId, createdAt);
 

@@ -56,6 +56,21 @@ public sealed class PlainTextTests
         AssertSameElements(expected.Nodes, page.Nodes);
     }
 
+    // #517: name and goal in their fields, never as markup
+    [Theory]
+    [MemberData(nameof(Payloads))]
+    public void GoalEdit_ShowsMarkupAsText(string text)
+    {
+        using var plain = new BunitContext();
+        using var hostile = new BunitContext();
+        var expected = RenderGoalEdit(plain, Harmless);
+        var page = RenderGoalEdit(hostile, text);
+
+        Assert.Equal(text, page.Find("#goal-name").GetAttribute("value"));
+        Assert.Equal(text, page.Find("#goal-goal").GetAttribute("value"));
+        AssertSameElements(expected.Nodes, page.Nodes);
+    }
+
     // #316: topic names, AI terms and definitions and source titles in the directory
     [Theory]
     [MemberData(nameof(Payloads))]
@@ -167,6 +182,17 @@ public sealed class PlainTextTests
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return context.Render<GoalList>();
+    }
+
+    private static IRenderedComponent<GoalEdit> RenderGoalEdit(BunitContext context, string text)
+    {
+        var goals = new FakeLearningGoals();
+        goals.Loads.Enqueue(CallOutcome<LearningGoalInfo>.Ok(new LearningGoalInfo(
+            Topic, "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
+        context.Services.AddSingleton<ILearningGoals>(goals);
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
+        return context.Render<GoalEdit>(parameters => parameters.Add(page => page.Id, Topic));
     }
 
     // topic opened to show its terms and sources

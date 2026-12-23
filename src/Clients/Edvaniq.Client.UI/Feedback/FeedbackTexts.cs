@@ -242,6 +242,75 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // What a card says besides its own text
+    public static class Card
+    {
+        public const string Answer = "Antwort";
+
+        public const string Explanation = "Erklärung";
+    }
+
+    // #475: reporting a question, a summary or a card
+    public static class Report
+    {
+        public const string Open = "Melden";
+
+        public const string OpenQuestion = "Frage melden";
+
+        public const string OpenSummary = "Zusammenfassung melden";
+
+        public const string OpenCard = "Karte melden";
+
+        public const string AskQuestion = "Was stimmt mit dieser Frage nicht?";
+
+        public const string AskSummary = "Was stimmt mit dieser Zusammenfassung nicht?";
+
+        public const string AskCard = "Was stimmt mit dieser Karte nicht?";
+
+        public const string Consequence = "Wir prüfen sie. Bis dahin blenden wir sie aus. Du kannst das nicht zurücknehmen.";
+
+        public const string ConsequenceBoth =
+            "Wir prüfen sie. Bis dahin blenden wir sie aus, auch die Gegenrichtung. Du kannst das nicht zurücknehmen.";
+
+        public const string Wrong = "Inhalt stimmt nicht";
+
+        public const string Inappropriate = "Inhalt ist unangemessen";
+
+        public const string WithoutReason = "Ohne Grund melden";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Sending = "Wird gemeldet …";
+
+        public const string NotThrough = "Deine Meldung ist nicht angekommen.";
+
+        public const string NotThroughHint = "Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string QuestionDone = "Du hast diese Frage gemeldet.";
+
+        public const string QuestionDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string QuestionGone = "Diese Frage gibt es nicht mehr.";
+
+        public const string SummaryGone = "Diese Zusammenfassung gibt es nicht mehr.";
+
+        public const string CardDone = "Du hast diese Karte gemeldet.";
+
+        public const string CardDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string CardGone = "Diese Karte gibt es nicht mehr.";
+
+        public const string QuizEmpty = "In diesem Quiz ist keine Frage mehr übrig.";
+
+        public const string QuizEmptyHint = "Du hast die offenen Fragen gemeldet. Es geht trotzdem weiter.";
+
+        public const string ChecksEmpty = "Es ist keine Checkfrage mehr übrig.";
+
+        public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
+
+        public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
@@ -1276,11 +1345,57 @@ public static class FeedbackTexts
         public const string MaterialLater =
             "Material kannst du jederzeit nachholen: über „Material und Themen“ an deinem Lernziel.";
 
+        // The goal's name follows for screen readers.
+        public const string Edit = "Bearbeiten";
+
         // {0} is the exam type, {1} the date.
         public const string ExamOn = "{0} am {1}";
 
         // {0} is the exam type.
         public const string ExamWithoutDate = "{0}, noch ohne Termin";
+    }
+
+    // Changing a goal (#517), its fields are named as in Goal.
+    public static class GoalEdit
+    {
+        public const string Heading = "Lernziel bearbeiten";
+
+        public const string LevelNote = "Eine Änderung gilt für Material, das danach analysiert wird.";
+
+        public const string TopicsHint = "Im Themenverzeichnis kannst du Themen hinzufügen, umbenennen und ausblenden.";
+
+        public const string ToTopics = "Zum Themenverzeichnis";
+
+        public const string LoadFailed = "Dein Lernziel ließ sich gerade nicht laden.";
+
+        public const string Saved = "Deine Änderungen sind gespeichert.";
+
+        public const string SavedHint = "Dein Plan richtet sich ab jetzt danach.";
+
+        public const string ToPlan = "Zu deinem Plan";
+
+        public const string ToGoals = "Zu deinen Lernzielen";
+
+        public const string Gone = "Dieses Lernziel gibt es nicht mehr.";
+
+        public const string Changed = "Dieses Lernziel wurde inzwischen woanders geändert.";
+
+        public const string ChangedHint =
+            "Deine Änderungen sind nicht gespeichert. Lade den neuen Stand und trag sie dort noch einmal ein.";
+
+        public const string Reload = "Neuen Stand laden";
+
+        public const string LeaveQuestion = "Änderungen verwerfen?";
+
+        public const string LeaveHint = "Du hast Änderungen, die noch nicht gespeichert sind.";
+
+        public const string Stay = "Weiter bearbeiten";
+
+        public const string Discard = "Verwerfen";
+
+        public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
     }
 
     // The topic directory (#294).
