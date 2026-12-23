@@ -114,6 +114,8 @@ public sealed class QuestionTopUps(
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<ContentDbContext>();
         var now = time.GetUtcNow().UtcDateTime;
+        var quota = services.GetRequiredService<IGenerationQuota>();
+        var charged = await quota.LastRoundsAsync([topicId], cancellationToken);
         var pool = await db.QuestionPools.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
         var document = pool is null
@@ -182,7 +184,7 @@ public sealed class QuestionTopUps(
         }
 
         db.PoolQuestions.AddRange(QuestionRequests.TextsOf(pool, fresh));
-        services.GetRequiredService<IGenerationQuota>().Charge(document, topicId, pool.NextRound());
+        quota.Charge(document, topicId, pool.NextRound(charged.GetValueOrDefault(topicId)));
         if (fresh.Count > 0)
         {
             services.GetRequiredService<IEventOutbox>().Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, fresh, topicId));
@@ -258,7 +260,7 @@ public sealed class QuestionTopUps(
         }
     }
 
-    // The document may go meanwhile, its pool goes with it, then nothing is saved and nothing sent.
+    // The document may go meanwhile, then only the charge is saved
     private async Task<bool> SaveAsync(ContentDbContext db, Document document, CancellationToken cancellationToken)
     {
         await WorkerSave.SaveAsync(db, document.Id, "top-up", logger, cancellationToken);

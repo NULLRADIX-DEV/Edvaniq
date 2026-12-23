@@ -27,6 +27,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
         builder.Services.AddScoped<IFlaggedItems, FlaggedItems>();
         builder.Services.AddScoped<IMasteries, Masteries>();
+        builder.Services.AddScoped<ISelfAssessments, SelfAssessments>();
         builder.Services.AddScoped<ITopicIntroductions, TopicIntroductions>();
         builder.Services.AddScoped<IDeletedTopics, DeletedTopics>();
         builder.Services.AddHostedService<DeletedTopicSweep>();

@@ -31,7 +31,7 @@
         case ViewState.Shown when missing is not null:
             <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing)" />
             break;
-        case ViewState.Shown:
+        case ViewState.Shown when !(ShowsLoose && Nothing == Missing.CardsInTopics):
             @switch (Nothing)
             {
                 case Missing.Cards:
@@ -51,6 +51,9 @@
     }
 </div>
 
+<LooseCards Cards="loose" Hidden="@(state != ViewState.Shown || Filtered)" Failed="looseFailed" Problem="@looseProblem" Topics="TopicChoices"
+            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" />
+
 @if (state == ViewState.LoadFailed || retrying)
 {
     <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
@@ -59,6 +62,8 @@ else if (state == ViewState.Shown)
 {
     @switch (Nothing)
     {
+        case Missing.CardsInTopics when ShowsLoose:
+            break;
         case Missing.Cards or Missing.CardsInTopics:
             <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
             break;
@@ -76,7 +81,7 @@ else if (state == ViewState.Shown)
             @foreach (var group in groups)
             {
                 <li @key="(group.Id, OnlyFromQuestions)">
-                    <CardGroup @ref="shown[group.Id]" TopicId="group.Id" Name="@group.Name" Note="@group.Note" Cards="group.Cards" Suspended="group.Suspended"
+                    <CardGroup @key="(group.Id, arrivals.GetValueOrDefault(group.Id))" @ref="shown[group.Id]" TopicId="group.Id" Name="@group.Name" Note="@group.Note" Cards="group.Cards" Suspended="group.Suspended"
                                Origin="@Origin" StartOpen="@(startOpen == group.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
                     @if (group.Subtopics.Count > 0)
                     {
@@ -84,7 +89,7 @@ else if (state == ViewState.Shown)
                             @foreach (var subtopic in group.Subtopics)
                             {
                                 <li @key="(subtopic.Id, OnlyFromQuestions)">
-                                    <CardGroup @ref="shown[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3" Cards="subtopic.Cards" Suspended="subtopic.Suspended"
+                                    <CardGroup @key="(subtopic.Id, arrivals.GetValueOrDefault(subtopic.Id))" @ref="shown[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3" Cards="subtopic.Cards" Suspended="subtopic.Suspended"
                                                Origin="@Origin" StartOpen="@(startOpen == subtopic.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
                                 </li>
                             }
@@ -117,6 +122,17 @@ else if (state == ViewState.Shown)
     // Topics whose last card was just reported, the note stands there
     private readonly HashSet<Guid> keep = [];
 
+    // Counts up when cards move to a topic, its group starts anew and loads them
+    private readonly Dictionary<Guid, int> arrivals = [];
+
+    private CardsWithoutTopic loose = new(0, []);
+    private bool looseFailed;
+    private CallProblem? looseProblem;
+
+    // Only the latest answer counts, an older one would bring moved cards back
+    private int looseCalls;
+    private int countCalls;
+
     // Null once the page went there
     private Guid? target;
     private Guid? startOpen;
@@ -138,6 +154,25 @@ else if (state == ViewState.Shown)
     private string? Origin => OnlyFromQuestions ? CardOrigins.Mistake : null;
 
     private Guid? ChosenGoal => Guid.TryParse(Goal, out var id) && goals.Any(goal => goal.Id == id) ? id : null;
+
+    private bool Filtered => goalId is not null || fromQuestions;
+
+    private bool ShowsLoose => !Filtered && loose.Count > 0;
+
+    // Flashcards refuses hidden topics
+    private IReadOnlyList<TopicChoice> TopicChoices =>
+    [
+        .. topics.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics.Where(subtopic => !subtopic.Hidden)
+            .Select(subtopic => ToChoice(topic, subtopic.Id, subtopic.Name, string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name)))
+            .Prepend(ToChoice(topic, topic.Id, topic.Name, null))),
+    ];
+
+    private TopicChoice ToChoice(TopicInfo topic, Guid id, string name, string? parent)
+    {
+        var goal = goals.Count > 1 ? goals.FirstOrDefault(goal => goal.Id == topic.LearningGoalId)?.Name : null;
+        var where = string.Join(", ", new[] { parent, goal }.OfType<string>());
+        return new(id, name, where.Length == 0 ? name : $"{name} ({where})");
+    }
 
     private bool HasLoose => topics.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
@@ -196,9 +231,11 @@ else if (state == ViewState.Shown)
             var topicCall = Directory.ListTopicsAsync(life.Token);
             var countCall = Cards.CountAsync(life.Token);
             var goalCall = Goals.ListAsync(life.Token);
+            var looseCall = LoadLooseAsync();
             topicList = await topicCall;
             countList = await countCall;
             goalList = await goalCall;
+            await looseCall;
         }
         catch (OperationCanceledException)
         {
@@ -227,13 +264,52 @@ else if (state == ViewState.Shown)
         GoToTarget();
     }
 
-    // Without an answer the old numbers stay until the next visit
-    private async Task RecountAsync(Guid topicId)
+    // The topics stay usable without them, so a failure stands on its own
+    private async Task LoadLooseAsync()
     {
-        keep.Add(topicId);
+        var call = ++looseCalls;
         try
         {
-            if (await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } list })
+            var outcome = await Cards.WithoutTopicAsync(life.Token);
+            if (call != looseCalls)
+            {
+                return;
+            }
+
+            looseFailed = outcome.Result is not (CallResult.Ok or CallResult.SignedOut);
+            looseProblem = outcome.Problem;
+            loose = outcome.Value ?? loose;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // The card goes at once, the answers may take a while or fail
+    private async Task LeftAsync((CardInfo? Card, Guid? TopicId) left)
+    {
+        loose = left.Card is { } card ? new(loose.Count - 1, [.. loose.Cards.Where(other => other.Id != card.Id)]) : new(0, []);
+        if (left.TopicId is { } topicId)
+        {
+            arrivals[topicId] = arrivals.GetValueOrDefault(topicId) + 1;
+        }
+
+        await Task.WhenAll(LoadLooseAsync(), CountAgainAsync());
+    }
+
+    private Task RecountAsync(Guid topicId)
+    {
+        keep.Add(topicId);
+        return CountAgainAsync();
+    }
+
+    // Without an answer the old numbers stay until the next visit
+    private async Task CountAgainAsync()
+    {
+        var call = ++countCalls;
+        try
+        {
+            if (await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } list } && call == countCalls)
             {
                 Take(list);
                 Sort();

@@ -76,6 +76,29 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
                     && entry.Text.Contains("MasteryCarries", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task ExpiredRecords_OfARatedTopic_StillStartFromTheRating()
+    {
+        var heidi = NewUser("heidi");
+        var topic = Guid.NewGuid();
+        await SeedAsync(
+            [Topic(heidi, topic, Guid.NewGuid())],
+            [Record(heidi, topic, Now.AddDays(-50), true, 2), Record(heidi, topic, Now.AddDays(-1), true, 2)]);
+        var unrated = await AnswersAsync(heidi, [$"/mastery/{topic}"]);
+        Query(db =>
+        {
+            db.SelfAssessments.Add(SelfAssessment.Create(heidi, topic, 5, Now.AddDays(-51)));
+            return db.SaveChanges();
+        });
+        var before = await AnswersAsync(heidi, [$"/mastery/{topic}"]);
+        Assert.NotEqual(unrated, before);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, Query(db => Records(db, heidi).Count()));
+        Assert.Equal(before, await AnswersAsync(heidi, [$"/mastery/{topic}"]));
+    }
+
     // Flagged items stay out of the carry, a topic with nothing else stays new
     [Fact]
     public async Task ExpiredAnswersOnFlaggedItems_StayUncounted()

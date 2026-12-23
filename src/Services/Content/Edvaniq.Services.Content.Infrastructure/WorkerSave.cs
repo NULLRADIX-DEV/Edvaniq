@@ -5,9 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Content.Infrastructure;
 
-// The one save of a worker step on a document. The user may delete the document while the step runs, then the save
-// fails on the missing row (or on its sections' key) and takes everything with it, the events too. That's no error,
-// the worker goes on with the next document. Any other failure goes up as before.
+// A document deleted during a worker step is no error, only its charges are saved
 public static class WorkerSave
 {
     // True if saved, false if the document is gone.
@@ -21,12 +19,14 @@ public static class WorkerSave
         }
         catch (DbUpdateException)
         {
+            var charges = OpenCharges.Of(db);
             db.ChangeTracker.Clear();
             if (await db.Documents.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(document => document.Id == documentId, cancellationToken))
             {
                 throw;
             }
 
+            await OpenCharges.SaveAsync(db, charges, cancellationToken);
             ContentLog.DocumentDeletedMeanwhile(logger, step, documentId);
             return false;
         }

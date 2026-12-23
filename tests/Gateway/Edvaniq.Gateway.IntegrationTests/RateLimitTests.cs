@@ -76,6 +76,7 @@ public sealed partial class RateLimitTests
         { "flashcards", "DELETE", $"/flashcards/cards/{Guid.Empty}/suspended", "changes" },
         { "flashcards", "POST", $"/flashcards/cards/{Guid.Empty}/reviews", "answers" },
         { "flashcards", "POST", $"/flashcards/cards/{Guid.Empty}/flag", "changes" },
+        { "learningengine", "PUT", "/learningengine/self-assessments", "changes" },
 
         // Both check the current password.
         { "identity", "POST", "/identity/accounts/password", "password" },

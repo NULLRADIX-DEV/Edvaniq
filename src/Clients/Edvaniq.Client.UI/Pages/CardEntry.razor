@@ -29,6 +29,7 @@
                     <ReportButton Kind="ReportKind.Card" BothDirections="@(Card.PairId is not null)"
                                   Send="reason => Cards.FlagAsync(Card.Id, reason, Life)" OnReported="GoneAsync" />
                 }
+                @ChildContent
             }
         </div>
     }
@@ -59,6 +60,10 @@
 
     [Parameter, EditorRequired]
     public CancellationToken Life { get; set; }
+
+    // What else can be done with the open card
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
 
     // Reported or gone, the note stays until the list is built anew
     [Parameter]
