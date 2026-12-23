@@ -17,6 +17,8 @@ public sealed class CardRouteTests
         { "GET", Cards },
         { "GET", Cards + "/counts" },
         { "POST", $"{Cards}/{Card}/flag" },
+        { "GET", Cards + "/today" },
+        { "POST", $"{Cards}/{Card}/reviews" },
     };
 
     [Theory]
@@ -65,6 +67,9 @@ public sealed class CardRouteTests
     [InlineData("PUT", $"{Cards}/{Card}")]
     [InlineData("DELETE", $"{Cards}/{Card}")]
     [InlineData("GET", Cards + "/due")]
+    [InlineData("POST", Cards + "/today")]
+    [InlineData("GET", $"{Cards}/{Card}/reviews")]
+    [InlineData("POST", Cards + "/not-a-guid/reviews")]
     [InlineData("GET", Cards + "/counts%2F..%2Fdue")]
     public async Task OtherMethodsAndPaths_AreNotForwarded(string method, string path)
     {

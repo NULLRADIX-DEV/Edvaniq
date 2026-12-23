@@ -20,6 +20,8 @@ public sealed class HttpLimitTests
         ["goals"] = async http => Of(await new HttpLearningGoals(http).ListAsync()),
         ["goal new"] = async http => Of(await new HttpLearningGoals(http).CreateAsync(new("examPreparation", "Bio", null, null, null, "de", null))),
         ["cards"] = async http => Of(await new HttpCards(http).PageAsync(Id)),
+        ["cards today"] = async http => Of(await new HttpCards(http).ListTodayAsync()),
+        ["card review"] = async http => Of(await new HttpCards(http).ReviewAsync(new(Id, 1, CardRating.Good, 0))),
         ["card counts"] = async http => Of(await new HttpCards(http).CountAsync()),
         ["documents"] = async http => Of(await new HttpLearningMaterial(http).ListDocumentsAsync()),
         ["topics"] = async http => Of(await new HttpLearningMaterial(http).ListTopicsAsync()),

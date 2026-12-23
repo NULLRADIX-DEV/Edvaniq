@@ -30,6 +30,56 @@ internal sealed class FakeCards : ICards
         return this;
     }
 
+    private readonly Queue<CallOutcome<TodaysCards>> todays = new();
+    private readonly Queue<CallOutcome<ReviewedCard>> reviews = new();
+
+    public List<(Guid? Topic, int? Limit)> Listed { get; } = [];
+
+    public List<CardReview> Reviewed { get; } = [];
+
+    public Queue<TaskCompletionSource> ListGates { get; } = new();
+
+    public TaskCompletionSource? ReviewGate { get; set; }
+
+    public FakeCards Today(int remaining, params CardInfo[] cards) => Today(CallOutcome<TodaysCards>.Ok(new TodaysCards(cards, remaining)));
+
+    public FakeCards Today(CallOutcome<TodaysCards> outcome)
+    {
+        todays.Enqueue(outcome);
+        return this;
+    }
+
+    public FakeCards Review(CallOutcome<ReviewedCard> outcome)
+    {
+        reviews.Enqueue(outcome);
+        return this;
+    }
+
+    // Nothing due once the queue is empty
+    public async Task<CallOutcome<TodaysCards>> ListTodayAsync(Guid? topicId = null, int? limit = null, CancellationToken cancellationToken = default)
+    {
+        Listed.Add((topicId, limit));
+        var outcome = todays.Count > 0 ? todays.Dequeue() : CallOutcome<TodaysCards>.Ok(new TodaysCards([], 0));
+        if (ListGates.Count > 0)
+        {
+            await ListGates.Dequeue().Task;
+        }
+
+        return outcome;
+    }
+
+    // Stores what was sent once the queue is empty
+    public async Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default)
+    {
+        Reviewed.Add(review);
+        if (ReviewGate is not null)
+        {
+            await ReviewGate.Task;
+        }
+
+        return reviews.Count > 0 ? reviews.Dequeue() : CallOutcome<ReviewedCard>.Ok(new ReviewedCard(review.Rating, review.Number + 1));
+    }
+
     public Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(counts.Count > 1 ? counts.Dequeue()
             : counts.Count == 1 ? counts.Peek()

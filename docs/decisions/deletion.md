@@ -115,13 +115,14 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #499 | Flashcards: Karten zu gelöschten Themen, eigene Karten nach `deletedTopics`, Merker für gelöschte Themen |
 | #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels |
 | #522 | Warnung und Frage zu eigenen Karten beim Lernziel. Im Datenschutzhinweis kommt „oder sein Lernziel“ zum Satz über weggefallene Themen dazu. |
-| #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
+| #533 | Warnung mit dem Hinweis auf den Lernstand beim Dokument |
 | #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden für ein Konto |
 | #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
 | #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es nach `deletedTopics`, nicht nach dem Fehlen im Stand. |
 | #543 | LearningEngine: Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen |
+| #1220 | Frage zu eigenen Karten beim Dokument |
 
 LearningEngine muss nach dem Löschen nichts neu berechnen, denn die Mastery entsteht bei jeder Abfrage aus den Nachweisen. `DeletedTopicTests` prüft auch, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen.
 

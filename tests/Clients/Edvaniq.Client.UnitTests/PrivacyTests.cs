@@ -63,6 +63,18 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
     }
 
+    // #443: released word for word
+    [Fact]
+    public void Notice_SaysWhatACardRatingKeeps()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(
+            "Bewertest du eine Karteikarte, speichert Edvaniq in deinem Konto, welche Stufe du gewählt hast, wie lange du dafür gebraucht hast und wann. "
+            + "Auch daraus berechnet Edvaniq den Lernstand.",
+            text);
+    }
+
     // #475: released word for word
     [Fact]
     public void Notice_SaysWhatAReportKeeps_AndWhoSeesIt()

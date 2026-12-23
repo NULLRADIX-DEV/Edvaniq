@@ -1,0 +1,247 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject ILearningMaterial Material
+@inject ITopicDirectory Directory
+
+@* Cards may have become due meanwhile. A round under way stays as it is. *@
+<RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
+
+<h1 tabindex="-1" @ref="pageHeading">@Heading</h1>
+
+<div class="cards-status" role="status">
+    @if (loading)
+    {
+        <Loading Text="@FeedbackTexts.LearnCards.Loading" />
+    }
+    else if (view == View.Failed)
+    {
+        <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem" />
+    }
+</div>
+
+@switch (view)
+{
+    case View.Failed:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => LoadAsync(limit)" Href="" LinkText="@FeedbackTexts.LearnCards.ToPlan" />
+        break;
+    case View.Round:
+        <CardRun Round="cards!" Documents="documents" Sections="sections" TopicNames="@(TopicId is null ? topicNames : null)" FocusOnShow="focusRound" OnFinished="Finished" />
+        <p class="cards-plan">@ToPlan</p>
+        break;
+    case View.Done or View.AllDone or View.Enough or View.OnlyNew:
+        <section class="cards-done" aria-labelledby="cards-done-heading">
+            <h2 id="cards-done-heading" tabindex="-1" @ref="doneHeading">@DoneTitle</h2>
+            @if (DoneHint is { } hint)
+            {
+                <p>@hint</p>
+            }
+            <div class="state-actions">
+                @if (view == View.Done)
+                {
+                    <button type="button" class="button" @onclick="() => LoadAsync(null)">@FeedbackTexts.LearnCards.GoOn</button>
+                }
+                else if (view == View.Enough)
+                {
+                    <button type="button" class="button" @onclick="() => LoadAsync(ExtraCards)">@FeedbackTexts.LearnCards.KeepLearning</button>
+                }
+                @ToPlan
+            </div>
+        </section>
+        break;
+}
+
+@code {
+    // One helping beyond the daily budget
+    private const int ExtraCards = 20;
+
+    private static readonly RenderFragment ToPlan = @<a href="">@FeedbackTexts.LearnCards.ToPlan</a>;
+
+    // Only the cards of this topic, all of them without one
+    [Parameter]
+    public Guid? TopicId { get; set; }
+
+    private readonly CancellationTokenSource life = new();
+    private DocumentLookup documents = default!;
+    private SectionLookup sections = default!;
+    private (Guid? Topic, bool Loaded) shown;
+    private View view;
+    private bool loading;
+    private bool asking;
+    private int? limit;
+    private int learned;
+    private CallProblem? problem;
+    private IReadOnlyList<CardInfo>? cards;
+    private IReadOnlyDictionary<Guid, string>? topicNames;
+    private bool focusRound;
+    private bool focusDone;
+    private bool focusPage;
+    private ElementReference pageHeading;
+    private ElementReference doneHeading;
+
+    private enum View
+    {
+        Nothing,
+        Failed,
+        Round,
+        Done,
+        AllDone,
+
+        // More are due than today holds
+        Enough,
+
+        // Not even a helping beyond the budget, new cards have their own limit
+        OnlyNew,
+    }
+
+    private string Heading => TopicId is { } topic && topicNames?.GetValueOrDefault(topic) is { } name
+        ? string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LearnCards.HeadingOf, name)
+        : FeedbackTexts.LearnCards.Heading;
+
+    private string DoneTitle => view switch
+    {
+        View.Done => learned == 0 ? FeedbackTexts.LearnCards.NoneLeft : FeedbackTexts.LearnCards.RoundDone,
+        View.AllDone => FeedbackTexts.LearnCards.AllDone,
+        _ => FeedbackTexts.LearnCards.Enough,
+    };
+
+    private string? DoneHint => view switch
+    {
+        View.Done when learned == 0 => null,
+        View.Done when learned == 1 => FeedbackTexts.LearnCards.OneLearned,
+        View.Done => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LearnCards.Learned, learned),
+        View.AllDone => FeedbackTexts.LearnCards.AllDoneHint,
+        View.Enough => FeedbackTexts.LearnCards.EnoughHint,
+        _ => FeedbackTexts.LearnCards.OnlyNewHint,
+    };
+
+    protected override void OnInitialized()
+    {
+        documents = new DocumentLookup(Material);
+        sections = new SectionLookup(Directory);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (shown == (TopicId, true))
+        {
+            return;
+        }
+
+        shown = (TopicId, true);
+        view = View.Nothing;
+        await Task.WhenAll(LoadAsync(null, focus: false), LoadTopicNamesAsync());
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusDone ? doneHeading : focusPage ? pageHeading : (ElementReference?)null;
+        focusDone = focusPage = false;
+        if (target is not { } heading)
+        {
+            return;
+        }
+
+        try
+        {
+            await heading.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // The buttons stay and keep the focus until the answer is there
+    private async Task LoadAsync(int? most, bool focus = true, bool quiet = false)
+    {
+        if (asking)
+        {
+            return;
+        }
+
+        var topic = TopicId;
+        var from = view;
+        limit = most;
+        asking = true;
+        loading = !quiet;
+        CallOutcome<TodaysCards> outcome;
+        try
+        {
+            outcome = await Cards.ListTodayAsync(topic, most, life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            asking = false;
+            loading = false;
+        }
+
+        if (topic != TopicId)
+        {
+            await LoadAsync(null, focus: false);
+            return;
+        }
+
+        problem = outcome.Problem;
+        cards = outcome.Value?.Cards;
+        view = outcome switch
+        {
+            { Result: CallResult.SignedOut } => View.Nothing,
+            { Value: null } => View.Failed,
+            { Value.Cards.Count: > 0 } => View.Round,
+            { Value.RemainingDue: 0 } => View.AllDone,
+            _ => most is null ? View.Enough : View.OnlyNew,
+        };
+
+        // A refresh that swaps the view takes the button away that may hold the focus.
+        var moves = focus || (quiet && view != from);
+        focusRound = moves && view == View.Round;
+        focusDone = moves && view is (View.AllDone or View.Enough or View.OnlyNew);
+        focusPage = focus && view == View.Failed && from != View.Failed;
+    }
+
+    private void Finished(int count)
+    {
+        learned = count;
+        view = View.Done;
+        focusDone = true;
+    }
+
+    private async Task RefreshOnReturnAsync()
+    {
+        if (view is View.Failed or View.AllDone or View.Enough or View.OnlyNew)
+        {
+            await LoadAsync(limit, focus: false, quiet: true);
+        }
+    }
+
+    // Only for the heading and the answers, without it nothing is missing.
+    private async Task LoadTopicNamesAsync()
+    {
+        try
+        {
+            if (await Material.ListTopicsAsync(life.Token) is { Result: CallResult.Ok, Value: { } topics })
+            {
+                topicNames = topics.Select(topic => (topic.Id, topic.Name))
+                    .Concat(topics.SelectMany(topic => topic.Subtopics).Select(subtopic => (subtopic.Id, subtopic.Name)))
+                    .DistinctBy(topic => topic.Id)
+                    .ToDictionary(topic => topic.Id, topic => topic.Name);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

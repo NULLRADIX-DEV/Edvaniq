@@ -1,0 +1,21 @@
+@page "/karten/lernen"
+@page "/themen/{TopicId:guid}/karten/lernen"
+@attribute [Authorize]
+
+<PageTitle>@FeedbackTexts.LearnCards.Heading – Edvaniq</PageTitle>
+
+@* Only the browser asks Flashcards, prerendering has nobody to ask *@
+@if (RendererInfo.IsInteractive)
+{
+    <LearnCardsView TopicId="TopicId" />
+}
+else
+{
+    <h1>@FeedbackTexts.LearnCards.Heading</h1>
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid? TopicId { get; set; }
+}
