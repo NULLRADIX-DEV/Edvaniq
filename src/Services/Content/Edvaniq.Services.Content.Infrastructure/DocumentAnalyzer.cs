@@ -124,11 +124,10 @@ public sealed class DocumentAnalyzer(
 
         // The material is checked before any of it goes to the AI for topics (#298). A check that fails holds the document
         // back like an outage of the AI, nothing goes on unchecked.
-        var verdict = await moderation.CheckAsync(
+        var verdict = await moderation.CheckMaterialAsync(
             document,
             ContentAi.For(document, ai, testDouble),
             [.. sections.Select(section => document.Text.Substring(section.Start, section.Length))],
-            default,
             cancellationToken);
         if (verdict.Flagged || verdict.Failure is not null)
         {
@@ -138,7 +137,7 @@ public sealed class DocumentAnalyzer(
             }
             else
             {
-                document.Fail(ModerationCheck.FailureOf(verdict.Codes));
+                document.Reject(ModerationCheck.FailureOf(verdict.Codes), verdict.HumanReviewPossible);
             }
 
             await WorkerSave.SaveAsync(db, documentId, "analysis", logger, cancellationToken);
@@ -169,7 +168,7 @@ public sealed class DocumentAnalyzer(
             }
             else if (checkedTopics.Flagged)
             {
-                document.Fail(DocumentFailures.AiOutputRejected);
+                document.Reject(DocumentFailures.AiOutputRejected, checkedTopics.HumanReviewPossible);
             }
             else
             {

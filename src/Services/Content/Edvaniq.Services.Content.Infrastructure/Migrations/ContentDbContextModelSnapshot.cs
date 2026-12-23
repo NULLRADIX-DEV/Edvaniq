@@ -392,6 +392,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<Guid?>("FileId")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool?>("HumanReviewPossible")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<Guid?>("LearningGoalId")
                         .HasColumnType("char(36)");
 
@@ -423,6 +426,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<DateTime?>("RetriedAt")
                         .HasColumnType("datetime(6)");

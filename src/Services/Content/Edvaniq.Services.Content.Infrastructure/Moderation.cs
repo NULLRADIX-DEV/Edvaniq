@@ -19,13 +19,17 @@ public interface IModeration
     Task<ModerationVerdict> CheckAsync(
         Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, CancellationToken cancellationToken);
 
+    // Material the operator released only stops for what no human review allows
+    Task<ModerationVerdict> CheckMaterialAsync(
+        Document document, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken);
+
     // No document to keep the answers with, each check asks anew
     Task<ModerationVerdict> CheckAsync(
         TopicOutline outline, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken);
 }
 
 // Safe, flagged with the codes that stop it, or not checked because the check failed. Not checked never passes.
-public sealed record ModerationVerdict(IReadOnlyList<string> Codes, Exception? Failure)
+public sealed record ModerationVerdict(IReadOnlyList<string> Codes, Exception? Failure, bool HumanReviewPossible = false)
 {
     public static readonly ModerationVerdict Safe = new([], null);
 
@@ -79,11 +83,21 @@ internal sealed class AiModeration : IModeration
 
     public Task<ModerationVerdict> CheckAsync(
         Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, CancellationToken cancellationToken) =>
+        CheckAsync(document, chat, texts, reference, material: false, cancellationToken);
+
+    public Task<ModerationVerdict> CheckMaterialAsync(
+        Document document, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+        CheckAsync(document, chat, texts, default, material: true, cancellationToken);
+
+    private Task<ModerationVerdict> CheckAsync(
+        Document document, IChatClient chat, IReadOnlyList<string> texts, AiReference reference, bool material, CancellationToken cancellationToken) =>
         // The demo material is ours and its answers ship with it (#411), there is nothing of a user to check.
         document.Origin == DocumentOrigin.Demo
             ? Task.FromResult(ModerationVerdict.Safe)
             : CheckAsync(
                 texts,
+                material,
+                material && document.ReleasedAt is not null,
                 (messages, request) => answers.AskAsync(
                     document, AiAttempt.Moderation, ModerationCheck.PromptVersion, reference, chat, messages, ModerationCheck.Read, request,
                     cancellationToken, ModerationCheck.Stored),
@@ -94,6 +108,8 @@ internal sealed class AiModeration : IModeration
         TopicOutline outline, IChatClient chat, IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
         CheckAsync(
             texts,
+            material: false,
+            released: false,
             async (messages, request) =>
             {
                 var answer = await chat.AskAsync(messages, ModerationCheck.Read, request, time, cancellationToken);
@@ -107,19 +123,28 @@ internal sealed class AiModeration : IModeration
 
     private async Task<ModerationVerdict> CheckAsync(
         IReadOnlyList<string> texts,
+        bool material,
+        bool released,
         Func<IReadOnlyList<ChatMessage>, StructuredRequest, Task<StructuredAnswer<IReadOnlyList<string>>>> ask,
         Action<string> logFlagged,
         Action<int> logUnreadable)
     {
-        if (texts.Any(ModerationCheck.HitsLocalList))
+        var found = new List<string>();
+        var reviewable = true;
+        if (!released && texts.Any(ModerationCheck.HitsLocalList))
         {
-            logFlagged(ModerationCheck.Local);
-            return new ModerationVerdict([ModerationCheck.Local], null);
+            found.Add(ModerationCheck.Local);
         }
 
         var request = new StructuredRequest(options.Timeout, ModelId: options.Model, ExtraBody: extraBody, Task: ModerationCheck.Task);
         foreach (var package in ModerationCheck.Packages(texts, options.PackageCharacters))
         {
+            // A person may read rejected material, that takes a look at all of it
+            if (found.Count > 0 && !(material && reviewable))
+            {
+                break;
+            }
+
             var answer = await ask([new ChatMessage(ChatRole.User, package)], request);
             if (answer.Failure is { } failure)
             {
@@ -132,13 +157,19 @@ internal sealed class AiModeration : IModeration
                 return new ModerationVerdict([], new ModerationUnreadableException());
             }
 
-            if (codes.Count > 0)
+            if (codes.Count > 0 && !(released && ModerationCheck.HumanReviewPossible(codes)))
             {
-                logFlagged(string.Join(',', codes));
-                return new ModerationVerdict(codes, null);
+                found.AddRange(codes);
+                reviewable &= ModerationCheck.HumanReviewPossible(codes);
             }
         }
 
-        return ModerationVerdict.Safe;
+        if (found.Count == 0)
+        {
+            return ModerationVerdict.Safe;
+        }
+
+        logFlagged(string.Join(',', found.Distinct()));
+        return new ModerationVerdict(found, null, reviewable);
     }
 }

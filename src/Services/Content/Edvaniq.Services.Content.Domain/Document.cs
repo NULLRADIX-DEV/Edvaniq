@@ -138,6 +138,12 @@ public sealed class Document : IOwnedByUser
     // The reason's place on the fixed list (DocumentFailures), null unless the status is Failed.
     public FailureCode? FailureCode { get; private set; }
 
+    // Null counts as no
+    public bool? HumanReviewPossible { get; private set; }
+
+    // When the operator let rejected material through, UTC
+    public DateTime? ReleasedAt { get; private set; }
+
     // UTC.
     public DateTime CreatedAt { get; private set; }
 
@@ -320,6 +326,8 @@ public sealed class Document : IOwnedByUser
 
         Text = text.ToString();
         TextExtractedAt = extractedAt;
+        // Nobody has read this text yet
+        ReleasedAt = null;
         UnfinishedReads = 0;
         return spans;
     }
@@ -433,7 +441,25 @@ public sealed class Document : IOwnedByUser
         Status = DocumentStatus.Failed;
         FailureReason = failure.Text[..Math.Min(failure.Text.Length, FailureReasonMaxLength)];
         FailureCode = failure.Code;
+        HumanReviewPossible = null;
         UnfinishedReads = 0;
+    }
+
+    public void Reject(DocumentFailure failure, bool humanReviewPossible)
+    {
+        Fail(failure);
+        HumanReviewPossible = humanReviewPossible;
+    }
+
+    public void Release(DateTime releasedAt)
+    {
+        if (HumanReviewPossible != true)
+        {
+            throw new InvalidOperationException($"Document {Id} can't be released.");
+        }
+
+        Retry(releasedAt);
+        ReleasedAt = releasedAt;
     }
 
     // Starts a failed analysis again where it failed. Before the topics went out it starts over from splitting: no topic
@@ -449,6 +475,7 @@ public sealed class Document : IOwnedByUser
         Status = AnalyzedAt is null ? DocumentStatus.Uploaded : DocumentStatus.Analyzing;
         FailureReason = null;
         FailureCode = null;
+        HumanReviewPossible = null;
         RetriedAt = retriedAt;
         ClearOutages();
         UnfinishedReads = 0;

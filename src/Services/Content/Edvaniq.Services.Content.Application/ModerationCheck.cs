@@ -37,6 +37,16 @@ public static partial class ModerationCheck
         ("rule:insults", DocumentFailures.RejectedForInsults, [Local]),
     ];
 
+    // Kept next to the rule, without it a human review is out
+    private const string Review = "review";
+
+    private static readonly string[] WithoutReview = ["S3", "S4"];
+
+    public static bool HumanReviewPossible(IReadOnlyList<string> codes) =>
+        IsRule(codes[0]) ? codes.Contains(Review) : !codes.Any(WithoutReview.Contains);
+
+    private static bool IsRule(string code) => Rules.Any(rule => rule.Name == code);
+
     // The rule the user reads for flagged material, the first one that fits
     public static DocumentFailure FailureOf(IReadOnlyList<string> codes) => RuleOf(codes).Failure;
 
@@ -46,7 +56,7 @@ public static partial class ModerationCheck
         {
             null => answer,
             [] => "safe",
-            var codes => $"unsafe\n{RuleOf(codes).Name}",
+            var codes => $"unsafe\n{RuleOf(codes).Name}{(HumanReviewPossible(codes) ? $",{Review}" : "")}",
         };
 
     private static (string Name, DocumentFailure Failure, string[] Codes) RuleOf(IReadOnlyList<string> codes) =>
@@ -73,14 +83,13 @@ public static partial class ModerationCheck
             return null;
         }
 
-        if (Rules.Any(rule => rule.Name == lines[1]))
+        var parts = lines[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length > 0 && IsRule(parts[0]))
         {
-            return [lines[1]];
+            return parts;
         }
 
-        var codes = lines[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(code => code.ToUpperInvariant())
-            .ToList();
+        var codes = parts.Select(code => code.ToUpperInvariant()).ToList();
         return codes.Count == 0 || !codes.All(code => CodePattern().IsMatch(code))
             ? null
             : [.. codes.Where(Blocked.Contains).Distinct()];
