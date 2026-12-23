@@ -49,5 +49,7 @@ public static class InternalTokenExtensions
             .AddAuthenticationSchemes(Scheme)
             .RequireAuthenticatedUser()
             .RequireClaim(ClientClaim, [clientId, .. otherClientIds])
-            .RequireAssertion(context => context.User.FindFirst(CurrentUser.IdClaim)?.Value == context.User.FindFirst(ClientClaim)!.Value));
+            // Runs without a token too, even though that fails above
+            .RequireAssertion(context => context.User.FindFirst(ClientClaim) is { } client
+                && context.User.FindFirst(CurrentUser.IdClaim)?.Value == client.Value));
 }
