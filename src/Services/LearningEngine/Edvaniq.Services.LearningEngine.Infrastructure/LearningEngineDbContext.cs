@@ -52,6 +52,10 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         carry.HasKey(item => new { item.OwnerId, item.TopicId });
         carry.Property(item => item.Version).IsConcurrencyToken();
 
-        modelBuilder.Entity<FlaggedItem>().HasKey(item => new { item.OwnerId, item.ItemId });
+        // Two processes on the same item clash, the broker brings the loser's event again
+        var flagged = modelBuilder.Entity<FlaggedItem>();
+        flagged.HasKey(item => new { item.OwnerId, item.ItemId });
+        flagged.Property(item => item.FlaggedAt).IsConcurrencyToken();
+        flagged.Property(item => item.ReleasedAt).IsConcurrencyToken();
     }
 }

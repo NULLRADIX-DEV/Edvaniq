@@ -137,7 +137,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
 
     // All of the user's, a card can move to another topic and leave its answers behind
     private async Task<HashSet<Guid>> FlaggedAsync(CancellationToken cancellationToken) =>
-        [.. await db.FlaggedItems.AsNoTracking().Select(item => item.ItemId).ToListAsync(cancellationToken)];
+        [.. await db.FlaggedItems.AsNoTracking().Where(FlaggedItem.IsFlagged).Select(item => item.ItemId).ToListAsync(cancellationToken)];
 
     private sealed record LoadedTopics(
         List<Guid> Ids,

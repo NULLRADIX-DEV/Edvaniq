@@ -103,6 +103,58 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         Assert.Equal(before, await AnswersAsync(grace, paths));
     }
 
+    // Expired while flagged is gone for good, a younger answer on the item counts again
+    [Fact]
+    public async Task ReleaseAfterAnAnswerExpired_BringsOnlyTheYoungerOneBack()
+    {
+        var ivan = NewUser("ivan");
+        var (released, twin, item) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (lastReleased, lastTwin) = (Record(ivan, released, Now.AddDays(-1), true, 2), Record(ivan, twin, Now.AddDays(-1), true, 2));
+        await SeedAsync(
+            [Topic(ivan, released, Guid.NewGuid()), Topic(ivan, twin, Guid.NewGuid())],
+            [
+                Record(ivan, released, Now.AddDays(-55), true, 2),
+                Record(ivan, twin, Now.AddDays(-55), true, 2),
+                Record(ivan, released, Now.AddDays(-50), false, 3, item),
+                Record(ivan, released, Now.AddDays(-2), false, 3, item),
+                Record(ivan, twin, Now.AddDays(-2), false, 3),
+                lastReleased,
+                lastTwin,
+            ]);
+        FlagOf(ivan, item, released, Now.AddDays(-1), null);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+        var whileFlagged = await AnswersAsync(ivan, [$"/mastery/{released}"]);
+        FlagOf(ivan, item, released, Now.AddDays(-1), Now);
+
+        var expected = Assert.Single(await AnswersAsync(ivan, [$"/mastery/{twin}"]))
+            .Replace(twin.ToString(), released.ToString(), StringComparison.Ordinal)
+            .Replace(lastTwin.AnswerId.ToString(), lastReleased.AnswerId.ToString(), StringComparison.Ordinal);
+        var after = await AnswersAsync(ivan, [$"/mastery/{released}"]);
+        Assert.NotEqual(whileFlagged, after);
+        Assert.Equal([expected], after);
+    }
+
+    [Fact]
+    public async Task AnswerOnAReleasedItem_IsCarriedWhenItExpires()
+    {
+        var judy = NewUser("judy");
+        var (topic, item) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(judy, topic, Guid.NewGuid())],
+            [Record(judy, topic, Now.AddDays(-50), true, 3, item), Record(judy, topic, Now.AddDays(-1), true, 2)]);
+        FlagOf(judy, item, topic, Now.AddDays(-3), null);
+        var whileFlagged = await AnswersAsync(judy, [$"/mastery/{topic}"]);
+        FlagOf(judy, item, topic, Now.AddDays(-3), Now.AddDays(-2));
+        var released = await AnswersAsync(judy, [$"/mastery/{topic}"]);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(whileFlagged, released);
+        Assert.Equal(released, await AnswersAsync(judy, [$"/mastery/{topic}"]));
+        Assert.Equal(1, Query(db => Records(db, judy).Count()));
+    }
+
     // Expired cards keep their small step, a topic with nothing but cards stays new
     [Fact]
     public async Task ExpiredCards_LeaveTheMasteryAsItIs()
@@ -234,12 +286,25 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
     private static KnownTopic Topic(string owner, Guid topicId, Guid learningGoalId) =>
         KnownTopic.Create(owner, topicId, learningGoalId, hidden: false);
 
-    private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, int difficulty) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt);
+    private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, int difficulty, Guid? itemId = null) =>
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt);
 
     private static LearningRecord Card(string owner, Guid topicId, DateTime answeredAt, CardRating rating) =>
         LearningRecord.Create(
             Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, rating != CardRating.Again, null, 3200, null, Mode.Practice, answeredAt, rating);
+
+    private void FlagOf(string owner, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt) =>
+        Query(db =>
+        {
+            var known = db.FlaggedItems.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).SingleOrDefault(item => item.ItemId == itemId);
+            known?.Take(topicId, flaggedAt, releasedAt);
+            if (known is null)
+            {
+                db.FlaggedItems.Add(FlaggedItem.Create(owner, itemId, topicId, flaggedAt, releasedAt));
+            }
+
+            return db.SaveChanges();
+        });
 
     private static IQueryable<LearningRecord> Records(LearningEngineDbContext db, string owner) =>
         db.LearningRecords.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(record => record.OwnerId == owner);
