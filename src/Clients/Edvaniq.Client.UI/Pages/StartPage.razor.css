@@ -15,3 +15,43 @@
 .start-access .button:not(.button-secondary) {
     border: 2px solid transparent;
 }
+
+/* looks like .disclosure, the browser does the opening */
+.start-faq summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    padding: var(--space-2) 0;
+    color: var(--color-accent);
+    font-weight: 600;
+    list-style: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+/* Safari draws its own mark */
+.start-faq summary::-webkit-details-marker {
+    display: none;
+}
+
+.start-faq summary:hover {
+    color: var(--color-accent-hover);
+}
+
+.faq-mark {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.start-faq details[open] .faq-mark {
+    transform: rotate(45deg);
+}
+
+.start-faq p {
+    overflow-wrap: anywhere;
+}
