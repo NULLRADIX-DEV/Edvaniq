@@ -3,7 +3,7 @@ namespace Edvaniq.Services.Planning.Domain;
 // pure function, the rules are in docs/architecture.md#lernplan-eines-lernziels
 public static class StudyPlanner
 {
-    public const int BlockMinutes = 15;
+    public const int BlockMinutes = TimeNeeds.NewTopicMinutes;
 
     // Less learn time than one full block per topic means the time is too short, see #370.
     public const int MinLearnMinutesPerTopic = BlockMinutes;
