@@ -21,6 +21,9 @@ public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeS
     // #533: how long a page asks for the topics after a document is gone
     public TimeSpan TopicsFollowFor { get; init; } = TimeSpan.FromSeconds(15);
 
+    // #552: after a save the way on waits this long for the short test, then goes without it
+    public TimeSpan OfferWait { get; init; } = TimeSpan.FromSeconds(2);
+
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 
     // doubles after each failed poll, up to the cap

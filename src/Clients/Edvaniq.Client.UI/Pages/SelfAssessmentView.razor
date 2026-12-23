@@ -162,6 +162,7 @@
     private bool rescue;
 
     private bool saving;
+    private bool offered;
 
     // Some topics are too new for LearningEngine. The page tries once more, then the user does.
     private bool waiting;
@@ -179,7 +180,8 @@
     [Parameter]
     public bool FromDirectory { get; set; }
 
-    private string Next => SelfAssessment.NextOf(Id, FromDirectory);
+    // #552: the short test comes in between, but never on the way back to the directory.
+    private string Next => offered ? PlacementTest.PathOf(Id) : SelfAssessment.NextOf(Id, FromDirectory);
 
     private string SkipText => FromDirectory ? FeedbackTexts.GoalEdit.ToTopics : FeedbackTexts.SelfAssessment.Skip;
 
@@ -249,7 +251,7 @@
     {
         timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
         kept = Services.GetService<Drafts>()?.Take<Dictionary<Guid, int>>(DraftKey);
-        return LoadAsync();
+        return Task.WhenAll(LoadAsync(), LookForTestAsync());
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -258,6 +260,26 @@
         {
             rescue = false;
             await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    // No answer in time counts as no test.
+    private async Task LookForTestAsync()
+    {
+        if (FromDirectory || Services.GetService<IPlacementQuiz>() is not { } placement)
+        {
+            return;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        limit.CancelAfter(timing.OfferWait);
+        try
+        {
+            offered = await placement.FindAsync(Id, limit.Token) is { Result: CallResult.Ok, Value.IsOffered: true };
+        }
+        catch (OperationCanceledException)
+        {
+            offered = false;
         }
     }
 
@@ -453,6 +475,9 @@
                 await Task.Delay(timing.Interval, life.Token);
                 unheard.Clear();
             }
+
+            await LookForTestAsync();
+            life.Token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {

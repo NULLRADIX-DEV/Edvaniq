@@ -1,0 +1,67 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* Only there while the short test can be taken, without a word otherwise. *@
+<RefreshOnReturn OnReturn="AskAsync" />
+
+@if (offered)
+{
+    <a class="placement-link" href="@PlacementTest.PathOf(GoalId, FromDirectory)">@FeedbackTexts.Placement.Take</a>
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private (Guid Goal, object? State)? asked;
+    private bool offered;
+
+    [Parameter, EditorRequired]
+    public Guid GoalId { get; set; }
+
+    [Parameter]
+    public bool FromDirectory { get; set; }
+
+    // Whenever it changes on the page, the questions may have changed too.
+    [Parameter]
+    public object? State { get; set; }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (asked is { } last && last.Goal == GoalId && Equals(last.State, State))
+        {
+            return Task.CompletedTask;
+        }
+
+        offered &= asked?.Goal == GoalId;
+        asked = (GoalId, State);
+        return AskAsync();
+    }
+
+    private async Task AskAsync()
+    {
+        if (Services.GetService<IPlacementQuiz>() is not { } placement)
+        {
+            return;
+        }
+
+        var goal = GoalId;
+        try
+        {
+            var outcome = await placement.FindAsync(goal, life.Token);
+            if (outcome.Result == CallResult.Ok && goal == GoalId)
+            {
+                offered = outcome.Value!.IsOffered;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is gone
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

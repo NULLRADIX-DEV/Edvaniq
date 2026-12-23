@@ -60,7 +60,7 @@
 
     @if (AssessedGoal is { } assessed && topics.Count > 0)
     {
-        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
+        <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="Analyzing" FromDirectory="true" />
     }
 
     <section class="directory-add" aria-labelledby="topic-add-heading">

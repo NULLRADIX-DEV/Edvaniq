@@ -1,0 +1,19 @@
+@* Self assessment and short test of a goal, side by side. *@
+<div class="goal-start-links">
+    <SelfAssessmentLink GoalId="GoalId" Topics="Topics" FromDirectory="FromDirectory" />
+    <PlacementLink GoalId="GoalId" State="(Topics, State)" FromDirectory="FromDirectory" />
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid GoalId { get; set; }
+
+    [Parameter]
+    public int Topics { get; set; }
+
+    [Parameter]
+    public object? State { get; set; }
+
+    [Parameter]
+    public bool FromDirectory { get; set; }
+}

@@ -1,0 +1,27 @@
+.placement-results {
+    margin: var(--space-4) 0;
+    overflow-wrap: anywhere;
+}
+
+.placement-results summary {
+    min-height: 2.75rem;
+    padding: var(--space-2) 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.placement-results ol {
+    padding-left: var(--space-6);
+}
+
+.placement-results ol > li {
+    margin-bottom: var(--space-6);
+}
+
+.placement-results h3 {
+    margin-top: 0;
+}
+
+.placement-mark {
+    font-weight: 600;
+}

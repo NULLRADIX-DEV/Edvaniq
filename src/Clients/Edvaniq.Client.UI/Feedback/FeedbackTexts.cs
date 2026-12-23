@@ -1667,6 +1667,69 @@ public static class FeedbackTexts
         public static string Open(int count) => count == 1 ? "1 Thema offen" : $"{count} Themen offen";
     }
 
+    // #552: the short test after the self assessment.
+    public static class Placement
+    {
+        public const string Heading = "Kurztest";
+
+        // The link to it.
+        public const string Take = "Kurztest machen";
+
+        public const string Intro = "Ein paar Fragen zu deinen Themen zeigen, was du schon kannst. Das ist freiwillig.";
+
+        public const string Rules = "Die Lösungen siehst du am Ende. Eine gespeicherte Antwort lässt sich nicht mehr ändern.";
+
+        public const string Pause =
+            "Du kannst jederzeit aufhören und später weitermachen. Abschließen kannst du den Kurztest einmal je Lernziel.";
+
+        public const string Start = "Kurztest starten";
+
+        public const string GoOn = "Weitermachen";
+
+        public const string Save = "Antwort speichern";
+
+        public const string LeaveOut = "Auslassen";
+
+        public const string Later = "Später weitermachen";
+
+        public const string AnswerOpen = "Offene Fragen beantworten";
+
+        public const string Finish = "Kurztest abschließen";
+
+        public const string Done = "Geschafft, das war der Kurztest.";
+
+        public const string DoneHint =
+            "Danke für deine Antworten. Er zählt nicht als Note, und was noch neu für dich ist, lernst du Schritt für Schritt.";
+
+        public const string ShowAnswers = "Antworten ansehen";
+
+        public const string Right = "Richtig";
+
+        public const string NotRight = "Nicht richtig";
+
+        public const string NotAnswered = "Nicht beantwortet";
+
+        public const string YourAnswer = "Deine Antwort:";
+
+        public const string Solution = "Lösung:";
+
+        public const string DoneBefore = "Diesen Kurztest hast du schon gemacht.";
+
+        public const string QuestionGone = "Diese Frage gibt es nicht mehr. Es geht mit der nächsten weiter.";
+
+        public const string NotAvailable = "Der Kurztest ist gerade nicht verfügbar.";
+
+        public const string NotAvailableHint = "Du kannst ohne ihn weitermachen.";
+
+        public const string LoadFailed = "Der Kurztest ließ sich gerade nicht laden.";
+
+        public const string FinishFailed = "Der Kurztest ließ sich gerade nicht abschließen. Deine Antworten sind gespeichert.";
+
+        public const string LeaveHint = "Deine Antwort auf diese Frage ist noch nicht gespeichert.";
+
+        public static string LeftOut(int count) => count == 1 ? "Du hast 1 Frage ausgelassen." : $"Du hast {count} Fragen ausgelassen.";
+    }
+
     // The topic directory (#294).
     public static class TopicDirectory
     {

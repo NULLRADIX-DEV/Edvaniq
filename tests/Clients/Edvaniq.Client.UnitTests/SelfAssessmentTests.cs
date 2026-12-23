@@ -34,6 +34,7 @@ public sealed class SelfAssessmentTests : BunitContext
     private readonly FakeLearningGoals goals = new();
     private readonly FakeTopicDirectory directory = new();
     private readonly FakeSelfAssessments assessments = new();
+    private readonly FakePlacementQuiz placement = new();
     private readonly Drafts drafts = new();
     private readonly SessionWatch watch = new();
 
@@ -49,10 +50,14 @@ public sealed class SelfAssessmentTests : BunitContext
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ISelfAssessments>(assessments);
+        Services.AddSingleton<IPlacementQuiz>(placement);
         Services.AddSingleton(drafts);
         Services.AddSingleton(watch);
         Services.AddSingleton(new RetryTiming(
-            TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
+            TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1))
+        {
+            OfferWait = TimeSpan.FromMilliseconds(100),
+        });
         AddAuthorization().SetAuthorized("ben");
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -105,6 +110,27 @@ public sealed class SelfAssessmentTests : BunitContext
 
         Assert.Empty(assessments.Sent);
         Assert.Equal(Navigation.BaseUri, Navigation.Uri);
+    }
+
+    // #552: the short test comes next while there is one, no answer in time counts as none.
+    [Theory]
+    [InlineData(PlacementStatus.Available, "", "kurztest")]
+    [InlineData(PlacementStatus.Started, "", "kurztest")]
+    [InlineData(PlacementStatus.Unavailable, "", "")]
+    [InlineData(PlacementStatus.Finished, "", "")]
+    [InlineData(null, "", "")]
+    [InlineData(PlacementStatus.Available, "?von=verzeichnis", "themen/verzeichnis")]
+    public void AfterSaving_TheShortTestIsOffered(PlacementStatus? status, string query, string target)
+    {
+        placement.FindGate = status is null ? new TaskCompletionSource() : null;
+        placement.Found.Enqueue(CallOutcome<PlacementQuiz>.Ok(new(status ?? PlacementStatus.Available, [])));
+        var page = Open(query);
+        var expected = target == "kurztest" ? PlacementTest.PathOf(Bio.Id) : SelfAssessment.NextOf(Bio.Id, query.Length > 0);
+        page.WaitForAssertion(() => Assert.Equal(expected, page.Find("a.assessment-skip").GetAttribute("href")));
+
+        Save(page);
+
+        page.WaitForAssertion(() => Assert.Equal(new Uri(new Uri(Navigation.BaseUri), expected).ToString(), Navigation.Uri));
     }
 
     // AC2, AC3 and AC4: ratings are still there, and what is missing comes first.

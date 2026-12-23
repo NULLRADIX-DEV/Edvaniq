@@ -1,0 +1,44 @@
+@* Closed at first: whoever wants to know how it went opens it. *@
+<details class="placement-results">
+    <summary>@FeedbackTexts.Placement.ShowAnswers</summary>
+    <ol>
+        @foreach (var question in Questions)
+        {
+            <li @key="question.Id">
+                <h3><SafeMarkdown Text="@question.Text" Inline /></h3>
+                @if (question.Result is { } result)
+                {
+                    <p class="placement-mark">
+                        <StatusSymbol Kind="@(result.Correct == true ? NoticeKind.Success : NoticeKind.Info)" />@(result.Correct switch
+                        {
+                            true => FeedbackTexts.Placement.Right,
+                            false => FeedbackTexts.Placement.NotRight,
+                            null => FeedbackTexts.Placement.NotAnswered,
+                        })
+                    </p>
+                    @if (result.Chosen.Count > 0)
+                    {
+                        <p>@FeedbackTexts.Placement.YourAnswer</p>
+                        @Texts(question, result.Chosen)
+                    }
+                    <p>@FeedbackTexts.Placement.Solution</p>
+                    @Texts(question, result.Answers)
+                    <SafeMarkdown Text="@result.Explanation" HeadingOffset="3" />
+                }
+            </li>
+        }
+    </ol>
+</details>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlacementQuestion> Questions { get; set; } = [];
+
+    private static RenderFragment Texts(PlacementQuestion question, IReadOnlyList<int> options) =>
+        @<ul>
+            @foreach (var option in options)
+            {
+                <li><SafeMarkdown Text="@question.Options[option]" Inline /></li>
+            }
+        </ul>;
+}

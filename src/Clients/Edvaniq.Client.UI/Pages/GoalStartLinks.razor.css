@@ -1,0 +1,18 @@
+.goal-start-links {
+    display: flex;
+    gap: var(--space-6);
+    min-height: 2.75rem;
+    margin-bottom: var(--space-4);
+}
+
+/* Each link keeps its line, or the page would jump when the second one arrives. */
+@media (max-width: 40rem) {
+    .goal-start-links {
+        display: grid;
+        grid-template-rows: 3.5rem 2.75rem;
+        justify-items: start;
+        align-items: center;
+        gap: 0;
+        margin-bottom: 0;
+    }
+}

@@ -30,6 +30,5 @@ else
     public static string PathOf(Guid goalId, bool fromDirectory = false) =>
         $"lernziele/{goalId:D}/einschaetzung{(fromDirectory ? $"?{Query}={Directory}" : "")}";
 
-    // #552: the short quiz goes in here, before the start page.
     public static string NextOf(Guid goalId, bool fromDirectory) => fromDirectory ? TopicDirectory.LinkToGoal(goalId) : "./";
 }

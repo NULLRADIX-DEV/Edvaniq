@@ -1,0 +1,354 @@
+@using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IPlacementQuiz Placement
+@inject ILearningMaterial Material
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+@* #552: the short test from the offer to the end. Until then nothing tells right from wrong. *@
+@if (state == ViewState.Question)
+{
+    <LeaveQuestion Unsaved="() => card?.Unsaved == true" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.Placement.LeaveHint" OnStay="StayAsync" />
+}
+
+<div class="placement-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading or ViewState.Finishing:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem?.Problem" />
+            break;
+        case ViewState.FinishFailed:
+            <ConnectionProblem Title="@FeedbackTexts.Placement.FinishFailed" Problem="@problem?.Problem" />
+            break;
+        case ViewState.Intro when problem is { Result: CallResult.Limited }:
+            <Notice Kind="NoticeKind.Warning" class="placement-limited">
+                @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                {
+                    <p>@sentence</p>
+                }
+            </Notice>
+            break;
+        case ViewState.Intro when problem is not null:
+            <ConnectionProblem Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem.Problem" />
+            break;
+        case ViewState.Nothing:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Placement.NotAvailable" class="placement-nothing">
+                <p>@FeedbackTexts.Placement.NotAvailableHint</p>
+            </Notice>
+            break;
+        case ViewState.Question when lost is not null:
+            <Notice Kind="NoticeKind.Info" class="placement-lost"><p>@lost</p></Notice>
+            break;
+    }
+</div>
+
+@switch (state)
+{
+    case ViewState.LoadFailed:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" Href="@Next" LinkText="@FeedbackTexts.SelfAssessment.Skip" />
+        break;
+    case ViewState.Intro:
+        <p>@FeedbackTexts.Placement.Intro</p>
+        <p>@FeedbackTexts.Placement.Rules</p>
+        <p>@FeedbackTexts.Placement.Pause</p>
+        <StateActions ActionText="@(questions.Count > 0 ? FeedbackTexts.Placement.GoOn : FeedbackTexts.Placement.Start)" OnAction="StartAsync"
+                      Href="@Next" LinkText="@FeedbackTexts.SelfAssessment.Skip" />
+        break;
+    case ViewState.Question:
+        <p class="placement-progress" id="placement-progress" role="status">@ProgressText</p>
+        <progress class="placement-bar" max="@questions.Count" value="@(index + 1)" aria-labelledby="placement-progress"></progress>
+        <PlacementQuestionCard @key="questions[index].Id" @ref="card" Question="questions[index]" Documents="documents" DraftKey="@DraftKey"
+                               Resume="@(draft?.QuestionId == questions[index].Id ? draft : null)" OnChanged="StateHasChanged" OnSaved="SavedAsync" OnLeftOut="LeftOutAsync"
+                               OnReported="ReportedAsync" OnOutdated="OutdatedAsync" />
+        <p><a class="placement-later" href="@Next">@FeedbackTexts.Placement.Later</a></p>
+        break;
+    case ViewState.Leftover:
+        <h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Placement.LeftOut(questions.Count(question => !question.Answered))</h2>
+        <div class="placement-ways">
+            <button type="button" class="button placement-back" @onclick="BackToOpenAsync">@FeedbackTexts.Placement.AnswerOpen</button>
+            @if (questions.Any(question => question.Answered))
+            {
+                <button type="button" class="button-secondary placement-finish" @onclick="FinishAsync">@FeedbackTexts.Placement.Finish</button>
+            }
+            <a class="placement-later" href="@Next">@FeedbackTexts.Placement.Later</a>
+        </div>
+        break;
+    case ViewState.FinishFailed:
+        <StateActions ActionText="@FeedbackTexts.Placement.Finish" OnAction="FinishAsync" Href="@Next" LinkText="@FeedbackTexts.Placement.Later" />
+        break;
+    case ViewState.Done:
+        @if (questions.Count > 0)
+        {
+            <h2 class="placement-done" tabindex="-1" data-focus-rescue>@FeedbackTexts.Placement.Done</h2>
+            <p>@FeedbackTexts.Placement.DoneHint</p>
+            <PlacementResults Questions="questions" />
+        }
+        else
+        {
+            <p class="placement-done">@FeedbackTexts.Placement.DoneBefore</p>
+        }
+        <StateActions Href="@Next" LinkText="@FeedbackTexts.SelfAssessment.Next" />
+        break;
+    case ViewState.Nothing:
+        <StateActions Href="@Next" LinkText="@FeedbackTexts.SelfAssessment.Next" />
+        break;
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private readonly HashSet<Guid> leftOut = [];
+    private DocumentLookup documents = default!;
+    private ViewState state = ViewState.Loading;
+    private IReadOnlyList<PlacementQuestion> questions = [];
+    private int index;
+    private CallOutcome<PlacementQuiz>? problem;
+    private PlacementQuestionCard? card;
+    private PlacementDraft? draft;
+    private string? lost;
+    private bool rescue;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    // Where it goes on after the test, or without it.
+    [Parameter, EditorRequired]
+    public string Next { get; set; } = "";
+
+    private bool LoginEnded => card?.SignedOut == true || Services.GetService<SessionWatch>()?.Ended == true;
+
+    private string DraftKey => $"{nameof(PlacementTestView)}:{Id}";
+
+    private string ProgressText => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.BlockQuiz.Progress, index + 1, questions.Count);
+
+    protected override Task OnInitializedAsync()
+    {
+        documents = new DocumentLookup(Material);
+        return LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (rescue)
+        {
+            rescue = false;
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    private void Show(ViewState next)
+    {
+        rescue |= next is ViewState.Leftover or ViewState.Done or ViewState.Nothing or ViewState.FinishFailed && state is not ViewState.Loading;
+        state = next;
+    }
+
+    private async Task LoadAsync()
+    {
+        if (await CallAsync(Placement.FindAsync) is not { } outcome)
+        {
+            return;
+        }
+
+        problem = null;
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { Status: PlacementStatus.Unavailable } }:
+                // Back must not end here again.
+                Navigation.NavigateTo(Next, replace: true);
+                break;
+            case { Result: CallResult.Ok, Value: { Status: PlacementStatus.Finished } finished }:
+                questions = finished.Questions;
+                Show(ViewState.Done);
+                break;
+            case { Result: CallResult.Ok, Value: { } quiz }:
+                questions = quiz.Questions;
+                draft = Services.GetService<Drafts>()?.Take<PlacementDraft>(DraftKey);
+                index = questions.ToList().FindIndex(question => question.Id == draft?.QuestionId && !question.Answered);
+                Show(index >= 0 ? ViewState.Question : ViewState.Intro);
+                break;
+            case { Result: CallResult.SignedOut }:
+                // The shell says the login ran out.
+                Show(ViewState.SignedOut);
+                break;
+            default:
+                problem = outcome;
+                Show(ViewState.LoadFailed);
+                break;
+        }
+    }
+
+    // Null when the page is gone.
+    private async Task<CallOutcome<PlacementQuiz>?> CallAsync(Func<Guid, CancellationToken, Task<CallOutcome<PlacementQuiz>>> call)
+    {
+        try
+        {
+            var outcome = await call(Id, life.Token);
+            return life.IsCancellationRequested ? null : outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (questions.Count > 0)
+        {
+            await GoOnAsync(from: 0);
+            return;
+        }
+
+        if (await CallAsync(Placement.StartAsync) is { } outcome)
+        {
+            problem = null;
+            await TakeAsync(outcome);
+        }
+    }
+
+    // Shows what Assessment has now.
+    private async Task TakeAsync(CallOutcome<PlacementQuiz> outcome)
+    {
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { Status: PlacementStatus.Finished } finished }:
+                questions = finished.Questions;
+                Show(ViewState.Done);
+                break;
+            case { Result: CallResult.Ok, Value: { Status: PlacementStatus.Started, Questions.Count: > 0 } started }:
+                questions = started.Questions;
+                await GoOnAsync(from: 0);
+                break;
+            case { Result: CallResult.Ok or CallResult.NotReady or CallResult.NotFound }:
+                Show(ViewState.Nothing);
+                break;
+            case { Result: CallResult.SignedOut }:
+                Show(ViewState.SignedOut);
+                break;
+            default:
+                problem = outcome;
+                break;
+        }
+    }
+
+    // The next open question the user hasn't left out, else the end.
+    private Task GoOnAsync(int from)
+    {
+        var next = questions.ToList().FindIndex(from, question => !question.Answered && !leftOut.Contains(question.Id));
+        if (next >= 0)
+        {
+            index = next;
+            Show(ViewState.Question);
+            return Task.CompletedTask;
+        }
+
+        if (questions.Count > 0 && questions.All(question => question.Answered))
+        {
+            return FinishAsync();
+        }
+
+        Show(questions.Count > 0 ? ViewState.Leftover : ViewState.Nothing);
+        return Task.CompletedTask;
+    }
+
+    private Task SavedAsync()
+    {
+        lost = null;
+        var saved = questions[index].Id;
+        questions = [.. questions.Select(question => question.Id == saved ? question with { Answered = true } : question)];
+        return GoOnAsync(index + 1);
+    }
+
+    private Task LeftOutAsync()
+    {
+        lost = null;
+        leftOut.Add(questions[index].Id);
+        return GoOnAsync(index + 1);
+    }
+
+    private Task ReportedAsync(CallResult result)
+    {
+        lost = result == CallResult.Ok ? FeedbackTexts.Report.QuestionDone : FeedbackTexts.Placement.QuestionGone;
+        var reported = questions[index].Id;
+        questions = [.. questions.Where(question => question.Id != reported)];
+        return GoOnAsync(index);
+    }
+
+    // Still there and open means the call went wrong, then the card says so.
+    private async Task OutdatedAsync()
+    {
+        var asked = questions[index].Id;
+        if (await CallAsync(Placement.FindAsync) is not { Result: CallResult.Ok, Value: { } now } outcome
+            || now.Questions.Any(question => question.Id == asked && now.Status == PlacementStatus.Started && !question.Answered))
+        {
+            return;
+        }
+
+        lost = now.Questions.Any(question => question.Id == asked) ? null : FeedbackTexts.Placement.QuestionGone;
+        await TakeAsync(outcome);
+    }
+
+    private Task BackToOpenAsync()
+    {
+        leftOut.Clear();
+        return GoOnAsync(from: 0);
+    }
+
+    private async Task FinishAsync()
+    {
+        if (state == ViewState.Finishing)
+        {
+            return;
+        }
+
+        Show(ViewState.Finishing);
+        StateHasChanged();
+        if (await CallAsync(Placement.FinishAsync) is not { } outcome)
+        {
+            return;
+        }
+
+        // The questions changed meanwhile.
+        if (outcome.Result is CallResult.NotReady or CallResult.NotFound)
+        {
+            outcome = await CallAsync(Placement.FindAsync) ?? outcome;
+            if (outcome is { Value.Status: PlacementStatus.Started } && outcome.Value.Questions.All(question => question.Answered))
+            {
+                outcome = CallOutcome<PlacementQuiz>.Failed();
+            }
+        }
+
+        await TakeAsync(outcome);
+        if (state == ViewState.Finishing)
+        {
+            Show(ViewState.FinishFailed);
+        }
+    }
+
+    private Task StayAsync() => card?.FocusAsync() ?? Task.CompletedTask;
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Intro,
+        Question,
+        Leftover,
+        Finishing,
+        FinishFailed,
+        Done,
+        Nothing,
+    }
+}
