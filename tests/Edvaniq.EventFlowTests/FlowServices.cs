@@ -64,6 +64,14 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<IQuestionPoolSource, PlanningInfra.AssessmentQuestionPools>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
 
+                // The review of a session (#458).
+                services.AddHttpClient<ICardSource, PlanningInfra.FlashcardsDueCards>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards.Server.CreateHandler());
+                services.AddHttpClient<IMistakeSource, PlanningInfra.AssessmentMistakes>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+                services.AddHttpClient<IDecayedTopicSource, PlanningInfra.LearningEngineDecayedTopics>()
+                    .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
+
                 // The result of a session (#403, #406) asks the same two.
                 services.AddHttpClient<ISessionAnswers, PlanningInfra.AssessmentAnswers>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
@@ -74,6 +82,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
             {
                 ["services:learningengine-api:http:0"] = "http://learningengine-api",
                 ["services:assessment-api:http:0"] = "http://assessment-api",
+                ["services:flashcards-api:http:0"] = "http://flashcards-api",
             });
         var assessmentHost = await StartAsync<assessment::Program, AssessmentInfra.AssessmentDbContext>(AssessmentInfra.InfrastructureExtensions.DatabaseName);
         Assessment = assessmentHost;

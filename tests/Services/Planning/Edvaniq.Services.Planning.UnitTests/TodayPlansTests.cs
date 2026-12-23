@@ -94,7 +94,7 @@ public class TodayPlansTests
     };
 
     private static TodayPlans Plans(FakeMastery mastery, FakePools pools, IReadOnlyList<Guid>? topics = null) =>
-        new(new NoGoals(), new FakeTopics(topics ?? [Ready, Pending]), mastery, pools, new FakeBudgets(), new NoDoneBlocks(), new NoStartedBlocks(), new FakeUser(), TimeProvider.System);
+        new(new NoGoals(), new FakeTopics(topics ?? [Ready, Pending]), mastery, pools, new PlanWorld(), new FakeBudgets(), new NoDoneBlocks(), new NoStartedBlocks(), new FakeUser(), TimeProvider.System);
 
     // Runs the answer on the thread pool, the way an HTTP call returns, so a waiting answer doesn't hold up the other.
     private sealed class FakeMastery(Func<IReadOnlyDictionary<Guid, TopicStanding>?> answer) : IMasterySource

@@ -415,7 +415,7 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 
 30 Sekunden und 10 Karten sind ein Vorschlag, beide stehen nur in `DailyCards`.
 
-Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa Planning für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
+Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
 
 Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig. `cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt.
 
@@ -497,7 +497,7 @@ Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rat
 
 Kein Termin reicht über die Prüfung hinaus: Hat das Lernziel der Karte einen Prüfungstermin, ist sie spätestens am Tag davor wieder fällig. Den Termin fragt Flashcards vor dem Speichern bei Planning ab (`GET /learning-goals/{id}/profile`), mit dem Token des Nutzers und bei jeder Bewertung neu. Ein geänderter Prüfungstermin gilt deshalb ab der nächsten Bewertung, schon gesetzte Termine bleiben. Ab dem Tag vor der Prüfung gibt es keinen Deckel mehr, sonst käme die Karte am selben Tag immer wieder. Antwortet Planning nicht, zählt die Bewertung trotzdem, der Termin entsteht ohne Deckel, und das Log hält den Ausfall fest.
 
-Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin und das Tagesbudget, Planning die fälligen Karten (`GET /cards/due`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nur mit `?minutes=` oder `?limit=` ab: Dann fragt Flashcards nie bei Planning zurück, sonst liefe die Abfrage im Kreis.
+Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin und das Tagesbudget, Planning die fälligen Karten (`GET /cards/due`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nie ab: Ohne `?minutes=` oder `?limit=` fragt Flashcards dafür bei Planning nach dem Tagesbudget, die Abfrage liefe also im Kreis.
 
 Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 
@@ -620,6 +620,28 @@ Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget un
 Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
+
+`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Der Wochenplan fragt nicht nach Karten.
+
+## Wiederholung zusammenstellen
+
+Jede Session beginnt mit einer [Wiederholung](spec/glossary.md#wiederholung). Was hineinkommt, legt Planning beim Start der Session fest (`SessionReviews`, #458). Was fällig ist, entscheiden allein die anderen Services, Planning fragt sie mit dem Token des Nutzers:
+
+| Quelle | Abfrage | Umfang | Zeit |
+|---|---|---|---|
+| fällige Karten | Flashcards, `GET /cards/due` | alle Lernziele, zusammen mit dem Tagesplan | 30 s je Karte |
+| zuletzt falsch beantwortete Fragen | Assessment, `GET /answers/mistakes` | Lernziel der Session | 1 min je Frage |
+| Themen mit zerfallener Mastery | LearningEngine, `GET /mastery/decayed` | Lernziel der Session | 2 Fragen je Thema |
+
+Die Zeiten sind ein Vorschlag und stehen nur in `ReviewSelection`. Zuerst bekommt jede Quelle einen Platz, die etwas hat. Den Rest füllen Karten, dann falsche Fragen, dann Themen zum Auffrischen, zusammen höchstens 20 Fragen. Neue Karten und falsche Fragen kommen nur zu Themen dazu, die schon eingeführt sind. Eine falsche Frage, die der Nutzer als Karte gespeichert hat, zählt nur als Karte.
+
+Die Minuten sind die des Wiederholungsblocks. Beginnt der Nutzer den Tag mit einem Lernblock, bekommt der die Minuten der Wiederholung seines Lernziels, solange sie offen ist. Ist sie erledigt, bleibt die Wiederholung im Lernblock leer. Eine Bonus-Wiederholung hat ihre eigenen 10 Minuten.
+
+Ein Start hat nie mehr als drei Aufrufe gleichzeitig offen: zuerst Mastery, Fragenpools und Karten, danach falsche Fragen und zerfallene Themen. Auf die drei Quellen wartet er zusammen höchstens zwei Sekunden. Fehlt eine, füllen die übrigen die Zeit, und `missing` nennt sie. Ohne LearningEngine ist unbekannt, welche Themen eingeführt sind, dann bleiben nur Karten, die der Nutzer schon einmal bewertet hat.
+
+Die Session liefert das Ergebnis in `review`: `{ cards: { limit, topicIds }, questionIds, refresh: [{ topicId, count }], missing }`. `cards` ist `null`, wenn keine Karte dabei ist, sonst passt es zu `GET /cards/today`. `questionIds` und `refresh` gehen unverändert an `POST /quizzes/review`. `missing` enthält `cards`, `mistakes` oder `decayed`. Sessions von vor #458 haben kein `review`. Die Schritte ändern sich dadurch noch nicht: Der Schritt `review` bleibt `empty`, bis der Client die Wiederholung zeigt (#459).
+
+Planning speichert je Session nur IDs, Anzahlen und Minuten (`Review`). Startet der Nutzer einen abgebrochenen Block neu, übernimmt die neue Session die Zusammenstellung. Fällt eine Karte, eine Frage oder ein Thema nach dem Start weg, lassen Flashcards und Assessment sie beim Abholen aus. Ist gar keine Frage mehr übrig, antwortet `POST /quizzes/review` mit 409, und der Teil gilt als leer.
 
 ## Starten
 

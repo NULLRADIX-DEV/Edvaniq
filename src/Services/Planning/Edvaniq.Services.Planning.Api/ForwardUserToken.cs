@@ -2,8 +2,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace Edvaniq.Services.Planning.Api;
 
-// Hands the caller's own token on to the LearningEngine and Assessment clients, so they answer for that user and nobody
-// else. Only those two clients get this handler.
+// hands on the caller's own token, the other services answer for that user only
 internal sealed class ForwardUserToken(IHttpContextAccessor context) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

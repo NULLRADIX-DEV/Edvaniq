@@ -82,6 +82,7 @@ planningApi.WithReference(learningEngineApi);
 assessmentApi.WithReference(learningEngineApi);
 flashcardsApi.WithReference(learningEngineApi);
 planningApi.WithReference(assessmentApi);
+planningApi.WithReference(flashcardsApi);
 var tutorApi = AddService<Projects.Edvaniq_Services_Tutor_Api>("tutor-api", tutorDb);
 var gamificationApi = AddService<Projects.Edvaniq_Services_Gamification_Api>("gamification-api", gamificationDb);
 var analyticsApi = AddService<Projects.Edvaniq_Services_Analytics_Api>("analytics-api", analyticsDb);
