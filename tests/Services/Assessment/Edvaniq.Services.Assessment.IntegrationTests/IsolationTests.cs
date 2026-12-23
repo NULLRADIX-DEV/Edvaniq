@@ -31,7 +31,8 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/answers/mistakes", "A's goal in the query.", nameof(MistakeTests.OtherUsersGoals_AndHiddenTopics_StayOut));
 
     private static IsolationCheck Attempts(IsolationCheck check) => check
-        .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 });
+        .Item("POST", "/attempts/{id:guid}/answer", new { showSolution = true, responseTimeMs = 1000 })
+        .Item("POST", "/attempts/{id:guid}/card");
 
     // A's pool is the read-back, a flag from B would take the question out of it
     private static IsolationCheck Questions(IsolationCheck check) => check

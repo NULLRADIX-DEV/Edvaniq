@@ -30,6 +30,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
         builder.Services.AddScoped<QuestionFlagging>();
+        builder.Services.AddScoped<QuestionCards>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
 
