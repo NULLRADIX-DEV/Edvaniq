@@ -605,6 +605,26 @@ In der Endphase, dem letzten Fünftel der Tage vor der Prüfung und mindestens z
 
 Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen und dann die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit, wird aber weiter wiederholt.
 
+## Prioritätsregel
+
+Was an einem Tag zuerst drankommt, legt eine einzige Regel in der Domain von Planning fest (`PriorityRule`). Sie bekommt je Lernziel die Blöcke, die heute infrage kommen, und seinen Anteil am Budget. Daraus wählt sie aus, bis der Tag voll ist. Der Tagesplan nutzt sie noch nicht, das folgt mit #462.
+
+Zuerst kommen die Wiederholungen, dann Lernblöcke zu Schwächen, dann neue Themen in der Reihenfolge des Materials. Die Reihenfolge gilt über alle Lernziele hinweg. Danach folgt eine vierte Stufe, die in der [Abnahme](spec/acceptance.md) (A91) nicht vorkommt: eingeführte Themen, die keine Schwäche sind. Sie füllt den Tag, wenn sonst Minuten übrig blieben, etwa weil alle Themen schon im Aufbau sind.
+
+Ob ein Thema eine Schwäche ist, sagt allein LearningEngine. Unter den Schwächen zählt die Lücke bis zur vollen Mastery mal dem Gewicht der Prüfung, das auch das [Tagesbudget verteilt](#tagesbudget-verteilen). Der größte Wert kommt zuerst, in der vierten Stufe genauso.
+
+| Mastery | Prüfung | Wert |
+|---|---|---|
+| 45 % | morgen | 55 × 8 = 440 |
+| 40 % | in 7 Tagen | 60 × 2 = 120 |
+| 20 % | ohne Termin | 80 × 1 = 80 |
+| 40 % | in 21 Tagen | 60 × 1,333 = 79,98 |
+| 40 % | ohne Termin | 60 × 1 = 60 |
+
+Bei gleichem Wert kommt die nähere Prüfung zuerst, danach entscheiden die ID des Lernziels und der Platz im Material. Dieselben Eingaben ergeben deshalb immer dieselbe Auswahl. Mehrere Lernblöcke zu einem Thema stehen direkt hintereinander.
+
+Kein Lernziel bekommt mehr als seinen Anteil, und zusammen bleibt alles im Tagesbudget. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, aber nie unter 5 Minuten. Eine Wiederholung wird nie gekürzt, sondern ausgelassen. In beiden Fällen prüft die Regel die nächsten Blöcke weiter, denn ein anderes Lernziel kann noch Platz haben. Bei weniger als 5 Minuten Budget bleibt die Auswahl leer. Ab dem Prüfungstag fallen alle Blöcke eines Lernziels weg.
+
 ## Tagesplan über alle Lernziele
 
 Tagesplan und Wochenplan enthalten die Blöcke aller aktiven Lernziele (`GoalsPlanner`, #1188). Für jeden Lerntag teilt Planning das Budget [nach Prüfungsnähe](#tagesbudget-verteilen) auf und plant jedes Lernziel für sich mit seinem Anteil. Ein einzelnes Lernziel bekommt so weiterhin das ganze Budget. Der Plan beginnt mit den Wiederholungen aller Lernziele, dann folgen die Lernblöcke, jeweils mit der nächsten Prüfung zuerst.
