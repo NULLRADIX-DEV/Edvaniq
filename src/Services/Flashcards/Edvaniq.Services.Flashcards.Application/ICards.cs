@@ -8,6 +8,9 @@ public interface ICards
     // Null for a flagged card too.
     Task<Card?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    // Across all learning goals, only topics with a due card.
+    Task<IReadOnlyList<DueTopic>> CountDueAsync(CancellationToken cancellationToken);
+
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 
@@ -23,6 +26,9 @@ public interface ICards
     // False if the user has no such card.
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }
+
+// NewCards are the due ones without a history.
+public sealed record DueTopic(Guid LearningGoalId, Guid TopicId, int DueCards, int NewCards);
 
 // Why a topic takes no card.
 public enum TopicError

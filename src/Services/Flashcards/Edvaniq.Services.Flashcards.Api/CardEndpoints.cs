@@ -17,6 +17,10 @@ internal static class CardEndpoints
                 ? Results.Ok(CardResponse.From(card))
                 : Results.NotFound());
 
+        // Planning asks this for the plan, so keep the fields.
+        app.MapGet("/cards/due", async (ICards cards, CancellationToken cancellationToken) =>
+            new DueCardsResponse(await cards.CountDueAsync(cancellationToken)));
+
         app.MapPost("/cards", CreateAsync);
         app.MapPut("/cards/{id:guid}", EditAsync);
 
@@ -152,6 +156,8 @@ internal static class CardEndpoints
 internal sealed record NewCard(Guid? TopicId, string? Front, string? Back, bool BothDirections = false);
 
 internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null);
+
+internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics);
 
 internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
