@@ -1,0 +1,19 @@
+.material-delete {
+    margin-top: var(--space-3);
+}
+
+.material-delete-open,
+.material-delete-buttons .button {
+    min-height: 2.75rem;
+}
+
+.material-delete-open {
+    margin-top: var(--space-2);
+}
+
+.material-delete-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+}

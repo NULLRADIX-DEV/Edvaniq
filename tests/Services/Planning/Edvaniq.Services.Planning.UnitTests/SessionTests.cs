@@ -30,7 +30,7 @@ public class SessionTests
     [Fact]
     public void DoneBlock_CannotBeStarted()
     {
-        var block = new DayBlock(Guid.NewGuid(), new Block(Topic, 15), Done: true);
+        var block = new DayBlock(Guid.NewGuid(), Goal, new Block(Topic, 15), Done: true);
 
         Assert.Throws<InvalidOperationException>(() => Session.Start(Guid.NewGuid(), "alice", Goal, Today, block, Now));
     }

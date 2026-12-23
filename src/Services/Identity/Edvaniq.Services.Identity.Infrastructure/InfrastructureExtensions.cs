@@ -28,6 +28,13 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IAccounts, Accounts>();
         builder.Services.AddScoped<AccountService>();
         builder.Services.AddScoped<AccountDeletion>();
+        builder.Services.AddOptions<DeletionOptions>()
+            .BindConfiguration(DeletionOptions.Section)
+            .Validate(options => options.Services.Count > 0, $"{DeletionOptions.Section}:Services is missing.")
+            .ValidateOnStart();
+        builder.Services.AddScoped<IDeletionOperations, DeletionOperations>();
+        builder.Services.AddSingleton<DeletionTracker>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<DeletionTracker>());
         builder.Services.AddScoped<PasswordChange>();
         builder.Services.AddScoped<IInviteCodes, InviteCodes>();
         builder.Services.AddScoped<InviteService>();

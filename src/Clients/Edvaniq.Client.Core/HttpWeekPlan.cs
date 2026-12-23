@@ -42,14 +42,18 @@ internal sealed record WeekBody(
     bool MasteryAvailable,
     string? EmptyReason = null,
     IReadOnlyList<Guid>? ShortenedTopicIds = null,
-    IReadOnlyList<Guid>? NotReadyTopicIds = null)
+    IReadOnlyList<Guid>? NotReadyTopicIds = null,
+    IReadOnlyList<PlanGoal>? LearningGoals = null)
 {
     public WeekPlan ToPlan() => new(
         [.. Days.Select(day => new PlanDay(day.StudyDay, [.. day.Blocks.Select(block => block.ToBlock())]))],
         Days.Any(day => day.Blocks.Count > 0) ? null : PlanBody.EmptyOf(EmptyReason),
         MasteryAvailable,
         ShortenedTopicIds ?? [],
-        NotReadyTopicIds ?? []);
+        NotReadyTopicIds ?? [])
+    {
+        Goals = LearningGoals ?? [],
+    };
 }
 
 internal sealed record DayBody(DateOnly StudyDay, IReadOnlyList<BlockBody> Blocks);

@@ -202,22 +202,24 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         CancellationToken cancellationToken)
     {
         var budget = await BudgetAsync(planning, cancellationToken);
-        IReadOnlyList<Guid> known;
-        IReadOnlyDictionary<Guid, int> sizes;
-        IReadOnlySet<Guid> foundations;
+        PlanningDomain.GoalToPlan planned;
         using (var scope = services.Planning.Services.CreateScope())
         {
-            var topics = scope.ServiceProvider.GetRequiredService<IKnownTopics>();
-            known = await topics.ActiveAsync(user, goal, cancellationToken);
-            sizes = await topics.SizesAsync(user, goal, cancellationToken);
-            foundations = await topics.FoundationsAsync(user, goal, cancellationToken);
+            var topics = (await scope.ServiceProvider.GetRequiredService<IKnownTopics>().ActiveAsync(user, cancellationToken))
+                .Where(known => known.LearningGoalId == goal)
+                .ToList();
+            planned = new PlanningDomain.GoalToPlan(goal, null, [.. topics.Select(known => known.TopicId)])
+            {
+                Foundations = topics.Where(known => known.IsFoundation).Select(known => known.TopicId).ToHashSet(),
+                Sizes = topics.ToDictionary(known => known.TopicId, known => known.Size),
+            };
         }
 
         var done = services.QueryPlanning(db => db.DoneBlocks.IgnoreQueryFilters().Where(entry => entry.OwnerId == user).ToList());
         var withOld = new Dictionary<Guid, PlanningDomain.TopicStanding>(standingsAfter) { [topic] = standingsBefore[topic] };
-        var ready = known.Except(after.NotReadyTopicIds ?? []).ToHashSet();
+        var ready = planned.TopicIds.Except(after.NotReadyTopicIds ?? []).ToHashSet();
         IReadOnlyList<PlanningDomain.Block> Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
-            PlanningDomain.TodayPlanner.Plan(known, standings, budget, DateTime.UtcNow, ready, foundations, sizes).Blocks;
+            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready).Plan.Today.Blocks;
         var fresh = Fresh(standingsAfter);
         var expected = PlanningDomain.DayBlocks.WithDone(user, goal, before.StudyDay, fresh, done, budget.MinutesOn(before.StudyDay))
             .Select(entry => (entry.Id, entry.Block.TopicId, entry.Block.Minutes, Kind: entry.Block.Kind.ToString().ToLowerInvariant(), entry.Done))
@@ -261,9 +263,9 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     }
 
     public sealed record Plan(
-        DateOnly StudyDay, List<PlannedBlock> Blocks, bool MasteryAvailable, List<Guid>? NotReadyTopicIds = null, Guid LearningGoalId = default);
+        DateOnly StudyDay, List<PlannedBlock> Blocks, bool MasteryAvailable, List<Guid>? NotReadyTopicIds = null);
 
-    public sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id = default, bool Done = false);
+    public sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id = default, bool Done = false, Guid LearningGoalId = default);
 
     // The plan the planner makes of the new standings, and the learn minutes of the topic in a fresh plan with its old and
     // its new mastery.

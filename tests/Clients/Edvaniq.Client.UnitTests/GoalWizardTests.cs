@@ -228,7 +228,6 @@ public sealed class GoalWizardTests : BunitContext
 
         var saved = page.Find("[role=status] .goal-saved");
         Assert.Contains(FeedbackTexts.Goal.Saved, saved.TextContent);
-        Assert.DoesNotContain(FeedbackTexts.Goal.NotFirst, saved.TextContent);
         Assert.Equal(FeedbackTexts.Goal.MaterialStep, page.Find("#goal-step-heading").TextContent);
         AssertFocused(page, "#goal-step-heading");
         Assert.Equal(
@@ -253,14 +252,14 @@ public sealed class GoalWizardTests : BunitContext
 
     // #532: a later goal gets its material too, without a choice of another one.
     [Fact]
-    public void LaterGoal_SaysThePlanFollowsTheFirst_AndTakesItsOwnMaterial()
+    public void LaterGoal_TakesItsOwnMaterial()
     {
         var later = Goal(Guid.NewGuid()) with { InPlan = false };
         goals.List(Goal(Guid.NewGuid()), later).Create(CallOutcome<LearningGoalInfo>.Ok(later));
         var page = Render<GoalWizard>();
         SaveFreeGoal(page);
 
-        Assert.Contains(FeedbackTexts.Goal.NotFirst, page.Find("[role=status] .goal-saved").TextContent);
+        Assert.EndsWith(FeedbackTexts.Goal.Saved, page.Find("[role=status] .goal-saved").TextContent.TrimEnd());
         AssertFocused(page, "#goal-step-heading");
         Assert.Empty(page.FindAll("#material-goal"));
 

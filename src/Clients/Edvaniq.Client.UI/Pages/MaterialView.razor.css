@@ -97,6 +97,10 @@
     min-height: 2.75rem;
 }
 
+.material-deleted {
+    overflow-wrap: anywhere;
+}
+
 .material-list {
     margin: 0;
     padding: 0;

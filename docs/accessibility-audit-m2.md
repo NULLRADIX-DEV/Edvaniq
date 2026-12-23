@@ -27,7 +27,7 @@ Die Zustände, die man erst herbeiführt, haben eigene Tests. Sie bedienen die A
 | Rechtstexte | `/nutzungsbedingungen`, `/datenschutz`, `/open-source` | keine, die Seiten ändern sich nicht |
 | Assistent für Lernziele | `/lernziele/neu` | `GoalWizardPageTests` |
 | Übersicht der Lernziele | `/lernziele` | `GoalListPageTests`, `FocusTests` |
-| Upload und Materialliste | `/themen` | `TopicsPageTests`, `GoalMaterialPageTests`, `FocusTests` |
+| Upload und Materialliste | `/themen` | `TopicsPageTests`, `GoalMaterialPageTests`, `MaterialDeletionPageTests`, `FocusTests` |
 | Themenverzeichnis | `/themen/verzeichnis` | `TopicDirectoryPageTests`, `GoalMaterialPageTests`, `FocusTests` |
 | Lernzeit und Passwort ändern | `/einstellungen` | `SettingsPageTests`, `FocusTests` |
 

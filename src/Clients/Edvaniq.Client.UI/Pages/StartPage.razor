@@ -16,6 +16,30 @@
 
 <p class="start-ai">@FeedbackTexts.Sources.MayErr @FeedbackTexts.Start.CheckAi</p>
 
+<h2>@FeedbackTexts.Start.FaqHeading</h2>
+
+@* Native details open before the app has loaded, a button would do nothing until then *@
+<div class="start-faq">
+    <details>
+        <summary><span class="faq-mark" aria-hidden="true"></span>@FeedbackTexts.Start.FaqAi</summary>
+        <p>@FeedbackTexts.Sources.MayErr @FeedbackTexts.Start.CheckAi @FeedbackTexts.Start.FaqAiReport</p>
+    </details>
+    <details>
+        <summary><span class="faq-mark" aria-hidden="true"></span>@FeedbackTexts.Start.FaqData</summary>
+        <p>@FeedbackTexts.Start.FaqDataAnswer</p>
+        <p><a href="datenschutz">@FeedbackTexts.Start.FaqDataLink</a></p>
+    </details>
+    <details>
+        <summary><span class="faq-mark" aria-hidden="true"></span>@FeedbackTexts.Start.FaqMaterial</summary>
+        <p>@FeedbackTexts.Start.FaqMaterialAnswer</p>
+    </details>
+    <details>
+        <summary><span class="faq-mark" aria-hidden="true"></span>@FeedbackTexts.Start.FaqContact</summary>
+        <p>@FeedbackTexts.Start.FaqContactAnswer</p>
+        <p><a href="@Imprint.Url">@FeedbackTexts.Start.FaqContactLink</a></p>
+    </details>
+</div>
+
 <h2>@FeedbackTexts.Start.AccessHeading</h2>
 
 <p>@FeedbackTexts.Start.Invite</p>

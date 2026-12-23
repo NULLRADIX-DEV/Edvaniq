@@ -126,6 +126,7 @@
                             <span class="plan-kind">@kind</span>
                         }
                         <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
+                        <BlockGoal Goals="plan.Goals" GoalId="block.LearningGoalId" />
                     </span>
                     @* #396: into the block's session while it is open *@
                     @if (!block.Done && block.Id is { } blockId)
@@ -351,6 +352,8 @@
         PlanEmpty.NoTopics => (FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsHint, FeedbackTexts.Plan.NoTopicsLink, "themen"),
         PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, FeedbackTexts.Plan.QuestionsPendingLink, "themen"),
         PlanEmpty.AllMastered => (FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredHint, FeedbackTexts.Plan.AllMasteredLink, "themen"),
+        PlanEmpty.ExamToday => (FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ExamDayHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
+        PlanEmpty.ExamOver => (FeedbackTexts.Plan.ExamOver, FeedbackTexts.Plan.ExamOverHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
         _ => (FeedbackTexts.Plan.Nothing, null, FeedbackTexts.Plan.NothingLink, "themen"),
     };
 

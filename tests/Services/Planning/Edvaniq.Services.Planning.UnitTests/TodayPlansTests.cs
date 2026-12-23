@@ -94,7 +94,7 @@ public class TodayPlansTests
     };
 
     private static TodayPlans Plans(FakeMastery mastery, FakePools pools, IReadOnlyList<Guid>? topics = null) =>
-        new(new FakeTopics(topics ?? [Ready, Pending]), mastery, pools, new FakeBudgets(), new NoDoneBlocks(), new NoStartedBlocks(), new FakeUser(), TimeProvider.System);
+        new(new NoGoals(), new FakeTopics(topics ?? [Ready, Pending]), mastery, pools, new FakeBudgets(), new NoDoneBlocks(), new NoStartedBlocks(), new FakeUser(), TimeProvider.System);
 
     // Runs the answer on the thread pool, the way an HTTP call returns, so a waiting answer doesn't hold up the other.
     private sealed class FakeMastery(Func<IReadOnlyDictionary<Guid, TopicStanding>?> answer) : IMasterySource
@@ -103,7 +103,7 @@ public class TodayPlansTests
 
         public int Calls => calls;
 
-        public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfLearningGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
+        public Task<IReadOnlyDictionary<Guid, TopicStanding>?> OfAllTopicsAsync(CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref calls);
             return Task.Run(answer, cancellationToken);
@@ -116,7 +116,7 @@ public class TodayPlansTests
 
         public int Calls => calls;
 
-        public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(Guid learningGoalId, CancellationToken cancellationToken)
+        public Task<IReadOnlySet<Guid>?> ReadyTopicsAsync(CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref calls);
             return Task.Run(answer, cancellationToken);
@@ -125,14 +125,9 @@ public class TodayPlansTests
 
     private sealed class FakeTopics(IReadOnlyList<Guid> active) : IKnownTopics
     {
-        public Task<IReadOnlyList<Guid>> ActiveAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult(active);
-
-        public Task<IReadOnlyDictionary<Guid, int>> SizesAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
-
-        public Task<IReadOnlySet<Guid>> FoundationsAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+        public Task<IReadOnlyList<KnownTopic>> ActiveAsync(string ownerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<KnownTopic>>(
+                [.. active.Select(topic => KnownTopic.Create(ownerId, topic, LearningGoal.DefaultIdFor(ownerId), false, false, null, 1))]);
 
         public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
@@ -148,9 +143,26 @@ public class TodayPlansTests
         public void Remove(KnownTopic topic) => throw new NotSupportedException();
     }
 
+    private sealed class NoGoals : ILearningGoals
+    {
+        public Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<LearningGoal>>([]);
+
+        public Task<LearningGoal> DefaultAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class NoDoneBlocks : IDoneBlocks
     {
-        public Task<IReadOnlyList<DoneBlock>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<DoneBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<DoneBlock>>([]);
 
         public void Add(DoneBlock block) => throw new NotSupportedException();
@@ -158,8 +170,8 @@ public class TodayPlansTests
 
     private sealed class NoStartedBlocks : IStartedBlocks
     {
-        public Task<IReadOnlySet<Guid>> OnAsync(Guid learningGoalId, DateOnly studyDay, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+        public Task<IReadOnlyList<StartedBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StartedBlock>>([]);
     }
 
     private sealed class FakeBudgets : IDailyBudgets

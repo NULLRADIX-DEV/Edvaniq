@@ -47,6 +47,7 @@ builder.Services.AddScoped<IWeekPlan>(services => new HttpWeekPlan(Watched(servi
 builder.Services.AddScoped<ILearningGoals>(services => new HttpLearningGoals(Watched(services)));
 builder.Services.AddScoped<ITopicEntries>(services => new HttpTopicEntries(Watched(services)));
 builder.Services.AddScoped<ITopicOutlines>(services => new HttpTopicOutlines(Watched(services)));
+builder.Services.AddScoped<ICards>(services => new HttpCards(Watched(services)));
 builder.Services.AddScoped<IDailyBudget>(services => new HttpDailyBudget(Watched(services)));
 builder.Services.AddScoped<IPasswordChange>(services => new HttpPasswordChange(Watched(services)));
 builder.Services.AddScoped<IAccountDeletion>(services => new HttpAccountDeletion(Watched(services)));
