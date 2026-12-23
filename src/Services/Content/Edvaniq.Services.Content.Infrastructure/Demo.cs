@@ -14,19 +14,25 @@ internal sealed class Demo(ContentDbContext db, IDocuments documents, ICurrentUs
 
     public async Task<DemoState?> FindAsync(CancellationToken cancellationToken) =>
         await db.DemoGoals.AsNoTracking().FirstOrDefaultAsync(cancellationToken) is { } goal
-            ? new DemoState(goal.LearningGoalId, await DocumentsAsync(cancellationToken))
+            ? new DemoState(goal.LearningGoalId, goal.CreatedAt, await DocumentsAsync(goal.LearningGoalId, cancellationToken))
             : null;
 
-    // The demo row and the documents in one save: of two requests at the same time, the second fails on the row's key
-    // and gets the demo of the first. The documents lie a tick apart, so they keep the order of the material.
-    public async Task<(bool Created, DemoState Demo)> CreateAsync(LearningGoalInfo learningGoal, CancellationToken cancellationToken)
+    // One save, the row's key turns the second of two requests away
+    public async Task<(bool Created, DemoState Demo)> CreateAsync(
+        LearningGoalInfo learningGoal, DemoState? replaced, CancellationToken cancellationToken)
     {
+        await db.RefuseDeletedGoalAsync(learningGoal.Id, cancellationToken);
+        if (replaced is not null)
+        {
+            // Its documents go with their deleted goal
+            await RemoveRowAsync(replaced, cancellationToken);
+        }
+
         if (await FindAsync(cancellationToken) is { } existing)
         {
             return (false, existing);
         }
 
-        await db.RefuseDeletedGoalAsync(learningGoal.Id, cancellationToken);
         var now = time.GetUtcNow().UtcDateTime;
         var pasted = DemoMaterial.Documents.Select((material, index) =>
         {
@@ -53,21 +59,31 @@ internal sealed class Demo(ContentDbContext db, IDocuments documents, ICurrentUs
             throw;
         }
 
-        return (true, new DemoState(learningGoal.Id, pasted));
+        return (true, new DemoState(learningGoal.Id, now, pasted));
     }
 
-    // Each document goes the way of DELETE /documents/{id}, with DocumentDeleted to the other services. The row goes
-    // last, so a delete that breaks off can be sent again.
+    // The row goes last, a delete that breaks off can be sent again
     public async Task<bool> DeleteAsync(CancellationToken cancellationToken)
     {
-        var demoDocuments = await DocumentsAsync(cancellationToken);
-        foreach (var document in demoDocuments)
+        if (await FindAsync(cancellationToken) is not { } demo)
+        {
+            return false;
+        }
+
+        foreach (var document in demo.Documents)
         {
             await documents.DeleteAsync(document.Id, deleteOwnCards: null, cancellationToken);
         }
 
-        return await db.DemoGoals.ExecuteDeleteAsync(cancellationToken) > 0 || demoDocuments.Count > 0;
+        await RemoveRowAsync(demo, cancellationToken);
+        return true;
     }
+
+    // The time too, a new demo may be in the same goal by now
+    private Task RemoveRowAsync(DemoState demo, CancellationToken cancellationToken) =>
+        db.DemoGoals
+            .Where(goal => goal.LearningGoalId == demo.LearningGoalId && goal.CreatedAt == demo.CreatedAt)
+            .ExecuteDeleteAsync(cancellationToken);
 
     // Delete and create again, so of two resets at the same time the second fails on the row's key and gets the demo
     // of the first.
@@ -75,12 +91,12 @@ internal sealed class Demo(ContentDbContext db, IDocuments documents, ICurrentUs
     {
         await DeleteAsync(cancellationToken);
         db.ChangeTracker.Clear();
-        return (await CreateAsync(learningGoal, cancellationToken)).Demo;
+        return (await CreateAsync(learningGoal, replaced: null, cancellationToken)).Demo;
     }
 
-    private async Task<IReadOnlyList<Document>> DocumentsAsync(CancellationToken cancellationToken) =>
+    private async Task<IReadOnlyList<Document>> DocumentsAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
         await db.Documents.AsNoTracking()
-            .Where(document => document.Origin == DocumentOrigin.Demo)
+            .Where(document => document.Origin == DocumentOrigin.Demo && document.LearningGoalId == learningGoalId)
             .OrderBy(document => document.CreatedAt)
             .ToListAsync(cancellationToken);
 }

@@ -30,10 +30,10 @@ public sealed partial class RateLimitTests
         { "content", "POST", "/content/outlines", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
 
-        // The demo asks no AI, not even a reset.
-        { "content", "POST", "/content/demo", "changes" },
-        { "content", "DELETE", "/content/demo", "changes" },
-        { "content", "POST", "/content/demo/reset", "changes" },
+        // The demo asks no AI, but each new one is three documents to analyze.
+        { "content", "POST", "/content/demo", "demo" },
+        { "content", "DELETE", "/content/demo", "demo" },
+        { "content", "POST", "/content/demo/reset", "demo" },
         { "assessment", "POST", "/assessment/attempts", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/answer", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/card", "answers" },
@@ -194,6 +194,28 @@ public sealed partial class RateLimitTests
         Assert.Equal(11, identity.Requests);
     }
 
+    // #557: create, delete and reset share five a minute, reading does not count
+    [Fact]
+    public async Task Demo_IsLimitedPerAccount_ByAppsettings()
+    {
+        await using var stub = await StubService.StartAsync("content-stub");
+        await using var gateway = Gateway(stub, permits: null);
+        using var alice = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+        using var bob = ClientFor(gateway, $"bob-{Guid.NewGuid():N}");
+        foreach (var (method, path) in new[] { ("POST", ""), ("DELETE", ""), ("POST", ""), ("POST", "/reset"), ("DELETE", "") })
+        {
+            using var allowed = await SendAsync(alice, method, $"/content/demo{path}");
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var refused = await SendAsync(alice, "POST", "/content/demo");
+        using var reading = await SendAsync(alice, "GET", "/content/demo");
+        using var other = await SendAsync(bob, "POST", "/content/demo");
+
+        Assert.Equal(
+            (HttpStatusCode.TooManyRequests, HttpStatusCode.OK, HttpStatusCode.OK), (refused.StatusCode, reading.StatusCode, other.StatusCode));
+    }
+
     // #534: one count for both ways to try the current password.
     [Fact]
     public async Task PasswordChangeAndDeletion_ShareTheirLimit()
@@ -226,6 +248,7 @@ public sealed partial class RateLimitTests
     [InlineData("planning", "/planning/plan/today")]
     [InlineData("planning", "/planning/sessions/active")]
     [InlineData("content", "/content/documents")]
+    [InlineData("content", "/content/demo")]
     [InlineData("content", "/content/topics/1/summaries/short")]
     [InlineData("knowledge", "/knowledge/topics")]
     [InlineData("assessment", "/assessment/question-pools")]
