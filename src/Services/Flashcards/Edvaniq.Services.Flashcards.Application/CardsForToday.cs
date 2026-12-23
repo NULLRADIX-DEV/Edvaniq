@@ -20,7 +20,8 @@ public sealed class CardsForToday(ICards cards, IDailyMinutes budget, ITopicMast
         var done = await cards.CountReviewsAsync(today, cancellationToken);
         var room = given ?? DailyCards.CardsIn(await minutes ?? DailyCards.DefaultMinutes) - done.Reviews;
         var due = await cards.FindDueAsync(today, wanted.TopicIds, cancellationToken);
-        var pick = DailyCards.Pick(due, await mastery, room, DailyCards.NewCardsLeft(done.NewCards));
+        var rated = wanted.SessionIds.Count > 0 ? await cards.FindRatedInAsync(wanted.SessionIds, cancellationToken) : null;
+        var pick = DailyCards.Pick(due, await mastery, wanted.Left(room, due, rated), DailyCards.NewCardsLeft(done.NewCards), rated);
         var picked = await cards.LoadDueAsync(today, [.. pick.Cards.Select(card => card.Id)], cancellationToken);
         return new(picked, pick.RemainingDue, pick.NewCardLimitReached, await mastery is not null);
     }
@@ -36,9 +37,17 @@ public sealed class CardsForToday(ICards cards, IDailyMinutes budget, ITopicMast
 // No topics means all of them. Of minutes and limit the smaller one counts.
 public sealed record CardsWanted(IReadOnlyCollection<Guid> TopicIds, int? Minutes = null, int? Limit = null)
 {
+    // #459: the limit is for all of these together, a card rated there and no longer due comes off.
+    public IReadOnlyCollection<Guid> SessionIds { get; init; } = [];
+
     internal int? Room => Minutes is { } minutes
         ? Math.Min(DailyCards.CardsIn(minutes), Limit ?? int.MaxValue)
         : Limit;
+
+    internal int Left(int room, IReadOnlyList<DueCard> due, IReadOnlySet<Guid>? rated) =>
+        Limit is { } limit && rated is not null
+            ? Math.Min(room, limit - rated.Except(due.Select(card => card.Id)).Count())
+            : room;
 }
 
 public sealed record TodaysCards(IReadOnlyList<Card> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);

@@ -29,6 +29,9 @@ public interface ICards
     // Only for today, counts every rating.
     Task<ReviewsDone> CountReviewsAsync(DateOnly today, CancellationToken cancellationToken);
 
+    // The user's cards rated in these sessions, due again or not.
+    Task<IReadOnlySet<Guid>> FindRatedInAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
+
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 

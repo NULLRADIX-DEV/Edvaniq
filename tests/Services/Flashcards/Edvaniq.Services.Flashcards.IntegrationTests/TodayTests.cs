@@ -163,6 +163,94 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         Assert.DoesNotContain(service.Planning.Requests, request => request.User == _alice && request.Path == "/daily-budget");
     }
 
+    // #459: four of ten are done, no other due cards move up. "Again" is still to do.
+    [Fact]
+    public async Task RatedInTheSession_ComesOffTheLimit_ButNotAgain()
+    {
+        var topic = Topic();
+        var (before, now) = (Guid.NewGuid(), Guid.NewGuid());
+        var cards = Enumerable.Range(1, 9).Select(days => Overdue(topic, 20 - days)).ToList();
+        await StoreAsync([topic, .. cards]);
+        var query = $"?limit=5&sessionId={before}&sessionId={now}";
+        Assert.Equal(cards.Take(5).Select(card => card.Id), (await TodayAsync(query)).Cards.Select(card => card.Id));
+
+        await ReviewAsync(cards[0], 2, "good", before);
+        await ReviewAsync(cards[1], 2, "again", before);
+        await ReviewAsync(cards[1], 3, "good", now);
+        await ReviewAsync(cards[2], 2, "again", now);
+        await ReviewAsync(cards[8], 2, "good");
+
+        var rest = await TodayAsync(query);
+        Assert.Equal([cards[2].Id, cards[3].Id, cards[4].Id], rest.Cards.Select(card => card.Id));
+        Assert.Equal(await DueAsync(), rest.Cards.Count + rest.RemainingDue);
+        Assert.Equal(5, (await TodayAsync($"?limit=5&sessionId={Guid.NewGuid()}")).Cards.Count);
+    }
+
+    [Fact]
+    public async Task EverythingRatedInTheSession_LeavesNothing()
+    {
+        var topic = Topic();
+        var session = Guid.NewGuid();
+        var cards = new[] { Overdue(topic, 5), Overdue(topic, 3), Overdue(topic, 1) };
+        await StoreAsync([topic, .. cards]);
+        await ReviewAsync(cards[0], 2, "good", session);
+        await ReviewAsync(cards[1], 2, "good", session);
+
+        foreach (var limit in new[] { 1, 2 })
+        {
+            var rest = await TodayAsync($"?limit={limit}&sessionId={session}");
+            Assert.Equal((0, 1), (rest.Cards.Count, rest.RemainingDue));
+        }
+    }
+
+    // The ids are unchecked, but only the user's own ratings count.
+    [Fact]
+    public async Task ForeignSession_CountsNothing()
+    {
+        var session = Guid.NewGuid();
+        var topic = Topic();
+        var cards = new[] { Overdue(topic, 5), Overdue(topic, 3) };
+        await StoreAsync([topic, .. cards]);
+        await ReviewAsync(cards[0], 2, "good", session);
+        var bob = $"bob-{Guid.NewGuid():N}";
+        var bobsTopic = KnownTopic.Create(bob, Guid.NewGuid(), Guid.NewGuid(), hidden: false, Seed.Now);
+        await StoreAsync(bobsTopic, Card.Create(Guid.NewGuid(), bob, bobsTopic.TopicId, "Frage", "Antwort", Seed.Now));
+
+        using var client = Client(bob);
+        var today = await client.GetFromJsonAsync<TodayBody>($"/cards/today?limit=1&sessionId={session}", Cancel);
+
+        Assert.Single(today!.Cards);
+        Assert.Empty((await TodayAsync($"?limit=1&sessionId={session}")).Cards);
+    }
+
+    [Fact]
+    public async Task Sessions_DoNotLiftTheLimitOfNewCards()
+    {
+        var topic = Topic();
+        var session = Guid.NewGuid();
+        var cards = Enumerable.Range(0, DailyCards.NewCardsPerDay + 5).Select(minute => NewCard(topic, minute)).ToList();
+        await StoreAsync([topic, .. cards]);
+        await ReviewAsync(cards[0], 1, "easy", session);
+        await ReviewAsync(cards[1], 1, "easy", session);
+
+        var many = await TodayAsync($"?limit={DailyCards.MaxLimit}&sessionId={session}");
+        var few = await TodayAsync($"?limit=5&sessionId={session}");
+
+        Assert.Equal((DailyCards.NewCardsPerDay - 2, true), (many.Cards.Count, many.NewCardLimitReached));
+        Assert.Equal((3, false), (few.Cards.Count, few.NewCardLimitReached));
+    }
+
+    [Fact]
+    public async Task TooManySessions_AreRejected()
+    {
+        using var client = Client();
+        static string Query(int count) => string.Join('&', Enumerable.Range(0, count).Select(_ => $"sessionId={Guid.NewGuid()}"));
+        using var most = await client.GetAsync($"/cards/today?limit=1&{Query(DailyCards.MaxSessions)}", Cancel);
+        using var tooMany = await client.GetAsync($"/cards/today?limit=1&{Query(DailyCards.MaxSessions + 1)}", Cancel);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest), (most.StatusCode, tooMany.StatusCode));
+    }
+
     // Planning asks this itself, a question back would go in circles.
     [Theory]
     [InlineData("?minutes=5")]
@@ -244,6 +332,7 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
     [InlineData("limit=0")]
     [InlineData("limit=101")]
     [InlineData("topicId=optik")]
+    [InlineData("sessionId=heute")]
     public async Task InvalidQuery_IsRejected(string query)
     {
         using var client = Client();
@@ -322,10 +411,10 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         await db.SaveChangesAsync(Cancel);
     }
 
-    private async Task ReviewAsync(Card card, int number, string rating)
+    private async Task ReviewAsync(Card card, int number, string rating, Guid? sessionId = null)
     {
         using var client = Client();
-        using var response = await client.PostAsJsonAsync($"/cards/{card.Id}/reviews", new { number, rating, responseTimeMs = 0 }, Cancel);
+        using var response = await client.PostAsJsonAsync($"/cards/{card.Id}/reviews", new { number, rating, responseTimeMs = 0, sessionId }, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -353,10 +442,10 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         return (due.GetProperty("newCardsLeft").GetInt32(), today.Cards.Count(card => card.DueOn is null));
     }
 
-    private HttpClient Client()
+    private HttpClient Client(string? user = null)
     {
         var client = service.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(_alice));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user ?? _alice));
         return client;
     }
 
