@@ -114,6 +114,11 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<DateTime>("FlaggedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
 
                     b.Property<Guid>("TopicId")
