@@ -32,7 +32,10 @@ public sealed class TodayPlans(
         var owner = currentUser.Id;
         var stored = await learningGoals.ListAsync(cancellationToken);
         var topics = await knownTopics.ActiveAsync(owner, cancellationToken);
-        var goals = GoalsOf(owner, stored, topics);
+        var open = stored.Where(goal => !goal.IsCompleted).ToList();
+
+        // nothing but completed goals: they stay in as the reason for the empty plan
+        var goals = GoalsOf(owner, open.Count > 0 ? open : stored, stored, topics);
 
         IReadOnlyDictionary<Guid, TopicStanding>? mastery = null;
         IReadOnlySet<Guid>? ready = null;
@@ -77,7 +80,7 @@ public sealed class TodayPlans(
             NextBlockId: NextBlock.Of(days[0].Blocks, started.Select(block => block.Id).ToHashSet())?.Id)
         {
             Standings = standings,
-            Goals = stored,
+            Goals = open,
             GoalOfTopic = topics.ToDictionary(topic => topic.TopicId, topic => topic.LearningGoalId),
             Cards = anyTopic ? due : DueCards.None,
             CardsToReview = ReviewCards.Of(
@@ -88,10 +91,16 @@ public sealed class TodayPlans(
     }
 
     // the default goal is planned too while nobody has taken it over
-    private static List<GoalToPlan> GoalsOf(string owner, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
+    private static List<GoalToPlan> GoalsOf(
+        string owner, IReadOnlyList<LearningGoal> planned, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
     {
-        var examDays = stored.ToDictionary(goal => goal.Id, goal => goal.ExamDate);
-        examDays.TryAdd(LearningGoal.DefaultIdFor(owner), null);
+        var examDays = planned.ToDictionary(goal => goal.Id, goal => goal.ExamDate);
+        var defaultGoal = LearningGoal.DefaultIdFor(owner);
+        if (stored.All(goal => goal.Id != defaultGoal))
+        {
+            examDays.Add(defaultGoal, null);
+        }
+
         var topicsOf = topics.ToLookup(topic => topic.LearningGoalId);
         return
         [
@@ -143,7 +152,7 @@ public sealed record TodayPlanResult(
 
     public IReadOnlyDictionary<Guid, TopicStanding> Standings { get; init; } = new Dictionary<Guid, TopicStanding>();
 
-    // the goals the user created, a default goal nobody took over is not among them
+    // the goals the user created and hasn't completed, never a default goal nobody took over
     public IReadOnlyList<LearningGoal> Goals { get; init; } = [];
 
     // active topics only, with or without questions

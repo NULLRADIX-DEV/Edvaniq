@@ -146,5 +146,54 @@ public class SeveralGoalsPlanTests
         Assert.Equal(daysToExam, TodayPlanner.DaysToExam(today.Plan.StudyDay, today.NextExam));
     }
 
+    // #520
+    [Fact]
+    public async Task ACompletedGoal_IsGone_AndTheOtherOneKeepsTheWholeBudget()
+    {
+        var (over, open) = (world.AddGoal("Vorbei", Today.AddDays(-1)), world.AddGoal("Offen"));
+        world.AddTopic(over, 10, TopicState.Weakness);
+        world.AddTopic(open);
+        world.Complete(over);
+
+        var week = await world.Plans().WeekAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([open], week.Today.Goals.Select(goal => goal.Id));
+        Assert.All(week.Days, day => Assert.Equal((open, 30), (day.Blocks.Select(block => block.LearningGoalId).Distinct().Single(), day.Blocks.Sum(block => block.Block.Minutes))));
+        Assert.Equal(open, week.Today.Bonus?.LearningGoalId);
+    }
+
+    // The first goal of a user has the default id, left out it would come back without its date
+    [Fact]
+    public async Task TheCompletedDefaultGoal_IsNotPlannedAgain()
+    {
+        world.AddTopic(world.AddGoal("Vorbei", Today.AddDays(-1), PlanWorld.DefaultGoal));
+        world.Complete(PlanWorld.DefaultGoal);
+        var open = world.AddGoal("Offen");
+        world.AddTopic(open);
+
+        var today = await TodayAsync();
+
+        Assert.Equal([open], today.Blocks.Select(block => block.LearningGoalId).Distinct());
+        Assert.Equal(open, today.Bonus?.LearningGoalId);
+    }
+
+    [Theory]
+    [InlineData(false, TodayPlanEmpty.ExamOver)]
+    [InlineData(true, TodayPlanEmpty.NoTopics)]
+    public async Task WithACompletedGoal_AnEmptyPlanNamesTheRightReason(bool newGoalWithoutTopics, TodayPlanEmpty reason)
+    {
+        world.AddTopic(world.AddGoal("Vorbei", Today.AddDays(-1), PlanWorld.DefaultGoal));
+        world.Complete(PlanWorld.DefaultGoal);
+        if (newGoalWithoutTopics)
+        {
+            world.AddGoal("Neu");
+        }
+
+        var today = await TodayAsync();
+
+        Assert.Empty(today.Blocks);
+        Assert.Equal((reason, newGoalWithoutTopics ? 1 : 0), (today.Plan.Empty, today.Goals.Count));
+    }
+
     private Task<Application.TodayPlanResult> TodayAsync() => world.Plans().TodayAsync(TestContext.Current.CancellationToken);
 }
