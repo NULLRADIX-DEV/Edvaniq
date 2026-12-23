@@ -21,6 +21,9 @@ public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeS
     // #533: how long a page asks for the topics after a document is gone
     public TimeSpan TopicsFollowFor { get; init; } = TimeSpan.FromSeconds(15);
 
+    // #1220: how long a deletion waits to learn whether own cards are affected
+    public TimeSpan OwnCardsWithin { get; init; } = TimeSpan.FromSeconds(5);
+
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 
     // doubles after each failed poll, up to the cap

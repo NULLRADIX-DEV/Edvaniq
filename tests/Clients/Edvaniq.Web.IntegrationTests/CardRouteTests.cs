@@ -21,6 +21,7 @@ public sealed class CardRouteTests
         { "PUT", $"{Cards}/{Card}" },
         { "POST", $"{Cards}/{Card}/flag" },
         { "GET", Cards + "/today" },
+        { "GET", Cards + "/own-counts" },
         { "POST", $"{Cards}/{Card}/reviews" },
         { "POST", Cards + "/from-answer" },
     };
@@ -77,6 +78,7 @@ public sealed class CardRouteTests
     [InlineData("DELETE", $"{Cards}/{Card}")]
     [InlineData("GET", Cards + "/due")]
     [InlineData("POST", Cards + "/today")]
+    [InlineData("DELETE", Cards + "/own-counts")]
     [InlineData("GET", $"{Cards}/{Card}/reviews")]
     [InlineData("POST", Cards + "/not-a-guid/reviews")]
     [InlineData("GET", Cards + "/from-answer")]

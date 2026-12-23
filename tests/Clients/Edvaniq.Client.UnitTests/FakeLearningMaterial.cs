@@ -138,6 +138,14 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
 
     public List<Guid> Deleted { get; } = [];
 
+    // What each deletion said about the user's own cards.
+    public List<bool?> Choices { get; } = [];
+
+    public CallOutcome<IReadOnlyList<Guid>> RemovedTopics { get; set; } = CallOutcome<IReadOnlyList<Guid>>.Ok([]);
+
+    public Task<CallOutcome<IReadOnlyList<Guid>>> RemovedTopicsAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(RemovedTopics);
+
     public TaskCompletionSource? DeleteGate { get; set; }
 
     public FakeLearningMaterial Delete(CallOutcome<bool> outcome)
@@ -146,9 +154,10 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return this;
     }
 
-    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, bool? deleteOwnCards = null, CancellationToken cancellationToken = default)
     {
         Deleted.Add(documentId);
+        Choices.Add(deleteOwnCards);
         if (DeleteGate is not null)
         {
             await DeleteGate.Task;
