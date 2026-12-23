@@ -31,11 +31,13 @@ public sealed class MessagingOptions
     // that heals by itself (a short outage of the database, a deploy of the sender) stays below it.
     public TimeSpan FailureAlarmAfter { get; set; } = TimeSpan.FromMinutes(5);
 
-    // After this time sent outbox rows and inbox rows are deleted.
-    public TimeSpan Retention { get; set; } = TimeSpan.FromDays(14);
+    // Sent outbox rows carry user data and go before the stream drops its copy.
+    public TimeSpan SentRetention { get; set; } = TimeSpan.FromDays(6);
 
-    // How long a service remembers a deleted user (DeletedUser). Longer than any event can come late: the stream keeps
-    // it 7 days, the inbox 14, an unsent one waits in the outbox. Backups of the user's data are gone after about as long.
+    // Must outlive the stream, a message delivered late would count twice otherwise.
+    public TimeSpan InboxRetention { get; set; } = TimeSpan.FromDays(14);
+
+    // Longer than any event can come late, the stream keeps it 7 days.
     public TimeSpan DeletedUserRetention { get; set; } = TimeSpan.FromDays(30);
 
     // How long after a deletion the sweep looks once more for rows of the user. A handler that checked before the

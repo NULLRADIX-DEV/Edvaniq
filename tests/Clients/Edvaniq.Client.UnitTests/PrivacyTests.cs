@@ -72,6 +72,7 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("Du kannst dein Konto in den Einstellungen selbst löschen.", text);
         Assert.Contains("deine Lernziele, Texte, Dateien, Karteikarten, Antworten und deinen Lernstand.", text);
         Assert.Contains("In Sicherungskopien bleiben die Daten noch eine Weile, bis die Kopien gelöscht werden.", text);
+        Assert.Contains("Interne Nachrichten zwischen den Teilen von Edvaniq, in denen auch Teile deiner Daten stehen können, werden spätestens 7 Tage nach dem Versand gelöscht.", text);
     }
 
     // The retention of learning records (Q27, #365).
