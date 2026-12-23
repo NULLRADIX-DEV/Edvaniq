@@ -66,6 +66,26 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         await service.AddReportDecisionAsync(user);
     }
 
+    [Fact]
+    public async Task DeletedUser_LeavesNoReportForTheTeam()
+    {
+        var (alice, bob) = (NewUser("alice"), NewUser("bob"));
+        var (ofAlice, ofBob) = (await service.AddGeneratedCardAsync(alice), await service.AddGeneratedCardAsync(bob));
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>().Cards.IgnoreQueryFilters()
+                .Where(card => card.Id == ofAlice.Id || card.Id == ofBob.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(card => card.FlaggedAt, Seed.Now), TestContext.Current.CancellationToken);
+        }
+
+        var messageId = await DeleteAsync(alice);
+
+        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
+        var (_, output, _) = await service.RunReportsAsync("reports", "list");
+        Assert.DoesNotContain($"{ofAlice.Id:D}", output, StringComparison.Ordinal);
+        Assert.Contains($"{ofBob.Id:D}", output, StringComparison.Ordinal);
+    }
+
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.
     [Fact]
     public async Task DeletedUser_KeepsTheDataOfTheSameNameInOtherCase()

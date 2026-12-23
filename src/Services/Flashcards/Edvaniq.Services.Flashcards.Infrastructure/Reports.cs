@@ -127,5 +127,5 @@ internal sealed class Reports(FlashcardsDbContext db, IEventOutbox outbox, TimeP
     }
 
     private void Send(Card card, ReportDecision release) =>
-        outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, release.FlaggedAt, release.DecidedAt));
+        outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, release.FlaggedAt!.Value, release.DecidedAt));
 }
