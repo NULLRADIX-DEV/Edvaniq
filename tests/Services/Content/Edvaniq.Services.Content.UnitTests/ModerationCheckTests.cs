@@ -1,4 +1,5 @@
 using Edvaniq.Services.Content.Application;
+using Edvaniq.Services.Content.Domain;
 
 namespace Edvaniq.Services.Content.UnitTests;
 
@@ -24,6 +25,34 @@ public sealed class ModerationCheckTests
     [InlineData("unsafe\nS5,S6,S7,S8,S13,S14", new string[0])]
     public void Unsafe_StopsOnlyTheChosenCategories(string answer, string[] codes) =>
         Assert.Equal(codes, ModerationCheck.Read(answer));
+
+    // #1277: the user reads the rule, that a program decided and how to reach a person
+    [Theory]
+    [InlineData("S1", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S9", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S11", "Inhalte zu Gewalt oder Selbstverletzung")]
+    [InlineData("S3", "sexuelle Inhalte")]
+    [InlineData("S4", "sexuelle Inhalte")]
+    [InlineData("S12", "sexuelle Inhalte")]
+    [InlineData("S10", "Hass gegen Menschen")]
+    [InlineData(ModerationCheck.Local, "grobe Beleidigungen")]
+    public void FailureOf_NamesTheRule_TheProgramAndTheWayToAPerson(string code, string rule)
+    {
+        var failure = ModerationCheck.FailureOf([code]);
+
+        Assert.Equal(FailureCode.Inappropriate, failure.Code);
+        Assert.Equal(
+            $"Ein Programm hat dieses Material abgelehnt, weil es darin {rule} erkannt hat. Stimmt das nicht? Schreib den Titel an tristan@nullradix.de, dann prüft es ein Mensch.",
+            failure.Text);
+    }
+
+    [Fact]
+    public void FailureOf_KnowsEveryBlockedCode() =>
+        Assert.All(ModerationCheck.Blocked, code => Assert.Equal(FailureCode.Inappropriate, ModerationCheck.FailureOf([code]).Code));
+
+    [Fact]
+    public void FailureOf_SeveralCodes_NamesOneRule_WhateverTheirOrder() =>
+        Assert.Equal(ModerationCheck.FailureOf(["S1", "S10", "S12"]), ModerationCheck.FailureOf(["S12", "S10", "S1"]));
 
     // Anything else is asked again and never taken as safe.
     [Theory]

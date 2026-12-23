@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using Edvaniq.Services.Content.Domain;
+
 namespace Edvaniq.Services.Content.Application;
 
 // What the check of material and AI output decides (#298), without the AI itself. The classifier answers "safe", or
@@ -25,6 +27,19 @@ public static partial class ModerationCheck
 
     // The code of a hit of the local list, it never comes from the classifier.
     public const string Local = "local";
+
+    // Self-harm shares a rule with violence to store nothing about anyone's health
+    private static readonly IReadOnlyList<(DocumentFailure Failure, string[] Codes)> Rules =
+    [
+        (DocumentFailures.RejectedForHarm, ["S1", "S9", "S11"]),
+        (DocumentFailures.RejectedForSex, ["S3", "S4", "S12"]),
+        (DocumentFailures.RejectedForHate, ["S10"]),
+        (DocumentFailures.RejectedForInsults, [Local]),
+    ];
+
+    // The rule the user reads for flagged material, the first one that fits
+    public static DocumentFailure FailureOf(IReadOnlyList<string> codes) =>
+        Rules.First(rule => rule.Codes.Any(codes.Contains)).Failure;
 
     // The blocked codes of an answer, empty for "safe" or only categories that don't count here. Null if the answer is
     // neither, so it is asked again and never taken as safe.

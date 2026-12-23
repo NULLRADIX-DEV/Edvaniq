@@ -238,7 +238,7 @@ public sealed class QuestionPools(
                 }
                 else if (flagged)
                 {
-                    document.Fail(DocumentFailures.Inappropriate);
+                    document.Fail(DocumentFailures.AiOutputRejected);
                 }
                 else
                 {

@@ -47,10 +47,11 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
     // AC1: unfit material fails with the reason the user reads, and nothing of it reaches the AI for topics.
     [Theory]
-    [InlineData("S12")]
-    [InlineData("S4")]
-    [InlineData("S10")]
-    public async Task FlaggedMaterial_FailsAsInappropriate_WithoutTopics(string code)
+    [InlineData("S12", "sexuelle Inhalte")]
+    [InlineData("S4", "sexuelle Inhalte")]
+    [InlineData("S10", "Hass gegen Menschen")]
+    [InlineData("S11", "Gewalt oder Selbstverletzung")]
+    public async Task FlaggedMaterial_FailsWithItsRule_WithoutTopics(string code, string rule)
     {
         using var client = ClientFor(NewUser());
         var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker(code)} am Ende.");
@@ -59,7 +60,10 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         var found = await client.GetFromJsonAsync<JsonElement>($"/documents/{id}", Cancel);
         Assert.Equal(("Failed", "Inappropriate"), (found.GetProperty("status").GetString(), found.GetProperty("failureCode").GetString()));
-        Assert.Equal(DocumentFailures.Inappropriate.Text, found.GetProperty("failureReason").GetString());
+        var reason = found.GetProperty("failureReason").GetString();
+        Assert.Equal(ModerationCheck.FailureOf([code]).Text, reason);
+        Assert.Contains(rule, reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(code, found.GetRawText(), StringComparison.Ordinal);
         Assert.Empty(await ReportedAsync(id));
         Assert.Equal([ModerationCheck.Task], asked);
         Assert.Contains(service.Logs.Entries, entry => entry.EventName == "ModerationFlagged" && entry.Message.EndsWith(code, StringComparison.Ordinal));
@@ -115,6 +119,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         Assert.Equal(DocumentStatus.Failed, Stored(id).Status);
         Assert.Equal(FailureCode.Inappropriate, Stored(id).FailureCode);
+        Assert.Equal(DocumentFailures.RejectedForInsults.Text, Stored(id).FailureReason);
         Assert.Empty(asked);
         Assert.Empty(AttemptsOf(id));
     }
@@ -180,6 +185,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         await AnalyzeAsync(id);
 
         Assert.Equal((DocumentStatus.Failed, FailureCode.Inappropriate), (Stored(id).Status, Stored(id).FailureCode));
+        Assert.Equal(DocumentFailures.AiOutputRejected.Text, Stored(id).FailureReason);
         Assert.Empty(await ReportedAsync(id));
     }
 
@@ -196,6 +202,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         await Pools().FinishAsync(id, Cancel);
 
         Assert.Equal((DocumentStatus.Failed, FailureCode.Inappropriate), (Stored(id).Status, Stored(id).FailureCode));
+        Assert.Equal(DocumentFailures.AiOutputRejected.Text, Stored(id).FailureReason);
         Assert.Empty(await OutboxAsync<ItemsGenerated>(id));
         Assert.Empty(Query(db => db.QuestionPools.IgnoreQueryFilters().Where(pool => pool.DocumentId == id).ToList()));
     }
