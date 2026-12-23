@@ -19,6 +19,7 @@ public sealed class GoalWizardTests : BunitContext
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     private readonly FakeLearningGoals goals = new();
+    private readonly FakeLearningMaterial material = new();
     private readonly Drafts drafts = new();
     private readonly FakeTopicEntries topics = new();
 
@@ -27,7 +28,7 @@ public sealed class GoalWizardTests : BunitContext
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicEntries>(topics);
-        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
+        Services.AddSingleton<ILearningMaterial>(material);
         Services.AddSingleton(drafts);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -209,6 +210,8 @@ public sealed class GoalWizardTests : BunitContext
     [InlineData(LearningGoalValues.FreeLearning)]
     public void SavedGoal_LeadsToTheMaterial_WhichCanBeSkipped(string kind)
     {
+        var id = Guid.NewGuid();
+        goals.Create(CallOutcome<LearningGoalInfo>.Ok(Goal(id)));
         var page = Render<GoalWizard>();
         Choose(page, kind);
         Next(page);
@@ -229,8 +232,8 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal(FeedbackTexts.Goal.MaterialStep, page.Find("#goal-step-heading").TextContent);
         AssertFocused(page, "#goal-step-heading");
         Assert.Equal(
-            [(GoalList.MaterialLaterHref, FeedbackTexts.Goal.MaterialSkip), ("themen", FeedbackTexts.Goal.ToTopics)],
-            page.FindAll(".goal-step > .state-actions a").Select(link => (link.GetAttribute("href"), link.TextContent)));
+            [(GoalList.MaterialLaterHref, FeedbackTexts.Goal.MaterialSkip), ($"themen?lernziel={id}", FeedbackTexts.Goal.ToTopics)],
+            page.Find(".goal-step > .state-actions").QuerySelectorAll("a").Select(link => (link.GetAttribute("href"), link.TextContent)));
         Assert.Empty(page.FindAll(".goal-form"));
         Assert.NotNull(page.Find("#paste-text"));
         Assert.NotNull(page.Find("#upload-file"));
@@ -248,18 +251,24 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Single(page.FindAll("h2#goal-step-heading"));
     }
 
-    // A later goal gets no material step, Content would file it under the first goal
+    // #532: a later goal gets its material too, without a choice of another one.
     [Fact]
-    public void LaterGoal_SaysThePlanFollowsTheFirst_AndAsksForNoMaterial()
+    public void LaterGoal_SaysThePlanFollowsTheFirst_AndTakesItsOwnMaterial()
     {
-        goals.Create(CallOutcome<LearningGoalInfo>.Ok(new LearningGoalInfo(Guid.NewGuid(), "FreeLearning", "C#", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: false)));
+        var later = Goal(Guid.NewGuid()) with { InPlan = false };
+        goals.List(Goal(Guid.NewGuid()), later).Create(CallOutcome<LearningGoalInfo>.Ok(later));
         var page = Render<GoalWizard>();
         SaveFreeGoal(page);
 
         Assert.Contains(FeedbackTexts.Goal.NotFirst, page.Find("[role=status] .goal-saved").TextContent);
-        Assert.Equal(["lernziele"], page.FindAll(".state-actions a").Select(link => link.GetAttribute("href")));
-        Assert.Empty(page.FindAll("#goal-step-heading"));
-        Assert.Empty(page.FindAll("#paste-text"));
+        AssertFocused(page, "#goal-step-heading");
+        Assert.Empty(page.FindAll("#material-goal"));
+
+        page.Confirm();
+        page.Find("#paste-text").Change("Die Lichtreaktion läuft in den Thylakoiden ab.");
+        page.Find(".paste-form").Submit();
+
+        Assert.Equal([later.Id], material.Goals);
     }
 
     [Fact]

@@ -29,6 +29,7 @@ public sealed class QuotaTests : BunitContext
 
     public QuotaTests()
     {
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),

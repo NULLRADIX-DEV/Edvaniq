@@ -2,6 +2,8 @@
 @using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
 @inject ILearningMaterial Material
+@inject ILearningGoals Goals
+@inject NavigationManager Navigation
 @inject IServiceProvider Services
 @inject IJSRuntime JS
 
@@ -11,6 +13,17 @@
 @* Reloading or closing the page would throw away a text not sent yet, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unsent" />
 <TypingWatch ElementId="paste-text" OnFilledChanged="filled => typing = filled" />
+
+@* #532: one goal at a time, the address says which. Locked while something is on its way up. *@
+@if (FixedGoal is null && goals is { Count: > 1 })
+{
+    <SelectField Id="material-goal" Label="@FeedbackTexts.Material.GoalLabel" Hint="@FeedbackTexts.Material.GoalHint" EmptyText=""
+                 Options="GoalOptions" Value="@goalId?.ToString()" ValueChanged="ChooseGoal" Disabled="submitting || uploading" />
+}
+else if (FixedGoal is null && goals is [var only])
+{
+    <p class="material-goal">@FeedbackTexts.Material.GoalLabel: @only.Name</p>
+}
 
 @* The state of the newest text lives in one live region, so a screen reader announces each step. Buttons stay outside,
    they keep the focus. Titles, topics and messages are text from the user or the analysis, Razor writes them as text. *@
@@ -32,7 +45,7 @@
             }
             break;
         case ViewState.LoadFailed:
-            <ConnectionProblem Title="@FeedbackTexts.Material.LoadFailed" Problem="@loadTrace">
+            <ConnectionProblem Title="@(GoalsKnown ? FeedbackTexts.Material.LoadFailed : FeedbackTexts.GoalList.LoadFailed)" Problem="@loadTrace">
                 @if (asking)
                 {
                     <p class="material-still-asking">@FeedbackTexts.Connection.StillAsking</p>
@@ -41,7 +54,8 @@
             break;
         case ViewState.Empty:
             @* The form right below is the next step. *@
-            <EmptyState Title="@FeedbackTexts.Material.Empty" Hint="@FeedbackTexts.Material.EmptyHint" />
+            <EmptyState Title="@(goalId is null ? FeedbackTexts.Material.Empty : FeedbackTexts.Material.GoalEmpty)"
+                        Hint="@(goalId is null ? FeedbackTexts.Material.EmptyHint : FeedbackTexts.Material.GoalEmptyHint)" />
             break;
         case ViewState.Analyzing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.Analyzing, latest!.Title)" class="material-analyzing">
@@ -86,85 +100,57 @@
         <StateActions ActionText="@(retrying == latest!.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button)"
                       OnAction="() => RetryAnalysisAsync(latest)" />
         break;
+    case ViewState.Empty when goalId is not null:
+        @* A jump within the page alone would leave the keyboard focus behind. *@
+        <div class="state-actions material-review">
+            <a class="button" href="@Here("paste-text")" @onclick="() => FocusAsync(textField)" @onclick:preventDefault>@FeedbackTexts.Material.ToPaste</a>
+            <a class="button" href="@Here("upload-file")" @onclick="() => FocusAsync(fileField?.Element)" @onclick:preventDefault>@FeedbackTexts.Material.ToUpload</a>
+        </div>
+        break;
     case ViewState.Ready when !reviewSkipped && topics.Count > 0:
         <div class="state-actions material-review">
-            <a class="button" href="themen/verzeichnis">@FeedbackTexts.Material.ReviewLink</a>
+            <a class="button" href="@DirectoryHref">@FeedbackTexts.Material.ReviewLink</a>
             <button type="button" class="button-secondary material-skip" @onclick="SkipReview">@FeedbackTexts.Material.ReviewSkip</button>
         </div>
         break;
 }
 
 @* #285: every document with kind and status, only the newest one is announced above *@
-@if (answered && State is not ViewState.SignedOut && documents.Count > 0)
-{
-    <section class="material-section" aria-labelledby="material-list-heading">
-        <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
-        <ul class="material-list">
-            @foreach (var document in documents)
-            {
-                <li @key="document.Id" class="material-item">
-                    <p class="material-item-title">@document.Title</p>
-                    <p class="material-item-meta">
-                        <span class="material-item-kind">@FeedbackTexts.MaterialList.KindOf(document.Source, document.Format)</span>
-                        <span class="material-item-status material-item-@document.Status.ToString().ToLowerInvariant()">
-                            <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document.Status)
-                        </span>
-                    </p>
-                    @if (document.Status == DocumentStatus.Failed)
-                    {
-                        <p class="material-item-reason">@(document.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>
-                        @* The newest one says it in the region above already. *@
-                        <LiveRegion class="material-item-problem">
-                            @if (retried == document.Id && document.Id != latest?.Id)
-                            {
-                                <RetryProblem Limit="retryLimit" Failed="retryFailed" Problem="@retryTrace" />
-                            }
-                        </LiveRegion>
-                        @* Stays enabled while it starts: a disabled button would lose the keyboard focus. *@
-                        var retryText = retrying == document.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button;
-                        <button type="button" class="button-secondary material-retry" aria-label="@($"{retryText}: {document.Title}")"
-                                @onclick="() => RetryAnalysisAsync(document)">
-                            @retryText
-                        </button>
-                    }
-                </li>
-            }
-        </ul>
-    </section>
-}
-
 @if (answered && State is not ViewState.SignedOut)
 {
+    @if (documents.Count > 0)
+    {
+        <section class="material-section" aria-labelledby="material-list-heading">
+            <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
+            @DocumentList(documents)
+        </section>
+    }
     @if (topics.Count > 0)
     {
         <section class="material-section" aria-labelledby="topics-heading">
             <h2 id="topics-heading" tabindex="-1" @ref="topicsHeading">Themen</h2>
-            <p><a class="material-directory" href="themen/verzeichnis">@FeedbackTexts.TopicDirectory.Link</a></p>
-            <ul class="topic-list">
-                @foreach (var topic in topics)
-                {
-                    <li @key="topic.Id">
-                        @topic.Name
-                        <PracticeLink TopicId="topic.Id" Name="@topic.Name" />
-                        <SummaryLink TopicId="topic.Id" Name="@topic.Name" />
-                        @if (topic.Subtopics.Count > 0)
-                        {
-                            <ul>
-                                @foreach (var subtopic in topic.Subtopics)
-                                {
-                                    <li @key="subtopic.Id">@subtopic.Name <PracticeLink TopicId="subtopic.Id" Name="@subtopic.Name" /> <SummaryLink TopicId="subtopic.Id" Name="@subtopic.Name" /></li>
-                                }
-                            </ul>
-                        }
-                    </li>
-                }
-            </ul>
+            <p><a class="material-directory" href="@DirectoryHref">@FeedbackTexts.TopicDirectory.Link</a></p>
+            @TopicList(topics)
+        </section>
+    }
+    @if (looseDocuments.Count > 0 || looseTopics.Count > 0)
+    {
+        <section class="material-section material-loose" aria-labelledby="material-loose-heading">
+            <h2 id="material-loose-heading">@FeedbackTexts.Material.WithoutGoal</h2>
+            @if (looseDocuments.Count > 0)
+            {
+                @DocumentList(looseDocuments)
+            }
+            @if (looseTopics.Count > 0)
+            {
+                @TopicList(looseTopics)
+            }
         </section>
     }
 }
 
-@* Stays while signed out, so a text typed but not sent doesn't vanish with the login. *@
-@if (answered)
+@* Stays while signed out to keep a typed text, and waits until the goal is known. *@
+@if (answered && GoalsKnown)
 {
     @* One confirmation for texts and files alike (#278). Content wants it with each of them and refuses either without. *@
     <div class="material-section material-confirm">
@@ -257,6 +243,14 @@
 @code {
     private const string NotThrough = FeedbackTexts.Material.TextNotThrough;
 
+    // From the address. The first goal takes the place of one the user doesn't have.
+    [Parameter]
+    public string? Goal { get; set; }
+
+    // The assistant's new goal: no choice, and nothing but its material.
+    [Parameter]
+    public Guid? FixedGoal { get; set; }
+
     private readonly CancellationTokenSource life = new();
     private CancellationTokenSource? follow;
     private Task following = Task.CompletedTask;
@@ -281,12 +275,24 @@
     private bool topicsDue;
     private bool gaveUp;
 
-    // The newest of the user's documents, the page follows it until its topics are there.
+    // Null until Planning answered. Without any goal the page shows everything and names none.
+    private IReadOnlyList<LearningGoalInfo>? goals;
+    private Guid? goalId;
+
+    // Every document and topic of the user, whatever goal is chosen.
+    private IReadOnlyList<DocumentInfo> allDocuments = [];
+    private IReadOnlyList<TopicInfo> allTopics = [];
+
+    // The newest document of the goal, the page follows it until its topics are there.
     private DocumentInfo? latest;
 
-    // #285: all of them, newest first, for the list of material
+    // #285: those of the goal, newest first, for the list of material
     private IReadOnlyList<DocumentInfo> documents = [];
     private IReadOnlyList<TopicInfo> topics = [];
+
+    // Older than the default goal, or of a goal that is not in the list.
+    private IReadOnlyList<DocumentInfo> looseDocuments = [];
+    private IReadOnlyList<TopicInfo> looseTopics = [];
 
     private string title = "";
     private string text = "";
@@ -383,7 +389,15 @@
     // A file is read by the worker first, it counts as in analysis like a pasted text.
     private bool IsAnalyzing => latest is { } newest && Running(newest);
 
-    private bool AnyRunning => documents.Any(Running);
+    private bool AnyRunning => allDocuments.Any(Running);
+
+    private bool GoalsKnown => goals is not null || FixedGoal is not null;
+
+    private IReadOnlyList<ChoiceOption> GoalOptions => [.. (goals ?? []).Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
+
+    private string DirectoryHref => goalId is { } id ? TopicDirectory.LinkToGoal(id) : TopicDirectory.Path;
+
+    private string Here(string id) => $"{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#{id}";
 
     private static bool Running(DocumentInfo document) => document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded;
 
@@ -412,6 +426,56 @@
 
         return Task.WhenAll(LoadAsync(), LoadQuotaAsync());
     }
+
+    protected override void OnParametersSet() => PickGoal();
+
+    private void ChooseGoal(string? chosenGoal)
+    {
+        if (Guid.TryParse(chosenGoal, out var id))
+        {
+            Navigation.NavigateTo(Topics.LinkTo(id));
+        }
+    }
+
+    private void PickGoal()
+    {
+        if (FixedGoal is { } mine)
+        {
+            goalId = mine;
+        }
+        else if (goals is not null && !life.IsCancellationRequested)
+        {
+            var asked = Guid.TryParse(Goal, out var id) ? goals.FirstOrDefault(goal => goal.Id == id) : null;
+            var next = (asked ?? goals.FirstOrDefault(goal => goal.InPlan) ?? goals.FirstOrDefault())?.Id;
+            if (goalId is not null && goalId != next)
+            {
+                // What Content said was about the other goal.
+                Show([]);
+                ShowUpload([]);
+            }
+
+            goalId = next;
+            if (asked is null && !string.IsNullOrEmpty(Goal))
+            {
+                Navigation.NavigateTo(next is { } first ? Topics.LinkTo(first) : Topics.Path, replace: true);
+            }
+        }
+
+        Sort();
+    }
+
+    private void Sort()
+    {
+        documents = [.. allDocuments.Where(document => InGoal(document.LearningGoalId))];
+        topics = [.. allTopics.Where(topic => InGoal(topic.LearningGoalId))];
+        looseDocuments = [.. allDocuments.Where(document => IsLoose(document.LearningGoalId))];
+        looseTopics = [.. allTopics.Where(topic => IsLoose(topic.LearningGoalId))];
+        latest = documents.FirstOrDefault();
+    }
+
+    private bool InGoal(Guid? id) => goalId is null || id == goalId;
+
+    private bool IsLoose(Guid? id) => goalId is not null && FixedGoal is null && goals is not null && goals.All(goal => goal.Id != id);
 
     // Anything but an answer hides the count, quietly: a lost login reports the shell already (SessionWatch), and a hint
     // next to an upload that still works would only be noise.
@@ -447,7 +511,7 @@
         reconnected = false;
         try
         {
-            if (await RefreshAsync(topicsAnyway: true, life.Token))
+            if (await RefreshAsync(everything: true, life.Token))
             {
                 StartFollowing();
             }
@@ -462,22 +526,28 @@
         }
     }
 
-    // Documents always, topics when asked or once an analysis is over. False when it didn't get through
-    private async Task<bool> RefreshAsync(bool topicsAnyway, CancellationToken cancellationToken)
+    // Documents always, the rest when asked or once an analysis is over. False when it didn't get through.
+    private async Task<bool> RefreshAsync(bool everything, CancellationToken cancellationToken)
     {
         pause = null;
-        var running = documents.Where(Running).Select(document => document.Id).ToHashSet();
+        var running = allDocuments.Where(Running).Select(document => document.Id).ToHashSet();
+        var goalCall = everything && FixedGoal is null ? Goals.ListAsync(cancellationToken) : null;
         var list = await Material.ListDocumentsAsync(cancellationToken);
+        if (goalCall is not null && !TakeGoals(await goalCall))
+        {
+            return false;
+        }
+
         if (!Accept(list))
         {
             return false;
         }
 
-        documents = list.Value!;
-        latest = documents.FirstOrDefault();
-        var finished = running.Any(id => documents.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
+        allDocuments = list.Value!;
+        Sort();
+        var finished = running.Any(id => allDocuments.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
 
-        if (topicsAnyway || finished || topicsDue)
+        if (everything || finished || topicsDue)
         {
             var found = await Material.ListTopicsAsync(cancellationToken);
             topicsDue = found.Result == CallResult.Limited;
@@ -486,11 +556,25 @@
                 return false;
             }
 
-            topics = found.Value!;
+            allTopics = found.Value!;
+            Sort();
         }
 
         loadFailed = false;
         return true;
+    }
+
+    // A list already known does until the next time.
+    private bool TakeGoals(CallOutcome<IReadOnlyList<LearningGoalInfo>> outcome)
+    {
+        if (outcome.Result == CallResult.Ok)
+        {
+            goals = outcome.Value!;
+            PickGoal();
+            return true;
+        }
+
+        return (goals is not null && outcome.Result != CallResult.SignedOut) || Accept(outcome);
     }
 
     private bool Accept<T>(CallOutcome<T> outcome)
@@ -546,7 +630,7 @@
         refreshing = true;
         try
         {
-            if (await RefreshAsync(topicsAnyway: true, life.Token))
+            if (await RefreshAsync(everything: true, life.Token))
             {
                 // A new login in another tab counts here too.
                 signedOut = false;
@@ -590,7 +674,7 @@
                 waited += wait;
 
                 var failedBefore = loadFailed && loadTrace?.Limit is null;
-                var through = await RefreshAsync(topicsAnyway: false, cancellationToken);
+                var through = await RefreshAsync(everything: false, cancellationToken);
                 if (through)
                 {
                     retry = TimeSpan.Zero;
@@ -674,9 +758,9 @@
                     await LoadQuotaAsync();
                     break;
                 default:
-                    if (await RefreshAsync(topicsAnyway: false, life.Token))
+                    if (await RefreshAsync(everything: false, life.Token))
                     {
-                        retryFailed = documents.Any(document => document.Id == failed.Id && document.Status == DocumentStatus.Failed);
+                        retryFailed = allDocuments.Any(document => document.Id == failed.Id && document.Status == DocumentStatus.Failed);
                         retryTrace = outcome.Problem;
                         StartFollowing();
                     }
@@ -706,10 +790,10 @@
     private void Keep(DocumentInfo document)
     {
         pause = null;
-        documents = documents.Any(known => known.Id == document.Id)
-            ? [.. documents.Select(known => known.Id == document.Id ? document : known)]
-            : [document, .. documents];
-        latest = documents.FirstOrDefault();
+        allDocuments = allDocuments.Any(known => known.Id == document.Id)
+            ? [.. allDocuments.Select(known => known.Id == document.Id ? document : known)]
+            : [document, .. allDocuments];
+        Sort();
     }
 
     private async Task PasteAsync(string? pastedTitle, string pastedText)
@@ -724,7 +808,7 @@
         CallOutcome<DocumentInfo> outcome;
         try
         {
-            outcome = await Material.PasteAsync(pastedTitle, pastedText, life.Token);
+            outcome = await Material.PasteAsync(pastedTitle, pastedText, goalId, life.Token);
         }
         catch (OperationCanceledException)
         {
@@ -799,7 +883,7 @@
         try
         {
             await using var content = chosen!.OpenReadStream(UploadMaxLength, life.Token);
-            outcome = await Material.UploadAsync(chosen.Name, content, life.Token);
+            outcome = await Material.UploadAsync(chosen.Name, content, goalId, life.Token);
         }
         catch (OperationCanceledException)
         {
@@ -897,6 +981,60 @@
         formTrace = trace;
         formLimited = limited;
     }
+
+    private RenderFragment DocumentList(IReadOnlyList<DocumentInfo> list) =>
+        @<ul class="material-list">
+            @foreach (var document in list)
+            {
+                <li @key="document.Id" class="material-item">
+                    <p class="material-item-title">@document.Title</p>
+                    <p class="material-item-meta">
+                        <span class="material-item-kind">@FeedbackTexts.MaterialList.KindOf(document.Source, document.Format)</span>
+                        <span class="material-item-status material-item-@document.Status.ToString().ToLowerInvariant()">
+                            <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document.Status)
+                        </span>
+                    </p>
+                    @if (document.Status == DocumentStatus.Failed)
+                    {
+                        <p class="material-item-reason">@(document.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>
+                        @* The newest one says it in the region above already. *@
+                        <LiveRegion class="material-item-problem">
+                            @if (retried == document.Id && document.Id != latest?.Id)
+                            {
+                                <RetryProblem Limit="retryLimit" Failed="retryFailed" Problem="@retryTrace" />
+                            }
+                        </LiveRegion>
+                        @* Stays enabled while it starts: a disabled button would lose the keyboard focus. *@
+                        var retryText = retrying == document.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button;
+                        <button type="button" class="button-secondary material-retry" aria-label="@($"{retryText}: {document.Title}")"
+                                @onclick="() => RetryAnalysisAsync(document)">
+                            @retryText
+                        </button>
+                    }
+                </li>
+            }
+        </ul>;
+
+    private static RenderFragment TopicList(IReadOnlyList<TopicInfo> list) =>
+        @<ul class="topic-list">
+            @foreach (var topic in list)
+            {
+                <li @key="topic.Id">
+                    @topic.Name
+                    <PracticeLink TopicId="topic.Id" Name="@topic.Name" />
+                    <SummaryLink TopicId="topic.Id" Name="@topic.Name" />
+                    @if (topic.Subtopics.Count > 0)
+                    {
+                        <ul>
+                            @foreach (var subtopic in topic.Subtopics)
+                            {
+                                <li @key="subtopic.Id">@subtopic.Name <PracticeLink TopicId="subtopic.Id" Name="@subtopic.Name" /> <SummaryLink TopicId="subtopic.Id" Name="@subtopic.Name" /></li>
+                            }
+                        </ul>
+                    }
+                </li>
+            }
+        </ul>;
 
     private sealed record PasteDraft(string Title, string Text);
 

@@ -56,19 +56,19 @@ public sealed class GoalListTests : BunitContext
         Assert.Equal("lernziele/neu", page.Find(".state-actions a").GetAttribute("href"));
     }
 
-    // AC1: only the goal the plan follows leads to the material, which is that goal's. The others say why not.
+    // #532: every goal leads to its own material, those the plan doesn't follow say so.
     [Fact]
-    public void OnlyTheGoalInThePlan_LeadsToTheMaterial()
+    public void EveryGoal_LeadsToItsMaterial()
     {
         goals.List(Csharp, Bio);
 
         var page = Render<GoalList>();
 
         var cards = page.FindAll(".goal-card");
-        Assert.Null(cards[0].QuerySelector("a"));
+        Assert.Equal($"themen?lernziel={Csharp.Id}", cards[0].QuerySelector("a.goal-material")!.GetAttribute("href"));
         Assert.Equal(FeedbackTexts.Goal.NotFirst, cards[0].QuerySelector(".goal-not-in-plan")!.TextContent);
         var material = cards[1].QuerySelector("a.goal-material")!;
-        Assert.Equal("themen", material.GetAttribute("href"));
+        Assert.Equal($"themen?lernziel={Bio.Id}", material.GetAttribute("href"));
         Assert.Equal(FeedbackTexts.GoalList.Material, material.TextContent.Trim());
         Assert.StartsWith(FeedbackTexts.GoalList.Material, material.GetAttribute("aria-label"));
         Assert.Null(cards[1].QuerySelector(".goal-not-in-plan"));
@@ -84,7 +84,7 @@ public sealed class GoalListTests : BunitContext
         var page = Render<GoalList>();
 
         Assert.Equal(FeedbackTexts.GoalList.MaterialLater, page.Find(".goal-material-later p").TextContent);
-        Assert.Equal("themen", page.Find(".goal-card a.goal-material").GetAttribute("href"));
+        Assert.Equal($"themen?lernziel={Bio.Id}", page.Find(".goal-card a.goal-material").GetAttribute("href"));
     }
 
     [Fact]
@@ -100,17 +100,17 @@ public sealed class GoalListTests : BunitContext
 
     // #294: the topic directory is there from the goal at any time.
     [Fact]
-    public void TheGoalInThePlan_LeadsToItsTopicDirectory()
+    public void EveryGoal_LeadsToItsTopicDirectory()
     {
         goals.List(Csharp, Bio);
 
         var page = Render<GoalList>();
 
         var cards = page.FindAll(".goal-card");
-        var directory = cards[1].QuerySelector("a[href='themen/verzeichnis']")!;
+        var directory = cards[1].QuerySelector($"a[href='themen/verzeichnis?lernziel={Bio.Id}']")!;
         Assert.Equal(FeedbackTexts.TopicDirectory.Link, directory.TextContent.Trim());
         Assert.Equal($"{FeedbackTexts.TopicDirectory.Link}: {Bio.Name}", directory.GetAttribute("aria-label"));
-        Assert.Null(cards[0].QuerySelector("a[href='themen/verzeichnis']"));
+        Assert.NotNull(cards[0].QuerySelector($"a[href='themen/verzeichnis?lernziel={Csharp.Id}']"));
     }
 
     [Fact]

@@ -47,18 +47,14 @@
                     {
                         <p class="goal-exam">@exam</p>
                     }
-                    @if (goal.InPlan)
+                    <a class="goal-material" href="@Topics.LinkTo(goal.Id)" aria-label="@($"{FeedbackTexts.GoalList.Material}: {goal.Name}")">
+                        @FeedbackTexts.GoalList.Material
+                    </a>
+                    <a class="goal-material" href="@TopicDirectory.LinkToGoal(goal.Id)" aria-label="@($"{FeedbackTexts.TopicDirectory.Link}: {goal.Name}")">
+                        @FeedbackTexts.TopicDirectory.Link
+                    </a>
+                    @if (!goal.InPlan)
                     {
-                        <a class="goal-material" href="themen" aria-label="@($"{FeedbackTexts.GoalList.Material}: {goal.Name}")">
-                            @FeedbackTexts.GoalList.Material
-                        </a>
-                        <a class="goal-material" href="themen/verzeichnis" aria-label="@($"{FeedbackTexts.TopicDirectory.Link}: {goal.Name}")">
-                            @FeedbackTexts.TopicDirectory.Link
-                        </a>
-                    }
-                    else
-                    {
-                        @* Plan, sessions and texts follow the first goal for now, its topics would be the wrong ones. *@
                         <p class="goal-not-in-plan">@FeedbackTexts.Goal.NotFirst</p>
                     }
                 </li>

@@ -6,14 +6,11 @@ public interface ILearningMaterial
     // The user's documents, newest first, without their text.
     Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListDocumentsAsync(CancellationToken cancellationToken = default);
 
-    // A new document in status Uploaded. Both calls carry the current MaterialConfirmationValues.Version: only call them
-    // once the user confirmed. A text Content refuses comes back as Rejected with Content's messages, also one that does
-    // not fit into the learning goal any more (409).
-    Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, CancellationToken cancellationToken = default);
+    // Only call this and the upload once the user confirmed. Without a goal Content takes the default one.
+    Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default);
 
-    // A new document in status Uploaded from a file, in the default learning goal. A file Content refuses comes back as
-    // Rejected or TooLarge with Content's message.
-    Task<CallOutcome<DocumentInfo>> UploadAsync(string fileName, Stream content, CancellationToken cancellationToken = default);
+    // A refused file comes back as Rejected or TooLarge with Content's message.
+    Task<CallOutcome<DocumentInfo>> UploadAsync(string fileName, Stream content, Guid? learningGoalId = null, CancellationToken cancellationToken = default);
 
     // Starts the analysis of a failed document again, the same document goes on where it failed. One that isn't failed
     // (any more) comes back as Failed, the newest state tells what happened.
@@ -31,8 +28,7 @@ public enum DocumentStatus
     Failed,
 }
 
-// Source says where it came from. One from a file stays Uploaded until the worker has read its text. Origin is Content's
-// word for what it is made of (DocumentOrigins).
+// A file stays Uploaded until the worker has read its text, one older than the default goal has no goal.
 public sealed record DocumentInfo(
     Guid Id,
     string Title,
@@ -41,7 +37,8 @@ public sealed record DocumentInfo(
     string? FailureReason = null,
     DocumentSource Source = DocumentSource.Text,
     string? Origin = null,
-    string? Format = null);
+    string? Format = null,
+    Guid? LearningGoalId = null);
 
 // #285: file kinds as Content names them, null for pasted text, an unknown one is just a file
 public static class DocumentFormats
@@ -74,7 +71,9 @@ public enum DocumentSource
 // A topic of the upper level with its subtopics. DocumentId names the document whose analysis brought it first, null for
 // a topic that came another way. Later documents only add sections to it.
 // Hidden comes only when hidden ones are asked for (#286), a subtopic counts as hidden under a hidden topic.
-public sealed record TopicInfo(Guid Id, string Name, IReadOnlyList<SubtopicInfo> Subtopics, Guid? DocumentId = null, bool Hidden = false);
+// An empty LearningGoalId means none.
+public sealed record TopicInfo(
+    Guid Id, string Name, IReadOnlyList<SubtopicInfo> Subtopics, Guid? DocumentId = null, bool Hidden = false, Guid? LearningGoalId = null);
 
 public sealed record SubtopicInfo(Guid Id, string Name, Guid? DocumentId = null, bool Hidden = false);
 

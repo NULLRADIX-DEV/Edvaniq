@@ -19,6 +19,7 @@ public sealed class UploadTests : BunitContext
 
     public UploadTests()
     {
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
             SlowInterval: TimeSpan.FromMilliseconds(10),

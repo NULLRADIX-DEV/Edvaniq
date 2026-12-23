@@ -134,6 +134,7 @@ public sealed class MaterialConfirmationTests : BunitContext
 
     private IRenderedComponent<Topics> RenderPage(FakeLearningMaterial material)
     {
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningMaterial>(material);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));

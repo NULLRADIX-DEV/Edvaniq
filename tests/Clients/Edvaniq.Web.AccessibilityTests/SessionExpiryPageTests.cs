@@ -49,6 +49,31 @@ public sealed class SessionExpiryPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with the text back at {width} px");
     }
 
+    // #532: the login leads back to the goal that was open.
+    [Fact]
+    public async Task ChosenGoal_SurvivesTheLogin()
+    {
+        var path = $"/themen?lernziel={Material.OtherGoalId}";
+        var ended = false;
+        await using var page = await shell.OpenSignedInAsync(path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]);
+            await browser.RouteAsync("**/api/content/documents", route =>
+                ended && route.Request.Method == "POST" ? route.ContinueAsync() : route.FallbackAsync());
+        });
+        await Material.ConfirmAsync(page.Page);
+        await page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true }).FillAsync("Eine Schleife wiederholt Anweisungen.");
+        ended = await EndLoginAsync(page);
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Themen erkennen" }).ClickAsync();
+
+        await SignInAgainAsync(page, path);
+        ended = false;
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + path);
+        await Assertions.Expect(page.Page.GetByLabel("Lernziel")).ToHaveValueAsync(Material.OtherGoalId.ToString());
+        await Assertions.Expect(page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true })).ToHaveValueAsync("Eine Schleife wiederholt Anweisungen.");
+    }
+
     // The answer that met the ended login never reached Assessment. Back from the login it goes to the same attempt,
     // which Assessment grades once.
     [Fact]

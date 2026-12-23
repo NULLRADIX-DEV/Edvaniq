@@ -20,7 +20,7 @@ public sealed class PlainTextPageTests(WebShell shell)
             object[] topics = [.. HostileText.Payloads.Select((text, index) => new
             {
                 id = PlainText.Id(index),
-                learningGoalId = Guid.Empty,
+                learningGoalId = Material.GoalId,
                 name = text,
                 documentId = Material.DocumentId,
                 position = index,
@@ -50,7 +50,7 @@ public sealed class PlainTextPageTests(WebShell shell)
         {
             watch.On(browser);
             await Material.AnswerAsync(browser, documents: [Array.Empty<object>()], topics:
-                [new[] { new { id = Material.TopicId, learningGoalId = Guid.Empty, name = PlainText.All, documentId = Material.DocumentId, position = 0, subtopics = Array.Empty<object>() } }]);
+                [new[] { new { id = Material.TopicId, learningGoalId = Material.GoalId, name = PlainText.All, documentId = Material.DocumentId, position = 0, subtopics = Array.Empty<object>() } }]);
             await browser.RouteAsync("**/api/assessment/attempts", route => PlainText.FulfillAsync(route, new
             {
                 id = AttemptId,
@@ -98,7 +98,7 @@ public sealed class PlainTextPageTests(WebShell shell)
         {
             watch.On(browser);
             await Material.AnswerAsync(browser, documents: [Array.Empty<object>()], topics:
-                [new[] { new { id = Material.TopicId, learningGoalId = Guid.Empty, name = "Säuren", documentId = Material.DocumentId, position = 0, subtopics = Array.Empty<object>() } }]);
+                [new[] { new { id = Material.TopicId, learningGoalId = Material.GoalId, name = "Säuren", documentId = Material.DocumentId, position = 0, subtopics = Array.Empty<object>() } }]);
             await browser.RouteAsync("**/api/assessment/attempts", route => PlainText.FulfillAsync(route, new
             {
                 id = AttemptId,

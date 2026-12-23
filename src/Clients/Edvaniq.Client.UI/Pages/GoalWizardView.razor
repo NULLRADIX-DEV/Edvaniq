@@ -68,12 +68,7 @@
     }
 </div>
 
-@if (saved is not null && notFirst)
-{
-    @* Content still files material under the first goal, later goals skip this step *@
-    <StateActions Href="lernziele" LinkText="@FeedbackTexts.Goal.ToGoals" ActionText="@TopicsRetryText" OnAction="AddTopicsAsync" />
-}
-else if (saved is not null)
+@if (saved is not null)
 {
     <section class="goal-step" aria-labelledby="goal-step-heading">
         <h2 id="goal-step-heading" tabindex="-1" @ref="stepHeading">@FeedbackTexts.Goal.MaterialStep</h2>
@@ -82,10 +77,10 @@ else if (saved is not null)
         @* Skip goes first, the keyboard shouldn't have to cross the whole material *@
         <StateActions Href="@GoalList.MaterialLaterHref" LinkText="@FeedbackTexts.Goal.MaterialSkip" ActionText="@TopicsRetryText"
                       OnAction="AddTopicsAsync">
-            <a href="themen">@FeedbackTexts.Goal.ToTopics</a>
+            <a href="@Topics.LinkTo(saved.Id)">@FeedbackTexts.Goal.ToTopics</a>
         </StateActions>
 
-        <MaterialView />
+        <MaterialView FixedGoal="saved.Id" />
     </section>
 }
 else
@@ -580,11 +575,7 @@ else
                 saved = outcome.Value;
                 signedOut = false;
                 notFirst = !outcome.Value!.InPlan;
-                if (!notFirst)
-                {
-                    focusNext = "heading";
-                }
-
+                focusNext = "heading";
                 break;
             case CallResult.SignedOut:
                 signedOut = true;

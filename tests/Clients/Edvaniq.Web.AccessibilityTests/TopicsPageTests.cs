@@ -18,7 +18,7 @@ public sealed class TopicsPageTests(WebShell shell)
             Material.AnswerAsync(browser, documents: [Array.Empty<object>(), new[] { Material.Document("Ready") }], topics: [Array.Empty<object>(), Material.Topics]));
         var text = page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true });
         var send = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Themen erkennen" });
-        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Du hast noch keinen Text eingefügt.");
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Zu diesem Lernziel gibt es noch kein Material.");
 
         await AssertLargeEnoughAsync(text);
         await AssertLargeEnoughAsync(send);
@@ -52,7 +52,7 @@ public sealed class TopicsPageTests(WebShell shell)
             };
         });
         var confirmation = Material.Confirmation(page.Page);
-        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Du hast noch keinen Text eingefügt.");
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Zu diesem Lernziel gibt es noch kein Material.");
         await AssertLargeEnoughAsync(page.Page.Locator("label[for=material-confirm]"));
 
         await page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true }).FillAsync("Die Photosynthese wandelt Lichtenergie in chemische Energie um.");
@@ -81,7 +81,7 @@ public sealed class TopicsPageTests(WebShell shell)
     {
         await using var page = await shell.OpenSignedInAsync("/themen", width, prepare: browser =>
             Material.AnswerAsync(browser, documents: [Array.Empty<object>()], topics: [Array.Empty<object>()]));
-        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Du hast noch keinen Text eingefügt.");
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Zu diesem Lernziel gibt es noch kein Material.");
 
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen without a document at {width} px");
@@ -184,7 +184,7 @@ public sealed class TopicsPageTests(WebShell shell)
                 : route.FallbackAsync());
         });
         var text = page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true });
-        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Du hast noch keinen Text eingefügt.");
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Zu diesem Lernziel gibt es noch kein Material.");
 
         await Material.ConfirmAsync(page.Page);
         await text.FillAsync("Die Photosynthese wandelt Lichtenergie in chemische Energie um.");

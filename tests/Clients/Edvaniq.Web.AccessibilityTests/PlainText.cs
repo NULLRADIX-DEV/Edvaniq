@@ -17,7 +17,7 @@ internal static class PlainText
         new
         {
             id = Material.TopicId,
-            learningGoalId = Guid.Empty,
+            learningGoalId = Material.GoalId,
             name = All,
             documentId = Material.DocumentId,
             position = 0,

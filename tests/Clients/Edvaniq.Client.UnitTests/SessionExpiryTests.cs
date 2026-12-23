@@ -34,6 +34,7 @@ public sealed class SessionExpiryTests : BunitContext
 
     public SessionExpiryTests()
     {
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(watch);
         Services.AddSingleton(drafts);
         Services.AddSingleton<IWebSession>(session);

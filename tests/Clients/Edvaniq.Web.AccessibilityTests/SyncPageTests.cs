@@ -17,7 +17,7 @@ public sealed class SyncPageTests(WebShell shell)
         var server = new SharedServer();
         await using var first = await shell.OpenSignedInAsync("/themen", WebShell.PhoneWidth, server.AnswerAsync);
         await using var second = await shell.OpenSignedInAsync("/themen", WebShell.DesktopWidth, server.AnswerAsync);
-        await Assertions.Expect(second.Page.Locator(".material-status")).ToContainTextAsync("Du hast noch keinen Text eingefügt.");
+        await Assertions.Expect(second.Page.Locator(".material-status")).ToContainTextAsync("Zu diesem Lernziel gibt es noch kein Material.");
         await second.Page.GetByLabel("Titel").FillAsync(Typed);
         await second.Page.EvaluateAsync("() => window.notReloaded = true");
 

@@ -45,12 +45,13 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     public Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default) =>
         CallAsync(token => http.GetAsync(TopicsPath, token), MaterialJson.Default.IReadOnlyListTopicInfo, cancellationToken);
 
-    public Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, CancellationToken cancellationToken = default) =>
+    public Task<CallOutcome<DocumentInfo>> PasteAsync(
+        string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default) =>
         CallAsync(
-            token => http.PostAsync(DocumentsPath, JsonContent.Create(new PastedText(title, text, MaterialConfirmationValues.Version), Relaxed.PastedText), token),
+            token => http.PostAsync(DocumentsPath, JsonContent.Create(new PastedText(title, text, MaterialConfirmationValues.Version, learningGoalId), Relaxed.PastedText), token),
             MaterialJson.Default.DocumentInfo,
             cancellationToken,
-            titledConflict: true);
+            titledRefusal: true);
 
     public Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default) =>
         CallAsync(token => http.PostAsync($"{DocumentsPath}/{documentId}/retry", content: null, token), MaterialJson.Default.DocumentInfo, cancellationToken);
@@ -58,25 +59,27 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     // The file streams up as it is read, as multipart under the name "file". Content judges it by its bytes. A file too
     // large comes back as TooLarge without a message, the page words it. The confirmation goes in the query, Content
     // checks it before it reads a byte; a missing one comes back as 422 with its message, Rejected like a 400.
-    public Task<CallOutcome<DocumentInfo>> UploadAsync(string fileName, Stream content, CancellationToken cancellationToken = default) =>
+    public Task<CallOutcome<DocumentInfo>> UploadAsync(
+        string fileName, Stream content, Guid? learningGoalId = null, CancellationToken cancellationToken = default) =>
         CallAsync(
             async token =>
             {
                 using var form = new MultipartFormDataContent();
                 form.Add(new StreamContent(content), "file", fileName);
-                return await (files ?? http).PostAsync($"{FilesPath}?confirmation={MaterialConfirmationValues.Version}", form, token);
+                var goal = learningGoalId is { } id ? $"&learningGoalId={id}" : "";
+                return await (files ?? http).PostAsync($"{FilesPath}?confirmation={MaterialConfirmationValues.Version}{goal}", form, token);
             },
             MaterialJson.Default.DocumentInfo,
             cancellationToken,
             tooLarge: [],
-            titledConflict: true);
+            titledRefusal: true);
 
     private static Task<CallOutcome<T>> CallAsync<T>(
         Func<CancellationToken, Task<HttpResponseMessage>> send,
         JsonTypeInfo<T> answer,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? tooLarge = null,
-        bool titledConflict = false) =>
+        bool titledRefusal = false) =>
         HostCall.GuardAsync(
             async () =>
             {
@@ -89,10 +92,10 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
                         // Content puts the sentence for the user into the 429 problem's title (#303/#305): why, and
                         // when it goes on. Without one that passes ProblemTitle the page words it itself.
                         return await LimitAnswer.ReadAsync<T>(response, cancellationToken);
-                    case HttpStatusCode.Conflict when titledConflict:
-                        // A new document that doesn't fit, a learning goal with 10 documents already (#277).
-                        return await ProblemTitle.ReadAsync(response, cancellationToken) is { } conflict
-                            ? new CallOutcome<T>(CallResult.Rejected, Messages: [conflict])
+                    case HttpStatusCode.Conflict or HttpStatusCode.NotFound when titledRefusal:
+                        // A new document that doesn't fit, a learning goal that is full (#277) or gone (#532).
+                        return await ProblemTitle.ReadAsync(response, cancellationToken) is { } refusal
+                            ? new CallOutcome<T>(CallResult.Rejected, Messages: [refusal])
                             : CallOutcome<T>.Failed();
                     case HttpStatusCode.RequestEntityTooLarge:
                         return new CallOutcome<T>(CallResult.TooLarge, Messages: tooLarge ?? [TextTooLong]);
@@ -139,7 +142,11 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     }
 }
 
-internal sealed record PastedText(string? Title, string Text, string Confirmation);
+internal sealed record PastedText(
+    string? Title,
+    string Text,
+    string Confirmation,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LearningGoalId);
 
 internal sealed record ValidationProblem(Dictionary<string, string[]?>? Errors, string? TraceId);
 

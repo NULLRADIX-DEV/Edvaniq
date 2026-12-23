@@ -12,6 +12,8 @@ internal sealed class FakeLearningGoals : ILearningGoals
 
     public int ListCalls { get; private set; }
 
+    public bool HasLists => lists.Count > 0;
+
     // A user who already has a goal, the plan follows it.
     public static FakeLearningGoals WithOne() => new FakeLearningGoals().List(new LearningGoalInfo(
         Guid.NewGuid(), LearningGoalValues.FreeLearning, "Biologie", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: true));

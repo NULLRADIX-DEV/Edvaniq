@@ -150,6 +150,7 @@ public sealed partial class NetworkLossTests : BunitContext
         Services.AddSingleton<IBackendStatus>(new FakeBackendStatus(false));
         Services.AddSingleton<IPing>(new FakePing(PingOutcome.Failed(TraceId)));
         Services.AddSingleton<IQuiz>(new FakeQuiz().Ask(Question).Answer(CallOutcome<GradedAnswer>.Failed(TraceId)));
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial()
             .Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Failed(TraceId))
             .Paste(CallOutcome<DocumentInfo>.Failed(TraceId)));
@@ -235,6 +236,7 @@ public sealed partial class NetworkLossTests : BunitContext
     private IRenderedComponent<Practice> RenderQuiz(FakeQuiz quiz)
     {
         Services.AddSingleton<IQuiz>(quiz);
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(new TopicInfo(Topic, "Photosynthese", [])));
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<Practice>(parameters => parameters.Add(p => p.TopicId, Topic));

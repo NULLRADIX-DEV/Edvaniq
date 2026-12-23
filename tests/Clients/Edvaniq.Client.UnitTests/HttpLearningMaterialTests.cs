@@ -97,7 +97,7 @@ public sealed class HttpLearningMaterialTests
         var bodies = new List<string>();
         var material = Material(requests, bodies, Created(DocumentJson));
 
-        var outcome = await material.PasteAsync("Skript", "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync("Skript", "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         var request = Assert.Single(requests);
         Assert.Equal(HttpMethod.Post, request.Method);
@@ -105,6 +105,38 @@ public sealed class HttpLearningMaterialTests
         Assert.Equal("""{"title":"Skript","text":"Text","confirmation":"material-1"}""", Assert.Single(bodies));
         Assert.Equal(CallResult.Ok, outcome.Result);
         Assert.Equal(Guid.Parse(DocumentId), outcome.Value!.Id);
+    }
+
+    // #532: text and file go into the goal the page names.
+    [Fact]
+    public async Task PasteAndUpload_NameTheGoal()
+    {
+        var goal = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
+        var requests = new List<HttpRequestMessage>();
+        var bodies = new List<string>();
+        var material = Material(requests, bodies, Created(DocumentJson), Created(DocumentJson));
+
+        await material.PasteAsync("Skript", "Text", goal, TestContext.Current.CancellationToken);
+        using var file = new MemoryStream([1, 2, 3]);
+        await material.UploadAsync("Skript.pdf", file, goal, TestContext.Current.CancellationToken);
+
+        Assert.Equal($$"""{"title":"Skript","text":"Text","confirmation":"material-1","learningGoalId":"{{goal}}"}""", bodies[0]);
+        Assert.Equal(new Uri($"https://edvaniq.test/api/content/documents/files?confirmation=material-1&learningGoalId={goal}"), requests[1].RequestUri);
+    }
+
+    [Fact]
+    public async Task Documents_SayTheirGoal_AndOldOnesNone()
+    {
+        const string goal = "5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50";
+        const string document = $$"""{"id":"{{DocumentId}}","title":"Skript","status":"Ready","createdAt":"2026-11-11T09:00:00Z" """;
+        var material = Material(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""[{{document}},"learningGoalId":"{{goal}}"},{{document}},"learningGoalId":null}]""", Encoding.UTF8, "application/json"),
+        });
+
+        var outcome = await material.ListDocumentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([Guid.Parse(goal), null], outcome.Value!.Select(item => item.LearningGoalId));
     }
 
     // 200.000 characters have to get through the proxies' limit of a megabyte: an umlaut stays two bytes, not the six of
@@ -115,7 +147,7 @@ public sealed class HttpLearningMaterialTests
         var bodies = new List<string>();
         var material = Material([], bodies, Created(DocumentJson));
 
-        await material.PasteAsync(null, "Grüße \"Ä\"\n", TestContext.Current.CancellationToken);
+        await material.PasteAsync(null, "Grüße \"Ä\"\n", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"title":null,"text":"Grüße \"Ä\"\n","confirmation":"material-1"}""", Assert.Single(bodies));
     }
@@ -128,7 +160,7 @@ public sealed class HttpLearningMaterialTests
         var material = Material(requests, Created(DocumentJson));
 
         using var file = new MemoryStream([1, 2, 3]);
-        var outcome = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+        var outcome = await material.UploadAsync("Skript.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
 
         var request = Assert.Single(requests);
         Assert.Equal(HttpMethod.Post, request.Method);
@@ -151,7 +183,7 @@ public sealed class HttpLearningMaterialTests
             }));
 
         using var file = new MemoryStream([1, 2, 3]);
-        var outcome = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+        var outcome = await material.UploadAsync("Skript.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Ok, outcome.Result);
         Assert.Equal(new Uri("https://edvaniq.test/api/content/documents/files?confirmation=material-1"), Assert.Single(uploads).RequestUri);
@@ -170,9 +202,9 @@ public sealed class HttpLearningMaterialTests
                 {"status":422,"errors":{"confirmation":["{{MaterialConfirmationValues.Missing}}"]},"traceId":"{{TraceId}}"}
                 """));
 
-        var paste = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var paste = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
         using var file = new MemoryStream([1, 2, 3]);
-        var upload = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+        var upload = await material.UploadAsync("Skript.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([CallResult.Rejected, CallResult.Rejected], [paste.Result, upload.Result]);
         Assert.Equal([MaterialConfirmationValues.Missing], paste.Messages);
@@ -185,7 +217,7 @@ public sealed class HttpLearningMaterialTests
         var bodies = new List<string>();
         var material = Material([], bodies, Created(DocumentJson));
 
-        await material.PasteAsync(null, new string('ü', HttpLearningMaterial.TextMaxLength), TestContext.Current.CancellationToken);
+        await material.PasteAsync(null, new string('ü', HttpLearningMaterial.TextMaxLength), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(Encoding.UTF8.GetByteCount(Assert.Single(bodies)) < 1_000_000);
     }
@@ -199,7 +231,7 @@ public sealed class HttpLearningMaterialTests
              "errors":{"Text":["Der Text ist leer."],"Title":["Der Titel ist zu lang."]},"traceId":"{{TraceId}}"}
             """));
 
-        var outcome = await material.PasteAsync(null, " ", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, " ", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Rejected, outcome.Result);
         Assert.Equal(["Der Text ist leer.", "Der Titel ist zu lang."], outcome.Messages);
@@ -213,7 +245,7 @@ public sealed class HttpLearningMaterialTests
     {
         var material = Material(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body, Encoding.UTF8, type) });
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
@@ -224,7 +256,7 @@ public sealed class HttpLearningMaterialTests
     {
         var material = Material(Problem(HttpStatusCode.ServiceUnavailable, $$"""{"status":503,"traceId":"{{TraceId}}"}"""));
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal((CallResult.Failed, TraceId), (outcome.Result, outcome.TraceId));
     }
@@ -238,7 +270,7 @@ public sealed class HttpLearningMaterialTests
             Content = new StringContent("<html>413</html>", Encoding.UTF8, "text/html"),
         });
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.TooLarge, outcome.Result);
         Assert.Equal([HttpLearningMaterial.TextTooLong], outcome.Messages);
@@ -251,7 +283,7 @@ public sealed class HttpLearningMaterialTests
         const string sentence = "Das KI-Kontingent für diesen Monat ist aufgebraucht. Versuch es im nächsten Monat noch einmal.";
         var material = Material(Problem(HttpStatusCode.TooManyRequests, $$"""{"title":"{{sentence}}","status":429,"traceId":"{{TraceId}}"}"""));
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Limited, outcome.Result);
         Assert.Equal([sentence], outcome.Messages);
@@ -266,7 +298,7 @@ public sealed class HttpLearningMaterialTests
             Problem(HttpStatusCode.TooManyRequests, """{"title":"Satz.","status":429}"""));
 
         using var file = new MemoryStream([1, 2, 3]);
-        var upload = await material.UploadAsync("a.pdf", file, TestContext.Current.CancellationToken);
+        var upload = await material.UploadAsync("a.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
         var retry = await material.RetryAsync(Guid.Parse(DocumentId), TestContext.Current.CancellationToken);
 
         Assert.Equal([CallResult.Limited, CallResult.Limited], [upload.Result, retry.Result]);
@@ -291,7 +323,7 @@ public sealed class HttpLearningMaterialTests
     {
         var material = Material(new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent(body, Encoding.UTF8, type) });
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Limited, outcome.Result);
         Assert.Empty(outcome.Messages!);
@@ -306,8 +338,8 @@ public sealed class HttpLearningMaterialTests
             Problem(HttpStatusCode.TooManyRequests, $$"""{"title":"{{longest}}"}"""),
             Problem(HttpStatusCode.TooManyRequests, $$"""{"title":"{{longest}}a"}"""));
 
-        var fits = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
-        var tooLong = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var fits = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
+        var tooLong = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([longest], fits.Messages);
         Assert.Equal((CallResult.Limited, 0), (tooLong.Result, tooLong.Messages!.Count));
@@ -323,14 +355,34 @@ public sealed class HttpLearningMaterialTests
             Problem(HttpStatusCode.Conflict, $$"""{"title":"{{sentence}}","status":409,"traceId":"{{TraceId}}"}"""),
             Problem(HttpStatusCode.Conflict, $$"""{"title":"{{sentence}}","status":409,"traceId":"{{TraceId}}"}"""));
 
-        var paste = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var paste = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
         using var file = new MemoryStream([1, 2, 3]);
-        var upload = await material.UploadAsync("Skript.pdf", file, TestContext.Current.CancellationToken);
+        var upload = await material.UploadAsync("Skript.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([CallResult.Rejected, CallResult.Rejected], [paste.Result, upload.Result]);
         Assert.Equal([sentence], paste.Messages);
         Assert.Equal([sentence], upload.Messages);
         Assert.Null(paste.TraceId);
+    }
+
+    // #532: a goal that is gone answers 404 with a sentence the user can act on.
+    [Fact]
+    public async Task GoalGone_OnPasteAndUpload_IsRejectedWithContentsSentence()
+    {
+        const string sentence = "Dieses Lernziel gibt es nicht. Wähle eines deiner Lernziele aus.";
+        var material = Material(
+            Problem(HttpStatusCode.NotFound, $$"""{"title":"{{sentence}}","status":404}"""),
+            Problem(HttpStatusCode.NotFound, $$"""{"title":"{{sentence}}","status":404}"""),
+            Problem(HttpStatusCode.NotFound, """{"title":"Not Found","status":404}"""));
+
+        var paste = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
+        using var file = new MemoryStream([1, 2, 3]);
+        var upload = await material.UploadAsync("Skript.pdf", file, cancellationToken: TestContext.Current.CancellationToken);
+        var plain = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal([CallResult.Rejected, CallResult.Rejected, CallResult.Failed], [paste.Result, upload.Result, plain.Result]);
+        Assert.Equal([sentence], paste.Messages);
+        Assert.Equal([sentence], upload.Messages);
     }
 
     // Same checks as for a 429: without a sentence that passes them there is nothing to show.
@@ -343,7 +395,7 @@ public sealed class HttpLearningMaterialTests
     {
         var material = Material(new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent(body, Encoding.UTF8, type) });
 
-        var outcome = await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken);
+        var outcome = await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
@@ -401,7 +453,7 @@ public sealed class HttpLearningMaterialTests
     {
         var material = new HttpLearningMaterial(Client((_, _) => throw new HttpRequestException("Connection refused")));
 
-        Assert.Equal(CallResult.Failed, (await material.PasteAsync(null, "Text", TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(CallResult.Failed, (await material.PasteAsync(null, "Text", cancellationToken: TestContext.Current.CancellationToken)).Result);
     }
 
     [Fact]
