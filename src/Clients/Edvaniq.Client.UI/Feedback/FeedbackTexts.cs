@@ -45,6 +45,37 @@ public static class FeedbackTexts
         public const string RevealedHint = "Schau dir die Erklärung in Ruhe an, so bleibt sie hängen.";
     }
 
+    // Keeping a question as a flashcard, below its solution
+    public static class SaveCard
+    {
+        public const string Button = "Als Karte speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Saved = "Als Karte gespeichert";
+
+        public const string Done = "Die Frage ist jetzt eine Karte. Du findest sie unter „Karten“.";
+
+        public const string AlreadySaved = "Zu dieser Frage hast du schon eine Karte.";
+
+        public const string NotThrough = "Die Karte wurde nicht gespeichert.";
+
+        public const string Flagged = "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.";
+
+        public const string TooLong = "Diese Frage ist zu lang für eine Karte.";
+
+        public const string Refused = "Diese Frage lässt sich nicht als Karte speichern.";
+
+        public const string SignedOut = "Die Karte ist nicht gespeichert, weil deine Anmeldung abgelaufen ist.";
+
+        public static string RefusalOf(CardRefusal? refusal) => refusal switch
+        {
+            CardRefusal.Flagged => Flagged,
+            CardRefusal.TooLong => TooLong,
+            _ => Refused,
+        };
+    }
+
     // Label, hint and source at every question and summary (#351).
     public static class Sources
     {

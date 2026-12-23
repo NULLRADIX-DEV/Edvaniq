@@ -465,6 +465,8 @@ Je Nutzer und Frage gibt es höchstens eine Karte, dafür sorgt ein eindeutiger 
 
 Assessment merkt sich beim Abholen, dass die Frage gespeichert ist. Scheitert Flashcards erst danach, gilt sie dort als gespeichert, obwohl es noch keine Karte gibt. Ein neuer Versuch legt sie an.
 
+In der App steht dafür „Als Karte speichern“ unter der Lösung, beim Üben, im Quiz, bei den Checkfragen und in der Session (`SaveAsCard`). Der Knopf erscheint nur, wenn die Antwort nicht richtig war oder der Nutzer sich die Lösung anzeigen ließ. Ob es die Karte schon gab, sagt der Client nach `alreadySaved`, warum es nicht ging, nach `code`. Geht der Nutzer zur nächsten Frage, bevor die Antwort da ist, läuft das Speichern weiter.
+
 Mit `DocumentDeleted` geht eine solche Karte wie eine erzeugte samt Verlauf. Wird das Dokument gelöscht, während die Karte entsteht, bleibt keine übrig. Kennt Flashcards das Thema nicht oder ist es ausgeblendet, pausiert die Karte.
 
 ## Karten und Themen
