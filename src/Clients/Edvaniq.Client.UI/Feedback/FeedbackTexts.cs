@@ -1172,7 +1172,7 @@ public static class FeedbackTexts
         [
             "dein Konto mit E-Mail-Adresse, Spitzname und Geburtsjahr",
             "deine Lernziele und dein Plan",
-            "deine Texte und Dateien mit den Themen, Fragen und Zusammenfassungen daraus",
+            "deine Texte und Dateien mit den Themen, Fragen, Karteikarten und Zusammenfassungen daraus",
             "deine Antworten und dein Lernstand",
         ];
 
