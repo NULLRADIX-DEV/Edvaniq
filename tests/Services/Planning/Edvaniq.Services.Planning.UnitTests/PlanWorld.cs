@@ -56,13 +56,21 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public SessionReviews Reviews() => new(this, this, NullLogger<SessionReviews>.Instance);
 
-    public Guid AddGoal(string name, DateOnly? exam = null)
+    public Guid AddGoal(string name, DateOnly? exam = null, Guid? id = null)
     {
         var fields = new LearningGoalFields(
             exam is null ? LearningGoalKind.FreeLearning : LearningGoalKind.ExamPreparation, name, null, exam, null, LearningGoalFields.DefaultOutputLanguage, null);
-        var goal = LearningGoal.Create(Guid.NewGuid(), Owner, fields, Now);
+        var goal = LearningGoal.Create(id ?? Guid.NewGuid(), Owner, fields, Now);
         Goals.Add(goal);
         return goal.Id;
+    }
+
+    public void Complete(Guid goal)
+    {
+        if (!Goals.Single(entry => entry.Id == goal).Complete(Now))
+        {
+            throw new InvalidOperationException("The exam of this goal is not over.");
+        }
     }
 
     public Guid AddTopic(Guid goal, int mastery = 20, TopicState state = TopicState.Building, bool ready = true)

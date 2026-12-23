@@ -638,6 +638,20 @@ Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID ab (`LearningGoa
 
 Ein neuer Prüfungstermin darf nicht in der Vergangenheit liegen. Ist die Prüfung schon vorbei, darf der Termin aber stehen bleiben, sonst ließe sich nicht einmal mehr der Name ändern.
 
+### Nach dem Prüfungstermin
+
+Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder mit einem neuen Termin weiterlernen. Jedes Lernziel nennt dafür in `status`, wie es steht. Planning rechnet das bei jeder Abfrage aus.
+
+| `status` | Bedeutung |
+|---|---|
+| `active` | Die Prüfung liegt vor dem Nutzer, oder es gibt keinen Termin. |
+| `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
+| `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
+
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben, und eine laufende Session geht normal zu Ende.
+
+Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch bei einem schon beendeten Lernziel. Ohne Termin geht es ebenso. Planning merkt sich nämlich nicht nur, dass ein Lernziel beendet ist, sondern für welchen Termin (`CompletedExamDate`). Jeder andere Termin öffnet es wieder, und ist auch der vorbei, muss der Nutzer neu entscheiden.
+
 ### Beim Einfügen eines Textes
 
 Die Oberfläche nennt beim Einfügen und Hochladen das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
@@ -730,7 +744,7 @@ Ist der Plan ganz leer, nennt `emptyReason` den Grund. Treffen mehrere zu, gilt 
 
 Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, sind es weniger als 5 Minuten, bleiben sie frei. Eine Wiederholung wird nie gekürzt. Ein erledigter Block ersetzt genau einen Block seines Themas. Plant der Tag für ein Thema zwei Blöcke, bleibt der zweite offen. Liegen erledigte und begonnene Blöcke allein schon über dem Budget, etwa weil der Nutzer es gesenkt hat, kommt nichts dazu.
 
-Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
+Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlen beendete Lernziele und das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 

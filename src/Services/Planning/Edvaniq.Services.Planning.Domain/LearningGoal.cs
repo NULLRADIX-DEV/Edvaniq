@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using Edvaniq.BuildingBlocks.Domain;
+using Edvaniq.SharedKernel;
 
 namespace Edvaniq.Services.Planning.Domain;
 
@@ -42,6 +43,11 @@ public sealed class LearningGoal : IOwnedByUser
     // UTC, the last change by the user (#516), null until there was one. The replanning with a notice (#380, #524) goes by
     // it: a plan worked out before this time was made with other inputs.
     public DateTime? UpdatedAt { get; private set; }
+
+    // The exam date the user ended the goal for. Any other date opens it again.
+    public DateOnly? CompletedExamDate { get; private set; }
+
+    public bool IsCompleted => ExamDate is not null && CompletedExamDate == ExamDate;
 
     // An edit names the state it started from by this time (#517).
     public DateTime ChangedAt => UpdatedAt ?? CreatedAt;
@@ -84,8 +90,25 @@ public sealed class LearningGoal : IOwnedByUser
         OutputLanguage = fields.OutputLanguage;
         Goal = fields.Goal;
 
-        // Whole microseconds, as the database keeps them, so the answer and a later read say the same.
-        UpdatedAt = updatedAt.AddTicks(-(updatedAt.Ticks % 10));
+        UpdatedAt = AsStored(updatedAt);
+    }
+
+    // On the exam day itself nothing needs a decision yet
+    public LearningGoalStatus StatusAt(DateTime utcNow) =>
+        IsCompleted ? LearningGoalStatus.Completed
+        : ExamDate < StudyDay.Of(utcNow) ? LearningGoalStatus.NeedsDecision
+        : LearningGoalStatus.Active;
+
+    // False while there is no exam behind the user. Doing it again changes nothing.
+    public bool Complete(DateTime utcNow)
+    {
+        if (StatusAt(utcNow) == LearningGoalStatus.NeedsDecision)
+        {
+            CompletedExamDate = ExamDate;
+            UpdatedAt = AsStored(utcNow);
+        }
+
+        return IsCompleted;
     }
 
     // A name-based UUID (RFC 9562, version 8) from the user id, so two requests at once insert the same key and only one
@@ -100,4 +123,7 @@ public sealed class LearningGoal : IOwnedByUser
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
         return new Guid(bytes, bigEndian: true);
     }
+
+    // Whole microseconds, as the database keeps them
+    private static DateTime AsStored(DateTime time) => time.AddTicks(-(time.Ticks % 10));
 }
