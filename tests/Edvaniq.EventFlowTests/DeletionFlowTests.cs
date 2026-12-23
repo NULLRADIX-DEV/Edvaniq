@@ -57,6 +57,9 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
             Timeout);
         var deletedSummary = await SummaryAsync(token, deleted);
         var keptSummary = await SummaryAsync(token, kept);
+        var deletedTopics = TopicsOf(deleted);
+        await AnswerAsync(token, alice, deletedTopics);
+        await AnswerAsync(token, alice, keptTopics);
 
         using (var client = ContentClient(token))
         {
@@ -80,6 +83,10 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
                 () => Task.FromResult(receiver.KnownTopics(alice).Count == keptTopics.Count),
                 $"{receiver} still knows topics of the deleted document.");
         }
+
+        // #543: the learning state goes with its topic
+        Assert.Equal(0, RecordsOf(alice, deletedTopics));
+        Assert.Equal(1, RecordsOf(alice, keptTopics));
     }
 
     public void Dispose() => ai.Dispose();
@@ -131,6 +138,28 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         Assert.Equal(Edvaniq.Services.Content.Domain.SummaryStatus.Ready, summary.Status);
         return summary.Id;
     }
+
+    // One graded answer, on the first topic that has a question
+    private async Task AnswerAsync(string token, string user, List<Guid> topics)
+    {
+        var topic = services.QueryAssessment(db => db.Questions.IgnoreQueryFilters()
+            .Where(question => question.OwnerId == user && question.TopicId != null && topics.Contains(question.TopicId.Value))
+            .Select(question => question.TopicId)
+            .First());
+        using var client = services.Assessment.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var asked = await client.PostAsJsonAsync("/attempts", new { topicId = topic }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, asked.StatusCode);
+        var attempt = (await asked.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("id").GetGuid();
+        using var graded = await client.PostAsJsonAsync(
+            $"/attempts/{attempt}/answer", new { showSolution = true, responseTimeMs = 5000 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
+        await WaitForAsync(() => Task.FromResult(RecordsOf(user, topics) == 1), "LearningEngine has no learning record of the answer.");
+    }
+
+    private int RecordsOf(string user, List<Guid> topics) =>
+        services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters()
+            .Count(record => record.OwnerId == user && topics.Contains(record.TopicId)));
 
     private HttpClient ContentClient(string token)
     {

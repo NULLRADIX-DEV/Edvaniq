@@ -57,6 +57,20 @@ public sealed class SessionCompletedHandlerTests
         Assert.Equal(fresh, Assert.Single(introductions.Added).TopicId);
     }
 
+    [Fact]
+    public async Task DeletedTopic_IsLeftOut_TheOthersAreIntroduced()
+    {
+        var (deleted, kept) = (Guid.NewGuid(), Guid.NewGuid());
+        var introductions = new FakeIntroductions();
+
+        await Handler(introductions, [kept], deleted).HandleAsync(
+            new SessionCompleted("alice", Guid.NewGuid(), EndedAt, true, [deleted, kept]), TestContext.Current.CancellationToken);
+
+        Assert.Equal(kept, Assert.Single(introductions.Added).TopicId);
+        var skipped = Assert.Single(logs.Entries, entry => entry.EventName == "DeletedTopicSkipped");
+        Assert.Contains(deleted.ToString(), skipped.Message, StringComparison.Ordinal);
+    }
+
     // A broken-off session still names the units finished in it.
     [Fact]
     public async Task BrokenOffSession_StillIntroducesItsTopics()
@@ -116,10 +130,12 @@ public sealed class SessionCompletedHandlerTests
 
     private readonly TestLogs logs = new();
 
-    private SessionCompletedHandler Handler(FakeIntroductions introductions, IReadOnlyCollection<Guid>? knownTopics = null)
+    private SessionCompletedHandler Handler(
+        FakeIntroductions introductions, IReadOnlyCollection<Guid>? knownTopics = null, params Guid[] deletedTopics)
     {
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(logs));
-        return new SessionCompletedHandler(introductions, new FakeKnownTopics(knownTopics ?? []), factory.CreateLogger<SessionCompletedHandler>());
+        return new SessionCompletedHandler(
+            introductions, new FakeKnownTopics(knownTopics ?? []), new FakeDeletedTopics(deletedTopics), factory.CreateLogger<SessionCompletedHandler>());
     }
 
     private sealed class FakeKnownTopics(IReadOnlyCollection<Guid> known) : IKnownTopics

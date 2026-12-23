@@ -7,6 +7,7 @@ public static class FlagUpdates
 {
     public static async Task TakeAsync(
         this IFlaggedItems items,
+        IDeletedTopics deletedTopics,
         string ownerId,
         Guid itemId,
         Guid topicId,
@@ -14,7 +15,19 @@ public static class FlagUpdates
         DateTime? releasedAt,
         CancellationToken cancellationToken)
     {
-        if (await items.FindAsync(ownerId, itemId, cancellationToken) is { } known)
+        var known = await items.FindAsync(ownerId, itemId, cancellationToken);
+        if ((await deletedTopics.DeletedAsync(ownerId, [topicId], cancellationToken)).Count > 0)
+        {
+            var remaining = await deletedTopics.RemainingTopicAsync(ownerId, itemId, cancellationToken) ?? known?.TopicId;
+            if (remaining is null)
+            {
+                return;
+            }
+
+            topicId = remaining.Value;
+        }
+
+        if (known is not null)
         {
             known.Take(topicId, flaggedAt, releasedAt);
             return;

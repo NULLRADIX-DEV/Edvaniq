@@ -93,5 +93,7 @@ public sealed class PrivacyTests : BunitContext
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Lern-Nachweise werden 12 Monate nach der Antwort gelöscht", text);
+        Assert.Contains("Fällt ein Thema weg, weil du sein Material löschst, löscht Edvaniq auch seine Lern-Nachweise und seinen Lernstand.", text);
+        Assert.Contains("Spätestens mit dem Konto wird alles davon gelöscht.", text);
     }
 }
