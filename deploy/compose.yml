@@ -26,11 +26,6 @@ x-app: &app
     start_period: 30s
     start_interval: 2s
 
-x-skeleton: &skeleton
-  <<: *app
-  mem_limit: 128m
-  memswap_limit: 128m
-
 x-messaging-environment: &messaging-environment
   <<: *app-environment
   ConnectionStrings__nats: nats://nats:4222
@@ -312,18 +307,6 @@ services:
     restart: "no"
     healthcheck:
       disable: true
-  tutor-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/tutor-api:sha-${APP_COMMIT:?}
-  gamification-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/gamification-api:sha-${APP_COMMIT:?}
-  analytics-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/analytics-api:sha-${APP_COMMIT:?}
-  notifications-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/notifications-api:sha-${APP_COMMIT:?}
   content-worker:
     <<: *content
     image: ghcr.io/nullradix-dev/edvaniq/content-worker:sha-${APP_COMMIT:?}
@@ -350,11 +333,6 @@ services:
       retries: 3
       start_period: 60s
       start_interval: 2s
-  notifications-worker:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/notifications-worker:sha-${APP_COMMIT:?}
-    healthcheck:
-      disable: true
   gateway:
     <<: *app
     image: ghcr.io/nullradix-dev/edvaniq/gateway:sha-${APP_COMMIT:?}

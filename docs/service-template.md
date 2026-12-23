@@ -99,12 +99,11 @@ Die CI ist grün, einschließlich der Architekturtests und des Abgleichs von App
 
 ## Einen Gerüst-Service ersetzen
 
-Die meisten Services stammen noch aus dem ersten Skelett: fünf Projekte ohne Inhalt, ohne Datenbank und ohne Tests. Planning ist so aus der Vorlage neu entstanden (#125). Identity gehört nicht dazu, es stellt schon die Tokens aus und wird nicht neu erzeugt. Für die übrigen ist der Weg derselbe wie oben, mit vier Unterschieden:
+Ein Gerüst-Service stammt aus dem ersten Skelett: fünf Projekte ohne Inhalt, ohne Datenbank und ohne eigene Tests. Planning ist so aus der Vorlage neu entstanden (#125). Gerüst sind heute noch Analytics, Gamification, Notifications und Tutor. Sie liegen nur als Projekte im Repo und laufen nirgends: kein Prozess und keine Datenbank im AppHost, kein Dienst in `deploy/compose.yml`, keine Route im Gateway und im Web-Host, keine Entities und keine Event-Handler. `SkeletonServicesTests` prüft das in der CI. Für sie ist der Weg derselbe wie oben, mit drei Unterschieden:
 
-1. Vor Schritt 1 die Projekte des Service aus `Edvaniq.slnx` austragen (`dotnet sln Edvaniq.slnx remove …`) und ihre Ordner unter `src/Services/<Name>/` und `tests/Services/<Name>/` ganz löschen, auch `bin/` und `obj/`. Sonst bricht `dotnet new` ab, weil es Dateien überschreiben müsste. Bei Content und Notifications bleibt der Worker stehen, samt seinem Eintrag in der Solution, denn die Vorlage erzeugt keinen.
+1. Vor Schritt 1 die Projekte des Service aus `Edvaniq.slnx` austragen (`dotnet sln Edvaniq.slnx remove …`) und ihre Ordner unter `src/Services/<Name>/` und `tests/Services/<Name>/` ganz löschen, auch `bin/` und `obj/`. Sonst bricht `dotnet new` ab, weil es Dateien überschreiben müsste. Bei Notifications bleibt der Worker stehen, samt seinem Eintrag in der Solution, denn die Vorlage erzeugt keinen.
 2. Schritt 2 entfällt. Die Pfade bleiben gleich, die Verweise anderer Services auf `.Contracts` und die Referenzen in `Edvaniq.ArchitectureTests` stimmen also weiter.
-3. Im AppHost stehen `AddServiceDatabase` und `AddService` schon da, es fehlen nur der Migrationsschritt, `WaitForCompletion` und `WithMessaging(nats)`.
-4. In `deploy/compose.yml` stellst du den vorhandenen Dienst `<name>-api` auf den eigenen Anker um und ergänzt `<name>-migrate` (#126).
+3. Den Namen aus der Liste `SkeletonRule.Services` in `Edvaniq.ArchitectureTests` streichen. Sonst wird `SkeletonServicesTests` rot, sobald der Service im AppHost, in `deploy/compose.yml` oder in einer Route steht.
 
 ## Wenn es nicht klappt
 
