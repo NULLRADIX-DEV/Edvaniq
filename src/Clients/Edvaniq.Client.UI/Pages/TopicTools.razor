@@ -26,17 +26,9 @@
     }
     else
     {
-        <form class="topic-form" @onsubmit="SubmitAsync" @onkeydown="KeyAsync" novalidate>
-            <TextField @ref="field" Id="@FieldId" Label="@(form == Form.Rename ? FeedbackTexts.TopicEditing.NewNameLabel : FeedbackTexts.TopicEditing.SubtopicNameLabel)"
-                       Value="@name" ValueChanged="value => name = value" Error="@fieldError" Required="true" Immediate="true"
-                       AlsoDescribedBy="@NoteId" autocomplete="off" />
-            <FieldNote Id="@NoteId" Text="@FeedbackTexts.PersonalData.Note" />
-            <div class="topic-form-actions">
-                @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
-                <button type="submit" class="button">@(form == Form.Rename ? FeedbackTexts.TopicEditing.Save : FeedbackTexts.TopicEditing.Add)</button>
-                <button type="button" class="button-secondary" @onclick="CloseAsync">@FeedbackTexts.TopicEditing.Cancel</button>
-            </div>
-        </form>
+        <TopicNameForm @ref="field" Id="@FieldId" Label="@(form == Form.Rename ? FeedbackTexts.TopicEditing.NewNameLabel : FeedbackTexts.TopicEditing.SubtopicNameLabel)"
+                       SubmitText="@(form == Form.Rename ? FeedbackTexts.TopicEditing.Save : FeedbackTexts.TopicEditing.Add)"
+                       Value="@name" ValueChanged="value => name = value" Error="@fieldError" OnSubmit="SubmitAsync" OnCancel="Close" />
     }
 
     <div role="status" class="topic-tools-status">
@@ -67,7 +59,7 @@
     private string? problemText;
     private CallProblem? problemTrace;
     private bool saving;
-    private TextField? field;
+    private TopicNameForm? field;
     private ElementReference renameButton;
     private ElementReference subtopicButton;
     private Focus focusNext;
@@ -99,8 +91,6 @@
 
     private string FieldId => $"{(form == Form.Rename ? "rename" : "subtopic")}-{TopicId:N}";
 
-    private string NoteId => $"{FieldId}-note";
-
     private void Open(Form which)
     {
         form = which;
@@ -110,15 +100,12 @@
         focusNext = Focus.Field;
     }
 
-    private Task CloseAsync()
+    private void Close()
     {
         focusNext = form == Form.Subtopic ? Focus.Subtopic : Focus.Rename;
         form = Form.None;
         fieldError = null;
-        return Task.CompletedTask;
     }
-
-    private Task KeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
 
     private async Task SubmitAsync()
     {
@@ -141,7 +128,7 @@
         // Nothing changed, nothing to send.
         if (form == Form.Rename && trimmed == Name)
         {
-            await CloseAsync();
+            Close();
             return;
         }
 

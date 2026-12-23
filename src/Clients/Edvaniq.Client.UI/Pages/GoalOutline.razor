@@ -1,0 +1,23 @@
+@page "/lernziele/{Id:guid}/themengeruest"
+@attribute [Authorize]
+
+<PageTitle>@FeedbackTexts.Outline.Heading – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.Outline.Heading</h1>
+
+@* Only the browser talks to Planning and Content, see GoalWizard. *@
+@if (RendererInfo.IsInteractive)
+{
+    <GoalOutlineView @key="Id" Id="Id" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    public static string PathOf(Guid id) => $"lernziele/{id}/themengeruest";
+}

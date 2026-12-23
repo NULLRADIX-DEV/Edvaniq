@@ -1,0 +1,45 @@
+@* The name of a topic, in the directory and in a topic outline. Escape closes it. *@
+<form class="topic-form" @onsubmit="OnSubmit" @onkeydown="KeyAsync" novalidate>
+    <TextField @ref="field" Id="@Id" Label="@Label" Value="@Value" ValueChanged="ValueChanged" Error="@Error" Required="true"
+               Immediate="true" AlsoDescribedBy="@NoteId" autocomplete="off" />
+    <FieldNote Id="@NoteId" Text="@FeedbackTexts.PersonalData.Note" />
+    <div class="topic-form-actions">
+        @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+        <button type="submit" class="button">@SubmitText</button>
+        <button type="button" class="button-secondary" @onclick="OnCancel">@FeedbackTexts.TopicEditing.Cancel</button>
+    </div>
+</form>
+
+@code {
+    private TextField? field;
+
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string SubmitText { get; set; } = "";
+
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public EventCallback OnSubmit { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private string NoteId => $"{Id}-note";
+
+    public ValueTask FocusAsync() => field?.FocusAsync() ?? ValueTask.CompletedTask;
+
+    private Task KeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? OnCancel.InvokeAsync() : Task.CompletedTask;
+}

@@ -1,0 +1,104 @@
+@using System.Globalization
+@using Fields = Edvaniq.Client.Core.OutlineValues.Fields
+@using Microsoft.JSInterop
+
+@* #562: what the AI makes an outline from. *@
+<form class="outline-form" @onsubmit="SubmitAsync" novalidate>
+    <TextField @ref="subjectField" Id="outline-subject" Label="@FeedbackTexts.Outline.SubjectLabel" Required="true" Immediate="true"
+               Value="@Input.Subject" ValueChanged="value => SetAsync(Fields.Subject, Input with { Subject = value })"
+               Error="@ErrorOf(Fields.Subject)" AlsoDescribedBy="outline-note" autocomplete="off" />
+    <TextField @ref="goalField" Id="outline-goal" Label="@FeedbackTexts.Outline.GoalLabel" Hint="@FeedbackTexts.Outline.GoalHint" Immediate="true"
+               Value="@Input.Goal" ValueChanged="value => SetAsync(Fields.Goal, Input with { Goal = value })"
+               Error="@ErrorOf(Fields.Goal)" AlsoDescribedBy="outline-note" autocomplete="off" />
+    <FieldNote Id="outline-note" Text="@FeedbackTexts.PersonalData.Note" />
+    <TextField @ref="weeksField" Id="outline-weeks" Label="@FeedbackTexts.Outline.WeeksLabel" Required="true" Immediate="true"
+               Value="@Input.Weeks" ValueChanged="value => SetAsync(Fields.Weeks, Input with { Weeks = value })"
+               Error="@ErrorOf(Fields.Weeks)" inputmode="numeric" autocomplete="off" />
+    @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+    <button type="submit" class="button">@(Sending ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Outline.Create)</button>
+</form>
+
+@code {
+    private Dictionary<string, string> errors = [];
+    private IReadOnlyDictionary<string, string>? taken;
+    private string? focusNext;
+    private TextField? subjectField;
+    private TextField? goalField;
+    private TextField? weeksField;
+
+    [Parameter, EditorRequired]
+    public OutlineInput Input { get; set; } = new();
+
+    [Parameter]
+    public EventCallback<OutlineInput> InputChanged { get; set; }
+
+    // What Content said about the fields.
+    [Parameter]
+    public IReadOnlyDictionary<string, string>? Refused { get; set; }
+
+    [Parameter]
+    public bool Sending { get; set; }
+
+    // Only with input that passed the check.
+    [Parameter]
+    public EventCallback OnSubmit { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(taken, Refused))
+        {
+            return;
+        }
+
+        taken = Refused;
+        errors = Refused?.ToDictionary() ?? [];
+        focusNext = FirstError();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var next = focusNext switch
+        {
+            Fields.Subject => subjectField,
+            Fields.Goal => goalField,
+            Fields.Weeks => weeksField,
+            _ => null,
+        };
+        focusNext = null;
+        if (next is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await next.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private string? ErrorOf(string field) => errors.GetValueOrDefault(field);
+
+    private string? FirstError() => Fields.All.FirstOrDefault(errors.ContainsKey);
+
+    private Task SetAsync(string field, OutlineInput changed)
+    {
+        errors.Remove(field);
+        return InputChanged.InvokeAsync(changed);
+    }
+
+    private Task SubmitAsync()
+    {
+        if (Sending)
+        {
+            return Task.CompletedTask;
+        }
+
+        errors = Input.Check().ToDictionary();
+        focusNext = FirstError();
+        return focusNext is null ? OnSubmit.InvokeAsync() : Task.CompletedTask;
+    }
+}

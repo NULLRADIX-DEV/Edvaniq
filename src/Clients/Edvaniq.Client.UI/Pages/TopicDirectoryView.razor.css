@@ -57,3 +57,19 @@
     gap: var(--space-2);
     margin-bottom: var(--space-4);
 }
+
+
+.directory-outline {
+    margin-bottom: var(--space-6);
+    overflow-wrap: anywhere;
+}
+
+.directory-outline p {
+    margin-bottom: 0;
+}
+
+.directory-outline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}

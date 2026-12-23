@@ -105,6 +105,34 @@ public sealed class GoalDirectoryTests : BunitContext
         Assert.Equal("Schleifen", page.Find("button.disclosure[aria-expanded=true]").TextContent.Trim());
     }
 
+    // #562: only for a goal of free learning without material.
+    [Fact]
+    public void GoalWithoutMaterial_OffersAnOutline()
+    {
+        var page = Open($"themen/verzeichnis?lernziel={Chemistry.Id}");
+
+        Assert.Contains(FeedbackTexts.Outline.EntryHint, page.Find(".directory-outline").TextContent);
+        var link = page.Find(".directory-outline a");
+        Assert.Equal(($"lernziele/{Chemistry.Id}/themengeruest", FeedbackTexts.Outline.EntryLink), (link.GetAttribute("href"), link.TextContent));
+
+        page.Find("#directory-goal").Change(Bio.Id.ToString());
+        Assert.Empty(page.FindAll(".directory-outline"));
+        page.Find("#directory-goal").Change("");
+        Assert.Empty(page.FindAll(".directory-outline"));
+    }
+
+    [Fact]
+    public void GoalWithLessons_LeadsToThem()
+    {
+        directory.Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok(
+            [new(Guid.NewGuid(), "Atome", DocumentStatus.Ready, DateTimeOffset.UnixEpoch, Origin: DocumentOrigins.Synthetic, LearningGoalId: Chemistry.Id)]);
+
+        var page = Open($"themen/verzeichnis?lernziel={Chemistry.Id}");
+
+        var link = page.Find(".directory-outline a");
+        Assert.Equal(($"lernziele/{Chemistry.Id}/themengeruest", FeedbackTexts.Outline.LessonsLink), (link.GetAttribute("href"), link.TextContent));
+    }
+
     private IRenderedComponent<TopicDirectory> Open(string address)
     {
         var progress = new FakeLearningProgress();

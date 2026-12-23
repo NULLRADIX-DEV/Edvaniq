@@ -1,0 +1,183 @@
+@using Microsoft.JSInterop
+
+@* One topic or subtopic of a proposal: its name and what the user can do with it. *@
+<div class="outline-entry">
+    @if (Subtopic)
+    {
+        <h4 class="outline-name" tabindex="-1" aria-describedby="@ErrorRef" @ref="heading">@Name</h4>
+    }
+    else
+    {
+        <h3 class="outline-name" tabindex="-1" aria-describedby="@ErrorRef" @ref="heading">@Name</h3>
+    }
+    <InputError Id="@ErrorId" Text="@Error" />
+
+    @if (form == Form.None)
+    {
+        <div class="outline-buttons">
+            <button type="button" class="button-secondary outline-rename" aria-label="@Named(FeedbackTexts.TopicEditing.Rename)"
+                    @ref="renameButton" @onclick="() => Open(Form.Rename)">@FeedbackTexts.TopicEditing.Rename</button>
+            @if (!Subtopic)
+            {
+                <button type="button" class="button-secondary outline-add-subtopic" aria-label="@Named(FeedbackTexts.TopicEditing.AddSubtopic)"
+                        @ref="subtopicButton" @onclick="OpenSubtopicAsync">@FeedbackTexts.TopicEditing.AddSubtopic</button>
+            }
+            <button type="button" class="button-secondary outline-remove" aria-label="@Named(FeedbackTexts.Outline.Remove)"
+                    @onclick="OnRemove">@FeedbackTexts.Outline.Remove</button>
+        </div>
+    }
+    else
+    {
+        <TopicNameForm @ref="field" Id="@FieldId" Label="@(form == Form.Rename ? FeedbackTexts.TopicEditing.NewNameLabel : FeedbackTexts.TopicEditing.SubtopicNameLabel)"
+                       SubmitText="@(form == Form.Rename ? FeedbackTexts.TopicEditing.Save : FeedbackTexts.TopicEditing.Add)"
+                       Value="@typed" ValueChanged="value => typed = value" Error="@fieldError" OnSubmit="SubmitAsync" OnCancel="Close" />
+    }
+</div>
+
+@code {
+    private Form form;
+    private string typed = "";
+    private string? fieldError;
+    private Focus focusNext;
+    private TopicNameForm? field;
+    private ElementReference heading;
+    private ElementReference renameButton;
+    private ElementReference subtopicButton;
+
+    // The key in the draft, for the ids.
+    [Parameter, EditorRequired]
+    public int Key { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter]
+    public bool Subtopic { get; set; }
+
+    // No more subtopics fit, asking for one says so.
+    [Parameter]
+    public bool Full { get; set; }
+
+    // What Content said about this name.
+    [Parameter]
+    public string? Error { get; set; }
+
+    // The name and the key it belongs to, null for a new one. Returns what is wrong with it.
+    [Parameter, EditorRequired]
+    public Func<string, int?, string?> Check { get; set; } = (_, _) => null;
+
+    [Parameter]
+    public EventCallback<string> OnRename { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnAddSubtopic { get; set; }
+
+    [Parameter]
+    public EventCallback OnFull { get; set; }
+
+    [Parameter]
+    public EventCallback OnRemove { get; set; }
+
+    // A name typed but not taken yet.
+    public bool Unsent => form switch
+    {
+        Form.Rename => typed.Trim() != Name,
+        Form.Subtopic => !string.IsNullOrWhiteSpace(typed),
+        _ => false,
+    };
+
+    private string ErrorId => $"outline-{Key}-error";
+
+    private string? ErrorRef => Error is null ? null : ErrorId;
+
+    private string FieldId => $"outline-{(form == Form.Rename ? "rename" : "subtopic")}-{Key}";
+
+    public ValueTask FocusAsync() => heading.FocusAsync();
+
+    public ValueTask FocusFieldAsync() => field?.FocusAsync() ?? ValueTask.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var next = focusNext;
+        focusNext = Focus.None;
+        try
+        {
+            await (next switch
+            {
+                Focus.Field => FocusFieldAsync(),
+                Focus.Rename => renameButton.FocusAsync(),
+                Focus.Subtopic => subtopicButton.FocusAsync(),
+                _ => ValueTask.CompletedTask,
+            });
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // The topic belongs to the label, the same buttons stand at every one.
+    private string Named(string text) => $"{text}: {Name}";
+
+    private Task OpenSubtopicAsync()
+    {
+        if (Full)
+        {
+            return OnFull.InvokeAsync();
+        }
+
+        Open(Form.Subtopic);
+        return Task.CompletedTask;
+    }
+
+    private void Open(Form which)
+    {
+        form = which;
+        typed = which == Form.Rename ? Name : "";
+        fieldError = null;
+        focusNext = Focus.Field;
+    }
+
+    private void Close()
+    {
+        focusNext = form == Form.Subtopic ? Focus.Subtopic : Focus.Rename;
+        form = Form.None;
+        fieldError = null;
+    }
+
+    private Task SubmitAsync()
+    {
+        var name = typed.Trim();
+        var which = form;
+        if (which == Form.Rename && name == Name)
+        {
+            Close();
+            return Task.CompletedTask;
+        }
+
+        fieldError = Check(name, which == Form.Rename ? Key : null);
+        if (fieldError is not null)
+        {
+            focusNext = Focus.Field;
+            return Task.CompletedTask;
+        }
+
+        Close();
+        return which == Form.Rename ? OnRename.InvokeAsync(name) : OnAddSubtopic.InvokeAsync(name);
+    }
+
+    private enum Form
+    {
+        None,
+        Rename,
+        Subtopic,
+    }
+
+    private enum Focus
+    {
+        None,
+        Field,
+        Rename,
+        Subtopic,
+    }
+}
