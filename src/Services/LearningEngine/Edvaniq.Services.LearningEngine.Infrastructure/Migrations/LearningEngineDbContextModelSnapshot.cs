@@ -103,6 +103,29 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.LearningEngine.Domain.FlaggedItem", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("FlaggedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("OwnerId", "ItemId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("FlaggedItems");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.LearningEngine.Domain.KnownTopic", b =>
                 {
                     b.Property<Guid>("TopicId")

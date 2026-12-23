@@ -11,9 +11,8 @@ namespace Edvaniq.Services.LearningEngine.Domain;
 // rule made it.
 public static class Mastery
 {
-    // 3 since #364: the answer carries the topic state (thresholds of TopicStates), and since #363 an introduction
-    // decides which answers count. 4 since #1040: they count from the start of the unit, not its end.
-    public const int RuleVersion = 4;
+    // 4 since #1040, answers count from the unit's start. 5 since #476, those on flagged items don't
+    public const int RuleVersion = 5;
 
     public const double Start = 50;
 

@@ -61,19 +61,17 @@ public static class TopicStates
             : null;
     }
 
-    // Answers on excluded items, the ones the user reported (A84), count for nothing: not for the mastery, the error
-    // rate or the introduction. Nothing passes any yet, the reports come with #476. A record already in the carry
-    // (older than the retention, #365) can't be taken out any more.
-    private static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
+    // Flagged items count for nothing, except for what the carry already holds
+    internal static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
         excludedItemIds is null or { Count: 0 }
             ? records.ToList()
             : records.Where(record => !excludedItemIds.Contains(record.ItemId)).ToList();
 
-    // Before the introduction no answer counts. A carry means there were records, as the first record does.
+    // A carry without a value only held uncounted records, it introduces no more than they did
     private static (bool Introduced, List<LearningRecord> Counted) Counted(
         List<LearningRecord> records, TopicIntroduction? introduction, MasteryCarry? carry) =>
         introduction is null
-            ? (IntroducedByFirstRecord(records).Introduced || carry is not null, records)
+            ? (IntroducedByFirstRecord(records).Introduced || carry?.Value is not null, records)
             : (true, records.Where(introduction.Counts).ToList());
 
     // Transition until the client runs sessions (#396): practice outside a session brings no introduction, so a topic

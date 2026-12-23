@@ -25,6 +25,7 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<LearningEngineDbContext>(DatabaseName);
         builder.Services.AddScoped<ILearningRecords, LearningRecords>();
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
+        builder.Services.AddScoped<IFlaggedItems, FlaggedItems>();
         builder.Services.AddScoped<IMasteries, Masteries>();
         builder.Services.AddScoped<ITopicIntroductions, TopicIntroductions>();
         builder.Services.TryAddSingleton(TimeProvider.System);
@@ -40,6 +41,8 @@ public static class InfrastructureExtensions
         // Outbox, dispatcher and consumers. They only run when a broker is configured (ConnectionStrings:nats).
         builder.Services.AddMessaging<LearningEngineDbContext>(ServiceKey);
         builder.Services.AddIntegrationEventHandler<AnswerRecorded, AnswerRecordedHandler>();
+        builder.Services.AddIntegrationEventHandler<Assessment.Contracts.ItemFlagged, QuestionFlaggedHandler>();
+        builder.Services.AddIntegrationEventHandler<Flashcards.Contracts.ItemFlagged, CardFlaggedHandler>();
         builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();
         builder.Services.AddIntegrationEventHandler<SessionCompleted, SessionCompletedHandler>();
 

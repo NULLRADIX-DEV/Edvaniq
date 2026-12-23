@@ -21,6 +21,8 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
 
     public DbSet<MasteryCarry> MasteryCarries => Set<MasteryCarry>();
 
+    public DbSet<FlaggedItem> FlaggedItems => Set<FlaggedItem>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var record = modelBuilder.Entity<LearningRecord>();
@@ -49,5 +51,7 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         var carry = modelBuilder.Entity<MasteryCarry>();
         carry.HasKey(item => new { item.OwnerId, item.TopicId });
         carry.Property(item => item.Version).IsConcurrencyToken();
+
+        modelBuilder.Entity<FlaggedItem>().HasKey(item => new { item.OwnerId, item.ItemId });
     }
 }

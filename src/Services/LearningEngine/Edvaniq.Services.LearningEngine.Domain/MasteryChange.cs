@@ -9,7 +9,11 @@ public static class MasteryChange
     // Null when the moment lies before the carry's last record (#365): those records are gone, so the topic can't be
     // told apart at that moment any more.
     public static TopicStanding? At(
-        IEnumerable<LearningRecord> records, TopicIntroduction? introduction, DateTime at, MasteryCarry? carry = null)
+        IEnumerable<LearningRecord> records,
+        TopicIntroduction? introduction,
+        DateTime at,
+        MasteryCarry? carry = null,
+        IReadOnlySet<Guid>? excludedItemIds = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         if (carry?.At is { } carried && carried > at)
@@ -18,6 +22,9 @@ public static class MasteryChange
         }
 
         var then = introduction is not null && introduction.IntroducedAt <= at ? introduction : null;
-        return TopicStates.Assess(records.Where(record => record.AnsweredAt <= at), then, at, carry: carry);
+
+        // Both ends leave a flagged item out, whenever it was flagged, or the flag would look like progress
+        return TopicStates.Assess(
+            records.Where(record => record.AnsweredAt <= at), then, at, carry: carry, excludedItemIds: excludedItemIds);
     }
 }

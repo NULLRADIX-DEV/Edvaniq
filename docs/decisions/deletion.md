@@ -12,7 +12,7 @@ Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu
 | Knowledge | Abschnitte, Kernbegriffe und Themen nach der [Regel unten](#themen-und-lernstand) | alle Themen, auch selbst angelegte | alles |
 | Assessment | Fragen des Dokuments mit ihren Versuchen, Quizze weggefallener Themen | alle Fragen, Versuche und Quizze | alles |
 | Flashcards | erzeugte Karten des Dokuments mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
-| LearningEngine | Lern-Nachweise, Übertrag und Einführung weggefallener Themen | dasselbe für alle Themen des Lernziels | alles |
+| LearningEngine | Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen | dasselbe für alle Themen des Lernziels | alles |
 
 Zwei Dinge überleben ein Dokument oder Lernziel in Content. Die verbrauchten Seiten und Generierungen bleiben bis zur Kontolöschung, sonst setzte Löschen und neu Hochladen das Tageslimit zurück. Die KI-Kosten gehen wie immer nach 14 Tagen in Tagessummen ohne Nutzer und Dokument auf. Inhalte stehen in beidem nicht.
 
@@ -101,9 +101,9 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
 | #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es künftig nach `deletedTopics` statt nach dem Fehlen im Stand. |
-| #543 | LearningEngine: Lern-Nachweise, Übertrag und Einführung weggefallener Themen |
+| #543 | LearningEngine: Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen |
 
-Für LearningEngine reichen die Akzeptanzkriterien von #543 allein nicht. Dazu kommen der Übertrag, die Einführung, der Merker für gelöschte Themen, die Auswertung von `deletedTopics` auch in einem überholten Stand und Tests dafür, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen. Neu berechnen muss es nichts, denn die Mastery entsteht bei jeder Abfrage.
+Für LearningEngine reichen die Akzeptanzkriterien von #543 allein nicht. Dazu kommen der Übertrag, die Einführung, die gemeldeten Items, der Merker für gelöschte Themen, die Auswertung von `deletedTopics` auch in einem überholten Stand und Tests dafür, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen. Neu berechnen muss es nichts, denn die Mastery entsteht bei jeder Abfrage.
 
 In keinem dieser Issues stehen bisher:
 
