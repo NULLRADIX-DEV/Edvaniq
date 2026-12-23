@@ -29,7 +29,7 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
         Func<string, T?> read,
         StructuredRequest request,
         CancellationToken cancellationToken,
-        Func<string, bool>? storable = null)
+        Func<string, string>? stored = null)
         where T : class
     {
         // The demo answers from what ships with it, there is nothing to keep or reuse (#411).
@@ -40,10 +40,10 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
 
         var model = request.ModelId ?? ContentAi.ModelOf(chat, null);
         var key = KeyOf(purpose, promptVersion, model, document.UsesTestDouble, messages);
-        if (await StoredAsync(document, key, cancellationToken) is { } stored && read(stored.Answer) is { } reused)
+        if (await StoredAsync(document, key, cancellationToken) is { } kept && read(kept.Answer) is { } reused)
         {
-            usage.Reused(document, purpose, promptVersion, reference, stored.Model);
-            return new StructuredAnswer<T>(reused, 0, new UsageDetails(), stored.Model, null, []);
+            usage.Reused(document, purpose, promptVersion, reference, kept.Model);
+            return new StructuredAnswer<T>(reused, 0, new UsageDetails(), kept.Model, null, []);
         }
 
         string? usable = null;
@@ -54,10 +54,10 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
             time,
             cancellationToken);
         await usage.RecordAsync(document, purpose, promptVersion, reference, answer.Tries, model, cancellationToken);
-        if (answer.Value is not null && usable is not null && storable?.Invoke(usable) != false)
+        if (answer.Value is not null && usable is not null)
         {
             await StoreAsync(AiAnswer.Of(
-                document, key, purpose, promptVersion, ContentAi.ModelOf(chat, answer.ModelId), usable, time.GetUtcNow().UtcDateTime), cancellationToken);
+                document, key, purpose, promptVersion, ContentAi.ModelOf(chat, answer.ModelId), stored?.Invoke(usable) ?? usable, time.GetUtcNow().UtcDateTime), cancellationToken);
         }
 
         return answer;

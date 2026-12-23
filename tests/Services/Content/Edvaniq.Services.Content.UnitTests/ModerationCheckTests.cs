@@ -55,13 +55,30 @@ public sealed class ModerationCheckTests
         Assert.Equal(ModerationCheck.FailureOf(["S1", "S10", "S12"]), ModerationCheck.FailureOf(["S12", "S10", "S1"]));
 
     [Theory]
-    [InlineData("safe", true)]
-    [InlineData("\n\nsafe", true)]
-    [InlineData("\n Safe \n", true)]
-    [InlineData("unsafe\nS11", false)]
-    [InlineData("unsafe\nS6", false)]
-    public void IsSafe_OnlyWithoutAnyCode(string answer, bool safe) =>
-        Assert.Equal(safe, ModerationCheck.IsSafe(answer));
+    [InlineData("\n\nsafe", "safe")]
+    [InlineData("unsafe\nS6", "safe")]
+    [InlineData("\n\nunsafe\nS11", "unsafe\nrule:harm")]
+    [InlineData("unsafe\nS4,S6", "unsafe\nrule:sex")]
+    [InlineData("unsafe\nS10,S1", "unsafe\nrule:harm")]
+    [InlineData("unsafe\nS10", "unsafe\nrule:hate")]
+    public void Stored_KeepsOnlyTheRule_AndReadsTheSame(string answer, string stored)
+    {
+        Assert.Equal(stored, ModerationCheck.Stored(answer));
+        Assert.Equal(stored, ModerationCheck.Stored(stored));
+        var before = ModerationCheck.Read(answer)!;
+        var after = ModerationCheck.Read(stored)!;
+        Assert.Equal(before.Count == 0, after.Count == 0);
+        if (after.Count > 0)
+        {
+            Assert.Equal(ModerationCheck.FailureOf(before), ModerationCheck.FailureOf(after));
+        }
+    }
+
+    [Theory]
+    [InlineData("unsafe\nS11")]
+    [InlineData("\n\nunsafe\nS11")]
+    public void StoredAnswerWithACode_StillRejects(string old) =>
+        Assert.Equal(DocumentFailures.RejectedForHarm, ModerationCheck.FailureOf(ModerationCheck.Read(old)!));
 
     // Anything else is asked again and never taken as safe.
     [Theory]

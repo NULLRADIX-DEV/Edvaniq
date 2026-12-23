@@ -66,7 +66,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Contains(rule, reason, StringComparison.Ordinal);
         Assert.DoesNotContain(code, found.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(code == "S11", found.GetProperty("offersHelp").GetBoolean());
-        Assert.Empty(Query(db => db.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).ToList()));
+        Assert.All(ChecksOf(id), answer => Assert.DoesNotContain(code, answer, StringComparison.OrdinalIgnoreCase));
         Assert.Empty(await ReportedAsync(id));
         Assert.Equal([ModerationCheck.Task], asked);
         Assert.Contains(service.Logs.Entries, entry => entry.EventName == "ModerationFlagged" && entry.Message.EndsWith(code, StringComparison.Ordinal));
@@ -111,9 +111,9 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Equal([ModerationCheck.Task, ContentAi.TopicsTask, ModerationCheck.Task], asked);
     }
 
-    // #1277: nothing stored says what the material was flagged for, so a retry asks again
+    // #1277: else retrying until the AI says safe gets the material through
     [Fact]
-    public async Task FlaggedMaterial_Retried_IsCheckedAgain_AndTheCodeIsNeverStored()
+    public async Task FlaggedMaterial_Retried_StaysRejected_WithoutAskingAgain()
     {
         using var client = ClientFor(NewUser());
         var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.");
@@ -123,9 +123,31 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         await AnalyzeAsync(id);
 
-        Assert.Equal([ModerationCheck.Task, ModerationCheck.Task], asked);
+        Assert.Equal([ModerationCheck.Task], asked);
         Assert.Equal(DocumentFailures.RejectedForHarm.Text, Stored(id).FailureReason);
-        Assert.Empty(Query(db => db.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).ToList()));
+        Assert.Equal(["unsafe\nrule:harm"], ChecksOf(id));
+    }
+
+    // A row from before the migration
+    [Fact]
+    public async Task StoredAnswerWithACode_StillRejects()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.");
+        await AnalyzeAsync(id);
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().AiAnswers.IgnoreQueryFilters()
+                .Where(answer => answer.DocumentId == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(answer => answer.Answer, "unsafe\nS11"), Cancel);
+        }
+
+        using var retried = await client.PostAsync($"/documents/{id}/retry", null, Cancel);
+        await AnalyzeAsync(id);
+
+        Assert.Equal([ModerationCheck.Task], asked);
+        Assert.Equal((DocumentStatus.Failed, DocumentFailures.RejectedForHarm.Text), (Stored(id).Status, Stored(id).FailureReason));
+        Assert.Empty(await ReportedAsync(id));
     }
 
     [Fact]
@@ -161,8 +183,7 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
 
         await AnalyzeAsync(id);
 
-        var kept = Query(db => db.AiAnswers.IgnoreQueryFilters()
-            .Where(answer => answer.DocumentId == id && answer.Purpose == AiAttempt.Moderation).Select(answer => answer.Answer).ToList());
+        var kept = ChecksOf(id);
         Assert.NotEmpty(kept);
         Assert.All(kept, answer => Assert.Equal("safe", answer));
     }
@@ -340,6 +361,10 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         using var scope = service.Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<ContentDbContext>());
     }
+
+    private List<string> ChecksOf(Guid id) =>
+        Query(db => db.AiAnswers.IgnoreQueryFilters()
+            .Where(answer => answer.DocumentId == id && answer.Purpose == AiAttempt.Moderation).Select(answer => answer.Answer).ToList());
 
     private async Task AnalyzeAsync(Guid id)
     {

@@ -50,7 +50,7 @@ public sealed class ModerationOptions
     public int PackageCharacters { get; set; } = ModerationCheck.DefaultPackageCharacters;
 }
 
-// Only safe answers are kept, a flagged one would say what the user's material is about
+// A flagged answer is kept too, else retrying until the AI says safe gets material through
 internal sealed class AiModeration : IModeration
 {
     private readonly AiAnswers answers;
@@ -86,7 +86,7 @@ internal sealed class AiModeration : IModeration
                 texts,
                 (messages, request) => answers.AskAsync(
                     document, AiAttempt.Moderation, ModerationCheck.PromptVersion, reference, chat, messages, ModerationCheck.Read, request,
-                    cancellationToken, ModerationCheck.IsSafe),
+                    cancellationToken, ModerationCheck.Stored),
                 codes => ContentLog.ModerationFlagged(logger, document.Id, codes),
                 attempts => ContentLog.ModerationUnreadable(logger, document.Id, attempts));
 
