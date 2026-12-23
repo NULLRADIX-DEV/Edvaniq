@@ -69,7 +69,7 @@ public class ReviewSeriesTests
         {
             learner.GoTo(day);
             var due = learner.Due(day);
-            var pick = (await learner.TodayAsync()).Pick;
+            var pick = await learner.TodayAsync();
 
             Assert.Subset(due.Select(card => card.Id).ToHashSet(), left);
             Assert.Equal(due.Count, pick.Cards.Count + pick.RemainingDue);
@@ -95,12 +95,12 @@ public class ReviewSeriesTests
         var card = learner.Cards[0];
         learner.GoTo(Start);
         await learner.ReviewAsync(card, CardRating.Again);
-        Assert.Equal([card], (await learner.TodayAsync()).Pick.Cards);
+        Assert.Equal([card], (await learner.TodayAsync()).Cards);
         await learner.ReviewAsync(card, CardRating.Again);
 
-        var usedUp = (await learner.TodayAsync()).Pick;
+        var usedUp = await learner.TodayAsync();
         learner.GoTo(Start.AddDays(1));
-        var nextDay = (await learner.TodayAsync()).Pick;
+        var nextDay = await learner.TodayAsync();
 
         Assert.Empty(usedUp.Cards);
         Assert.Equal(1, usedUp.RemainingDue);
@@ -121,13 +121,13 @@ public class ReviewSeriesTests
         await learner.ReviewAsync(learner.Cards[0], CardRating.Hard);
 
         learner.GoTo(four.AddMinutes(-1));
-        Assert.Equal([learner.Cards[1]], (await learner.TodayAsync()).Pick.Cards);
+        Assert.Equal([learner.Cards[1]], (await learner.TodayAsync()).Cards);
         await learner.ReviewAsync(learner.Cards[1], CardRating.Easy);
-        Assert.Empty((await learner.TodayAsync()).Pick.Cards);
+        Assert.Empty((await learner.TodayAsync()).Cards);
 
         learner.GoTo(four);
         Assert.Equal(day, learner.Cards[0].DueOn);
-        Assert.Equal([learner.Cards[0], learner.Cards[2]], (await learner.TodayAsync()).Pick.Cards);
+        Assert.Equal([learner.Cards[0], learner.Cards[2]], (await learner.TodayAsync()).Cards);
     }
 
     private static DateOnly DayOf(Answer answer) => StudyDay.Of(answer.AnsweredAt);
@@ -195,7 +195,7 @@ public class ReviewSeriesTests
         public async Task LearnAsync(DateOnly day)
         {
             GoTo(day);
-            while ((await TodayAsync()).Pick.Cards is [var next, ..])
+            while ((await TodayAsync()).Cards is [var next, ..])
             {
                 await ReviewAsync(next, Pattern[(next.CreatedAt.Minute + next.ReviewCount) % Pattern.Length]);
             }
@@ -214,8 +214,11 @@ public class ReviewSeriesTests
 
         Task<bool> IAnswers.SaveAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
-        Task<IReadOnlyList<Card>> ICards.FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
-            Task.FromResult(Due(studyDay));
+        Task<IReadOnlyList<DueCard>> ICards.FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DueCard>>([.. Due(studyDay).Select(card => new DueCard(card.Id, card.TopicId, card.DueOn, card.CreatedAt))]);
+
+        Task<IReadOnlyList<Card>> ICards.LoadDueAsync(DateOnly studyDay, IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Card>>([.. ids.Select(id => Cards.Single(card => card.Id == id))]);
 
         Task<ReviewsDone> ICards.CountReviewsAsync(DateOnly today, CancellationToken cancellationToken)
         {

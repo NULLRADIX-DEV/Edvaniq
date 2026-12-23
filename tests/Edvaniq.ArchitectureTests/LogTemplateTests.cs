@@ -20,8 +20,11 @@ public class LogTemplateTests
             [LoggerMessage(EventId = 2, Level = LogLevel.Warning,
                 Message = "Session {SessionId} of {UserId} said {answer} in {Count:N0}")]
             public static partial void Bad(ILogger logger, Guid sessionId, string userId, string answer, int count);
+
+            [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Card of {QuestionId} asks {Front}")]
+            public static partial void Card(ILogger logger, Guid questionId, string front);
             """;
 
-        Assert.Equal(["Log.cs:5 logs {UserId}", "Log.cs:5 logs {answer}"], LogTemplateRule.Check("Log.cs", source));
+        Assert.Equal(["Log.cs:5 logs {UserId}", "Log.cs:5 logs {answer}", "Log.cs:9 logs {Front}"], LogTemplateRule.Check("Log.cs", source));
     }
 }
