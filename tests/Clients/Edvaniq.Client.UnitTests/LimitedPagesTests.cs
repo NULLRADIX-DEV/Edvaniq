@@ -40,9 +40,14 @@ public sealed class LimitedPagesTests : BunitContext
             TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
     }
 
-    [Fact]
-    public async Task Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn()
+    // without an interval the second call runs before the first load has ended
+    [Theory]
+    [InlineData(10)]
+    [InlineData(0)]
+    public async Task Material_KeepsItsDisplay_WaitsAsTold_AndGoesOn(int interval)
     {
+        Services.AddSingleton(new RetryTiming(
+            TimeSpan.FromMilliseconds(interval), TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
         var material = new FakeLearningMaterial()
             .Documents(Document(DocumentStatus.Analyzing))
             .Documents(Limited<IReadOnlyList<DocumentInfo>>(TimeSpan.FromSeconds(1)))
