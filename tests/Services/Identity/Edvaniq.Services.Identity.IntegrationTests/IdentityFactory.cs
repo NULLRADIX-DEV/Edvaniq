@@ -108,6 +108,7 @@ public sealed class IdentityFactory(
             ["Mail:PublicBaseUrl"] = PublicBaseUrl,
             ["Mail:Dispatch"] = "false",
             ["Accounts:Sweep"] = "false",
+            ["Deletion:Track"] = "false",
         };
         if (connectionString is not null)
         {

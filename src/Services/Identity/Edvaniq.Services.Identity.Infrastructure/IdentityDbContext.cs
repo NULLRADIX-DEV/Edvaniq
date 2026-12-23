@@ -19,6 +19,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<AccountToken> AccountTokens => Set<AccountToken>();
 
+    public DbSet<DeletionOperation> DeletionOperations => Set<DeletionOperation>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var account = modelBuilder.Entity<Account>();
@@ -61,5 +63,16 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         token.HasIndex(item => item.Hash).IsUnique();
         token.HasIndex(item => new { item.AccountId, item.Purpose, item.CreatedAt });
         token.HasOne<Account>().WithMany().HasForeignKey(item => item.AccountId).OnDelete(DeleteBehavior.Cascade);
+
+        // #535: outlives its account, so no foreign key to it.
+        var deletion = modelBuilder.Entity<DeletionOperation>();
+        deletion.Property(item => item.UserId).HasMaxLength(DeletionOperation.UserIdLength);
+        deletion.Property(item => item.UserHash).HasMaxLength(DeletionOperation.HashLength);
+        deletion.HasIndex(item => item.CompletedAt);
+        deletion.HasMany(item => item.Confirmations).WithOne().HasForeignKey(item => item.OperationId).OnDelete(DeleteBehavior.Cascade);
+        var confirmation = modelBuilder.Entity<DeletionConfirmation>();
+        confirmation.ToTable("DeletionConfirmations");
+        confirmation.HasKey(item => new { item.OperationId, item.Service });
+        confirmation.Property(item => item.Service).HasMaxLength(DeletionConfirmation.ServiceMaxLength);
     }
 }

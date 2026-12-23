@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
+builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
 // LearningEngine names the weaknesses for their quiz (#387), asked with the caller's own token.
@@ -50,6 +51,7 @@ app.UseAuthorization();
 
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
+app.MapDeletedUserStatus();
 app.MapAttemptEndpoints();
 app.MapQuestionPoolEndpoints();
 app.MapQuizEndpoints();
