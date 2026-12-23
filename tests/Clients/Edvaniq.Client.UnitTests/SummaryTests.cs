@@ -69,6 +69,7 @@ public sealed class SummaryTests : BunitContext
             .OnRequest(Pending(SummaryLength.Standard))
             .OnGet(Pending(SummaryLength.Standard))
             .OnGet(Ready(SummaryLength.Standard, "Fertig."));
+        summaries.ReadGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var page = RenderPage(summaries);
 
         var status = page.Find("[role=status]");
@@ -76,6 +77,7 @@ public sealed class SummaryTests : BunitContext
         Assert.Null(status.GetAttribute("aria-live") is "assertive" ? "assertive" : null);
         Assert.Empty(page.FindAll(".summary-text"));
 
+        summaries.ReadGate.SetResult();
         page.WaitForAssertion(() => Assert.Equal(["Fertig."], Paragraphs(page)), Wait);
         Assert.Contains(FeedbackTexts.Summary.Ready, page.Find("[role=status]").TextContent);
         Assert.Single(summaries.Requested);
