@@ -52,7 +52,10 @@
         {
             // Only adds the page, the source opens without it too
             var outcome = await Sections.ListAsync(source.DocumentId, life.Token);
-            place = outcome.Value?.FirstOrDefault(section => section.SectionId == source.SectionId);
+            if (asked == source)
+            {
+                place = outcome.Value?.FirstOrDefault(section => section.SectionId == source.SectionId);
+            }
         }
         catch (OperationCanceledException)
         {

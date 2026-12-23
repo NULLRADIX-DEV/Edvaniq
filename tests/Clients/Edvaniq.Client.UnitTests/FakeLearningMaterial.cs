@@ -58,7 +58,7 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         var next = Next(documents, CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([]));
         if (ListGate is not null)
         {
-            await ListGate.Task;
+            await ListGate.Task.WaitAsync(cancellationToken);
         }
 
         return next;
