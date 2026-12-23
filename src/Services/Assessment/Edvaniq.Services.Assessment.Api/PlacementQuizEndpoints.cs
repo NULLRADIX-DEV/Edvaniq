@@ -5,7 +5,7 @@ using Edvaniq.Services.Assessment.Domain;
 
 namespace Edvaniq.Services.Assessment.Api;
 
-// The short test of a learning goal (#549), a foreign goal looks like one without topics
+// #549: a foreign goal looks like one without topics
 internal static class PlacementQuizEndpoints
 {
     public static IEndpointRouteBuilder MapPlacementQuizEndpoints(this IEndpointRouteBuilder app)
@@ -56,7 +56,7 @@ internal sealed record PlacementQuizResponse(Guid LearningGoalId, string Status,
         [.. (quiz.Questions ?? []).Select(entry => PlacementQuestionResponse.From(entry.Attempt, entry.Question))]);
 }
 
-// No grade before the end and no source, that would be a hint.
+// Neither grade nor source before the end, both would be hints
 internal sealed record PlacementQuestionResponse(
     Guid Id, Guid TopicId, Guid QuestionId, string Type, string Text, IReadOnlyList<string> Options, bool Answered)
 {

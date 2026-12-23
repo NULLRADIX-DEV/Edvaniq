@@ -55,6 +55,8 @@ public sealed class PlacementQuizTests
     {
         public Task<Question?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<DateTime?> LastReleaseAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<bool> SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -3,7 +3,7 @@ using Edvaniq.Services.Assessment.Domain;
 
 namespace Edvaniq.Services.Assessment.Application;
 
-// The short test of a learning goal (docs/spec/modes.md#einstufung)
+// The short test of a learning goal, rules in docs/spec/modes.md#einstufung
 public sealed class PlacementQuizOpener(
     IBlockQuizzes quizzes, IQuestionPools pools, IAttempts attempts, ICurrentUser currentUser, TimeProvider time)
 {

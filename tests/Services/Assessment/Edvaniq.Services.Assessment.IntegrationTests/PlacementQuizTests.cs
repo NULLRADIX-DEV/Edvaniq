@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Assessment.IntegrationTests;
 
-// #549: the fixed questions of a goal's short test and when there is one (A21).
+// #549: the fixed questions of a goal's short test and when there is one
 public sealed class PlacementQuizTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private readonly string _alice = $"alice-{Guid.NewGuid():N}";
