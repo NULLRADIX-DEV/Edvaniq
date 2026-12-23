@@ -18,6 +18,16 @@ internal static class CardEndpoints
                 : Results.NotFound());
 
         app.MapPost("/cards", CreateAsync);
+        app.MapPut("/cards/{id:guid}", EditAsync);
+
+        // Both may be repeated, the history stays.
+        app.MapPut("/cards/{id:guid}/suspended", (Guid id, ICards cards, CancellationToken cancellationToken) =>
+            SetSuspendedAsync(id, true, cards, cancellationToken));
+        app.MapDelete("/cards/{id:guid}/suspended", (Guid id, ICards cards, CancellationToken cancellationToken) =>
+            SetSuspendedAsync(id, false, cards, cancellationToken));
+
+        app.MapDelete("/cards/{id:guid}", async (Guid id, ICards cards, CancellationToken cancellationToken) =>
+            await cards.DeleteAsync(id, cancellationToken) ? Results.NoContent() : Results.NotFound());
 
         // The reason stays in this service, the event has no field for one.
         app.MapPost("/cards/{id:guid}/flag", async (Guid id, FlagRequest? request, CardFlagging flagging, CancellationToken cancellationToken) =>
@@ -54,7 +64,7 @@ internal static class CardEndpoints
         }
         catch (TopicSourceUnavailableException)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: KnowledgeUnavailable);
+            return Unavailable();
         }
 
         // Someone else's topic looks like one that doesn't exist.
@@ -67,21 +77,86 @@ internal static class CardEndpoints
         return added.Error switch
         {
             null => Results.Created($"/cards/{added.Cards[0].Id}", new NewCardsResponse([.. added.Cards.Select(CardResponse.From)])),
-            AddCardError.TopicHidden => Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                detail: TopicHidden,
-                extensions: new Dictionary<string, object?> { ["code"] = "topicHidden" }),
+            TopicError.Hidden => Hidden(),
             _ => Results.NotFound(),
         };
     }
+
+    private static async Task<IResult> EditAsync(
+        Guid id, ChangedCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (request.TopicId == Guid.Empty)
+        {
+            errors["topicId"] = [TopicMissing];
+        }
+
+        if (CardText.Parse(request.Front, request.Back, bothDirections: false, errors) is not { } text)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        if (await cards.TopicOfAsync(id, cancellationToken) is not { } currentTopic)
+        {
+            return Results.NotFound();
+        }
+
+        // Only a new topic is asked for, so a paused card can still be corrected.
+        TopicState? topic = null;
+        if (request.TopicId is { } topicId && topicId != currentTopic)
+        {
+            try
+            {
+                topic = await topics.FindAsync(topicId, cancellationToken);
+            }
+            catch (TopicSourceUnavailableException)
+            {
+                return Unavailable();
+            }
+
+            if (topic is null)
+            {
+                return TopicNotFound();
+            }
+        }
+
+        var edited = await cards.EditAsync(id, text, topic, cancellationToken);
+        return edited switch
+        {
+            { Card: { } changed } => Results.Ok(CardResponse.From(changed)),
+            { Error: TopicError.Hidden } => Hidden(),
+            { Error: TopicError.NotFound } => TopicNotFound(),
+            _ => Results.NotFound(),
+        };
+    }
+
+    private static async Task<IResult> SetSuspendedAsync(Guid id, bool suspended, ICards cards, CancellationToken cancellationToken) =>
+        await cards.SetSuspendedAsync(id, suspended, cancellationToken) is { } card
+            ? Results.Ok(CardResponse.From(card))
+            : Results.NotFound();
+
+    private static IResult Unavailable() =>
+        Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: KnowledgeUnavailable);
+
+    private static IResult Hidden() => Results.Problem(
+        statusCode: StatusCodes.Status409Conflict,
+        detail: TopicHidden,
+        extensions: new Dictionary<string, object?> { ["code"] = "topicHidden" });
+
+    // The code tells it apart from a missing card.
+    private static IResult TopicNotFound() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        extensions: new Dictionary<string, object?> { ["code"] = "topicNotFound" });
 }
 
 internal sealed record NewCard(Guid? TopicId, string? Front, string? Back, bool BothDirections = false);
 
+internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null);
+
 internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
-internal sealed record CardResponse(Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber)
+internal sealed record CardResponse(Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber, bool Suspended)
 {
     public static CardResponse From(Card card) =>
-        new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber);
+        new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber, card.Suspended);
 }

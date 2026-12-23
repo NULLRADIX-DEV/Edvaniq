@@ -14,6 +14,10 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/me", "Only the caller's own id from the token.")
         .Exempt("POST", "/cards", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Item("GET", "/cards/{id:guid}")
+        .Item("PUT", "/cards/{id:guid}", new { front = "Von Bob", back = "Von Bob" })
+        .Item("DELETE", "/cards/{id:guid}")
+        .Item("PUT", "/cards/{id:guid}/suspended")
+        .Item("DELETE", "/cards/{id:guid}/suspended")
         .Item("POST", "/cards/{id:guid}/reviews", new { number = 1, rating = "good", responseTimeMs = 0 })
         .Item("POST", "/cards/{id:guid}/flag");
 

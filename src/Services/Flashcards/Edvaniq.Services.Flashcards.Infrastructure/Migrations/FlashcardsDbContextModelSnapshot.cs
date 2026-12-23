@@ -170,7 +170,6 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                         .HasColumnType("date");
 
                     b.Property<DateTime?>("FlaggedAt")
-                        .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Front")
@@ -198,14 +197,20 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                         .HasColumnType("varchar(16)");
 
                     b.Property<int>("ReviewCount")
-                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<double?>("Stability")
                         .HasColumnType("double");
 
+                    b.Property<bool>("Suspended")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 

@@ -393,13 +393,26 @@ Die Antwort von Knowledge landet mit ihrem Zeitpunkt in `KnownTopic` (`AsOf`). E
 
 Mit `bothDirections` entstehen zwei Karten, Frage und Antwort vertauscht, im selben Speichern. Jede wird für sich gelernt, die gemeinsame `PairId` hält fest, dass sie zusammengehören.
 
-Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
+Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder fällig ist (`DueOn`), das Verfahren dahinter steht in [`decisions/spaced-repetition.md`](decisions/spaced-repetition.md). Eine neue Karte hat noch keinen und ist sofort fällig. Welche Karten gelernt werden dürfen, sagt allein `LearnableCards` im `FlashcardsDbContext`, `DueCards` nimmt daraus die fälligen eines Lerntags. Wer Karten zählt oder ausgibt, baut darauf auf.
+
+## Karten bearbeiten, aussetzen und löschen
+
+Alle Änderungen gelten nur für die eine Karte. Hat sie eine zweite Richtung, bleibt die, wie sie ist.
+
+- **Bearbeiten** (`PUT /cards/{id}` mit `front`, `back` und auf Wunsch `topicId`): Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Die Nummern der Bewertungen laufen weiter.
+- **Neu zuordnen**: Mit einer anderen `topicId` wechselt die Karte das Thema und behält ihren Verlauf. So wird auch eine Karte wieder fällig, deren Thema verschwunden ist. Nur dann fragt Flashcards bei Knowledge nach. Ein ausgeblendetes Thema ergibt 409, ohne Antwort von Knowledge kommt 503. Ein fremdes oder unbekanntes Thema ergibt 404 mit `code` `topicNotFound`, eine unbekannte Karte 404 ohne `code`. In all diesen Fällen bleibt auch der Text, wie er war.
+- **Aussetzen** (`PUT /cards/{id}/suspended`) und **wieder aufnehmen** (`DELETE`): Eine ausgesetzte Karte ist nicht fällig und lässt sich nicht bewerten. Ihr Verlauf bleibt. Beide Aufrufe lassen sich wiederholen.
+- **Löschen** (`DELETE /cards/{id}`): Karte und Bewertungen sind weg. Der Lern-Nachweis in LearningEngine bleibt.
+
+Eine gemeldete Karte pausiert auch nach einer Änderung weiter.
+
+Jede Änderung an einer Karte zählt ihre `Version` hoch, das Concurrency-Token der Karte. Treffen zwei aufeinander, etwa eine Bewertung und eine neue Frage, liest die spätere die Karte neu und versucht es noch einmal. So geht keine verloren. Auch ein `ExecuteUpdate` auf Karten muss die `Version` deshalb hochzählen.
 
 ## Karten bewerten
 
 Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rating` (`again`, `hard`, `good` oder `easy`), die Antwortzeit `responseTimeMs` und in einer Session die `sessionId`. Die Nummer hat er mit der Karte als `nextReviewNumber` bekommen. Flashcards terminiert die Karte neu und speichert dabei die Bewertung (`Answer`) und `CardReviewed` im selben Speichern. Die Antwort nennt die Bewertung, den neuen Termin `dueOn` und die nächste Nummer.
 
-Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür ist der Zähler der Karte (`ReviewCount`) ein Concurrency-Token: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
+Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 
 | Antwort | Wann |
 |---|---|

@@ -11,40 +11,95 @@ namespace Edvaniq.Services.Flashcards.Infrastructure;
 internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, TimeProvider time) : ICards
 {
     private const int DuplicateKey = 1062;
+    private const int Deadlock = 1213;
     private const int Tries = 5;
 
     public Task<Card?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Cards.AsNoTracking().FirstOrDefaultAsync(card => card.Id == id && card.FlaggedAt == null, cancellationToken);
 
-    public async Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken)
+    public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
-        for (var attempt = 1; ; attempt++)
+        if (await TakeOverAsync(topic, cancellationToken) is { } error)
+        {
+            return AddedCards.Fail(error);
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var cards = text.BothDirections
+            ? Card.CreateBothDirections(currentUser.Id, topic.TopicId, text.Front, text.Back, now)
+            : [Card.Create(Guid.NewGuid(), currentUser.Id, topic.TopicId, text.Front, text.Back, now)];
+        db.Cards.AddRange(cards);
+        await db.SaveChangesAsync(cancellationToken);
+        return new AddedCards(cards, null);
+    });
+
+    public Task<Guid?> TopicOfAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Cards.Where(card => card.Id == id).Select(card => (Guid?)card.TopicId).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<EditedCard> EditAsync(Guid id, CardText text, TopicState? topic, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        if (await TrackAsync(id, cancellationToken) is not { } card)
+        {
+            return new EditedCard(null, null);
+        }
+
+        if (topic is not null)
         {
             if (await TakeOverAsync(topic, cancellationToken) is { } error)
             {
-                return AddedCards.Fail(error);
+                return new EditedCard(null, error);
             }
 
-            var now = time.GetUtcNow().UtcDateTime;
-            var cards = text.BothDirections
-                ? Card.CreateBothDirections(currentUser.Id, topic.TopicId, text.Front, text.Back, now)
-                : [Card.Create(Guid.NewGuid(), currentUser.Id, topic.TopicId, text.Front, text.Back, now)];
-            db.Cards.AddRange(cards);
+            card.MoveTo(topic.TopicId);
+        }
+
+        card.ChangeText(text.Front, text.Back);
+        await db.SaveChangesAsync(cancellationToken);
+        return new EditedCard(card, null);
+    });
+
+    public Task<Card?> SetSuspendedAsync(Guid id, bool suspended, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        var card = await TrackAsync(id, cancellationToken);
+        card?.SetSuspended(suspended);
+        await db.SaveChangesAsync(cancellationToken);
+        return card;
+    });
+
+    // The database deletes the card's answers along with it.
+    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        if (await TrackAsync(id, cancellationToken) is not { } card)
+        {
+            return false;
+        }
+
+        db.Cards.Remove(card);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    });
+
+    private Task<Card?> TrackAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Cards.FirstOrDefaultAsync(card => card.Id == id, cancellationToken);
+
+    // Another request or a TopicsChanged was first, so look again.
+    private async Task<T> RetryAsync<T>(Func<Task<T>> change)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
             try
             {
-                await db.SaveChangesAsync(cancellationToken);
-                return new AddedCards(cards, null);
+                return await change();
             }
-            catch (DbUpdateException exception) when (attempt < Tries && IsTopicConflict(exception))
+            catch (DbUpdateException exception) when (attempt < Tries && IsConflict(exception))
             {
-                // Another card or a TopicsChanged stored the topic first, look again.
                 db.ChangeTracker.Clear();
             }
         }
     }
 
     // Knowledge may have sent a newer state while we asked. Then that one decides.
-    private async Task<AddCardError?> TakeOverAsync(TopicState topic, CancellationToken cancellationToken)
+    private async Task<TopicError?> TakeOverAsync(TopicState topic, CancellationToken cancellationToken)
     {
         var known = await db.KnownTopics.FirstOrDefaultAsync(entry => entry.TopicId == topic.TopicId, cancellationToken);
         if (known is null)
@@ -53,7 +108,7 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
                 .FirstOrDefaultAsync(entry => entry.LearningGoalId == topic.LearningGoalId, cancellationToken);
             if (snapshot is not null && !snapshot.IsOlderThan(topic.AsOf))
             {
-                return AddCardError.TopicNotFound;
+                return TopicError.NotFound;
             }
 
             known = KnownTopic.Create(currentUser.Id, topic.TopicId, topic.LearningGoalId, topic.Hidden, topic.AsOf);
@@ -64,9 +119,9 @@ internal sealed class Cards(FlashcardsDbContext db, ICurrentUser currentUser, Ti
             known.Update(topic.LearningGoalId, topic.Hidden, topic.AsOf);
         }
 
-        return known.Hidden ? AddCardError.TopicHidden : null;
+        return known.Hidden ? TopicError.Hidden : null;
     }
 
-    private static bool IsTopicConflict(DbUpdateException exception) =>
-        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey };
+    private static bool IsConflict(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey or Deadlock };
 }

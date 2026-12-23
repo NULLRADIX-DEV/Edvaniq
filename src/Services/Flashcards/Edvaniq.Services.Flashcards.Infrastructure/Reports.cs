@@ -37,7 +37,11 @@ internal sealed class Reports(FlashcardsDbContext db, TimeProvider time) : IRepo
         var now = time.GetUtcNow().UtcDateTime;
         return await Open(db)
             .Where(other => other.Id == cardId || (card.PairId != null && other.PairId == card.PairId))
-            .ExecuteUpdateAsync(update => update.SetProperty(other => other.ReportHandledAt, now), cancellationToken) > 0;
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(other => other.ReportHandledAt, now)
+                    .SetProperty(other => other.Version, other => other.Version + 1),
+                cancellationToken) > 0;
     }
 
     public static int CountOpen(FlashcardsDbContext db) => Open(db).Select(card => card.PairId ?? card.Id).Distinct().Count();
