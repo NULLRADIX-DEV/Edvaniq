@@ -19,9 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Content.IntegrationTests;
 
-// #411, A93: the demo learning goal gets its material, topics, question pools and summaries without a single AI call:
-// the configured AI throws on every call and the cost log stays empty. One demo per user, only for accounts with the
-// right to it, in a goal of the user's own, and deleting it takes its documents with everything made of them.
+// #411, #557, A93: every account gets a demo without a single AI call, one at a time
 public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -30,10 +28,12 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
     public async Task Demo_IsAnalyzed_FromItsAnswers_WithoutAnyAiCall()
     {
         var alice = NewUser();
-        using var client = ClientFor(alice, testDouble: true);
+        using var client = ClientFor(alice, testDouble: false);
         var ai = new NoAi();
+        await PauseAsync(true);
 
         var demo = await CreateAsync(client, alice, HttpStatusCode.Created);
+        Assert.Equal(new MaterialDto("Edvaniq-Team", "CC0-1.0"), demo.Material);
         Assert.Equal(DemoMaterial.Documents.Select(document => document.Title), demo.Documents.Select(document => document.Title));
         Assert.All(demo.Documents, document => Assert.Equal("demo", document.Origin));
         Assert.Equal(service.Planning.GoalOf(alice), demo.LearningGoalId);
@@ -56,6 +56,7 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         }
 
         await ActivatorUtilities.CreateInstance<SummaryWriter>(service.Services, (IChatClient)ai).WriteWaitingAsync(Cancel);
+        await PauseAsync(false);
         Assert.Equal(SummaryStatus.Ready, Query(db => db.TopicSummaries.IgnoreQueryFilters().Single(summary => summary.TopicId == topic.Id)).Status);
 
         var ids = demo.Documents.Select(document => document.Id).ToList();
@@ -83,33 +84,111 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.Equal(DemoMaterial.Documents.Count, Query(db => db.Documents.IgnoreQueryFilters().Count(document => document.OwnerId == alice)));
     }
 
-    // Until #414: test accounts and the accounts the operator names. A goal that isn't the user's is none.
+    // A goal that isn't the user's is none
     [Fact]
-    public async Task OnlyAllowedAccounts_InTheirOwnGoal_GetADemo()
+    public async Task EveryAccount_MakesAndDeletesADemo_OnlyTheResetNeedsTheRight()
     {
         var bob = NewUser();
         var carol = NewUser();
         using var plain = ClientFor(bob, testDouble: false);
-        using var foreign = ClientFor(NewUser(), testDouble: true);
+        using var foreign = ClientFor(NewUser(), testDouble: false);
         await using var named = service.WithWebHostBuilder(builder => builder.UseSetting("Demo:Accounts:0", carol));
         using var carols = named.CreateClient();
         carols.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(carol));
 
-        using var refused = await plain.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.GoalOf(bob) }, Cancel);
+        await CreateAsync(plain, bob, HttpStatusCode.Created);
+        await CreateAsync(carols, carol, HttpStatusCode.Created);
         using var otherGoal = await foreign.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.GoalOf(bob) }, Cancel);
-        using var allowed = await carols.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.GoalOf(carol) }, Cancel);
+        using var refused = await plain.PostAsync("/demo/reset", null, Cancel);
+        using var reset = await carols.PostAsync("/demo/reset", null, Cancel);
+        using var deleted = await plain.DeleteAsync("/demo", Cancel);
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal(DemoEndpoints.NotAllowed, (await refused.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.NotFound, otherGoal.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(DemoEndpoints.ResetNotAllowed, (await refused.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("title").GetString());
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.NoContent), (reset.StatusCode, deleted.StatusCode));
         Assert.False(Query(db => db.Documents.IgnoreQueryFilters().Any(document => document.OwnerId == bob)));
+    }
 
-        // #414: resetting needs the right as well.
-        using var reset = await plain.DeleteAsync("/demo", Cancel);
-        Assert.Equal(HttpStatusCode.Forbidden, reset.StatusCode);
-        using var resetAgain = await plain.PostAsync("/demo/reset", null, Cancel);
-        Assert.Equal(HttpStatusCode.Forbidden, resetAgain.StatusCode);
+    // Planning no longer has the goal, Content has not cleaned up yet
+    [Fact]
+    public async Task ClickRightAfterTheGoalIsDeleted_MakesANewDemo_ThatOutlivesTheCleanup()
+    {
+        var alice = NewUser();
+        using var client = ClientFor(alice, testDouble: false);
+        var old = await CreateAsync(client, alice, HttpStatusCode.Created, service.Planning.AnotherGoalOf(alice));
+        service.Planning.Forget(old.LearningGoalId);
+
+        var fresh = await CreateAsync(client, alice, HttpStatusCode.Created);
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IDeletedLearningGoals>().DeleteAsync(alice, old.LearningGoalId, deleteOwnCards: false, Cancel);
+        }
+
+        var found = await client.GetFromJsonAsync<DemoDto>("/demo", Cancel);
+        Assert.Equal(service.Planning.GoalOf(alice), found!.LearningGoalId);
+        Assert.Equal(DemoMaterial.Documents.Count, found.Documents.Length);
+        Assert.Equal(fresh.Documents.Select(document => document.Id), found.Documents.Select(document => document.Id));
+        Assert.Equal(fresh.Documents.Select(document => document.Id).Order(), DocumentsOf(alice).Order());
+    }
+
+    // Every tab made a goal of its own first
+    [Fact]
+    public async Task ClicksAtTheSameTime_RightAfterTheGoalIsDeleted_MakeOneDemo()
+    {
+        var alice = NewUser();
+        var clients = Enumerable.Range(0, 4).Select(_ => ClientFor(alice, testDouble: false)).ToList();
+        var old = await CreateAsync(clients[0], alice, HttpStatusCode.Created, service.Planning.AnotherGoalOf(alice));
+        service.Planning.Forget(old.LearningGoalId);
+
+        var responses = await Task.WhenAll(clients.Select(client =>
+            client.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.AnotherGoalOf(alice) }, Cancel)));
+
+        Assert.All(responses, response => Assert.True(response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK, response.StatusCode.ToString()));
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        var demos = await Task.WhenAll(responses.Select(response => response.Content.ReadFromJsonAsync<DemoDto>(Cancel)));
+        Assert.NotEqual(old.LearningGoalId, demos[0]!.LearningGoalId);
+        Assert.All(demos, demo => Assert.Equal(demos[0]!.Documents.Select(document => document.Id), demo!.Documents.Select(document => document.Id)));
+        Assert.Equal(old.Documents.Concat(demos[0]!.Documents).Select(document => document.Id).Order(), DocumentsOf(alice).Order());
+        Assert.Equal(demos[0]!.LearningGoalId, Query(db => db.DemoGoals.IgnoreQueryFilters().Single(goal => goal.OwnerId == alice)).LearningGoalId);
+        foreach (var item in responses.Cast<IDisposable>().Concat(clients))
+        {
+            item.Dispose();
+        }
+    }
+
+    // Else the user would be stuck with an empty demo
+    [Fact]
+    public async Task DemoWithoutDocuments_MakesRoomForANewOne()
+    {
+        var alice = NewUser();
+        using var client = ClientFor(alice, testDouble: false);
+        var old = await CreateAsync(client, alice, HttpStatusCode.Created);
+        foreach (var document in old.Documents)
+        {
+            using var deleted = await client.DeleteAsync($"/documents/{document.Id}", Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        var fresh = await CreateAsync(client, alice, HttpStatusCode.Created);
+
+        Assert.Equal(DemoMaterial.Documents.Count, fresh.Documents.Length);
+        Assert.Equal(fresh.Documents.Select(document => document.Id).Order(), DocumentsOf(alice).Order());
+    }
+
+    [Fact]
+    public async Task PlanningDown_LeavesTheDemoAlone()
+    {
+        var alice = NewUser();
+        using var client = ClientFor(alice, testDouble: false);
+        var demo = await CreateAsync(client, alice, HttpStatusCode.Created);
+        service.Planning.Down(alice);
+
+        using var response = await client.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.AnotherGoalOf(alice) }, Cancel);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(DemoEndpoints.Unavailable, (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("title").GetString());
+        Assert.Equal(demo.Documents.Select(document => document.Id).Order(), DocumentsOf(alice).Order());
     }
 
     // #412: back to the start in the same goal. Only the demo documents go, each with DocumentDeleted, so the other
@@ -194,7 +273,7 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
             Assert.Equal(DocumentStatus.Ready, Query(db => db.Documents.IgnoreQueryFilters().Single(item => item.Id == document.Id)).Status));
     }
 
-    // The learning goal stays with Planning until it can be deleted (#519).
+    // The learning goal stays, its own deletion is Planning's
     [Fact]
     public async Task Delete_TakesTheDemoDocuments_OthersStay()
     {
@@ -251,7 +330,7 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         var ai = new NoAi();
         var demo = await CreateAsync(client, alice, HttpStatusCode.Created);
         var (first, second) = (demo.Documents[0].Id, demo.Documents[1].Id);
-        var topic = (await AnalyzeAsync(new DemoDto(demo.LearningGoalId, [demo.Documents[0]]), ai))[0];
+        var topic = (await AnalyzeAsync(demo with { Documents = [demo.Documents[0]] }, ai))[0];
 
         await ActivatorUtilities.CreateInstance<DocumentSplitter>(service.Services).SplitAsync(second, Cancel);
         await ActivatorUtilities.CreateInstance<DocumentAnalyzer>(service.Services, (IChatClient)ai).AnalyzeAsync(second, Cancel);
@@ -288,9 +367,18 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         return topics;
     }
 
-    private async Task<DemoDto> CreateAsync(HttpClient client, string user, HttpStatusCode status)
+    private List<Guid> DocumentsOf(string user) =>
+        Query(db => db.Documents.IgnoreQueryFilters().Where(document => document.OwnerId == user).Select(document => document.Id).ToList());
+
+    private async Task PauseAsync(bool paused)
     {
-        using var response = await client.PostAsJsonAsync("/demo", new { learningGoalId = service.Planning.GoalOf(user) }, Cancel);
+        using var scope = service.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IAiSwitch>().SetAsync(paused, Cancel);
+    }
+
+    private async Task<DemoDto> CreateAsync(HttpClient client, string user, HttpStatusCode status, Guid? goal = null)
+    {
+        using var response = await client.PostAsJsonAsync("/demo", new { learningGoalId = goal ?? service.Planning.GoalOf(user) }, Cancel);
         Assert.Equal(status, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<DemoDto>(Cancel))!;
     }
@@ -323,7 +411,9 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
 
     private static string NewUser() => $"alice-{Guid.NewGuid():N}";
 
-    private sealed record DemoDto(Guid LearningGoalId, DocumentDto[] Documents);
+    private sealed record DemoDto(Guid LearningGoalId, DocumentDto[] Documents, MaterialDto Material);
+
+    private sealed record MaterialDto(string Author, string License);
 
     private sealed record DocumentDto(Guid Id, string Title, string Status, string Origin);
 
