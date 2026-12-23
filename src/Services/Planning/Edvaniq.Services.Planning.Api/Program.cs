@@ -29,6 +29,11 @@ builder.Services.AddQuickQuery<ICardSource, FlashcardsDueCards>(FlashcardsDueCar
 builder.Services.AddQuickQuery<IMistakeSource, AssessmentMistakes>(AssessmentQuestionPools.Address);
 builder.Services.AddQuickQuery<IDecayedTopicSource, LearningEngineDecayedTopics>(LearningEngineMastery.Address);
 
+if (ExportCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -43,6 +48,15 @@ if (DeletionCommand.Matches(args))
     await using (app)
     {
         return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
     }
 }
 

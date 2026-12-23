@@ -1,3 +1,4 @@
+using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Identity.Api.Accounts;
 using Edvaniq.Services.Identity.Api.Tokens;
 using Edvaniq.Services.Identity.Application;
@@ -10,6 +11,11 @@ builder.AddTokenIssuer();
 builder.AddUserTokenCheck();
 builder.AddInfrastructure();
 builder.Services.AddSingleton<IDeletionConfirmations, ServiceDeletionConfirmations>();
+
+if (ExportCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
 
 var app = builder.Build();
 
@@ -44,6 +50,15 @@ if (DeletionCommand.Matches(args))
     await using (app)
     {
         return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
     }
 }
 

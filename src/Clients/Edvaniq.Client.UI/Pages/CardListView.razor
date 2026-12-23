@@ -52,7 +52,7 @@
 </div>
 
 <LooseCards Cards="loose" Hidden="@(state != ViewState.Shown || Filtered)" Failed="looseFailed" Problem="@looseProblem" Topics="TopicChoices"
-            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" />
+            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" OnChanged="ChangeLoose" />
 
 @if (state == ViewState.LoadFailed || retrying)
 {
@@ -296,6 +296,9 @@ else if (state == ViewState.Shown)
 
         await Task.WhenAll(LoadLooseAsync(), CountAgainAsync());
     }
+
+    private void ChangeLoose(CardInfo changed) =>
+        loose = loose with { Cards = [.. loose.Cards.Select(card => card.Id == changed.Id ? changed : card)] };
 
     private Task RecountAsync(Guid topicId)
     {

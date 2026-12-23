@@ -101,6 +101,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.All(Query(db => OwnedRows.Of(db, alice)), table => Assert.Equal(0, table.Value));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await CreateItemAsync(user, "Notiz");
@@ -117,7 +135,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var block = new Block(Guid.NewGuid(), 15);
         db.DoneBlocks.Add(DoneBlock.Create(Guid.NewGuid(), user, goal, today, block, DateTime.UtcNow));
         var session = Session.Start(Guid.NewGuid(), user, goal, today, new DayBlock(Guid.NewGuid(), goal, block, Done: false), DateTime.UtcNow);
-        session.Attach(Review.Create(session.Id, user, new ReviewContent(1, [block.TopicId], [Guid.NewGuid()], [new(block.TopicId, 2)]), ReviewSources.None));
+        session.Attach(Review.Create(session.Id, user, 10, new ReviewContent(1, [block.TopicId], [Guid.NewGuid()], [new(block.TopicId, 2)]), ReviewSources.None));
         db.Sessions.Add(session);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }

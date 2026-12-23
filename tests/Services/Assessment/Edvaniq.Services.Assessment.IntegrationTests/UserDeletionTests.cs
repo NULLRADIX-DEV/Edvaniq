@@ -57,6 +57,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await service.AddAttemptAsync(await service.AddQuestionAsync(user));
@@ -68,11 +86,36 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.DeletedDocuments.Add(DeletedDocument.Of(user, Guid.NewGuid(), Seed.Now));
         var flagged = Seed.Question(user);
         flagged.Flag(Seed.Now);
-        db.ReportDecisions.Add(ReportDecision.Of(flagged, ReportVerdict.Deleted, Seed.Now));
+        db.ReportDecisions.Add(ReportDecision.Of(flagged, ReportVerdict.Deleted, DateTime.UtcNow));
         var quiz = BlockQuiz.Create(user, Guid.NewGuid(), topic, Seed.Now);
         db.BlockQuizzes.Add(quiz);
         db.Attempts.Add(Attempt.AskIn(quiz, await service.AddQuestionAsync(user), Seed.Now));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task DeletedUser_LeavesNoReportForTheTeam()
+    {
+        var (alice, bob) = (NewUser("alice"), NewUser("bob"));
+        var (ofAlice, ofBob) = (await AddFlaggedAsync(alice), await AddFlaggedAsync(bob));
+
+        var messageId = await DeleteAsync(alice);
+
+        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
+        var (_, output, _) = await service.RunReportsAsync("reports", "list");
+        Assert.DoesNotContain($"{ofAlice:D}", output, StringComparison.Ordinal);
+        Assert.Contains($"{ofBob:D}", output, StringComparison.Ordinal);
+    }
+
+    private async Task<Guid> AddFlaggedAsync(string user)
+    {
+        var question = Seed.Question(user);
+        question.Flag(Seed.Now);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
+        db.Questions.Add(question);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return question.Id;
     }
 
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.

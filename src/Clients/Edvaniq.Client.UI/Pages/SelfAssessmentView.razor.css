@@ -1,0 +1,32 @@
+.assessment-goal,
+.assessment-locked {
+    overflow-wrap: anywhere;
+}
+
+.assessment-scale {
+    margin: 0 0 var(--space-4);
+    padding-left: var(--space-6);
+}
+
+.assessment-locked-rating {
+    display: block;
+    color: var(--color-ink-muted);
+}
+
+.assessment-skip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}
+
+.assessment-way {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
+}
+
+.assessment-way .button {
+    min-height: 2.75rem;
+}

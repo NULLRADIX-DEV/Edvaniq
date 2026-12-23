@@ -138,7 +138,7 @@ public sealed class DocumentAnalyzer(
             }
             else
             {
-                document.Fail(DocumentFailures.Inappropriate);
+                document.Fail(ModerationCheck.FailureOf(verdict.Codes));
             }
 
             await WorkerSave.SaveAsync(db, documentId, "analysis", logger, cancellationToken);
@@ -169,7 +169,7 @@ public sealed class DocumentAnalyzer(
             }
             else if (checkedTopics.Flagged)
             {
-                document.Fail(DocumentFailures.Inappropriate);
+                document.Fail(DocumentFailures.AiOutputRejected);
             }
             else
             {

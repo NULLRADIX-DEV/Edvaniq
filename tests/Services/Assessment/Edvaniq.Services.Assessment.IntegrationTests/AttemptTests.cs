@@ -156,13 +156,14 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal(
             ["difficulty", "id", "options", "questionId", "repeated", "source", "text", "topicId", "type"],
             attempt.EnumerateObject().Select(property => property.Name).Order());
+        await AssertShortTestShowsNoSolutionAsync(alice);
         var routes = service.Services.GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .Select(endpoint => endpoint.RoutePattern.RawText!.TrimEnd('/'))
             .Where(route => route is not ("/health" or "/alive" or "/me"))
             .Order();
-        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/internal/deleted-users/{hash:length(64)}", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/review", "/quizzes/weaknesses"], routes);
+        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/internal/deleted-users/{hash:length(64)}", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/placement", "/quizzes/placement", "/quizzes/review", "/quizzes/weaknesses"], routes);
     }
 
     // A double click, a retry and a second answer to the same question all get the first answer back.
@@ -378,6 +379,35 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         db.Questions.Add(question);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return (topicId, question);
+    }
+
+    private async Task AssertShortTestShowsNoSolutionAsync(User user)
+    {
+        var (goal, topic) = (Guid.NewGuid(), Guid.NewGuid());
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
+            db.KnownTopics.Add(KnownTopic.Create(user.Id, topic, goal, hidden: false, isTopLevel: true));
+            db.Questions.AddRange(Enumerable.Range(0, 5).Select(i => Domain.Question.Create(
+                Guid.NewGuid(), user.Id, topic, Guid.NewGuid(), 0, Guid.NewGuid(), $"Frage {i}", ["3", "4"], 1, "Zwei und zwei ist vier.", 1,
+                "simulated", "questions-1", Seed.Now)));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var client = ClientFor(user);
+        using var started = await client.PostAsJsonAsync("/quizzes/placement", new { learningGoalId = goal }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var opened = await started.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var resumed = await client.GetStringAsync($"/quizzes/placement?learningGoalId={goal}", TestContext.Current.CancellationToken);
+        foreach (var body in new[] { opened, resumed })
+        {
+            Assert.DoesNotContain("Zwei und zwei ist vier.", body, StringComparison.Ordinal);
+            var questions = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("questions").EnumerateArray().ToList();
+            Assert.NotEmpty(questions);
+            Assert.All(questions, question => Assert.Equal(
+                ["answered", "id", "options", "questionId", "text", "topicId", "type"],
+                question.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)));
+        }
     }
 
     private HttpClient ClientFor(User user)

@@ -212,6 +212,37 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
     }
 
     [Fact]
+    public async Task Decisions_AreForgottenAfterThirtyDays_OpenReportsStay()
+    {
+        var alice = NewUser();
+        var topic = await AddTopicAsync(alice);
+        var (old, deleted, recent, open) = (
+            await AddQuestionAsync(alice, topic), await AddQuestionAsync(alice, topic),
+            await AddQuestionAsync(alice, topic), await AddQuestionAsync(alice, topic));
+        foreach (var (question, command) in new[] { (old, "release"), (deleted, "delete"), (recent, "release") })
+        {
+            await FlagAsync(alice, question.Id);
+            await service.RunReportsAsync("reports", command, $"{question.Id}");
+        }
+
+        await FlagAsync(alice, open.Id);
+        var limit = DateTime.UtcNow.AddDays(-ReportDecision.RetentionDays);
+        await DecidedAtAsync(old.Id, limit.AddHours(-1));
+        await DecidedAtAsync(deleted.Id, limit.AddHours(-1));
+        await DecidedAtAsync(recent.Id, limit.AddHours(1));
+
+        service.Services.GetRequiredService<ReportDecisionRetention>().RunOnce();
+
+        Assert.Empty(Decisions(old.Id));
+        Assert.Empty(Decisions(deleted.Id));
+        Assert.Single(Decisions(recent.Id));
+        Assert.NotNull(Stored(open.Id)!.FlaggedAt);
+        await FlagAsync(alice, old.Id);
+        var (_, output, _) = await service.RunReportsAsync("reports", "list");
+        Assert.All(new[] { old, open }, question => Assert.Contains($"{question.Id:D}", output, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task DecisionsAtOnce_OnlyOneCounts()
     {
         var alice = NewUser();
@@ -298,6 +329,14 @@ public sealed class ReportDecisionTests(ServiceFactory service) : IClassFixture<
         question.Release();
         await db.SaveChangesAsync(Cancel);
         return decision.DecidedAt;
+    }
+
+    private async Task DecidedAtAsync(Guid itemId, DateTime decidedAt)
+    {
+        using var scope = service.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AssessmentDbContext>().ReportDecisions.IgnoreQueryFilters()
+            .Where(decision => decision.ItemId == itemId)
+            .ExecuteUpdateAsync(update => update.SetProperty(decision => decision.DecidedAt, decidedAt), Cancel);
     }
 
     // Like the old reports done left it

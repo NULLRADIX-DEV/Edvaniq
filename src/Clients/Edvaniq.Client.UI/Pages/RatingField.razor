@@ -1,0 +1,42 @@
+@* Five steps for one topic. The arrow keys choose, Tab goes on to the next topic. *@
+<fieldset class="rating-field">
+    <legend>
+        @Name
+        @if (Parent is not null)
+        {
+            @(" ")<span class="rating-parent">@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, Parent)</span>
+        }
+    </legend>
+    <div class="rating-choices">
+        @for (var i = SelfAssessmentValues.Lowest; i <= SelfAssessmentValues.Highest; i++)
+        {
+            var rating = i;
+            <label class="rating-choice" for="@($"{Id}-{rating}")" @key="rating">
+                <input type="radio" id="@($"{Id}-{rating}")" name="@Id" value="@rating" checked="@(Value == rating)"
+                       @onchange="() => ValueChanged.InvokeAsync(rating)" />
+                <span aria-hidden="true">@rating</span>
+                <span class="visually-hidden">@FeedbackTexts.SelfAssessment.Level(rating)</span>
+            </label>
+        }
+    </div>
+    @* The radio button says it already. *@
+    <p class="rating-word" aria-hidden="true">@(Value is { } chosen ? FeedbackTexts.SelfAssessment.Level(chosen) : FeedbackTexts.SelfAssessment.NotRated)</p>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    // The upper topic of a subtopic.
+    [Parameter]
+    public string? Parent { get; set; }
+
+    [Parameter]
+    public int? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+}

@@ -42,6 +42,8 @@ public static class InfrastructureExtensions
         builder.Services.AddIntegrationEventHandler<DocumentAnalyzed, DocumentAnalyzedHandler>();
         builder.Services.AddIntegrationEventHandler<DocumentDeleted, DocumentDeletedHandler>();
 
+        builder.Services.AddUserDataExport<KnowledgeDbContext, KnowledgeExport>(ServiceKey);
+
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()
             .AddMySqlReadinessCheck(DatabaseName);

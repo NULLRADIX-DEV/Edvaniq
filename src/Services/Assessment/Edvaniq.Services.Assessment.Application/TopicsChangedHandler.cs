@@ -39,13 +39,16 @@ public sealed class TopicsChangedHandler(IKnownTopics topics) : IIntegrationEven
         }
 
         var hidden = integrationEvent.HiddenTopicIds.ToHashSet();
+        var subtopics = integrationEvent.Parents?.Select(link => link.TopicId).ToHashSet();
+        bool? IsTopLevel(Guid id) => subtopics is null ? null : !subtopics.Contains(id);
+
         var current = integrationEvent.TopicIds.Concat(hidden).ToHashSet();
         var known = await topics.ListAsync(owner, goal, current, cancellationToken);
         foreach (var topic in known)
         {
             if (current.Contains(topic.TopicId))
             {
-                topic.Update(goal, hidden.Contains(topic.TopicId));
+                topic.Update(goal, hidden.Contains(topic.TopicId), IsTopLevel(topic.TopicId));
             }
             else if (topic.LearningGoalId == goal)
             {
@@ -55,7 +58,7 @@ public sealed class TopicsChangedHandler(IKnownTopics topics) : IIntegrationEven
 
         foreach (var id in current.Except(known.Select(topic => topic.TopicId)))
         {
-            topics.Add(KnownTopic.Create(owner, id, goal, hidden.Contains(id)));
+            topics.Add(KnownTopic.Create(owner, id, goal, hidden.Contains(id), IsTopLevel(id)));
         }
     }
 }

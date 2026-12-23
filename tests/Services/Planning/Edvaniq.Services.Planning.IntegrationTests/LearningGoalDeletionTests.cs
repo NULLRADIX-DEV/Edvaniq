@@ -26,6 +26,9 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
 
     private static readonly DateTime First = new(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
 
+    // The stubs know a user by the exact token, a new one differs every second
+    private readonly Dictionary<string, string> tokens = [];
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -306,7 +309,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
     {
         var user = $"{name}-{Guid.NewGuid():N}";
         var client = service.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens[user] = TestTokens.Create(user));
         return (user, client);
     }
 
@@ -355,7 +358,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
         db.TopicsSnapshots.Add(TopicsSnapshot.Create(user, goal, First));
         db.DoneBlocks.Add(DoneBlock.Create(Guid.NewGuid(), user, goal, today, block, DateTime.UtcNow));
         var session = Session.Start(Guid.NewGuid(), user, goal, today, new DayBlock(Guid.NewGuid(), goal, block, Done: false), DateTime.UtcNow);
-        session.Attach(Review.Create(session.Id, user, new ReviewContent(1, [block.TopicId], [Guid.NewGuid()], [new(block.TopicId, 2)]), ReviewSources.None));
+        session.Attach(Review.Create(session.Id, user, 10, new ReviewContent(1, [block.TopicId], [Guid.NewGuid()], [new(block.TopicId, 2)]), ReviewSources.None));
         session.Abort(DateTime.UtcNow);
         db.Sessions.Add(session);
     });
@@ -364,7 +367,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
     {
         var topic = Guid.NewGuid();
         Save(db => db.KnownTopics.Add(KnownTopic.Create(user, topic, goal, hidden: false)));
-        var token = TestTokens.Create(user);
+        var token = tokens[user];
         service.Assessment.Set(token, topic);
         service.LearningEngine.Set(token, topic, 20);
     }
