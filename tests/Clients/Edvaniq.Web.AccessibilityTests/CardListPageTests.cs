@@ -133,6 +133,61 @@ public sealed class CardListPageTests(WebShell shell)
         await CheckAsync(open.Page, "no cards", SmallestPhone);
     }
 
+    // #1218: the group above the topics, from the first card to an empty group, with the keyboard only
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task CardsWithoutTopic_GetOneByOneAndAllAtOnce(int width)
+    {
+        var loose = new List<object> { Card("Was ist " + Material.LongWord + "?", "Ein langes Wort", "own"), Card("Zwei?", "Zwei", "own"), Card("Drei?", "Drei", "own") };
+        await using var open = await shell.OpenSignedInAsync("/karten", width, prepare: async browser =>
+        {
+            await AnswerAsync(browser);
+            await browser.RouteAsync("**/api/flashcards/cards/without-topic", route => FulfillAsync(route, new { count = loose.Count, cards = loose }));
+            await browser.RouteAsync("**/api/flashcards/cards/without-topic/topic", route =>
+            {
+                var assigned = loose.Count;
+                loose.Clear();
+                return FulfillAsync(route, new { assigned });
+            });
+            await browser.RouteAsync(url => Guid.TryParse(new Uri(url).Segments[^1], out _) && url.Contains("/flashcards/cards/", StringComparison.Ordinal), route =>
+            {
+                var moved = loose[0];
+                loose.RemoveAt(0);
+                return FulfillAsync(route, moved);
+            });
+        });
+        var page = open.Page;
+        var toggle = page.Locator(".loose-cards-heading button");
+        await AssertLargeEnoughAsync(toggle);
+        await toggle.PressAsync("Enter");
+        await page.Locator(".loose-cards .card-front button").First.PressAsync("Enter");
+        await CheckAsync(page, "cards without a topic", width);
+        await AxeScan.AssertHeadingOrderAsync(page, "cards without a topic");
+
+        var one = page.Locator(".card-panel .assign-topic");
+        await AssertLargeEnoughAsync(one.Locator("button"));
+        await one.Locator("button").PressAsync("Enter");
+        await Assertions.Expect(one.Locator("select")).ToBeFocusedAsync();
+        await CheckAsync(page, "no topic chosen", width);
+        await one.Locator("select").SelectOptionAsync(Material.TopicId.ToString());
+        await one.Locator("button").PressAsync("Enter");
+
+        var done = page.Locator(".loose-cards-done p");
+        await Assertions.Expect(done).ToBeFocusedAsync();
+        await Assertions.Expect(done).ToContainTextAsync("1 Karte gehört jetzt zu");
+        await Assertions.Expect(page.Locator(".loose-cards .card-front")).ToHaveCountAsync(2);
+
+        var all = page.Locator(".loose-cards .assign-topic").First;
+        await all.Locator("select").SelectOptionAsync(Material.TopicId.ToString());
+        await all.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Alle 2 Karten zuordnen" }).PressAsync("Enter");
+
+        await Assertions.Expect(done).ToContainTextAsync("2 Karten gehören jetzt zu");
+        await Assertions.Expect(done).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".loose-cards")).ToHaveCountAsync(0);
+        await CheckAsync(page, "all cards have a topic", width);
+    }
+
     // Two pages at the topic, the first card has a long word and a place in a PDF
     internal static async Task AnswerAsync(IPage page)
     {
@@ -163,6 +218,7 @@ public sealed class CardListPageTests(WebShell shell)
                 new { topicId = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), cards = 1, suspended = 0, mistakes = 0 },
             },
         }));
+        await page.RouteAsync("**/api/flashcards/cards/without-topic", route => FulfillAsync(route, new { count = 0, cards = Array.Empty<object>() }));
         await page.RouteAsync(url => new Uri(url).AbsolutePath == "/api/flashcards/cards", route => FulfillAsync(
             route,
             route.Request.Url.Contains("cursor=", StringComparison.Ordinal)

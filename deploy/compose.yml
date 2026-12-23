@@ -246,10 +246,18 @@ services:
   content-api:
     <<: *content
     image: ghcr.io/nullradix-dev/edvaniq/content-api:sha-${APP_COMMIT:?}
+    env_file:
+      - path: app.env
+        required: true
+      - path: content.env
+        required: true
+      - path: content-token.env
+        required: true
     volumes:
       - ./data/content-files:/files
     environment:
       <<: *messaging-environment
+      services__identity-api__http__0: http://identity-api:8080
       services__planning-api__http__0: http://planning-api:8080
       services__knowledge-api__http__0: http://knowledge-api:8080
       FileStorage__Directory: /files
@@ -265,6 +273,17 @@ services:
   knowledge-api:
     <<: *knowledge
     image: ghcr.io/nullradix-dev/edvaniq/knowledge-api:sha-${APP_COMMIT:?}
+    env_file:
+      - path: app.env
+        required: true
+      - path: knowledge.env
+        required: true
+      - path: knowledge-token.env
+        required: true
+    environment:
+      <<: *messaging-environment
+      services__identity-api__http__0: http://identity-api:8080
+      services__planning-api__http__0: http://planning-api:8080
   knowledge-migrate:
     <<: *knowledge
     image: ghcr.io/nullradix-dev/edvaniq/knowledge-api:sha-${APP_COMMIT:?}

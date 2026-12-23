@@ -19,11 +19,13 @@ public static class AccountRateLimits
 
     public const string Password = "password";
 
+    public const string Demo = "demo";
+
     public const string Changes = "changes";
 
     public const string Reads = "reads";
 
-    public static readonly IReadOnlyList<string> Policies = [Ai, Answers, Sessions, Password, Changes, Reads];
+    public static readonly IReadOnlyList<string> Policies = [Ai, Answers, Sessions, Password, Demo, Changes, Reads];
 
     // The token handler keeps "sub" as it is (AddTokenValidation).
     private const string AccountClaim = "sub";

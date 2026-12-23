@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
+using Edvaniq.Services.LearningEngine.Api;
 using Edvaniq.Services.LearningEngine.Application;
 using Edvaniq.Services.LearningEngine.Domain;
 using Edvaniq.Services.LearningEngine.Infrastructure;
@@ -141,6 +142,8 @@ app.MapGet("/mastery/changes", async (
         [.. changes.Topics.Select(topic => new TopicChangeEntry(
             topic.TopicId, StandingEntry.Of(topic.Before), StandingEntry.Of(topic.After), topic.Introduced))]));
 });
+
+app.MapSelfAssessmentEndpoints();
 
 app.Run();
 

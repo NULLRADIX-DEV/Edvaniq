@@ -71,6 +71,9 @@ public sealed class Card : IOwnedByUser
     // Never goes back, not even with the old text.
     public bool TextChanged { get; private set; }
 
+    // Their own words, the team may neither read nor delete them.
+    public bool WrittenByUser => Origin == CardOrigin.Own || TextChanged;
+
     // What FSRS remembers, all null until the first review.
     public double? Stability { get; private set; }
 
@@ -103,7 +106,7 @@ public sealed class Card : IOwnedByUser
     // Why it was flagged, null if the user gave no reason.
     public ReportReason? ReportReason { get; private set; }
 
-    // When the team was done with the report, UTC. Null while it is open.
+    // Only set by the old reports done, nothing writes it anymore.
     public DateTime? ReportHandledAt { get; private set; }
 
     public static Card Create(Guid id, string ownerId, Guid topicId, string front, string back, DateTime createdAt) =>
@@ -215,17 +218,25 @@ public sealed class Card : IOwnedByUser
     }
 
     // Only the first flag counts, false if the card already has one.
-    public bool Flag(DateTime now, ReportReason? reason = null)
+    public bool Flag(DateTime now, ReportReason? reason = null, DateTime? releasedAt = null)
     {
         if (FlaggedAt is not null)
         {
             return false;
         }
 
-        FlaggedAt = Microseconds.Of(now);
+        FlaggedAt = ReportTime.After(now, releasedAt);
         ReportReason = reason;
         Version++;
         return true;
+    }
+
+    // The history stays, and so does a pause the user set. They may flag it again.
+    public void Release()
+    {
+        FlaggedAt = null;
+        ReportReason = null;
+        Version++;
     }
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

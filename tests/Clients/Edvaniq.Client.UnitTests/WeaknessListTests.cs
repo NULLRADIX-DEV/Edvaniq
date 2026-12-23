@@ -53,6 +53,16 @@ public sealed class WeaknessListTests : BunitContext
         Assert.Equal((1, 1), (progress.Calls, material.TopicCalls));
     }
 
+    // Rated low and introduced before any answer counted (#547), so no word about wrong answers
+    [Fact]
+    public void WeaknessWithoutAnswers_ShowsLikeAnyOther_AndNamesNoReason()
+    {
+        var page = RenderList(Progress(Lower, 42, TopicState.Weakness));
+
+        Assert.Equal("Lichtreaktion42 %, SchwächeÜben zu „Lichtreaktion“", string.Concat(page.Find(".weakness").TextContent.Split('\n').Select(line => line.Trim())));
+        Assert.Equal(FeedbackTexts.Weaknesses.Intro, page.Find(".weaknesses > p").TextContent);
+    }
+
     [Fact]
     public void Weakness_LeadsToItsTopic_AndToPractice()
     {

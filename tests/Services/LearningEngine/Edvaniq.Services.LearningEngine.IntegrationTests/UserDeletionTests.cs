@@ -68,6 +68,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.MasteryCarries.Add(MasteryCarry.Fold(null, user, record.TopicId, [record], null));
         db.FlaggedItems.Add(FlaggedItem.Create(user, record.ItemId, record.TopicId, Seed.Now));
         db.DeletedTopics.Add(DeletedTopic.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.SelfAssessments.Add(SelfAssessment.Create(user, record.TopicId, 4, Seed.Now));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 

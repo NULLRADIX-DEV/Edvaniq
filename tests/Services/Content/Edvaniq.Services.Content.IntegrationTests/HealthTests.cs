@@ -103,6 +103,15 @@ public sealed class HealthTests(HealthTests.BareFactory factory, ServiceFactory 
         Assert.Contains("FileStorage:Directory", exception.Message);
     }
 
+    [Fact]
+    public void Start_WithoutClientSecret_Fails()
+    {
+        using var service = factory.WithWebHostBuilder(builder => builder.UseSetting("InternalToken:ClientSecret", ""));
+
+        var exception = StartFailure.Of<OptionsValidationException>(() => service.CreateClient());
+        Assert.Contains("InternalToken:ClientSecret", exception.Message);
+    }
+
     private WebApplicationFactory<Program> WithDatabase(string connectionString) =>
         factory.WithWebHostBuilder(builder =>
             builder.UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", connectionString));
@@ -116,12 +125,13 @@ public sealed class HealthTests(HealthTests.BareFactory factory, ServiceFactory 
         Assert.Equal(body, await response.Content.ReadAsStringAsync(cancellationToken));
     }
 
-    // The service without a database of its own, only with the file directory it needs to start.
+    // The service without a database of its own, only with what it needs to start.
     public sealed class BareFactory : WebApplicationFactory<Program>
     {
         private readonly string files = Path.Combine(Path.GetTempPath(), "edvaniq-content-files", Guid.NewGuid().ToString("N"));
 
-        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseSetting("FileStorage:Directory", files);
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder.UseSetting("FileStorage:Directory", files).UseSetting("InternalToken:ClientSecret", IdentityStub.ClientSecret);
 
         public override async ValueTask DisposeAsync()
         {

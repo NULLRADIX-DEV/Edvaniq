@@ -20,6 +20,8 @@ internal static class CardEndpoints
     public const string AnswerMissing = "Es fehlt die Antwort, aus der die Karte entstehen soll.";
     public const string AnswerNotWrong = "Als Karte speichern geht nur bei falsch beantworteten Fragen.";
     public const string QuestionFlagged = "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.";
+    public const string CardFlagged = "Du hast diese Karte gemeldet. Wir prüfen sie noch.";
+    public const string CardRemoved = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
     public const string QuestionTooLong = "Diese Frage ist zu lang für eine Karte.";
     public const string AssessmentUnavailable = "Die Frage ist gerade nicht erreichbar. Versuch es gleich noch einmal.";
     public const string ExplanationTooLong = "Die Erklärung ist zu lang. Erlaubt sind höchstens 4000 Zeichen.";
@@ -190,7 +192,8 @@ internal static class CardEndpoints
         {
             MistakeOutcome.Saved => Results.Created($"/cards/{saved.Card!.Id}", new SavedCardResponse(CardResponse.From(saved.Card), false)),
             MistakeOutcome.AlreadySaved => Results.Ok(new SavedCardResponse(CardResponse.From(saved.Card!), true)),
-            MistakeOutcome.Flagged => Conflict("flagged", QuestionFlagged),
+            MistakeOutcome.Flagged => Conflict("flagged", CardFlagged),
+            MistakeOutcome.Removed => Conflict("removed", CardRemoved),
             MistakeOutcome.TooLong => Conflict("tooLong", QuestionTooLong),
             _ => Results.NotFound(),
         };

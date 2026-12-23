@@ -84,6 +84,7 @@ public sealed class PlanningStub : HttpMessageHandler, IGoalProfiles
         return request.Method == HttpMethod.Get
             && request.RequestUri.AbsolutePath.Split('/') is ["", "learning-goals", var id, "profile"]
             && Guid.TryParse(id, out var goal)
+            && !forgotten.ContainsKey(goal)
             && ((goals.TryGetValue(user, out var own) && own == goal) || (moreGoals.TryGetValue(goal, out var owner) && owner == user))
             ? new HttpResponseMessage(HttpStatusCode.OK)
             {

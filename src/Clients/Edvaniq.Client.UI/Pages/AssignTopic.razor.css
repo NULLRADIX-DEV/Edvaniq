@@ -1,0 +1,7 @@
+.assign-topic {
+    margin: var(--space-3) 0;
+}
+
+.assign-topic .button {
+    min-height: 2.75rem;
+}

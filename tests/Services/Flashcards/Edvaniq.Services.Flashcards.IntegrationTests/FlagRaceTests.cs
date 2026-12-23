@@ -137,6 +137,9 @@ public sealed class FlagRaceTests(ServiceFactory service) : IClassFixture<Servic
         public Task<IReadOnlyList<Card>> FindBothDirectionsAsync(Guid id, CancellationToken cancellationToken) =>
             inner.FindBothDirectionsAsync(id, cancellationToken);
 
+        public Task<IReadOnlyDictionary<Guid, DateTime>> LastReleasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+            inner.LastReleasesAsync(ids, cancellationToken);
+
         public async Task<bool> SaveAsync(CancellationToken cancellationToken)
         {
             if (!_waited)
