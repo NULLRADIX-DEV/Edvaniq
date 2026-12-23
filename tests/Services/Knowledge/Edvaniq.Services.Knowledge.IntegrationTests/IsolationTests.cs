@@ -29,6 +29,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Item("PATCH", "/topics/{id:guid}", new { name = "Von Bob" })
         .Item("PUT", "/topics/{id:guid}/hidden")
         .Item("DELETE", "/topics/{id:guid}/hidden")
+        .Exempt("GET", "/documents/{id:guid}/removed-topics", "Names a document of Content, a foreign one gives an empty list.", nameof(RemovedTopicTests.ForeignUnknownAndEmptyDocuments_LookTheSame))
         .Exempt("POST", "/topics", "Adds a topic of the caller, a foreign parent is refused.", nameof(OtherUser_CannotAddASubtopicToAForeignTopic));
 
     [Fact]

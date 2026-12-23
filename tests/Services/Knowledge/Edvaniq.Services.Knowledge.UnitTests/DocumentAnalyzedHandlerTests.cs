@@ -269,6 +269,9 @@ public class DocumentAnalyzedHandlerTests
         public Task<IReadOnlyList<Topic>> RemoveAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never removes.");
 
+        public Task<IReadOnlyList<RemovedTopic>> PreviewAsync(string ownerId, Guid documentId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The handler never asks for a preview.");
+
         public HashSet<(string OwnerId, Guid LearningGoalId)> Goals { get; } = [];
 
         Task<bool> IDeletedLearningGoals.IsDeletedAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
