@@ -85,12 +85,15 @@ Flashcards.Mode.MockExam: = 2
 Flashcards.Mode.Placement: = 1
 Flashcards.Mode.Practice: = 0
 Identity.UserDeleted.UserId: string
+Knowledge.DeletedTopic.DeleteOwnCards: bool
+Knowledge.DeletedTopic.TopicId: Guid
 Knowledge.TopicFacts.Rank: int
 Knowledge.TopicFacts.Sections: int
 Knowledge.TopicFacts.TopicId: Guid
 Knowledge.TopicParent.ParentId: Guid
 Knowledge.TopicParent.TopicId: Guid
 Knowledge.TopicsChanged.ChangedAt: DateTime
+Knowledge.TopicsChanged.DeletedTopics: IReadOnlyList<DeletedTopic>?
 Knowledge.TopicsChanged.HiddenTopicIds: IReadOnlyList<Guid>
 Knowledge.TopicsChanged.LearningGoalId: Guid
 Knowledge.TopicsChanged.Parents: IReadOnlyList<TopicParent>?
