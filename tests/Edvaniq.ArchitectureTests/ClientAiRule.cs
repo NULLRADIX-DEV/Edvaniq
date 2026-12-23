@@ -6,6 +6,8 @@ namespace Edvaniq.ArchitectureTests;
 // Only the backend talks to an AI, a client must not even reach one through another project.
 internal static partial class ClientAiRule
 {
+    private const string PrivacyNotice = "src/Clients/Edvaniq.Client.UI/Pages/Privacy.razor";
+
     public static IEnumerable<string> Violations(string root)
     {
         var projects = Files(root, "src", "*.csproj").ToDictionary(file => Path.GetFileNameWithoutExtension(file)!, XDocument.Load);
@@ -25,12 +27,14 @@ internal static partial class ClientAiRule
 
         foreach (var file in Files(root, Path.Combine("src", "Clients"), "*").Where(file => Text().IsMatch(file)))
         {
+            var path = Path.GetRelativePath(root, file).Replace('\\', '/');
             var lines = File.ReadAllLines(file);
             for (var index = 0; index < lines.Length; index++)
             {
-                if (Provider().Match(lines[index]) is { Success: true } match)
+                var line = path == PrivacyNotice ? RecipientName().Replace(lines[index], "") : lines[index];
+                if (Provider().Match(line) is { Success: true } match)
                 {
-                    yield return $"{Path.GetRelativePath(root, file).Replace('\\', '/')}:{index + 1} names {match.Value}";
+                    yield return $"{path}:{index + 1} names {match.Value}";
                 }
             }
         }
@@ -70,8 +74,12 @@ internal static partial class ClientAiRule
     [GeneratedRegex(@"^Edvaniq\.(BuildingBlocks\.AI|Services\.)|(^|\.)AI(\.|$)|OpenAI|Anthropic|Mistral|SemanticKernel", RegexOptions.IgnoreCase)]
     private static partial Regex Backend();
 
-    [GeneratedRegex(@"openrouter|deepseek|openai|anthropic|mistral|IChatClient|\bAi:|\bAi__|\bapi[_-]?key\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"openrouter|deepinfra|deepseek|openai|anthropic|mistral|IChatClient|\bAi:|\bAi__|\bapi[_-]?key\b", RegexOptions.IgnoreCase)]
     private static partial Regex Provider();
+
+    // The privacy notice has to name who gets the data, an address stays forbidden there too.
+    [GeneratedRegex(@"(?<![\w./:@-])(OpenRouter|DeepInfra)(?![\w/:@-]|\.\w)")]
+    private static partial Regex RecipientName();
 
     [GeneratedRegex(@"\.(cs|razor|js|json|html|csproj|xml|plist|props)$")]
     private static partial Regex Text();

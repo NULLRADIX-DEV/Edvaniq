@@ -23,9 +23,11 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
         var carry = await db.MasteryCarries.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
+        var assessment = await db.SelfAssessments.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
         var flagged = await FlaggedAsync(cancellationToken);
         var standing = TopicStates.Assess(
-            records, introduction, time.GetUtcNow().UtcDateTime, carry: carry, excludedItemIds: flagged);
+            records, introduction, time.GetUtcNow().UtcDateTime, StartValue.Of(assessment), carry, flagged);
         return new TopicMastery(topicId, standing.Mastery, standing.State, LearningRecord.Latest(records, carry));
     }
 
@@ -39,7 +41,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             {
                 var carry = topics.Carries.GetValueOrDefault(id);
                 var standing = TopicStates.Assess(
-                    topics.Records[id], topics.Introductions.GetValueOrDefault(id), now, carry: carry, excludedItemIds: topics.Flagged);
+                    topics.Records[id], topics.Introductions.GetValueOrDefault(id), now, topics.StartOf(id), carry, topics.Flagged);
                 return new TopicMastery(id, standing.Mastery, standing.State, LearningRecord.Latest(topics.Records[id], carry));
             }),
         ];
@@ -56,8 +58,9 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
                     topics.Records[id],
                     topics.Introductions.GetValueOrDefault(id),
                     now,
-                    carry: topics.Carries.GetValueOrDefault(id),
-                    excludedItemIds: topics.Flagged)))
+                    topics.StartOf(id),
+                    topics.Carries.GetValueOrDefault(id),
+                    topics.Flagged)))
                 .Where(topic => topic.Decayed is not null)
                 .Select(topic => new DecayedTopicMastery(topic.Id, topic.Decayed!))
                 .OrderBy(topic => topic.Standing.Mastery)
@@ -73,8 +76,9 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             topics.Records[id],
             topics.Introductions.GetValueOrDefault(id),
             now,
-            carry: topics.Carries.GetValueOrDefault(id),
-            excludedItemIds: topics.Flagged))));
+            topics.StartOf(id),
+            topics.Carries.GetValueOrDefault(id),
+            topics.Flagged))));
     }
 
     public async Task<MasteryChanges> ChangesAsync(
@@ -92,8 +96,8 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
                     var carry = topics.Carries.GetValueOrDefault(id);
                     return new TopicChange(
                         id,
-                        MasteryChange.At(topics.Records[id], introduction, from, carry, topics.Flagged),
-                        MasteryChange.At(topics.Records[id], introduction, to, carry, topics.Flagged),
+                        MasteryChange.At(topics.Records[id], introduction, from, carry, topics.Flagged, topics.StartOf(id)),
+                        MasteryChange.At(topics.Records[id], introduction, to, carry, topics.Flagged, topics.StartOf(id)),
                         introduction is not null);
                 }),
             ],
@@ -113,13 +117,13 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
         return LoadAsync(topics, cancellationToken);
     }
 
-    // Five queries however many topics
+    // Six queries however many topics
     private async Task<LoadedTopics> LoadAsync(IQueryable<KnownTopic> topics, CancellationToken cancellationToken)
     {
         var topicIds = await topics.Select(topic => topic.TopicId).ToListAsync(cancellationToken);
         if (topicIds.Count == 0)
         {
-            return new LoadedTopics([], Enumerable.Empty<LearningRecord>().ToLookup(record => record.TopicId), [], [], []);
+            return new LoadedTopics([], Enumerable.Empty<LearningRecord>().ToLookup(record => record.TopicId), [], [], [], []);
         }
 
         var records = (await db.LearningRecords.AsNoTracking()
@@ -132,7 +136,10 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
         var carries = await db.MasteryCarries.AsNoTracking()
             .Where(item => topicIds.Contains(item.TopicId))
             .ToDictionaryAsync(item => item.TopicId, cancellationToken);
-        return new LoadedTopics(topicIds, records, introductions, carries, await FlaggedAsync(cancellationToken));
+        var assessments = await db.SelfAssessments.AsNoTracking()
+            .Where(item => topicIds.Contains(item.TopicId))
+            .ToDictionaryAsync(item => item.TopicId, cancellationToken);
+        return new LoadedTopics(topicIds, records, introductions, carries, assessments, await FlaggedAsync(cancellationToken));
     }
 
     // All of the user's, a card can move to another topic and leave its answers behind
@@ -144,5 +151,9 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
         ILookup<Guid, LearningRecord> Records,
         Dictionary<Guid, TopicIntroduction> Introductions,
         Dictionary<Guid, MasteryCarry> Carries,
-        HashSet<Guid> Flagged);
+        Dictionary<Guid, SelfAssessment> Assessments,
+        HashSet<Guid> Flagged)
+    {
+        public double StartOf(Guid topicId) => StartValue.Of(Assessments.GetValueOrDefault(topicId));
+    }
 }

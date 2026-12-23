@@ -70,6 +70,20 @@ public class CardFlaggingTests
         Assert.Empty(store.Sent);
     }
 
+    // Each direction goes by its own release.
+    [Fact]
+    public async Task FlagAfterARelease_IsLater_EvenWhenTheClockWasSetBack()
+    {
+        var pair = Pair();
+        var releasedAt = DateTime.UtcNow.AddHours(1);
+        var store = new Store(pair, pair) { Releases = new Dictionary<Guid, DateTime> { [pair[0].Id] = releasedAt } };
+
+        Assert.True(await FlagAsync(store, pair[0].Id));
+
+        Assert.True(store.Sent.Single(sent => sent.ItemId == pair[0].Id).FlaggedAt > releasedAt);
+        Assert.True(store.Sent.Single(sent => sent.ItemId == pair[1].Id).FlaggedAt < releasedAt);
+    }
+
     private static IReadOnlyList<Card> Pair() => Card.CreateBothDirections("alice", Guid.NewGuid(), "Prisma", "prism", Now);
 
     private static Task<bool> FlagAsync(Store store, Guid id) =>
@@ -85,11 +99,16 @@ public class CardFlaggingTests
 
         public bool AlwaysLoses { get; init; }
 
+        public IReadOnlyDictionary<Guid, DateTime> Releases { get; init; } = new Dictionary<Guid, DateTime>();
+
         public Action Meanwhile { get; init; } = () => { };
 
         // Fresh copies, a lost save must leave no trace on the stored cards.
         public Task<IReadOnlyList<Card>> FindBothDirectionsAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Card>>([.. (lost ? after : before).Select(Copy)]);
+
+        public Task<IReadOnlyDictionary<Guid, DateTime>> LastReleasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+            Task.FromResult(Releases);
 
         public Task<bool> SaveAsync(CancellationToken cancellationToken)
         {

@@ -23,6 +23,13 @@ internal sealed class GenerationQuotas(ContentDbContext db, TimeProvider time, I
     public void Charge(Document document, Guid topicId, int round = 0) =>
         db.GenerationCharges.Add(GenerationCharge.For(document, topicId, time.GetUtcNow().UtcDateTime, round));
 
+    public async Task<IReadOnlyDictionary<Guid, int>> LastRoundsAsync(IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+        await db.GenerationCharges.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(charge => topicIds.Contains(charge.TopicId))
+            .GroupBy(charge => charge.TopicId)
+            .Select(charges => new { TopicId = charges.Key, Last = charges.Max(charge => charge.Round) })
+            .ToDictionaryAsync(item => item.TopicId, item => item.Last, cancellationToken);
+
     public void Charge(TopicOutline outline) =>
         db.GenerationCharges.Add(GenerationCharge.For(outline, time.GetUtcNow().UtcDateTime));
 }

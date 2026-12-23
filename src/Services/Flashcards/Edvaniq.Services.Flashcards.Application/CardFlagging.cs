@@ -23,8 +23,11 @@ public sealed partial class CardFlagging(
                 return false;
             }
 
+            var released = await cards.LastReleasesAsync([.. found.Select(card => card.Id)], cancellationToken);
             var now = time.GetUtcNow().UtcDateTime;
-            var flagged = found.Where(card => card.Flag(now, reason)).ToList();
+            var flagged = found
+                .Where(card => card.Flag(now, reason, released.TryGetValue(card.Id, out var releasedAt) ? releasedAt : null))
+                .ToList();
             foreach (var card in flagged)
             {
                 outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, card.FlaggedAt!.Value));

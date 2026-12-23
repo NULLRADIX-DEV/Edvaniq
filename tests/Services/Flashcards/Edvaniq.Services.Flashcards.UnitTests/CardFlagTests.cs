@@ -21,4 +21,35 @@ public class CardFlagTests
         Assert.Equal(ReportReason.Wrong, card.ReportReason);
         Assert.Equal(DateTimeKind.Utc, card.FlaggedAt!.Value.Kind);
     }
+
+    [Fact]
+    public void Release_KeepsHistoryAndPause_AndTheCardMayBeFlaggedAgain()
+    {
+        var card = Card.Create(Guid.NewGuid(), "alice", Guid.NewGuid(), "Was spaltet Licht?", "Wasser", Now);
+        card.Review(CardRating.Good, Now);
+        card.SetSuspended(true);
+        card.Flag(Now, ReportReason.Wrong);
+        var (due, count, version) = (card.DueOn, card.ReviewCount, card.Version);
+
+        card.Release();
+
+        Assert.Equal((null, null), (card.FlaggedAt, card.ReportReason));
+        Assert.Equal((due, count, true, version + 1), (card.DueOn, card.ReviewCount, card.Suspended, card.Version));
+        Assert.True(card.Flag(Now, ReportReason.Inappropriate));
+    }
+
+    // Same or earlier than the release would lose against it in LearningEngine.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3600)]
+    public void FlagAfterARelease_IsAlwaysLater(int seconds)
+    {
+        var card = Card.Create(Guid.NewGuid(), "alice", Guid.NewGuid(), "Was spaltet Licht?", "Wasser", Now);
+        var releasedAt = Now.AddTicks(-7);
+
+        card.Flag(releasedAt.AddSeconds(seconds), null, releasedAt);
+
+        Assert.Equal(releasedAt.AddMicroseconds(1), card.FlaggedAt);
+        Assert.True(ReportDecision.Of(card, ReportVerdict.Released, releasedAt).DecidedAt > card.FlaggedAt);
+    }
 }

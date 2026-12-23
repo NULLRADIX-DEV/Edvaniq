@@ -274,6 +274,29 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                     b.ToTable("MasteryCarries");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.LearningEngine.Domain.SelfAssessment", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("AssessedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerId", "TopicId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("SelfAssessments");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.LearningEngine.Domain.TopicIntroduction", b =>
                 {
                     b.Property<string>("OwnerId")
