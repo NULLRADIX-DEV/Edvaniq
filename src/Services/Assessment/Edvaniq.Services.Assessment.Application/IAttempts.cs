@@ -18,9 +18,8 @@ public interface IAttempts
 
     Task<Attempt?> FindAsync(Guid id, CancellationToken cancellationToken);
 
-    // The answered attempts of the block's quiz and those asked in the sessions (#403), the oldest answer first. Someone
-    // else's block or session gives none.
-    Task<IReadOnlyList<Attempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
+    // Those of the block's quiz and review and of the sessions, oldest first. Foreign ids find none.
+    Task<IReadOnlyList<AnsweredAttempt>> AnsweredInAsync(Guid? blockId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
 
     // #456: deliverable questions of the goal with a wrong last answer, the newest first.
     Task<IReadOnlyList<Mistake>> MistakesAsync(Guid learningGoalId, int limit, CancellationToken cancellationToken);
@@ -36,6 +35,9 @@ public interface IAttempts
     // False if another request answered the attempt first. Nothing of this one is stored then.
     Task<bool> SaveAsync(CancellationToken cancellationToken);
 }
+
+// Kind is null for an attempt outside the block's quiz and review.
+public sealed record AnsweredAttempt(Attempt Attempt, BlockQuizKind? Kind);
 
 // AnswerId is the last wrong attempt, the answerId of its learning record.
 public sealed record Mistake(Guid QuestionId, Guid TopicId, Guid AnswerId, DateTime AnsweredAt, bool SavedAsCard);

@@ -44,6 +44,49 @@ internal static class QuizEndpoints
             };
         });
 
+        // The questions of a review block, the same on every call.
+        app.MapPost("/quizzes/review", async (ReviewQuizRequest request, ReviewQuizOpener quizzes, CancellationToken cancellationToken) =>
+        {
+            if (request.BlockId is not { } blockId || blockId == Guid.Empty)
+            {
+                return Invalid(nameof(request.BlockId), "Es fehlt der Block.");
+            }
+
+            var questionIds = request.QuestionIds?.Distinct().ToList() ?? [];
+            var refresh = new List<RefreshTopic>();
+            foreach (var topic in request.Refresh ?? [])
+            {
+                if (topic is not { TopicId: { } topicId, Count: { } count and > 0 and <= ReviewQuizOpener.MaxSize })
+                {
+                    return Invalid(nameof(request.Refresh), $"Jedes Thema braucht eine Zahl zwischen 1 und {ReviewQuizOpener.MaxSize}.");
+                }
+
+                refresh.Add(new(topicId, count));
+            }
+
+            if (questionIds.Count + refresh.Count == 0)
+            {
+                return Invalid(nameof(request.QuestionIds), "Es fehlen die Fragen.");
+            }
+
+            if (questionIds.Count + refresh.Sum(topic => (long)topic.Count) > ReviewQuizOpener.MaxSize)
+            {
+                return Invalid(nameof(request.QuestionIds), $"Höchstens {ReviewQuizOpener.MaxSize} Fragen in einem Block.");
+            }
+
+            var opened = await quizzes.OpenAsync(blockId, questionIds, refresh, cancellationToken);
+            return opened.Outcome switch
+            {
+                ReviewOutcome.NoQuestions => Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "Zu diesem Block gibt es gerade keine Fragen."),
+                _ => Results.Ok(new ReviewQuizResponse(
+                    opened.Quiz!.Id,
+                    opened.Quiz.BlockId,
+                    [.. opened.Questions!.Select(entry => QuizQuestionResponse.From(AskedResponse.From(entry.Attempt, entry.Question), entry.Attempt.Correct))])),
+            };
+        });
+
         // A quiz of the weaknesses of a learning goal (#387). New questions on every call, each answered at
         // /attempts/{id}/answer.
         app.MapPost("/quizzes/weaknesses", async (WeaknessQuizRequest request, WeaknessQuiz quiz, CancellationToken cancellationToken) =>
@@ -89,6 +132,13 @@ internal sealed record QuizRequest(Guid? TopicId, Guid? BlockId, int? Size);
 // The questions in the same order on every call. PoolTooSmall: the topic had too few questions when the quiz was made,
 // so it repeats one answered recently or has fewer than asked for (#387).
 internal sealed record QuizResponse(Guid Id, Guid BlockId, Guid TopicId, IReadOnlyList<QuizQuestionResponse> Questions, bool PoolTooSmall);
+
+// QuestionIds and Refresh count when the questions are first picked, later calls ignore them.
+internal sealed record ReviewQuizRequest(Guid? BlockId, IReadOnlyList<Guid>? QuestionIds, IReadOnlyList<RefreshTopicRequest?>? Refresh);
+
+internal sealed record RefreshTopicRequest(Guid? TopicId, int? Count);
+
+internal sealed record ReviewQuizResponse(Guid Id, Guid BlockId, IReadOnlyList<QuizQuestionResponse> Questions);
 
 internal sealed record WeaknessQuizRequest(Guid? LearningGoalId, int? Size);
 
