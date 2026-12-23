@@ -78,8 +78,9 @@ public static class DayBlocks
         var match = open.FindIndex(entry => entry.Id == id);
         if (match < 0)
         {
-            match = open.FindIndex(entry => entry.LearningGoalId == learningGoalId
-                && entry.Block.TopicId == block.TopicId && entry.Block.Kind == block.Kind && !runningIds.Contains(entry.Id));
+            // a goal has one review a day, on whatever topic the fresh plan picks by now
+            match = open.FindIndex(entry => entry.LearningGoalId == learningGoalId && entry.Block.Kind == block.Kind
+                && (block.Kind == BlockKind.Review || entry.Block.TopicId == block.TopicId) && !runningIds.Contains(entry.Id));
         }
 
         if (match >= 0)

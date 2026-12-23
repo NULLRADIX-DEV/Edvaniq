@@ -67,6 +67,69 @@ public class DayBlocksTests
         Assert.Equal([new Block(A, 10), new Block(A, 5, BlockKind.Review), new Block(B, 15)], day.Select(entry => entry.Block));
     }
 
+    // #1188: the finished review moved the mastery, so the fresh plan reviews another topic now.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReviewDoneOrRunning_IsTheOnlyOne_WhenAnotherTopicIsHeavierNow(bool isDone)
+    {
+        var review = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review)])[0];
+        Block[] fresh = [new(B, 5, BlockKind.Review), new(B, 15), new(A, 10)];
+
+        var day = DayBlocks.Of(
+            Alice,
+            new GoalsDay(Today, [new GoalDay(Goal, fresh, 30)]),
+            isDone ? [Done(review)] : [],
+            isDone ? [] : [new StartedBlock(review.Id, Goal, review.Block)],
+            30);
+
+        Assert.Equal([new Block(A, 5, BlockKind.Review), new Block(B, 15), new Block(A, 10)], day.Select(entry => entry.Block));
+        Assert.Equal(review with { Done = isDone }, day[0]);
+    }
+
+    // #1188: one goal's review never takes the place of another goal's.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReviewDoneOrRunning_LeavesTheOtherGoalItsOwn(bool isDone)
+    {
+        var other = new Guid("00000000-0000-0000-0000-0000000000b0");
+        var review = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review)])[0];
+
+        var day = DayBlocks.Of(
+            Alice,
+            new GoalsDay(Today,
+            [
+                new GoalDay(other, [new Block(C, 5, BlockKind.Review), new Block(C, 10)], 15),
+                new GoalDay(Goal, [new Block(B, 5, BlockKind.Review), new Block(B, 10)], 15),
+            ]),
+            isDone ? [Done(review)] : [],
+            isDone ? [] : [new StartedBlock(review.Id, Goal, review.Block)],
+            30);
+
+        Assert.Equal(
+            [(Goal, new Block(A, 5, BlockKind.Review)), (other, new Block(C, 5, BlockKind.Review)), (other, new Block(C, 10)), (Goal, new Block(B, 10))],
+            day.Select(entry => (entry.LearningGoalId, entry.Block)));
+    }
+
+    // #1188: a review that has its own session stays next to the done one.
+    [Fact]
+    public void ReviewWithItsOwnSession_StaysNextToADoneOne()
+    {
+        var planned = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review), new Block(B, 5, BlockKind.Review)]);
+        Block[] fresh = [new(B, 5, BlockKind.Review), new(B, 15)];
+
+        var day = DayBlocks.Of(
+            Alice,
+            new GoalsDay(Today, [new GoalDay(Goal, fresh, 30)]),
+            [Done(planned[0])],
+            [new StartedBlock(planned[1].Id, Goal, planned[1].Block)],
+            30);
+
+        Assert.Equal([planned[0].Id, planned[1].Id], day.Take(2).Select(entry => entry.Id));
+        Assert.Equal([true, false, false], day.Select(entry => entry.Done));
+    }
+
     // Done and open together never go over the day's budget.
     [Fact]
     public void OpenBlocks_FillOnlyWhatTheBudgetLeaves()

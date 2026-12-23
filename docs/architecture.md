@@ -573,7 +573,7 @@ Ist der Plan ganz leer, nennt `emptyReason` den Grund. Treffen mehrere zu, gilt 
 | `examOver` | Der Prüfungstermin ist vorbei. |
 | `noTopics` | Es gibt noch keine Themen. |
 
-Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Offene Blöcke füllen auf, was danach übrig ist.
+Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist.
 
 Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
 
