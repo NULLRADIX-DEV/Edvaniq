@@ -27,6 +27,14 @@ public sealed class PrivacyTests : BunitContext
         Assert.Equal("Impressum", page.Find($"a[href='{Imprint.Url}']").TextContent);
     }
 
+    [Fact]
+    public void Notice_NamesEverythingTheAiMakesFromTheMaterial()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("einen externen KI-Dienst, der daraus Themen, Übungsfragen, Karteikarten und Zusammenfassungen erstellt.", text);
+    }
+
     // The text read from an uploaded file goes to the AI service like a pasted one (#282, Word since #320).
     [Fact]
     public void Notice_SaysTheTextOfUploadedFilesGoesToTheAiService()
@@ -62,6 +70,7 @@ public sealed class PrivacyTests : BunitContext
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Du kannst dein Konto in den Einstellungen selbst löschen.", text);
+        Assert.Contains("deine Lernziele, Texte, Dateien, Karteikarten, Antworten und deinen Lernstand.", text);
         Assert.Contains("In Sicherungskopien bleiben die Daten noch eine Weile, bis die Kopien gelöscht werden.", text);
     }
 
