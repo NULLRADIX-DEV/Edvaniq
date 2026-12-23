@@ -1,0 +1,153 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@inject ICards Store
+
+@* The user's own cards whose topic is gone, until each has a new one *@
+<div role="status">
+    @if (!Hidden && Failed)
+    {
+        <ConnectionProblem Title="@FeedbackTexts.LooseCards.LoadFailed" Problem="@Problem" />
+    }
+</div>
+@if (!Hidden && (Failed || retrying))
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+@if (!Hidden && message is not null)
+{
+    <Notice Kind="@(moved ? NoticeKind.Success : NoticeKind.Info)" class="loose-cards-done">
+        <p tabindex="-1" @ref="done">@message</p>
+    </Notice>
+}
+@if (!Hidden && Cards.Count > 0)
+{
+    <section class="loose-cards" aria-labelledby="@headingId">
+        <h2 id="@headingId" class="loose-cards-heading">
+            <button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@countId" @onclick="() => open = !open">
+                <span class="disclosure-mark" aria-hidden="true"></span>@FeedbackTexts.LooseCards.Heading
+            </button>
+        </h2>
+        <p id="@countId" class="loose-cards-count">@FeedbackTexts.CardList.Count(Cards.Count, 0)</p>
+        <p>@FeedbackTexts.LooseCards.Intro</p>
+
+        <div id="@panelId" hidden="@(!open)">
+            @if (Topics.Count == 0)
+            {
+                <p>@FeedbackTexts.LooseCards.NoTopic</p>
+                <StateActions Href="@UI.Pages.Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
+            }
+            else
+            {
+                <AssignTopic Label="@(Single ? FeedbackTexts.LooseCards.TopicForOne : FeedbackTexts.LooseCards.TopicForAll)"
+                             ButtonText="@(Single ? FeedbackTexts.LooseCards.Assign : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LooseCards.AssignAll, Cards.Count))"
+                             Topics="Topics" Send="topic => Store.AssignAllAsync(topic, Life)" OnDone="result => DoneAsync(null, result)" />
+            }
+            @if (Cards.Count > Cards.Cards.Count)
+            {
+                <p class="loose-cards-oldest">@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LooseCards.Oldest, Cards.Cards.Count, Cards.Count)</p>
+            }
+            <ul class="card-entries">
+                @foreach (var card in Cards.Cards)
+                {
+                    <li @key="card.Id">
+                        <CardEntry Card="card" Documents="Documents" Sections="Sections" Life="Life">
+                            @if (!Single && Topics.Count > 0)
+                            {
+                                <AssignTopic Label="@FeedbackTexts.LooseCards.TopicForOne" ButtonText="@FeedbackTexts.LooseCards.Assign"
+                                             Topics="Topics" Send="topic => Store.MoveAsync(card, topic, Life)" OnDone="result => DoneAsync(card, result)" />
+                            }
+                        </CardEntry>
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+@code {
+    private readonly string headingId = $"loose-cards-{Guid.NewGuid():N}";
+    private readonly string panelId = $"loose-panel-{Guid.NewGuid():N}";
+    private readonly string countId = $"loose-count-{Guid.NewGuid():N}";
+    private ElementReference done;
+    private bool open;
+    private bool retrying;
+    private bool moved;
+    private bool focusDone;
+    private string? message;
+
+    [Parameter, EditorRequired]
+    public CardsWithoutTopic Cards { get; set; } = default!;
+
+    // The cards have no goal and never come from a question, a filter leaves them out
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    [Parameter]
+    public bool Failed { get; set; }
+
+    [Parameter]
+    public CallProblem? Problem { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TopicChoice> Topics { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    [Parameter]
+    public EventCallback OnRetry { get; set; }
+
+    // Without a card it was all of them, without a topic the card was gone before
+    [Parameter]
+    public EventCallback<(CardInfo? Card, Guid? TopicId)> OnLeft { get; set; }
+
+    private bool Single => Cards.Count == 1;
+
+    protected override void OnParametersSet()
+    {
+        if (Hidden)
+        {
+            message = null;
+        }
+    }
+
+    // The button has the focus and stays while it runs
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await OnRetry.InvokeAsync();
+        retrying = false;
+    }
+
+    private Task DoneAsync(CardInfo? card, (TopicChoice Topic, MovedCards? Moved) result)
+    {
+        moved = result.Moved is { Count: > 0 };
+        message = result.Moved is { } cards ? FeedbackTexts.LooseCards.MovedTo(cards.Count, result.Topic.Name) : FeedbackTexts.Report.CardGone;
+        focusDone = true;
+        return OnLeft.InvokeAsync((card, moved ? result.Topic.Id : null));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusDone || message is null)
+        {
+            return;
+        }
+
+        focusDone = false;
+        try
+        {
+            await done.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}

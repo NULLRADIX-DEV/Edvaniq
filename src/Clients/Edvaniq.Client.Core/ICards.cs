@@ -14,6 +14,28 @@ public interface ICards
 
     // A card studied both ways goes with its other direction
     Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default);
+
+    // The user's own cards whose topic is gone, only the oldest come along
+    Task<CallOutcome<CardsWithoutTopic>> WithoutTopicAsync(CancellationToken cancellationToken = default);
+
+    // Every card without a topic, also those that didn't come along
+    Task<CallOutcome<MovedCards>> AssignAllAsync(Guid topicId, CancellationToken cancellationToken = default);
+
+    // Only for a card the user wrote, Rejected comes with the reason in Value.Refusal
+    Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default);
+}
+
+public sealed record CardsWithoutTopic(int Count, IReadOnlyList<CardInfo> Cards);
+
+public sealed record MovedCards(int Count = 0, MoveRefusal Refusal = MoveRefusal.None);
+
+// Unavailable comes with Failed and was answered before anything was saved
+public enum MoveRefusal
+{
+    None,
+    TopicGone,
+    TopicHidden,
+    Unavailable,
 }
 
 public sealed record TopicCardCount(Guid TopicId, int Cards, int Suspended, int Mistakes);

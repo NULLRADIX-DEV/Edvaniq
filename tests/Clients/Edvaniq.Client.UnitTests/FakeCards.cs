@@ -72,6 +72,49 @@ internal sealed class FakeCards : ICards
         return Task.FromResult(pages.Count > 0 ? pages.Dequeue() : CallOutcome<CardPage>.Ok(new CardPage([])));
     }
 
+    private readonly Queue<CallOutcome<CardsWithoutTopic>> loose = new();
+    private readonly Queue<CallOutcome<MovedCards>> moves = new();
+
+    // Without a card for every card at once
+    public List<(CardInfo? Card, Guid TopicId)> Moved { get; } = [];
+
+    public int LooseCalls { get; private set; }
+
+    // The last one repeats
+    public FakeCards WithoutTopic(params CardInfo[] cards) => WithoutTopic(cards.Length, cards);
+
+    public FakeCards WithoutTopic(int count, params CardInfo[] cards) =>
+        WithoutTopic(CallOutcome<CardsWithoutTopic>.Ok(new CardsWithoutTopic(count, cards)));
+
+    public FakeCards WithoutTopic(CallOutcome<CardsWithoutTopic> outcome)
+    {
+        loose.Enqueue(outcome);
+        return this;
+    }
+
+    // Every move after these takes one card along
+    public FakeCards Move(CallOutcome<MovedCards> outcome)
+    {
+        moves.Enqueue(outcome);
+        return this;
+    }
+
+    public Task<CallOutcome<CardsWithoutTopic>> WithoutTopicAsync(CancellationToken cancellationToken = default)
+    {
+        LooseCalls++;
+        return Task.FromResult(loose.Count > 1 ? loose.Dequeue()
+            : loose.Count == 1 ? loose.Peek()
+            : CallOutcome<CardsWithoutTopic>.Ok(new CardsWithoutTopic(0, [])));
+    }
+
+    public Task<CallOutcome<MovedCards>> AssignAllAsync(Guid topicId, CancellationToken cancellationToken = default) => MoveAsync(null, topicId);
+
+    public Task<CallOutcome<MovedCards>> MoveAsync(CardInfo? card, Guid topicId, CancellationToken cancellationToken = default)
+    {
+        Moved.Add((card, topicId));
+        return Task.FromResult(moves.Count > 0 ? moves.Dequeue() : CallOutcome<MovedCards>.Ok(new MovedCards(1)));
+    }
+
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)
     {
         Flagged.Add((cardId, reason));

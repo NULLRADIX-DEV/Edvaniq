@@ -1,0 +1,120 @@
+@using Microsoft.JSInterop
+
+@* Picks a topic and sends it, only a failure is told here *@
+<form class="assign-topic" @onsubmit="SendAsync" novalidate>
+    <SelectField @ref="field" Id="@id" Label="@Label" Required="true" Options="Options" Value="@chosen" ValueChanged="Choose" Error="@error" />
+    <button type="submit" class="button">@(sending ? FeedbackTexts.LooseCards.Assigning : ButtonText)</button>
+    <div role="status">
+        @if (failure is { Value.Refusal: MoveRefusal.Unavailable })
+        {
+            <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.LooseCards.NotThrough">
+                <p>@FeedbackTexts.LooseCards.NothingChanged</p>
+                <RequestId Value="@failure.TraceId" />
+            </Notice>
+        }
+        else if (failure is not null)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.LooseCards.NotThrough" Problem="@failure.Problem">
+                @if (failure.Result != CallResult.Limited)
+                {
+                    <p>@FeedbackTexts.LooseCards.SafeToRepeat</p>
+                }
+            </ConnectionProblem>
+        }
+    </div>
+</form>
+
+@code {
+    private readonly string id = $"assign-{Guid.NewGuid():N}";
+    private SelectField field = default!;
+    private string? chosen;
+    private string? error;
+    private bool sending;
+    private CallOutcome<MovedCards>? failure;
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string ButtonText { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TopicChoice> Topics { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<Guid, Task<CallOutcome<MovedCards>>> Send { get; set; } = default!;
+
+    // Moved cards, or none when the card itself is gone
+    [Parameter]
+    public EventCallback<(TopicChoice Topic, MovedCards? Moved)> OnDone { get; set; }
+
+    private IReadOnlyList<ChoiceOption> Options => [.. Topics.Select(topic => new ChoiceOption(topic.Id.ToString(), topic.Text))];
+
+    private void Choose(string? value)
+    {
+        chosen = value;
+        error = null;
+    }
+
+    private async Task SendAsync()
+    {
+        if (sending)
+        {
+            return;
+        }
+
+        failure = null;
+        if (Topics.FirstOrDefault(topic => topic.Id.ToString() == chosen) is not { } target)
+        {
+            await RefuseAsync(FeedbackTexts.LooseCards.ChooseTopic);
+            return;
+        }
+
+        error = null;
+        sending = true;
+        CallOutcome<MovedCards> outcome;
+        try
+        {
+            outcome = await Send(target.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            sending = false;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok or CallResult.NotFound:
+                await OnDone.InvokeAsync((target, outcome.Value));
+                break;
+            case CallResult.Rejected:
+                await RefuseAsync(outcome.Value?.Refusal == MoveRefusal.TopicHidden
+                    ? FeedbackTexts.LooseCards.TopicHidden
+                    : FeedbackTexts.LooseCards.TopicGone);
+                break;
+            case CallResult.SignedOut:
+                // The shell says so and leads to the login
+                break;
+            default:
+                failure = outcome;
+                break;
+        }
+    }
+
+    private async Task RefuseAsync(string message)
+    {
+        error = message;
+        try
+        {
+            await field.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}
