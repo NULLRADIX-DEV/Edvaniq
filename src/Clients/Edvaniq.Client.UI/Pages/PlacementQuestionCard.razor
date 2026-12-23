@@ -1,0 +1,267 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IPlacementQuiz Placement
+@inject IQuiz Quiz
+@inject IServiceProvider Services
+
+@* Page and calls look the same for a right and a wrong answer. Needs a @key per question. *@
+@if (Question.IsKnownType)
+{
+    <form class="placement-form" @onsubmit="SaveAsync" novalidate>
+        <QuestionOptions @ref="options" Text="Question.Text" Options="Question.Options" Several="Question.IsMultipleChoice"
+                         IsChosen="chosen.Contains" OnChosen="Choose" OnTicked="args => Tick(args.Option, args.On)" />
+
+        <div class="placement-note">
+            <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(origin)" FromDemo="DocumentOrigins.IsDemo(origin)" />
+            <ReportButton Kind="ReportKind.Question" Send="ReportAsync" OnReported="OnReported" />
+        </div>
+
+        <div role="alert">
+            @if (problem is { Result: CallResult.Limited })
+            {
+                <Notice Kind="NoticeKind.Warning" class="placement-limited">
+                    @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                    {
+                        <p>@sentence</p>
+                    }
+                </Notice>
+            }
+            else if (problem is not null)
+            {
+                <ConnectionProblem Title="@FeedbackTexts.Quiz.NotThrough" Problem="@problem.Problem">
+                    <p>@FeedbackTexts.Quiz.NotThroughHint</p>
+                </ConnectionProblem>
+            }
+            else if (message is not null)
+            {
+                <Notice Kind="NoticeKind.Info" class="placement-message"><p>@message</p></Notice>
+            }
+        </div>
+
+        @* Both stay enabled while it saves, a disabled button would lose the focus. *@
+        <div class="placement-actions">
+            <button type="submit" class="button placement-save">@(saving ? FeedbackTexts.SelfAssessment.Saving : FeedbackTexts.Placement.Save)</button>
+            <button type="button" class="button-secondary placement-leave-out" @onclick="LeaveOutAsync">@FeedbackTexts.Placement.LeaveOut</button>
+        </div>
+    </form>
+}
+else
+{
+    <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.UnknownType" class="placement-unknown-type" />
+    <div class="placement-actions">
+        <button type="button" class="button placement-leave-out" data-focus-rescue @onclick="LeaveOutAsync">@FeedbackTexts.Placement.LeaveOut</button>
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private readonly SortedSet<int> chosen = [];
+    private TimeProvider time = TimeProvider.System;
+    private QuestionOptions? options;
+    private long shownAt;
+    private int spentMs;
+
+    // Measured on the first try, a retry sends the same.
+    private int? responseTimeMs;
+    private string? origin;
+    private string? message;
+    private CallOutcome<bool>? problem;
+    private bool saving;
+    private bool reporting;
+    private bool done;
+    private bool signedOut;
+    private bool focus;
+    private Task saveCall = Task.CompletedTask;
+
+    [Parameter, EditorRequired]
+    public PlacementQuestion Question { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string DraftKey { get; set; } = "";
+
+    [Parameter]
+    public PlacementDraft? Resume { get; set; }
+
+    // The page guards the choice against a reload.
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    [Parameter]
+    public EventCallback OnLeftOut { get; set; }
+
+    // Ok, or NotFound for a question that is gone.
+    [Parameter]
+    public EventCallback<CallResult> OnReported { get; set; }
+
+    // The question is gone or the test is finished, the page looks again.
+    [Parameter]
+    public EventCallback OnOutdated { get; set; }
+
+    public bool Unsaved => !done && chosen.Count > 0;
+
+    public bool SignedOut => signedOut;
+
+    protected override void OnInitialized()
+    {
+        time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+        shownAt = time.GetTimestamp();
+        focus = true;
+        if (Resume is { } draft)
+        {
+            chosen.UnionWith(draft.Chosen.Where(option => option < Question.Options.Count));
+            (spentMs, responseTimeMs) = (draft.SpentMs, draft.ResponseTimeMs);
+            message = FeedbackTexts.Session.AnswerBack;
+        }
+
+        _ = LoadOriginAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focus)
+        {
+            focus = false;
+            await FocusAsync();
+        }
+    }
+
+    public async Task FocusAsync()
+    {
+        try
+        {
+            if (options is not null)
+            {
+                await options.FocusAsync();
+            }
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // Without an answer the label says "KI-generiert", true either way.
+    private async Task LoadOriginAsync()
+    {
+        try
+        {
+            var outcome = await Documents.ListAsync(life.Token);
+            origin = outcome.Value?.FirstOrDefault(document => document.Id == Question.DocumentId)?.Origin;
+            StateHasChanged();
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
+        {
+            // the question is gone
+        }
+    }
+
+    private Task Choose(int option)
+    {
+        chosen.Clear();
+        chosen.Add(option);
+        message = null;
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task Tick(int option, bool on)
+    {
+        _ = on ? chosen.Add(option) : chosen.Remove(option);
+        message = null;
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task SaveAsync()
+    {
+        if (saving || reporting || done)
+        {
+            return Task.CompletedTask;
+        }
+
+        (message, problem) = (chosen.Count == 0 ? FeedbackTexts.Quiz.NothingChosen : null, null);
+        return chosen.Count == 0 ? Task.CompletedTask : saveCall = SendAsync();
+    }
+
+    private async Task SendAsync()
+    {
+        responseTimeMs ??= SpentMs();
+        saving = true;
+        CallOutcome<bool> outcome;
+        try
+        {
+            outcome = await Placement.AnswerAsync(Question, [.. chosen], responseTimeMs.Value, life.Token);
+            life.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                done = true;
+                await OnSaved.InvokeAsync();
+                break;
+            case CallResult.SignedOut:
+                signedOut = true;
+                message = FeedbackTexts.Session.AnswerKept;
+                break;
+            case CallResult.NotFound or CallResult.NotReady:
+                problem = outcome;
+                await OnOutdated.InvokeAsync();
+                break;
+            default:
+                problem = outcome;
+                break;
+        }
+    }
+
+    private async Task LeaveOutAsync()
+    {
+        if (!saving && !reporting && !done)
+        {
+            chosen.Clear();
+            await OnLeftOut.InvokeAsync();
+        }
+    }
+
+    // An answer still on its way comes first.
+    private async Task<CallOutcome<bool>> ReportAsync(ReportReason? reason)
+    {
+        reporting = true;
+        try
+        {
+            await saveCall;
+            return await Quiz.FlagAsync(Question.QuestionId, reason, life.Token);
+        }
+        finally
+        {
+            reporting = false;
+        }
+    }
+
+    private int SpentMs() => (int)Math.Min(spentMs + time.GetElapsedTime(shownAt).TotalMilliseconds, int.MaxValue);
+
+    // Waits for the same account, and is never sent by itself.
+    public void Dispose()
+    {
+        if (Unsaved && (signedOut || Services.GetService<SessionWatch>()?.Ended == true))
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, new PlacementDraft(Question.Id, [.. chosen], SpentMs(), responseTimeMs));
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -251,7 +251,7 @@ else if (FixedGoal is null && goals is [var only])
             @* #548: as soon as there are topics, also while the next text is analysed *@
             @if (goalId is { } assessed && State is not (ViewState.Loading or ViewState.LoadFailed))
             {
-                <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" /></p>
+                <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="State" />
             }
         </section>
     }
