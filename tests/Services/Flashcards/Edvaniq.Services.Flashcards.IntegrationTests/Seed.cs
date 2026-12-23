@@ -20,6 +20,31 @@ internal static class Seed
         return card;
     }
 
+    public static async Task<Card> AddGeneratedCardAsync(
+        this ServiceFactory service, string owner, string front = "Was spaltet Licht?", string back = "Wasser", string? changedFront = null)
+    {
+        var source = new CardSource(Guid.NewGuid(), Guid.NewGuid(), "simulated", "questions-9");
+        var card = Card.CreateGenerated(Guid.NewGuid(), owner, Guid.NewGuid(), front, back, source, Now);
+        if (changedFront is not null)
+        {
+            card.ChangeText(changedFront, back);
+        }
+
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.Cards.Add(card);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return card;
+    }
+
+    public static async Task AddDeletedDocumentAsync(this ServiceFactory service, string owner)
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.DeletedDocuments.Add(DeletedDocument.Of(owner, Guid.NewGuid(), Now));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     public static async Task AddAnswerAsync(this ServiceFactory service, string owner)
     {
         var card = Card.Create(Guid.NewGuid(), owner, Guid.NewGuid(), "Was spaltet Licht?", "Wasser", Now);

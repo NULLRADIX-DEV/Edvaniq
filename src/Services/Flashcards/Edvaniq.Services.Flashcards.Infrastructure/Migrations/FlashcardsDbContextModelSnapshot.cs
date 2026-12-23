@@ -166,6 +166,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<double?>("Difficulty")
                         .HasColumnType("double");
 
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("char(36)");
+
                     b.Property<DateTime?>("DueOn")
                         .HasColumnType("date");
 
@@ -180,6 +183,15 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime?>("LastReviewOn")
                         .HasColumnType("date");
 
+                    b.Property<string>("ModelId")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -188,6 +200,10 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
 
                     b.Property<Guid?>("PairId")
                         .HasColumnType("char(36)");
+
+                    b.Property<string>("PromptVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<DateTime?>("ReportHandledAt")
                         .HasColumnType("datetime(6)");
@@ -199,10 +215,16 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<int>("ReviewCount")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("SectionId")
+                        .HasColumnType("char(36)");
+
                     b.Property<double?>("Stability")
                         .HasColumnType("double");
 
                     b.Property<bool>("Suspended")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("TextChanged")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<Guid>("TopicId")
@@ -216,11 +238,33 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("OwnerId", "DocumentId");
+
                     b.HasIndex("OwnerId", "DueOn");
 
                     b.HasIndex("OwnerId", "TopicId");
 
                     b.ToTable("Cards");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.DeletedDocument", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OwnerId", "DocumentId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeletedDocuments");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Flashcards.Domain.KnownTopic", b =>

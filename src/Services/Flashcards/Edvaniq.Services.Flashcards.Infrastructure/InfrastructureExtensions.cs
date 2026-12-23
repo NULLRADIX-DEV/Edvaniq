@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Identity.Contracts;
 using Edvaniq.Services.Knowledge.Contracts;
@@ -41,6 +42,9 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<FlashcardsDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();
+        builder.Services.AddScoped<IGeneratedCards, GeneratedCards>();
+        builder.Services.AddIntegrationEventHandler<ItemsGenerated, ItemsGeneratedHandler>();
+        builder.Services.AddIntegrationEventHandler<DocumentDeleted, DocumentDeletedHandler>();
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

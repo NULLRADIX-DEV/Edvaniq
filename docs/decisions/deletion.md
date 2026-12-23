@@ -35,7 +35,7 @@ Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen e
 
 ## Eigene Karten
 
-Erzeugte Karten gehen mit ihrem Dokument. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“. Bis Flashcards mit #498 erzeugte Karten übernimmt, sind alle Karten eigene.
+Erzeugte Karten gehen mit ihrem Dokument. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
 
 Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben.
 
@@ -92,7 +92,8 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 
 | Issue | Was es aus diesem Konzept umsetzt |
 |---|---|
-| #499 | Flashcards: Karten zu Dokument und Thema, eigene Karten nach `deletedTopics`, beide Merker |
+| #498 | Flashcards: erzeugte Karten gehen mit ihrem Dokument, Merker für gelöschte Dokumente |
+| #499 | Flashcards: Karten zu gelöschten Themen, eigene Karten nach `deletedTopics`, Merker für gelöschte Themen |
 | #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels. Heute plant Planning nur für das Standard-Lernziel, hier entscheidet sich auch, welches Lernziel nach dem Löschen den Tagesplan bekommt. |
 | #522 | Warnung und Frage zu eigenen Karten beim Lernziel |
 | #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |

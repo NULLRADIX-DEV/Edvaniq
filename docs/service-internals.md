@@ -163,6 +163,8 @@ Der Broker hält die Reihenfolge nur innerhalb eines Stream, nicht zwischen Abse
 | Empfänger | Ereignis vor seinem Bezug | Was passiert |
 |---|---|---|
 | Assessment | `ItemsGenerated` vor `TopicsChanged` mit dem Thema | Der Handler wirft `MessageNotReadyException`, die Nachricht kommt wieder, bis das Thema bekannt ist. Danach sind die Fragen da. |
+| Flashcards | `ItemsGenerated` vor `TopicsChanged` mit dem Thema | Die Karten werden gespeichert und pausieren. Sobald das Thema bekannt ist, sind sie fällig. |
+| Assessment, Flashcards | `ItemsGenerated` nach `DocumentDeleted` | Es entsteht nichts, der Empfänger merkt sich das gelöschte Dokument (`DeletedDocument`). |
 | LearningEngine | `AnswerRecorded` oder `CardReviewed` vor `TopicsChanged` mit dem Thema | Der Lern-Nachweis wird gespeichert, aber erst gezeigt, wenn das Thema bekannt ist. Die Mastery entsteht immer aus allen Nachweisen, also wie in der richtigen Reihenfolge. Eine Info-Zeile nennt `AnswerId` und `TopicId`. |
 | LearningEngine | `ItemFlagged` vor `AnswerRecorded` oder `CardReviewed` zum selben Item | Die Meldung wird gespeichert. Der Lern-Nachweis kommt später dazu, zählt aber nie. |
 | LearningEngine | `SessionCompleted` vor `TopicsChanged` | Die Einführung wird gespeichert und zählt, sobald das Thema bekannt ist. |
@@ -193,6 +195,8 @@ Die Tabelle nennt diesen Test je Consumer als `Klasse.Methode` aus den Integrati
 | Assessment | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Assessment | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Content | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
+| Flashcards | `DocumentDeleted` | `GeneratedCardTests.DeletionDeliveredTwice_OrSentTwice_ChangesNothingMore` |
+| Flashcards | `ItemsGenerated` | `GeneratedCardTests.CardsDeliveredTwice_OrSentTwice_AreStoredOnce` |
 | Flashcards | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Flashcards | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Knowledge | `DocumentDeleted` | `DocumentDeletionTests.DeletionDeliveredTwice_OrSentTwice_ChangesNothingMore` |
