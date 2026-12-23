@@ -75,7 +75,10 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 ["services:learningengine-api:http:0"] = "http://learningengine-api",
                 ["services:assessment-api:http:0"] = "http://assessment-api",
             });
-        var assessmentHost = await StartAsync<assessment::Program, AssessmentInfra.AssessmentDbContext>(AssessmentInfra.InfrastructureExtensions.DatabaseName);
+        // Only the reports command adds AddReports, the running APIs never do
+        var assessmentHost = await StartAsync<assessment::Program, AssessmentInfra.AssessmentDbContext>(
+            AssessmentInfra.InfrastructureExtensions.DatabaseName,
+            services => AssessmentInfra.InfrastructureExtensions.AddReports(services));
         Assessment = assessmentHost;
 
         // What the worker registers with its token, against the Knowledge above.
@@ -90,6 +93,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
             ContentInfra.InfrastructureExtensions.DatabaseName,
             services =>
             {
+                ContentInfra.InfrastructureExtensions.AddReports(services);
                 services.AddSingleton<IKnowledgeTopics>(new ContentInfra.KnowledgeTopics(knowledge));
                 services.AddSingleton<Edvaniq.Services.Content.Application.IGoalProfiles>(
                     new ContentInfra.PlanningGoalProfiles(planning, NullLogger<ContentInfra.PlanningGoalProfiles>.Instance));
@@ -112,8 +116,12 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         learningEngine = learningEngineHost;
         Flashcards = await StartAsync<flashcards::Program, FlashcardsInfra.FlashcardsDbContext>(
             FlashcardsInfra.InfrastructureExtensions.DatabaseName,
-            services => services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicSource, FlashcardsInfra.KnowledgeTopicSource>()
-                .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler()),
+            services =>
+            {
+                FlashcardsInfra.InfrastructureExtensions.AddReports(services);
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicSource, FlashcardsInfra.KnowledgeTopicSource>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
+            },
             new() { ["services:knowledge-api:http:0"] = "http://knowledge-api" });
 
         Receivers =
@@ -164,6 +172,13 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public T QueryFlashcards<T>(Func<FlashcardsInfra.FlashcardsDbContext, T> query) => Query(Flashcards.Services, query);
 
+    // What the operator's reports command does, per service
+    public Task<T> QuestionReportsAsync<T>(Func<Edvaniq.Services.Assessment.Application.IReports, Task<T>> run) => ReportsAsync(Assessment.Services, run);
+
+    public Task<T> CardReportsAsync<T>(Func<Edvaniq.Services.Flashcards.Application.IReports, Task<T>> run) => ReportsAsync(Flashcards.Services, run);
+
+    public Task<T> SummaryReportsAsync<T>(Func<Edvaniq.Services.Content.Application.IReports, Task<T>> run) => ReportsAsync(Content.Services, run);
+
     // Waits like the tests do, but works the message out only when the time is up, so it shows the state at the end.
     public static async Task WaitForAsync(Func<Task<bool>> condition, Func<string> because, TimeSpan timeout)
     {
@@ -203,6 +218,13 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
             + $"questions {questions.Count(question => question == topic.Id)}, known in Assessment {known.Contains(topic.Id)}");
         return $"Document {documentId} is {status}, {topics.Count} topics in Knowledge:{Environment.NewLine}"
             + string.Join(Environment.NewLine, lines);
+    }
+
+    private static async Task<T> ReportsAsync<TReports, T>(IServiceProvider services, Func<TReports, Task<T>> run)
+        where TReports : notnull
+    {
+        using var scope = services.CreateScope();
+        return await run(scope.ServiceProvider.GetRequiredService<TReports>());
     }
 
     private async Task<WebApplicationFactory<TEntryPoint>> StartAsync<TEntryPoint, TContext>(
