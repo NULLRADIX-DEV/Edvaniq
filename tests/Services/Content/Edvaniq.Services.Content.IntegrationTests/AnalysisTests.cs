@@ -415,6 +415,24 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Single(await OutboxAsync<DocumentDeleted>(second));
     }
 
+    // #1255: the charge of the deleted pool stays, the topic counts on from there
+    [Fact]
+    public async Task PoolDeleted_WhileTheSecondDocumentWaits_GetsANewOne()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var first = await PasteAsync(client, $"# Licht\n{TestTexts.Lesson}");
+        await AnalyzeAsync(first, withQuestions: true);
+        var topic = Assert.Single(await service.Knowledge.OfDocumentAsync(first, TestContext.Current.CancellationToken));
+        var second = await AddMaterialAsync(client, $"# Lichtreaktion\nIm Licht entsteht in den Blättern Energie für den Zucker.\n\n# Mehr\n{TestTexts.Lesson}", topic);
+        await DeleteAsync(client, first);
+
+        Assert.True(await Pools().FinishAsync(second, TestContext.Current.CancellationToken));
+
+        Assert.Equal(second, PoolOf(topic.Id).DocumentId);
+        Assert.Equal(DocumentStatus.Ready, Stored(second).Status);
+        Assert.Equal([0, 1], ChargesOf(topic.Id));
+    }
+
     // A topic with its pool from the first document and two new questions on material of the second.
     private async Task<(Guid First, Guid Second, KnowledgeTopic Topic)> SharedTopicAsync(HttpClient client)
     {
