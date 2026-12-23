@@ -12,6 +12,17 @@ public sealed class TopicsChangedHandler(IKnownTopics topics) : IIntegrationEven
 {
     public async Task HandleAsync(TopicsChanged integrationEvent, CancellationToken cancellationToken)
     {
+        await TakeStateAsync(integrationEvent, cancellationToken);
+
+        // No state but something that happened, so it counts in an outdated message too
+        if (integrationEvent.DeletedTopics is { Count: > 0 } deleted)
+        {
+            await topics.DeleteAsync(integrationEvent.UserId, [.. deleted.Select(topic => topic.TopicId)], cancellationToken);
+        }
+    }
+
+    private async Task TakeStateAsync(TopicsChanged integrationEvent, CancellationToken cancellationToken)
+    {
         var (owner, goal) = (integrationEvent.UserId, integrationEvent.LearningGoalId);
         var snapshot = await topics.SnapshotAsync(owner, goal, cancellationToken);
         if (snapshot is null)
@@ -38,7 +49,7 @@ public sealed class TopicsChangedHandler(IKnownTopics topics) : IIntegrationEven
             }
             else if (topic.LearningGoalId == goal)
             {
-                await topics.RemoveAsync(topic, cancellationToken);
+                topics.Remove(topic);
             }
         }
 
