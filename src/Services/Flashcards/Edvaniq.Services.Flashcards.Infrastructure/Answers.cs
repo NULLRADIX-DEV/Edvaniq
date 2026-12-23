@@ -21,6 +21,12 @@ internal sealed class Answers(FlashcardsDbContext db) : IAnswers
     public Task<bool> IsLearnableAsync(Guid cardId, CancellationToken cancellationToken) =>
         db.LearnableCards.AnyAsync(card => card.Id == cardId, cancellationToken);
 
+    public Task<Guid?> FindGoalAsync(Guid cardId, int number, CancellationToken cancellationToken) =>
+        db.LearnableCards
+            .Where(card => card.Id == cardId && card.ReviewCount == number - 1)
+            .Join(db.KnownTopics, card => card.TopicId, topic => topic.TopicId, (card, topic) => (Guid?)topic.LearningGoalId)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<Answer?> FindAsync(Guid cardId, int number, CancellationToken cancellationToken) =>
         db.Answers.AsNoTracking().FirstOrDefaultAsync(answer => answer.CardId == cardId && answer.Number == number, cancellationToken);
 

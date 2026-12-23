@@ -23,6 +23,8 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
 
     public DbSet<FlaggedItem> FlaggedItems => Set<FlaggedItem>();
 
+    public DbSet<DeletedTopic> DeletedTopics => Set<DeletedTopic>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var record = modelBuilder.Entity<LearningRecord>();
@@ -52,6 +54,12 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         carry.HasKey(item => new { item.OwnerId, item.TopicId });
         carry.Property(item => item.Version).IsConcurrencyToken();
 
-        modelBuilder.Entity<FlaggedItem>().HasKey(item => new { item.OwnerId, item.ItemId });
+        // Two processes on the same item clash, the broker brings the loser's event again
+        var flagged = modelBuilder.Entity<FlaggedItem>();
+        flagged.HasKey(item => new { item.OwnerId, item.ItemId });
+        flagged.Property(item => item.FlaggedAt).IsConcurrencyToken();
+        flagged.Property(item => item.ReleasedAt).IsConcurrencyToken();
+
+        modelBuilder.Entity<DeletedTopic>().HasKey(item => new { item.OwnerId, item.TopicId });
     }
 }

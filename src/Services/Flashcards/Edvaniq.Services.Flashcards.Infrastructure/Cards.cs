@@ -29,6 +29,40 @@ internal sealed class Cards(
             .Select(cards => new DueTopic(cards.Key.LearningGoalId, cards.Key.TopicId, cards.Count(), cards.Count(card => card.DueOn == null)))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<OwnCards>> CountOwnAsync(CancellationToken cancellationToken) =>
+        await db.Cards.Where(card => card.Origin == CardOrigin.Own)
+            .GroupBy(card => card.TopicId)
+            .OrderBy(cards => cards.Key)
+            .Select(cards => new OwnCards(cards.Key, cards.Count()))
+            .ToListAsync(cancellationToken);
+
+    public async Task<CardsWithoutTopic> WithoutTopicAsync(int limit, CancellationToken cancellationToken) => new(
+        await db.CardsWithoutTopic.CountAsync(cancellationToken),
+        await db.CardsWithoutTopic.AsNoTracking()
+            .OrderBy(card => card.CreatedAt)
+            .ThenBy(card => card.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken));
+
+    public Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken) => RetryAsync(async () =>
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await TakeOverAsync(topic, cancellationToken) is { } error)
+        {
+            return new AssignedCards(0, error);
+        }
+
+        var cards = await db.CardsWithoutTopic.ToListAsync(cancellationToken);
+        foreach (var card in cards)
+        {
+            card.MoveTo(topic.TopicId);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new AssignedCards(cards.Count, null);
+    });
+
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

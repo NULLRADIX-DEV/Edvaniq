@@ -167,11 +167,13 @@ Der Broker hält die Reihenfolge nur innerhalb eines Stream, nicht zwischen Abse
 | Assessment, Flashcards | `ItemsGenerated` nach `DocumentDeleted` | Es entsteht nichts, der Empfänger merkt sich das gelöschte Dokument (`DeletedDocument`). |
 | Flashcards | `ItemsGenerated` oder ein älterer Stand nach der Löschung des Themas (`deletedTopics`) | Es entsteht nichts, und das Thema bleibt unbekannt. Flashcards merkt es sich 30 Tage (`DeletedTopic`). |
 | LearningEngine | `AnswerRecorded` oder `CardReviewed` vor `TopicsChanged` mit dem Thema | Der Lern-Nachweis wird gespeichert, aber erst gezeigt, wenn das Thema bekannt ist. Die Mastery entsteht immer aus allen Nachweisen, also wie in der richtigen Reihenfolge. Eine Info-Zeile nennt `AnswerId` und `TopicId`. |
-| LearningEngine | `ItemFlagged` vor `AnswerRecorded` oder `CardReviewed` zum selben Item | Die Meldung wird gespeichert. Der Lern-Nachweis kommt später dazu, zählt aber nie. |
+| LearningEngine | `ItemFlagged` vor `AnswerRecorded` oder `CardReviewed` zum selben Item | Die Meldung wird gespeichert. Der Lern-Nachweis kommt später dazu, zählt aber erst nach einer Freigabe. |
+| LearningEngine | Freigabe vor der Meldung zum selben Item | Die Freigabe wird mit dem Zeitpunkt der Meldung gespeichert, die Antworten zählen. Kommt die Meldung danach an, ändert sie nichts. |
 | LearningEngine | `SessionCompleted` vor `TopicsChanged` | Die Einführung wird gespeichert und zählt, sobald das Thema bekannt ist. |
-| Planning, Assessment, Flashcards, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). |
+| Planning, Assessment, Flashcards, LearningEngine | ein älteres `TopicsChanged` nach einem neueren | Der Stand mit dem früheren `ChangedAt` ändert nichts (`TopicsSnapshot`). LearningEngine löscht trotzdem, was `deletedTopics` nennt. |
+| LearningEngine | `TopicsChanged` mit einem gelöschten Thema vor einem Ereignis dazu | Das Ereignis wird bestätigt und legt zu diesem Thema nichts an (`DeletedTopic`). Eine neue Tabelle mit Themenbezug gehört in `DeletedTopics.RemoveAsync`, und ihr Handler fragt vorher nach dem Merker. |
 
-`OrderFlowTests` in `Edvaniq.EventFlowTests` schickt dieselben Ereignisse einmal in der richtigen und einmal in umgekehrter Reihenfolge über NATS und vergleicht Fragen und Mastery. Ein Ereignis eines gelöschten Nutzers, das nach `UserDeleted` ankommt, legt heute noch Daten an, das regelt [#944](https://github.com/NULLRADIX-DEV/Edvaniq/issues/944).
+`OrderFlowTests` in `Edvaniq.EventFlowTests` schickt dieselben Ereignisse einmal in der richtigen und einmal in umgekehrter Reihenfolge über NATS und vergleicht Fragen und Mastery. Ein Ereignis eines gelöschten Nutzers, das nach `UserDeleted` ankommt, bestätigt der Consumer ohne Wirkung ([Späte Ereignisse](#späte-ereignisse)).
 
 ### Wenn ein Ereignis dauerhaft scheitert
 
@@ -207,7 +209,7 @@ Die Tabelle nennt diesen Test je Consumer als `Klasse.Methode` aus den Integrati
 | LearningEngine | `CardReviewed` | `CardReviewedTests.ReviewDeliveredTwice_OrSentTwice_MovesItOnce` |
 | LearningEngine | `ItemFlagged` | `ItemFlaggedTests.FlagDeliveredTwice_OrSentTwice_ChangesNothingMore` |
 | LearningEngine | `SessionCompleted` | `IntroductionTests.SessionDeliveredAgain_OrALaterSession_KeepsTheFirstIntroduction` |
-| LearningEngine | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
+| LearningEngine | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing`, `DeletedTopicTests.DeletionDeliveredTwice_OrSentTwice_ChangesNothingMore` |
 | LearningEngine | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |
 | Planning | `TopicsChanged` | `KnownTopicTests.StateDeliveredTwice_SentTwice_OrOlder_ChangesNothing` |
 | Planning | `UserDeleted` | `UserDeletionTests.DeletionDeliveredTwice_OrSentTwice_DoesNoHarm` |

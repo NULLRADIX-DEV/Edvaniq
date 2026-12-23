@@ -5,15 +5,16 @@ using Edvaniq.Services.Flashcards.Domain;
 namespace Edvaniq.Services.Flashcards.Application;
 
 // Rates a card once per number. Whatever comes in after that gets the stored answer back.
-public sealed class CardReviews(IAnswers answers, IEventOutbox outbox, TimeProvider time)
+public sealed class CardReviews(IAnswers answers, IExamDates exams, IEventOutbox outbox, TimeProvider time)
 {
     private const int Tries = 5;
 
     public async Task<Reviewed> ReviewAsync(Guid cardId, CardReview review, CancellationToken cancellationToken)
     {
+        var examDate = await FindExamDateAsync(cardId, review, cancellationToken);
         for (var attempt = 1; attempt <= Tries; attempt++)
         {
-            if (await TryReviewAsync(cardId, review, cancellationToken) is { } reviewed)
+            if (await TryReviewAsync(cardId, review, examDate, cancellationToken) is { } reviewed)
             {
                 return reviewed;
             }
@@ -22,8 +23,14 @@ public sealed class CardReviews(IAnswers answers, IEventOutbox outbox, TimeProvi
         throw new InvalidOperationException($"The review of card {cardId} lost {Tries} times against another change.");
     }
 
+    // Asked once, a retry keeps the date. A forgotten card comes back today anyway.
+    private async Task<DateOnly?> FindExamDateAsync(Guid cardId, CardReview review, CancellationToken cancellationToken) =>
+        review.Rating != Domain.CardRating.Again && await answers.FindGoalAsync(cardId, review.Number, cancellationToken) is { } goal
+            ? await exams.FindAsync(goal, cancellationToken)
+            : null;
+
     // Null if another request was first, its answer shows on the next try.
-    private async Task<Reviewed?> TryReviewAsync(Guid cardId, CardReview review, CancellationToken cancellationToken)
+    private async Task<Reviewed?> TryReviewAsync(Guid cardId, CardReview review, DateOnly? examDate, CancellationToken cancellationToken)
     {
         if (await answers.FindCardAsync(cardId, cancellationToken) is not { } card)
         {
@@ -46,7 +53,7 @@ public sealed class CardReviews(IAnswers answers, IEventOutbox outbox, TimeProvi
             return Reviewed.Fail(ReviewError.NotFound);
         }
 
-        var answer = Answer.Give(card, review.Rating, review.ResponseTimeMs, review.SessionId, time.GetUtcNow().UtcDateTime);
+        var answer = Answer.Give(card, review.Rating, review.ResponseTimeMs, review.SessionId, time.GetUtcNow().UtcDateTime, examDate);
         answers.Add(answer);
         outbox.Add(new CardReviewed(
             CardReviewed.CurrentVersion,

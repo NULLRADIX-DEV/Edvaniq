@@ -28,6 +28,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IFlaggedItems, FlaggedItems>();
         builder.Services.AddScoped<IMasteries, Masteries>();
         builder.Services.AddScoped<ITopicIntroductions, TopicIntroductions>();
+        builder.Services.AddScoped<IDeletedTopics, DeletedTopics>();
+        builder.Services.AddHostedService<DeletedTopicSweep>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 
         // Expired learning records go into the carry of their topic (#365).

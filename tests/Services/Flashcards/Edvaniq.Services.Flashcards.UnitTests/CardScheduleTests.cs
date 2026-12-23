@@ -59,6 +59,28 @@ public class CardScheduleTests
         Assert.True(card.DueOn > Today, $"The card is due on {card.DueOn}.");
     }
 
+    // Easy means January 12. From the day before the exam on nothing is capped.
+    [Theory]
+    [InlineData("2027-01-20", "2027-01-12")]
+    [InlineData("2027-01-13", "2027-01-12")]
+    [InlineData("2027-01-12", "2027-01-11")]
+    [InlineData("2027-01-06", "2027-01-05")]
+    [InlineData("2027-01-05", "2027-01-12")]
+    [InlineData("2027-01-04", "2027-01-12")]
+    [InlineData("2027-01-03", "2027-01-12")]
+    [InlineData(null, "2027-01-12")]
+    public void Exam_CapsTheDay_AndNothingElse(string? exam, string dueOn)
+    {
+        DateOnly? examDate = exam is null ? null : DateOnly.Parse(exam, CultureInfo.InvariantCulture);
+        var (capped, free) = (NewCard(), NewCard());
+
+        capped.Review(CardRating.Easy, Noon, examDate);
+        free.Review(CardRating.Easy, Noon);
+
+        Assert.Equal(DateOnly.Parse(dueOn, CultureInfo.InvariantCulture), capped.DueOn);
+        Assert.Equal((free.Stability, free.Difficulty, free.LastReviewOn), (capped.Stability, capped.Difficulty, capped.LastReviewOn));
+    }
+
     // Summer and winter in Berlin, a minute before the study day starts and right at its start.
     [Theory]
     [InlineData("2027-07-01T01:59:00Z", "2027-06-30")]

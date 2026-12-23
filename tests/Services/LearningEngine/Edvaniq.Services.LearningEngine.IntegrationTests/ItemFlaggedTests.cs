@@ -178,6 +178,121 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
                 .Select(topic => (topic.GetProperty("topicId").GetGuid(), topic.GetProperty("mastery").GetInt32())).Order());
     }
 
+    // Answers from before, during and after the flag all count again
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReleasedItem_CountsAsIfItWasNeverFlagged(bool decayed)
+    {
+        var alice = NewUser("alice");
+        var item = Guid.NewGuid();
+        var (released, twin) = (Topic(alice, Guid.NewGuid()), Topic(alice, Guid.NewGuid()));
+        var first = Now.AddDays(decayed ? -20 : -2);
+        List<LearningRecord> Answers(KnownTopic topic, int from, int to) =>
+        [
+            .. new[] { (true, false), (decayed, true), (decayed, true), (true, false), (decayed, true), (decayed, true) }
+                .Select((answer, hour) => Record(
+                    alice, topic.TopicId, first.AddHours(hour), answer.Item1, answer.Item2 && topic == released ? item : null))
+                .Skip(from).Take(to - from),
+        ];
+        await SeedAsync([released, twin], [.. Answers(released, 0, 2), .. Answers(twin, 0, 2)]);
+        await DeliverAsync(new ItemFlagged(alice, item, released.TopicId, first.AddMinutes(90)));
+        await SeedAsync([], [.. Answers(released, 2, 4), .. Answers(twin, 2, 4)]);
+        Assert.NotEqual(await StandingAsync(alice, twin.TopicId), await StandingAsync(alice, released.TopicId));
+
+        await ReleaseAsync(alice, item, released.TopicId, first.AddMinutes(90), first.AddMinutes(210));
+        await SeedAsync([], [.. Answers(released, 4, 6), .. Answers(twin, 4, 6)]);
+
+        var expected = await EveryAnswerAsync(alice, twin, first);
+        Assert.Contains(twin.TopicId.ToString(), await GetAsync(
+            alice, $"/mastery/{(decayed ? "decayed" : "weak-and-secure")}?learningGoalId={twin.LearningGoalId}"), StringComparison.Ordinal);
+        Assert.Equal(expected, await EveryAnswerAsync(alice, released, first));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Release_BeforeItsFlag_OrWithoutIt_LetsTheAnswersCount(bool card, bool flagArrives)
+    {
+        var alice = NewUser("alice");
+        var (topic, item) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync([Topic(alice, topic)], [Record(alice, topic, Now.AddMinutes(-1), true, item)]);
+
+        await ReleaseAsync(alice, item, topic, Now, Now.AddSeconds(1), card);
+        if (flagArrives)
+        {
+            var late = await FlagAsync(alice, item, topic, card);
+            await WaitForAsync(() => InboxEntries(late) == 1, "The late flag was not handled.");
+        }
+
+        Assert.Equal((62, "building"), await StandingAsync(alice, topic));
+    }
+
+    [Fact]
+    public async Task SecondFlag_TakesTheAnswersOutAgain_AnOldReleaseDoesNotBringThemBack()
+    {
+        var alice = NewUser("alice");
+        var (topic, item) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync([Topic(alice, topic)], [Record(alice, topic, Now.AddMinutes(-1), true, item)]);
+        await DeliverAsync(new ItemFlagged(alice, item, topic, Now));
+        await ReleaseAsync(alice, item, topic, Now, Now.AddHours(1));
+        Assert.Equal((62, "building"), await StandingAsync(alice, topic));
+
+        await DeliverAsync(new ItemFlagged(alice, item, topic, Now.AddHours(2)));
+        Assert.Equal((50, "new"), await StandingAsync(alice, topic));
+
+        await ReleaseAsync(alice, item, topic, Now, Now.AddHours(1));
+        await DeliverAsync(new ItemFlagged(alice, item, topic, Now));
+        Assert.Equal((50, "new"), await StandingAsync(alice, topic));
+
+        await ReleaseAsync(alice, item, topic, Now.AddHours(2), Now.AddHours(3));
+        Assert.Equal((62, "building"), await StandingAsync(alice, topic));
+    }
+
+    // The flag comes with seven digits, the release names it with six
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReleaseRightAfterTheFlag_Wins_DespiteTheRounding(bool flagFirst)
+    {
+        var alice = NewUser("alice");
+        var (topic, item) = (Guid.NewGuid(), Guid.NewGuid());
+        var second = new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc);
+        var (exact, rounded) = (second.AddTicks(1234567), second.AddTicks(1234570));
+        await SeedAsync([Topic(alice, topic)], [Record(alice, topic, Now.AddMinutes(-1), true, item)]);
+
+        if (flagFirst)
+        {
+            await DeliverAsync(new ItemFlagged(alice, item, topic, exact));
+            Assert.Equal((50, "new"), await StandingAsync(alice, topic));
+        }
+
+        await ReleaseAsync(alice, item, topic, rounded, exact.AddTicks(1));
+        await DeliverAsync(new ItemFlagged(alice, item, topic, exact));
+        await DeliverAsync(new ItemFlagged(alice, item, topic, rounded));
+
+        Assert.Equal((62, "building"), await StandingAsync(alice, topic));
+    }
+
+    // Old and new container at once during a deploy, the loser's event comes again
+    [Fact]
+    public async Task ItemChangedMeanwhile_FailsTheSecondSave()
+    {
+        var alice = NewUser("alice");
+        var (topic, item) = (Guid.NewGuid(), Guid.NewGuid());
+        await DeliverAsync(new ItemFlagged(alice, item, topic, Now));
+        using var scope = service.Services.CreateScope();
+        var stale = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
+        var known = stale.FlaggedItems.IgnoreQueryFilters().Single(entry => entry.OwnerId == alice);
+
+        await ReleaseAsync(alice, item, topic, Now, Now.AddHours(1));
+        known.Take(topic, Now.AddHours(2), null);
+
+        Assert.Throws<DbUpdateConcurrencyException>(() => stale.SaveChanges());
+    }
+
     // Client and session result wait for answers by id, a flag must not make them wait forever
     [Fact]
     public async Task FlaggedAnswer_StillCountsAsArrived_ButNotInTheSessionResult()
@@ -262,6 +377,32 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
     private Task<Guid> FlagAsync(string user, Guid item, Guid topic, bool card, Guid? messageId = null) => card
         ? PublishAsync(new Flashcards.Contracts.ItemFlagged(user, item, topic, Now), messageId)
         : PublishAsync(new ItemFlagged(user, item, topic, Now), messageId);
+
+    private Task ReleaseAsync(string user, Guid item, Guid topic, DateTime flaggedAt, DateTime releasedAt, bool card = false) => card
+        ? DeliverAsync(new Flashcards.Contracts.ItemFlagged(user, item, topic, flaggedAt, releasedAt))
+        : DeliverAsync(new ItemFlagged(user, item, topic, flaggedAt, releasedAt));
+
+    // Everything the service says about a topic alone in its goal, without the ids
+    private async Task<List<string>> EveryAnswerAsync(string user, KnownTopic topic, DateTime first)
+    {
+        var goal = $"learningGoalId={topic.LearningGoalId}";
+        var window = $"from={first.AddMinutes(30):O}&to={first.AddHours(6):O}";
+        var last = Query(db => db.LearningRecords.IgnoreQueryFilters()
+            .Where(record => record.TopicId == topic.TopicId).OrderByDescending(record => record.AnsweredAt).First().AnswerId);
+        var bodies = new List<string>();
+        foreach (var path in new[]
+        {
+            $"/mastery/{topic.TopicId}", $"/mastery?{goal}", $"/mastery/decayed?{goal}", $"/mastery/weak-and-secure?{goal}",
+            $"/mastery/changes?topicId={topic.TopicId}&{window}&answerId={last}",
+        })
+        {
+            bodies.Add((await GetAsync(user, path))
+                .Replace(topic.TopicId.ToString(), "topic", StringComparison.Ordinal)
+                .Replace(last.ToString(), "last", StringComparison.Ordinal));
+        }
+
+        return bodies;
+    }
 
     private async Task DeliverAsync<TEvent>(TEvent integrationEvent)
         where TEvent : notnull

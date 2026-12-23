@@ -1,13 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 
 using Edvaniq.Testing;
+
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
 // Every request needs a valid token, and the user comes only from it (GET /me answers with the id from the token).
-public sealed class TokenTests(ServiceFactory factory) : IClassFixture<ServiceFactory>
+public sealed partial class TokenTests(ServiceFactory factory) : IClassFixture<ServiceFactory>
 {
     private const string Alice = "alice";
 
@@ -39,6 +43,31 @@ public sealed class TokenTests(ServiceFactory factory) : IClassFixture<ServiceFa
     [Fact]
     public async Task Request_WithTokenWithoutUser_IsForbidden() =>
         Assert.Equal(HttpStatusCode.Forbidden, (await GetMeAsync(TestTokens.Create(userId: null))).StatusCode);
+
+    // Walks the running service, a new endpoint is in without a line here.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-token")]
+    public async Task EveryEndpointButHealth_WithoutAValidToken_IsRejected(string? token)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
+        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Select(endpoint => (
+                Method: endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods[0] ?? "GET",
+                Path: RouteParameter().Replace(endpoint.RoutePattern.RawText!, $"{Guid.NewGuid()}")))
+            .Where(endpoint => endpoint.Path is not ("/health" or "/alive"))
+            .ToList();
+        Assert.Contains(endpoints, endpoint => endpoint.Path == "/cards/due");
+
+        foreach (var (method, path) in endpoints)
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), path);
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{method} {path} answers {(int)response.StatusCode}.");
+        }
+    }
 
     [Fact]
     public async Task Request_WithValidToken_ReturnsUserFromToken()
@@ -77,6 +106,9 @@ public sealed class TokenTests(ServiceFactory factory) : IClassFixture<ServiceFa
 
     private static async Task<string?> ReadUserIdAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<Me>(TestContext.Current.CancellationToken))?.Id;
+
+    [GeneratedRegex(@"\{[^}]+\}")]
+    private static partial Regex RouteParameter();
 
     private sealed record Me(string Id);
 }

@@ -66,9 +66,9 @@ public sealed class KnownTopicTests(ServiceFactory service) : IClassFixture<Serv
         }
     }
 
-    // #412: a topic that leaves the goal takes its block quizzes along, those of the topics that stay are kept.
+    // #412: a deleted topic takes its block quizzes along, those of the topics that stay are kept.
     [Fact]
-    public async Task RemovedTopic_TakesItsBlockQuizzes_OthersStay()
+    public async Task DeletedTopic_TakesItsBlockQuizzes_OthersStay()
     {
         var alice = NewUser("alice");
         var goal = Guid.NewGuid();
@@ -83,7 +83,7 @@ public sealed class KnownTopicTests(ServiceFactory service) : IClassFixture<Serv
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        await DeliverAsync(new TopicsChanged(alice, goal, First.AddSeconds(1), [kept], []));
+        await DeliverAsync(new TopicsChanged(alice, goal, First.AddSeconds(1), [kept], [], DeletedTopics: [new(removed, false)]));
 
         Assert.Equal([stays.Id], Query(db => db.BlockQuizzes.IgnoreQueryFilters().Where(quiz => quiz.OwnerId == alice).Select(quiz => quiz.Id).ToList()));
         Assert.False(Query(db => db.Attempts.IgnoreQueryFilters().Any(attempt => attempt.QuizId == gone.Id)));

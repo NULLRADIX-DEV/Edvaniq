@@ -96,6 +96,7 @@ public sealed class LearningRecordRetention(
                 .SingleOrDefault(item => item.OwnerId == next.OwnerId && item.TopicId == next.TopicId);
             var flagged = db.FlaggedItems.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
                 .Where(item => item.OwnerId == next.OwnerId)
+                .Where(FlaggedItem.IsFlagged)
                 .Select(item => item.ItemId)
                 .ToHashSet();
 
