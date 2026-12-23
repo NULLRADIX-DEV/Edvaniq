@@ -421,7 +421,7 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 - **Neue Karten:** Höchstens 10 am Lerntag. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
 - **Reihenfolge:** Erst die Wiederholungen, die am längsten überfälligen zuerst, bei gleichem Termin die aus dem Thema mit der niedrigeren Mastery. Danach die neuen Karten, die ältesten zuerst.
 
-30 Sekunden und 10 Karten sind ein Vorschlag, beide stehen nur in `DailyCards`.
+30 Sekunden und 10 Karten sind ein Vorschlag, beide stehen in `DailyCards`. Planning rechnet mit derselben [Zeit je Karte](#zeitbedarf).
 
 Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
 
@@ -624,6 +624,24 @@ Die Anteile ergeben zusammen genau das Budget. Der frühere Termin bekommt nie w
 
 Ein abgeschlossenes Lernziel bekommt nichts, ebenso eines, dessen Termin vorbei ist. Auch am Prüfungstag selbst gibt es keinen Anteil. Das ist die eine Ausnahme von „je näher, desto mehr“: Der Prüfungstag ist für den Planer kein Lerntag mehr, die Minuten wären verloren. Hat kein Lernziel mehr einen Lerntag vor sich, bleibt das Budget ungenutzt.
 
+## Zeitbedarf
+
+Damit ein Tag voll wird, ohne überzulaufen, braucht jede Blockart eine angenommene Dauer. Die Werte sind geschätzt, gemessen ist noch keiner. Sie stehen in `TimeNeeds` in der Domain von Planning.
+
+| Inhalt | Annahme | Begründung |
+|---|---|---|
+| Karte | 30 s | Frage lesen, sich erinnern, aufdecken und bewerten |
+| Frage | 60 s | Frage und Antworten lesen, antworten, Erklärung lesen |
+| Thema auffrischen | 2 min | zwei Fragen |
+| Quiz | 5 min | fünf Fragen |
+| Neues Thema | 15 min | bis zu drei Checkfragen und das Quiz brauchen 8 min, der Rest bleibt für die Zusammenfassung und zum Nachlesen |
+
+Flashcards rechnet mit derselben Zeit je Karte aus, wie viele [Karten für heute](#karten-für-heute) ins Budget passen. Weil kein Service die Domain eines anderen nutzen darf, steht der Wert dort noch einmal, und `CardTimeTests` hält beide gleich.
+
+Ein Lernblock zu einem Thema, das schon eingeführt ist, enthält außer der Wiederholung nur das Quiz. Geplant wird er heute trotzdem mit bis zu 15 Minuten, also länger, als sein Quiz nach dieser Annahme dauert.
+
+Nach der ersten Testrunde vergleicht das Team die Werte mit echten Sessions und passt sie an. Planning speichert dafür zu jeder Session die geplanten Minuten und die [aktive Lernzeit](spec/glossary.md#aktive-lernzeit).
+
 ## Lernplan eines Lernziels
 
 `StudyPlanner` in der Domain von Planning verteilt die Themen eines Lernziels auf die Lerntage. Er kennt weder Uhr noch Datenbank, gleiche Eingaben ergeben also immer denselben Plan.
@@ -690,7 +708,7 @@ Jede Session beginnt mit einer [Wiederholung](spec/glossary.md#wiederholung). Wa
 | zuletzt falsch beantwortete Fragen | Assessment, `GET /answers/mistakes` | Lernziel der Session | 1 min je Frage |
 | Themen mit zerfallener Mastery | LearningEngine, `GET /mastery/decayed` | Lernziel der Session | 2 Fragen je Thema |
 
-Die Zeiten sind ein Vorschlag und stehen nur in `ReviewSelection`. Zuerst bekommt jede Quelle einen Platz, die etwas hat. Den Rest füllen Karten, dann falsche Fragen, dann Themen zum Auffrischen, zusammen höchstens 20 Fragen. Neue Karten und falsche Fragen kommen nur zu Themen dazu, die schon eingeführt sind. Eine falsche Frage, die der Nutzer als Karte gespeichert hat, zählt nur als Karte.
+Die Zeiten sind [angenommen](#zeitbedarf). Zuerst bekommt jede Quelle einen Platz, die etwas hat. Den Rest füllen Karten, dann falsche Fragen, dann Themen zum Auffrischen, zusammen höchstens 20 Fragen. Neue Karten und falsche Fragen kommen nur zu Themen dazu, die schon eingeführt sind. Eine falsche Frage, die der Nutzer als Karte gespeichert hat, zählt nur als Karte.
 
 Die Minuten sind die des Wiederholungsblocks. Beginnt der Nutzer den Tag mit einem Lernblock, bekommt der die Minuten der Wiederholung seines Lernziels, solange sie offen ist. Ist sie erledigt, bleibt die Wiederholung im Lernblock leer. Eine Bonus-Wiederholung hat ihre eigenen 10 Minuten.
 
