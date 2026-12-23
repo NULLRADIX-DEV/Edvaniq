@@ -9,7 +9,12 @@ namespace Edvaniq.Services.Knowledge.Application;
 // sections (TopicImport), so analysing a document again, or another one on the same topics, adds no topic twice. The
 // inbox drops a redelivered message. Only new or moved topics change the state, sections alone announce nothing.
 public sealed class DocumentAnalyzedHandler(
-    IAnalyzedTopics topics, IDeletedDocuments deleted, TopicsChangedEvents changes, ITopicState state, TimeProvider time)
+    IAnalyzedTopics topics,
+    IDeletedDocuments deleted,
+    IDeletedLearningGoals deletedGoals,
+    TopicsChangedEvents changes,
+    ITopicState state,
+    TimeProvider time)
     : IIntegrationEventHandler<DocumentAnalyzed>
 {
     // Topics from before the default goal (#215) belong to none. A message without a goal still lands there.
@@ -30,6 +35,10 @@ public sealed class DocumentAnalyzedHandler(
         // The TopicSet before the topics: an analysis or rename that commits after this read makes this save lose and come
         // again on the new state, instead of the known topics being stale (#322).
         await state.TouchAsync(owner, goal, cancellationToken);
+        if (await deletedGoals.IsDeletedAsync(owner, goal, cancellationToken))
+        {
+            return;
+        }
 
         // The user's topics without a goal join the first one there is. They keep their ids, so questions and records
         // stay with them. Once moved there are none left, a later analysis moves nothing.

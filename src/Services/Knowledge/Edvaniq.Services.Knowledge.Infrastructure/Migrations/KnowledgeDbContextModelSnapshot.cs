@@ -123,6 +123,32 @@ namespace Edvaniq.Services.Knowledge.Infrastructure.Migrations
                     b.ToTable("DeletedDocuments");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Knowledge.Domain.DeletedLearningGoal", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("Swept")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("OwnerId", "LearningGoalId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeletedLearningGoals");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Knowledge.Domain.KeyTerm", b =>
                 {
                     b.Property<Guid>("Id")

@@ -236,10 +236,30 @@ public class DocumentAnalyzedHandlerTests
         Assert.Empty(outbox.Added);
     }
 
-    private static DocumentAnalyzedHandler Handler(FakeTopics topics, FakeOutbox outbox, FakeDeleted? deleted = null) =>
-        new(topics, deleted ?? new FakeDeleted(), new TopicsChangedEvents(topics, outbox, new FixedTime(Now)), topics, new FixedTime(Now));
+    // #541: also the user's topics without a goal stay where they are.
+    [Fact]
+    public async Task AnalysisForADeletedLearningGoal_AddsNothing_MovesNothing_AndAnnouncesNothing()
+    {
+        var goal = Guid.NewGuid();
+        var loose = Topic.Create("alice", DocumentAnalyzedHandler.NoLearningGoal, "Zelle", Now.UtcDateTime);
+        var topics = new FakeTopics { Stored = [loose] };
+        var outbox = new FakeOutbox();
+        var deleted = new FakeDeleted();
+        deleted.Goals.Add(("alice", goal));
 
-    private sealed class FakeDeleted : IDeletedDocuments
+        await Handler(topics, outbox, deleted).HandleAsync(
+            new("alice", Guid.NewGuid(), [new TopicSuggestion("Photosynthese", null, [Guid.NewGuid()])], goal), TestContext.Current.CancellationToken);
+
+        Assert.Empty(topics.Added);
+        Assert.Empty(outbox.Added);
+        Assert.Equal(DocumentAnalyzedHandler.NoLearningGoal, loose.LearningGoalId);
+        Assert.Equal([("alice", goal)], topics.Touched);
+    }
+
+    private static DocumentAnalyzedHandler Handler(FakeTopics topics, FakeOutbox outbox, FakeDeleted? deleted = null) =>
+        new(topics, deleted ?? new FakeDeleted(), deleted ?? new FakeDeleted(), new TopicsChangedEvents(topics, outbox, new FixedTime(Now)), topics, new FixedTime(Now));
+
+    private sealed class FakeDeleted : IDeletedDocuments, IDeletedLearningGoals
     {
         public HashSet<(string OwnerId, Guid DocumentId)> Documents { get; } = [];
 
@@ -248,6 +268,17 @@ public class DocumentAnalyzedHandlerTests
 
         public Task<IReadOnlyList<Topic>> RemoveAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never removes.");
+
+        public HashSet<(string OwnerId, Guid LearningGoalId)> Goals { get; } = [];
+
+        Task<bool> IDeletedLearningGoals.IsDeletedAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            Task.FromResult(Goals.Contains((ownerId, learningGoalId)));
+
+        public Task<bool> DeleteAsync(string ownerId, Guid learningGoalId, bool deleteOwnCards, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The handler never deletes.");
+
+        public Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The handler never sweeps.");
     }
 
     // Plays both the store of the handler and the state that sees what was added or moved. Added topics count as stored
