@@ -64,10 +64,19 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return next;
     }
 
-    public Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
+    // While set, every list of topics waits until the test opens it.
+    public TaskCompletionSource? TopicGate { get; set; }
+
+    public async Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
     {
         TopicCalls++;
-        return Task.FromResult(Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([])));
+        var next = Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([]));
+        if (TopicGate is not null)
+        {
+            await TopicGate.Task.WaitAsync(cancellationToken);
+        }
+
+        return next;
     }
 
     public async Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default)
