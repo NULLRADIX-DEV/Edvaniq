@@ -10,6 +10,12 @@
 
 @* All topics on two levels, each opens to its key terms, its sources and what the user can do with it (#295). Hidden ones
    sit apart at the end and can come back from there. A new topic goes in at the top. *@
+@if (state == ViewState.Shown && goals.Count > 0 && (goals.Count > 1 || HasLoose))
+{
+    <SelectField Id="directory-goal" Label="@FeedbackTexts.Material.GoalLabel" EmptyText="@FeedbackTexts.TopicDirectory.AllGoals"
+                 Options="GoalOptions" Value="@goalId?.ToString()" ValueChanged="ChooseGoal" />
+}
+
 <div class="directory-status" role="status">
     @switch (state)
     {
@@ -21,6 +27,9 @@
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && Analyzing:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.Analyzing" Hint="@FeedbackTexts.TopicDirectory.AnalyzingHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && goalId is not null:
+            <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.NoMaterial" Hint="@FeedbackTexts.TopicDirectory.NoMaterialHint" />
@@ -36,7 +45,7 @@
 @switch (state)
 {
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
-        <StateActions Href="themen" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        <StateActions Href="@(goalId is { } id ? Topics.LinkTo(id) : Topics.Path)" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
         break;
 }
 
@@ -214,6 +223,12 @@
     private ViewState state = ViewState.Loading;
     private CallProblem? trace;
 
+    // As Knowledge has them, of every goal and with the hidden ones.
+    private IReadOnlyList<TopicInfo> all = [];
+
+    // The goal chosen, null for all of them.
+    private Guid? goalId;
+
     // Visible topics with their visible subtopics.
     private IReadOnlyList<TopicInfo> topics = [];
 
@@ -262,7 +277,10 @@
     private Focus focusNext;
     private Guid focusTopic;
 
-    private bool Analyzing => documents.Any(document => document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded);
+    private bool Analyzing => documents.Any(document =>
+        InGoal(document.LearningGoalId) && document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded);
+
+    private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
@@ -270,10 +288,59 @@
     [Parameter]
     public Guid? Target { get; set; }
 
+    // The goal the address asks for, one the user doesn't have shows all.
+    [Parameter]
+    public string? Goal { get; set; }
+
     protected override Task OnInitializedAsync()
     {
         target = Target;
         return LoadAsync(quiet: false);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (state != ViewState.Shown)
+        {
+            return;
+        }
+
+        var before = goalId;
+        PickGoal();
+        if (goalId != before)
+        {
+            ClearEdit();
+            Sort();
+        }
+    }
+
+    private void ChooseGoal(string? chosen) =>
+        Navigation.NavigateTo(Guid.TryParse(chosen, out var id) ? TopicDirectory.LinkToGoal(id) : TopicDirectory.Path);
+
+    private void PickGoal()
+    {
+        goalId = Guid.TryParse(Goal, out var id) && goals.Any(goal => goal.Id == id) ? id : null;
+        newGoal = goalId?.ToString() ?? newGoal;
+        if (newGoal is null || goals.All(goal => goal.Id.ToString() != newGoal))
+        {
+            newGoal = goals.FirstOrDefault(goal => goal.InPlan)?.Id.ToString() ?? goals.FirstOrDefault()?.Id.ToString();
+        }
+    }
+
+    private bool InGoal(Guid? id) => goalId is null || id == goalId;
+
+    private void Sort()
+    {
+        var mine = all.Where(topic => InGoal(topic.LearningGoalId)).ToList();
+        topics = [.. mine.Where(topic => !topic.Hidden).Select(topic => topic with { Subtopics = [.. topic.Subtopics.Where(subtopic => !subtopic.Hidden)] })];
+        hidden =
+        [
+            .. mine.Where(topic => topic.Hidden).Select(topic => new HiddenEntry(topic.Id, topic.Name, null, topic.Subtopics)),
+            .. mine.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics
+                .Where(subtopic => subtopic.Hidden)
+                .Select(subtopic => new HiddenEntry(
+                    subtopic.Id, subtopic.Name, string.Format(FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name), []))),
+        ];
     }
 
     // LearningEngine may still leave out a topic already back
@@ -382,21 +449,9 @@
 
         documents = documentList.Value!;
         goals = goalList.Value!;
-        if (newGoal is null || goals.All(goal => goal.Id.ToString() != newGoal))
-        {
-            newGoal = goals.FirstOrDefault(goal => goal.InPlan)?.Id.ToString() ?? goals.FirstOrDefault()?.Id.ToString();
-        }
-
-        var all = topicList.Value!;
-        topics = [.. all.Where(topic => !topic.Hidden).Select(topic => topic with { Subtopics = [.. topic.Subtopics.Where(subtopic => !subtopic.Hidden)] })];
-        hidden =
-        [
-            .. all.Where(topic => topic.Hidden).Select(topic => new HiddenEntry(topic.Id, topic.Name, null, topic.Subtopics)),
-            .. all.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics
-                .Where(subtopic => subtopic.Hidden)
-                .Select(subtopic => new HiddenEntry(
-                    subtopic.Id, subtopic.Name, string.Format(FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name), []))),
-        ];
+        all = topicList.Value!;
+        PickGoal();
+        Sort();
 
         // A new visit asks anew, a quiet one keeps what the open topics already know about their documents.
         if (!quiet || loader is null)
@@ -408,11 +463,16 @@
         GoToTarget();
     }
 
-    // The address loses the topic, or the way back would jump there again.
+    // The address loses the topic, or the way back would jump there again. Unknown goals go too.
     private void GoToTarget()
     {
         if (target is not { } id)
         {
+            if (goalId is null && !string.IsNullOrEmpty(Goal) && !life.IsCancellationRequested)
+            {
+                Navigation.NavigateTo(TopicDirectory.Path, replace: true);
+            }
+
             return;
         }
 
@@ -423,7 +483,7 @@
             FocusTopic(id);
         }
 
-        Navigation.NavigateTo(TopicDirectory.Path, replace: true);
+        Navigation.NavigateTo(goalId is { } chosen ? TopicDirectory.LinkToGoal(chosen) : TopicDirectory.Path, replace: true);
     }
 
     private async Task AddTopicAsync()

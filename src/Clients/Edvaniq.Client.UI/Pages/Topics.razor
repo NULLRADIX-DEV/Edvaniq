@@ -10,9 +10,22 @@
 @* Only the browser talks to Content and Knowledge. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <MaterialView />
+    <MaterialView Goal="@Goal" />
 }
 else
 {
     <PageLoading />
+}
+
+@code {
+    public const string Path = "themen";
+
+    // The directory asks for a goal the same way.
+    public const string GoalQuery = "lernziel";
+
+    [SupplyParameterFromQuery(Name = GoalQuery)]
+    public string? Goal { get; set; }
+
+    // The material and topics of this goal.
+    public static string LinkTo(Guid goalId) => $"{Path}?{GoalQuery}={goalId:D}";
 }

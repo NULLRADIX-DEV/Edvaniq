@@ -65,7 +65,7 @@ public sealed record SectionPlace(Guid SectionId, int Position, int? PageFrom, i
 // A document without its text.
 public sealed record DocumentSummary(
     Guid Id, string Title, DocumentStatus Status, string? FailureReason, FailureCode? FailureCode, DateTime CreatedAt, bool IsFromFile,
-    DocumentOrigin Origin, FileFormat? Format);
+    DocumentOrigin Origin, FileFormat? Format, Guid? LearningGoalId);
 
 // A section at its place in the original: a PDF opens at its pages, any other document shows the section in Window.
 public sealed record SectionSource(

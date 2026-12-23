@@ -152,6 +152,7 @@ public sealed class PlainTextTests
         var material = new FakeLearningMaterial()
             .Documents(new DocumentInfo(DocumentId, text, DocumentStatus.Failed, DateTimeOffset.UnixEpoch, text))
             .Topics(new TopicInfo(Topic, text, [new SubtopicInfo(Subtopic, text, DocumentId)], DocumentId));
+        context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         context.Services.AddSingleton<ILearningMaterial>(material);
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -161,7 +162,7 @@ public sealed class PlainTextTests
     private static IRenderedComponent<GoalList> RenderGoals(BunitContext context, string text)
     {
         context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals().List(new LearningGoalInfo(
-            Guid.NewGuid(), "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
+            Topic, "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
         context.Services.AddSingleton<IReturnSignal>(new FakeReturnSignal());
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));

@@ -8,7 +8,7 @@
 @* Only the browser talks to Knowledge and Content. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <TopicDirectoryView Target="@(Guid.TryParse(Topic, out var id) ? id : null)" />
+    <TopicDirectoryView Target="@(Guid.TryParse(Topic, out var id) ? id : null)" Goal="@Goal" />
 }
 else
 {
@@ -22,6 +22,12 @@ else
 
     [SupplyParameterFromQuery(Name = Query)]
     public string? Topic { get; set; }
+
+    [SupplyParameterFromQuery(Name = Topics.GoalQuery)]
+    public string? Goal { get; set; }
+
+    // Only the topics of this goal.
+    public static string LinkToGoal(Guid goalId) => $"{Path}?{Topics.GoalQuery}={goalId:D}";
 
     // The directory with this topic open.
     public static string LinkTo(Guid topicId) => $"{Path}?{Query}={topicId:D}";

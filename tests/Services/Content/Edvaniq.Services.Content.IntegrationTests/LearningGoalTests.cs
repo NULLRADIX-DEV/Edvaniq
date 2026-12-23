@@ -56,6 +56,32 @@ public sealed class LearningGoalTests(ServiceFactory service) : IClassFixture<Se
         Assert.Contains(service.Planning.Requests, request => request.User == alice && request.Path == $"/learning-goals/{goal}/profile");
     }
 
+    // #532: a document says its goal, one from before the goals has none.
+    [Fact]
+    public async Task ListAndAnswer_NameTheGoal()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var goal = service.Planning.GoalOf(alice);
+        using var client = ClientFor(alice);
+        var old = await PasteAsync(client);
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().Documents.IgnoreQueryFilters()
+                .Where(document => document.Id == old)
+                .ExecuteUpdateAsync(set => set.SetProperty(document => document.LearningGoalId, (Guid?)null), TestContext.Current.CancellationToken);
+        }
+
+        using var response = await client.PostAsJsonAsync("/documents", new { text = TestTexts.Lesson, learningGoalId = goal, confirmation = "material-1" }, TestContext.Current.CancellationToken);
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var list = await client.GetFromJsonAsync<JsonElement[]>("/documents", TestContext.Current.CancellationToken);
+
+        Assert.Equal(goal, created.GetProperty("learningGoalId").GetGuid());
+        var goals = list!.ToDictionary(document => document.GetProperty("id").GetGuid(), document => document.GetProperty("learningGoalId"));
+        Assert.Equal(2, goals.Count);
+        Assert.Equal(goal, goals[created.GetProperty("id").GetGuid()].GetGuid());
+        Assert.Equal(JsonValueKind.Null, goals[old].ValueKind);
+    }
+
     // Someone else's goal and one that doesn't exist get the same answer, for a pasted text as for an upload, and
     // nothing is stored.
     [Fact]

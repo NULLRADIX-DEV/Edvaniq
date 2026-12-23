@@ -12,7 +12,7 @@ internal sealed record ProblemTitle(string? Title = null)
 {
     public const int MaxLength = 300;
 
-    private static readonly string[] ReasonPhrases = ["Too Many Requests", "Conflict"];
+    private static readonly string[] ReasonPhrases = ["Too Many Requests", "Conflict", "Not Found"];
 
     public static async Task<string?> ReadAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

@@ -446,6 +446,21 @@ public static class FeedbackTexts
 
         public const string EmptyHint = "Füge unten deinen ersten Text ein, dann erscheinen hier deine Themen.";
 
+        // #532: the goal the page shows, new material goes there.
+        public const string GoalLabel = "Lernziel";
+
+        public const string GoalHint = "Neues Material kommt zu diesem Lernziel.";
+
+        public const string GoalEmpty = "Zu diesem Lernziel gibt es noch kein Material.";
+
+        public const string GoalEmptyHint = "Füge einen Text ein oder lade eine Datei hoch, dann erscheinen hier deine Themen.";
+
+        public const string ToPaste = "Text einfügen";
+
+        public const string ToUpload = "Datei hochladen";
+
+        public const string WithoutGoal = "Ohne Lernziel";
+
         public const string KeepWaiting = "Weiter warten";
 
         public const string TextNotThrough =
@@ -1033,8 +1048,6 @@ public static class FeedbackTexts
 
         public const string ToTopics = "Weiter zu deinen Themen";
 
-        public const string ToGoals = "Zu deinen Lernzielen";
-
         // Only goals after the first: plan, sessions and texts stay with the first one for now.
         public const string NotFirst = "Dein Plan richtet sich vorerst nach deinem ersten Lernziel.";
 
@@ -1242,6 +1255,8 @@ public static class FeedbackTexts
         public const string Heading = "Themenverzeichnis";
 
         public const string Link = "Themenverzeichnis";
+
+        public const string AllGoals = "Alle Lernziele";
 
         public const string AiHintTitle = "Von der KI vorgeschlagen";
 

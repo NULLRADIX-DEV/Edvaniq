@@ -10,6 +10,11 @@ internal static class Material
 {
     public static readonly Guid DocumentId = Guid.Parse("0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01");
 
+    // The goals of Goals, the material here belongs to the first.
+    public static readonly Guid GoalId = Guid.Parse("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+
+    public static readonly Guid OtherGoalId = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
+
     public const string LongWord = "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft";
 
     public static readonly object[] Topics =
@@ -17,7 +22,7 @@ internal static class Material
         new
         {
             id = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50"),
-            learningGoalId = Guid.Empty,
+            learningGoalId = GoalId,
             name = "Photosynthese",
             documentId = DocumentId,
             position = 0,
@@ -36,6 +41,7 @@ internal static class Material
         status,
         failureReason,
         createdAt = new DateTime(2026, 11, 11, 9, 0, 0, DateTimeKind.Utc),
+        learningGoalId = GoalId,
     };
 
     // Answers the page's calls to Content and Knowledge in the browser. Each call takes the next answer of its list and
@@ -582,13 +588,13 @@ internal static class Material
     [
         new
         {
-            id = Guid.NewGuid(), kind = "ExamPreparation", name = $"Biologie-Klausur {LongWord}", examType = "Klausur",
+            id = GoalId, kind = "ExamPreparation", name = $"Biologie-Klausur {LongWord}", examType = "Klausur",
             examDate = "2027-03-01", level = "UpperSecondary", outputLanguage = "de", goal = (string?)null,
             createdAt = DateTime.UnixEpoch, inPlan = true,
         },
         new
         {
-            id = Guid.NewGuid(), kind = "FreeLearning", name = "C# lernen", examType = (string?)null, examDate = (string?)null,
+            id = OtherGoalId, kind = "FreeLearning", name = "C# lernen", examType = (string?)null, examDate = (string?)null,
             level = (string?)null, outputLanguage = "en", goal = (string?)null, createdAt = DateTime.UnixEpoch, inPlan = false,
         },
     ];

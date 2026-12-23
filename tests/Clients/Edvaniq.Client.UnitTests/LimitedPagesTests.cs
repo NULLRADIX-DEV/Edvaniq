@@ -33,6 +33,7 @@ public sealed class LimitedPagesTests : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<IReturnSignal>(signal);
+        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(new RetryTiming(
             TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1)));
     }

@@ -102,7 +102,7 @@ public sealed class GoalWizardPageTests(WebShell shell)
         await keys.PressAsync("Enter");
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/lernziele?material=spaeter");
         await Assertions.Expect(page.Page.Locator(".goal-material-later")).ToContainTextAsync("Material kannst du jederzeit nachholen");
-        await Assertions.Expect(page.Page.Locator(".goal-card .goal-material").First).ToHaveAttributeAsync("href", "themen");
+        await Assertions.Expect(page.Page.Locator(".goal-card .goal-material").First).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("^themen\\?lernziel=[0-9a-f-]{36}$"));
         await CheckAsync(page.Page, "overview after skipping");
     }
 

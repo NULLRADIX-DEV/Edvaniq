@@ -17,10 +17,15 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
 
     public List<(string? Title, string Text)> Pasted { get; } = [];
 
+    // The goal of each paste and upload.
+    public List<Guid?> Goals { get; } = [];
+
     public List<Guid> Retried { get; } = [];
 
     // While set, every paste waits until the test opens it.
     public TaskCompletionSource? PasteGate { get; set; }
+
+    public TaskCompletionSource? UploadGate { get; set; }
 
     public FakeLearningMaterial Documents(params DocumentInfo[] list) => Documents(CallOutcome<IReadOnlyList<DocumentInfo>>.Ok(list));
 
@@ -65,9 +70,10 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return Task.FromResult(Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([])));
     }
 
-    public async Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default)
     {
         Pasted.Add((title, text));
+        Goals.Add(learningGoalId);
         if (PasteGate is not null)
         {
             await PasteGate.Task;
@@ -86,11 +92,17 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return this;
     }
 
-    public async Task<CallOutcome<DocumentInfo>> UploadAsync(string fileName, Stream content, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<DocumentInfo>> UploadAsync(string fileName, Stream content, Guid? learningGoalId = null, CancellationToken cancellationToken = default)
     {
         using var copy = new MemoryStream();
         await content.CopyToAsync(copy, cancellationToken);
         Uploaded.Add((fileName, copy.ToArray()));
+        Goals.Add(learningGoalId);
+        if (UploadGate is not null)
+        {
+            await UploadGate.Task;
+        }
+
         return Next(uploads, CallOutcome<DocumentInfo>.Failed());
     }
 
