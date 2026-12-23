@@ -34,9 +34,8 @@ public interface IDocuments
     // Puts a ready document back to waiting for its questions (Document.ReopenForQuestions), for the operator (#1018).
     Task<ReopenResult> ReopenAsync(Guid id, CancellationToken cancellationToken);
 
-    // Deletes the document with its sections and reports DocumentDeleted in the same save. False when the user has none
-    // with this id.
-    Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
+    // False when the user has no such document. Null for deleteOwnCards keeps the cards they wrote.
+    Task<bool> DeleteAsync(Guid id, bool? deleteOwnCards, CancellationToken cancellationToken);
 }
 
 public enum RetryResult

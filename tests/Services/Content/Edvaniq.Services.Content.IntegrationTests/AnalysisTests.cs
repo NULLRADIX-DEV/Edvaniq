@@ -1907,25 +1907,6 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         return client;
     }
 
-    // Deletes the document, as the user would, while the AI works on the first prompt of the task.
-    private sealed class DeletingChatClient(IChatClient inner, string task, Func<Task> delete) : DelegatingChatClient(inner)
-    {
-        private bool deleted;
-
-        public override async Task<ChatResponse> GetResponseAsync(
-            IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            var list = messages.ToList();
-            if (!deleted && list[0].Text.StartsWith(task, StringComparison.Ordinal))
-            {
-                deleted = true;
-                await delete();
-            }
-
-            return await base.GetResponseAsync(list, options, cancellationToken);
-        }
-    }
-
     private sealed class RecordingChatClient(IChatClient inner, List<ChatMessage> prompts, List<ChatOptions?> requestOptions)
         : DelegatingChatClient(inner)
     {

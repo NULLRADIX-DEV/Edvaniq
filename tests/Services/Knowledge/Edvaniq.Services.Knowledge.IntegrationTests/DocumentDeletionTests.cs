@@ -59,6 +59,44 @@ public sealed class DocumentDeletionTests(ServiceFactory service) : IClassFixtur
         Assert.Equal([1, 1], changes[^1].Topics!.Select(facts => facts.Sections));
     }
 
+    // #540: Knowledge names the topics, so it passes the user's choice on
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    public async Task OwnCards_GoOnlyOnRequest(bool? choice, bool expected)
+    {
+        var alice = NewUser("alice");
+        var analysis = Analysis(alice, Guid.NewGuid(), ("Photosynthese", null));
+        await DeliverAsync(analysis);
+
+        await DeliverAsync(new DocumentDeleted(alice, analysis.DocumentId, analysis.LearningGoalId, choice));
+
+        Assert.Equal(expected, Assert.Single(Events(alice)[^1].DeletedTopics!).DeleteOwnCards);
+
+        // The first choice stands
+        var announced = Events(alice).Count;
+        await DeliverAsync(new DocumentDeleted(alice, analysis.DocumentId, analysis.LearningGoalId, !expected));
+        Assert.Equal(announced, Events(alice).Count);
+    }
+
+    // Sent before #540, the field isn't there at all
+    [Fact]
+    public async Task OldMessageWithoutTheChoice_KeepsOwnCards()
+    {
+        var alice = NewUser("alice");
+        var analysis = Analysis(alice, Guid.NewGuid(), ("Photosynthese", null));
+        await DeliverAsync(analysis);
+        var messageId = Guid.NewGuid();
+        var payload = JsonSerializer.Serialize(new { userId = alice, documentId = analysis.DocumentId, learningGoalId = analysis.LearningGoalId });
+
+        await Broker.PublishAsync(
+            new OutgoingMessage(EventRoute.For(typeof(DocumentDeleted)).Subject, messageId, payload, null), TestContext.Current.CancellationToken);
+
+        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
+        Assert.False(Assert.Single(Events(alice)[^1].DeletedTopics!).DeleteOwnCards);
+    }
+
     private Guid IdOf(string user, string name) =>
         Query(db => db.Topics.IgnoreQueryFilters().Single(topic => topic.OwnerId == user && topic.Name == name).Id);
 
