@@ -233,6 +233,8 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
     [Theory]
     [InlineData("Analyzing", "Die Analyse läuft noch.")]
+    [InlineData("Failed", "Schau beim Material nach, woran es liegt.")]
+    [InlineData("Ready", "Aus deinem Material sind noch keine Themen entstanden.")]
     [InlineData(null, "Du hast noch kein Material.")]
     public async Task EmptyStates_OnAPhone_HaveNoViolations(string? status, string says)
     {
@@ -244,6 +246,25 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
         await Assertions.Expect(page.Page.Locator(".directory-status")).ToContainTextAsync(says);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} empty ({status ?? "no material"}) at {WebShell.PhoneWidth} px");
+    }
+
+    [Fact]
+    public async Task AllHidden_OpensThem_ByKeyboard_OnASmallPhone()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, 320, prepare: browser =>
+            Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [new[] { Topic(HiddenId, "Zellatmung", hidden: true) }]));
+        await Assertions.Expect(page.Page.Locator(".directory-status")).ToContainTextAsync("Alle Themen sind ausgeblendet.");
+        var show = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Ausgeblendete Themen zeigen" });
+        await AssertLargeEnoughAsync(show);
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with all topics hidden at 320 px");
+
+        await show.PressAsync("Enter");
+
+        var hidden = page.Page.Locator(".directory-hidden > h2 button");
+        await Assertions.Expect(hidden).ToBeFocusedAsync();
+        await Assertions.Expect(hidden).ToHaveAttributeAsync("aria-expanded", "true");
+        await Assertions.Expect(Toggle(page.Page, "Zellatmung")).ToBeVisibleAsync();
     }
 
     private static ILocator Toggle(IPage page, string name) =>

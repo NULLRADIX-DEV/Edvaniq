@@ -53,9 +53,7 @@ else if (FixedGoal is null && goals is [var only])
             </ConnectionProblem>
             break;
         case ViewState.Empty:
-            @* The form right below is the next step. *@
-            <EmptyState Title="@(goalId is null ? FeedbackTexts.Material.Empty : FeedbackTexts.Material.GoalEmpty)"
-                        Hint="@(goalId is null ? FeedbackTexts.Material.EmptyHint : FeedbackTexts.Material.GoalEmptyHint)" />
+            <EmptyState Title="@(goalId is null ? FeedbackTexts.Material.Empty : FeedbackTexts.Material.GoalEmpty)" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Analyzing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.Analyzing, latest!.Title)" class="material-analyzing">
@@ -100,7 +98,7 @@ else if (FixedGoal is null && goals is [var only])
         <StateActions ActionText="@(retrying == latest!.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button)"
                       OnAction="() => RetryAnalysisAsync(latest)" />
         break;
-    case ViewState.Empty when goalId is not null:
+    case ViewState.Empty:
         @* A jump within the page alone would leave the keyboard focus behind. *@
         <div class="state-actions material-review">
             <a id="material-to-paste" class="button" href="@Here("paste-text")" @onclick="() => FocusAsync(textField)" @onclick:preventDefault>@FeedbackTexts.Material.ToPaste</a>
@@ -959,7 +957,7 @@ else if (FixedGoal is null && goals is [var only])
     // What is left where the deleted document stood, the page heading if nothing is.
     private string? FocusAfterDeletion =>
         documents.Count > 0 ? "material-list-heading"
-        : State == ViewState.Empty && goalId is not null ? "material-to-paste"
+        : State == ViewState.Empty ? "material-to-paste"
         : null;
 
     // A new or changed document from Content, without asking for the whole list again.
