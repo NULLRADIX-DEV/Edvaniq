@@ -21,8 +21,8 @@ public sealed class ReflowTests(WebShell shell)
     private const string Stops = """
         () => {
             const groups = new Set();
-            window.tabStops = [...document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]")]
-                .filter(e => e.tabIndex >= 0 && !e.matches(":disabled") && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden")
+            window.tabStops = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")]
+                .filter(e => e.tabIndex >= 0 && !e.matches(":disabled") && e.getClientRects().length > 0 && e.checkVisibility({ visibilityProperty: true }))
                 .filter(e => e.type !== "radio" || (!groups.has(e.name) && groups.add(e.name)));
             document.activeElement?.blur();
             return window.tabStops.map(e => e.outerHTML.slice(0, 120));

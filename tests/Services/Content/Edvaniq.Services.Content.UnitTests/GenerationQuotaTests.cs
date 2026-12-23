@@ -44,4 +44,16 @@ public sealed class GenerationQuotaTests
 
         Assert.Equal(("alice", document.Id, topic, new DateOnly(2026, 11, 12)), (charge.OwnerId, charge.DocumentId, charge.TopicId, charge.StudyDay));
     }
+
+    [Fact]
+    public void Charge_OfAnOutline_HasNoDocument()
+    {
+        var outline = TopicOutline.Request("alice", Guid.NewGuid(), "Chemie", null, 4, false, Now);
+
+        var charge = GenerationCharge.For(outline, Now);
+
+        Assert.Equal(
+            ("alice", Guid.Empty, outline.Id, 0, new DateOnly(2026, 11, 12)),
+            (charge.OwnerId, charge.DocumentId, charge.TopicId, charge.Round, charge.StudyDay));
+    }
 }

@@ -10,6 +10,7 @@ internal static partial class LogTemplateRule
     public static readonly IReadOnlySet<string> Forbidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "UserId", "OwnerId", "User", "Owner", "Email", "Text", "Answer", "Prompt", "TopicName", "DocumentTitle",
+        "Front", "Back", "Question", "Options", "Explanation",
     };
 
     public static IEnumerable<string> Violations(string root) =>

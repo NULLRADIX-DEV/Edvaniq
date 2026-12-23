@@ -4,9 +4,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Content.Domain;
 
-// One generation a topic took from its owner's daily quota: a job of the AI that makes learning content for the topic,
-// today its question pool and each round that tops it up (#339). One per topic and round, so a retry takes nothing twice.
-// It stays when the document is deleted, only the deletion of the user takes it.
+// One generation from its owner's day, only the user's deletion takes it
 public sealed class GenerationCharge : IOwnedByUser
 {
     private GenerationCharge(string ownerId, Guid documentId, Guid topicId, int round, DateOnly studyDay, DateTime chargedAt)
@@ -23,9 +21,10 @@ public sealed class GenerationCharge : IOwnedByUser
 
     public string OwnerId { get; private set; }
 
-    // Content's document and Knowledge's topic, only references.
+    // Guid.Empty for an outline, it has no document
     public Guid DocumentId { get; private set; }
 
+    // Knowledge's topic, for an outline its own id
     public Guid TopicId { get; private set; }
 
     // 0 for the pool, then the number of the top-up round.
@@ -38,6 +37,9 @@ public sealed class GenerationCharge : IOwnedByUser
 
     public static GenerationCharge For(Document document, Guid topicId, DateTime now, int round = 0) =>
         new(document.OwnerId, document.Id, topicId, round, SharedKernel.StudyDay.Of(now), now);
+
+    public static GenerationCharge For(TopicOutline outline, DateTime now) =>
+        new(outline.OwnerId, Guid.Empty, outline.Id, round: 0, SharedKernel.StudyDay.Of(now), now);
 }
 
 // What the user reads when a document needs more generations than are left today (docs/service-internals.md).

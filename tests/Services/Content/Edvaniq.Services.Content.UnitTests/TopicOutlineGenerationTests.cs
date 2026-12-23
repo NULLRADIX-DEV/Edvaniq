@@ -74,6 +74,44 @@ public sealed class TopicOutlineGenerationTests
         Assert.Equal(OutlineRefusal.BadName, TopicOutlineGeneration.Check(answer, weeks: 1).Refusal);
     }
 
+    [Fact]
+    public void InputHash_ChangesWithEveryPartOfTheInput()
+    {
+        var goal = Guid.NewGuid();
+        var profile = LearnerProfile.Default;
+        string Hash(string subject = "Chemie", string? aim = "Abitur", int weeks = 4, bool testDouble = false, Guid? other = null, LearnerProfile? by = null) =>
+            TopicOutlineGeneration.InputHash(
+                TopicOutline.Request("alice", other ?? goal, subject, aim, weeks, testDouble, DateTime.UtcNow), by ?? profile);
+
+        string[] hashes =
+        [
+            Hash(), Hash(subject: "Physik"), Hash(aim: null), Hash(aim: "Abschluss"), Hash(weeks: 5), Hash(testDouble: true),
+            Hash(other: Guid.NewGuid()), Hash(by: profile with { Level = LearnerLevel.University }), Hash(by: profile with { Language = LearnerProfile.English }),
+        ];
+
+        Assert.Equal(Hash(), Hash());
+        Assert.Equal(hashes.Length, hashes.Distinct().Count());
+        Assert.All(hashes, hash => Assert.Equal(MaterialHash.Length, hash.Length));
+    }
+
+    [Fact]
+    public void Reuse_TakesTheTopics_ButOnlyFromAReadyOneOfTheSameUser()
+    {
+        var now = new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc);
+        TopicOutline Request(string owner) => TopicOutline.Request(owner, Guid.NewGuid(), "Chemie", null, 4, false, now);
+        var earlier = Request("alice");
+        var again = Request("alice");
+        Assert.Throws<InvalidOperationException>(() => again.Reuse(earlier, now));
+        earlier.Finish([new OutlineTopic("Atome", ["Kern"])], "vendor/model-1", "outline-1", "hash", now);
+
+        again.Reuse(earlier, now.AddDays(1));
+
+        Assert.Equal(
+            (OutlineStatus.Ready, earlier.TopicsJson, "vendor/model-1", "outline-1", "hash", now.AddDays(1)),
+            (again.Status, again.TopicsJson, again.Model, again.PromptVersion, again.InputHash, again.ReadyAt!.Value));
+        Assert.Throws<InvalidOperationException>(() => Request("bob").Reuse(earlier, now));
+    }
+
     // The study day turns at 04:00 in Berlin, 03:00 still counts as the day before.
     [Theory]
     [InlineData("2026-12-21T02:00:00Z", "2026-12-27", 1)]
