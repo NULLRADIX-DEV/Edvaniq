@@ -9,7 +9,7 @@ Die Liste ist verbindlich. Ein zehntes Ereignis braucht erst eine Entscheidung u
 | Ereignis | Sender | Auslöser | Zweck | Empfänger | Empfänger im MVP-Plus |
 |---|---|---|---|---|---|
 | `UserDeleted` | Identity | Ein Nutzer löscht sein Konto. | Jeder Empfänger löscht alle Daten des Nutzers. | Planning, Content, Knowledge, Assessment, Flashcards, LearningEngine | Gamification, Tutor |
-| `DocumentAnalyzed` | Content | Die Analyse eines Dokuments ist erfolgreich abgeschlossen. | Knowledge übernimmt die Themen, Planning plant neu. | Knowledge, Planning | – |
+| `DocumentAnalyzed` | Content | Die Analyse eines Dokuments ist erfolgreich abgeschlossen, oder der Nutzer hat ein Themengerüst bestätigt (je Hauptthema ein Ereignis). | Knowledge übernimmt die Themen, Planning plant neu. | Knowledge, Planning | – |
 | `DocumentDeleted` | Content | Ein Nutzer löscht ein Dokument. | Die Empfänger entfernen, was aus dem Dokument entstanden ist. | Knowledge, Assessment, Flashcards | – |
 | `TopicsChanged` | Knowledge | Knowledge übernimmt Themen aus einer Analyse, oder der Nutzer ändert die Themen eines Lernziels. | Die Empfänger gleichen ihre Verweise auf Themen an den neuen Stand an. LearningEngine löscht den Lernstand gelöschter Themen. | Planning, Assessment, Flashcards, LearningEngine | Tutor |
 | `ItemsGenerated` | Content | Der Worker von Content hat Fragen oder Karten zu einem Thema erzeugt und geprüft. | Assessment übernimmt die Fragen, Flashcards die Karten, ab dann gehören sie ihnen. | Assessment, Flashcards | – |

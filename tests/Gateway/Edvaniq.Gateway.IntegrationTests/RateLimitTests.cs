@@ -28,6 +28,7 @@ public sealed partial class RateLimitTests
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short/flag", "ai" },
         { "content", "POST", "/content/outlines", "ai" },
+        { "content", "PUT", $"/content/outlines/{Guid.Empty}/confirmation", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
 
         // The demo asks no AI, but each new one is three documents to analyze.
