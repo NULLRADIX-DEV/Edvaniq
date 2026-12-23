@@ -38,7 +38,7 @@ Die Einstufung stellt zu Beginn eines Lernziels das Vorwissen fest. Der Nutzer b
 | Feedback | Bis zum Ende gibt es kein Feedback und keine Lösung. Das Ergebnis liegt erst am Ende vor. |
 | Hinweise | Keine, der Kurztest läuft ohne Hilfe. |
 | XP | Keine, auch nicht mit Plus P1. Auch die Selbsteinschätzung bringt keine XP. |
-| Mastery-Wirkung | Die Einstufung wirkt nur auf den Startwert der Themen. Die Selbsteinschätzung legt ihn fest, der Kurztest korrigiert ihn für die getesteten Themen, und nicht getestete Themen behalten ihren Wert. Ohne Kurztest bleibt die Selbsteinschätzung maßgeblich, ohne Selbsteinschätzung gilt ein Standardwert. Kurztest-Antworten zählen nicht in Trefferquote und Schwächenerkennung (Vorschlag). |
+| Mastery-Wirkung | Die Einstufung wirkt nur auf den Startwert der Themen. Die Selbsteinschätzung legt ihn fest, der Kurztest korrigiert ihn für die getesteten Themen, und nicht getestete Themen behalten ihren Wert. Ohne Kurztest bleibt die Selbsteinschätzung maßgeblich, ohne Selbsteinschätzung gilt ein Standardwert. Ändern lässt sich die Selbsteinschätzung eines Themas nur bis zur ersten Antwort darin. Kurztest-Antworten zählen nicht in Trefferquote und Schwächenerkennung (Vorschlag). |
 | Tutor | Im MVP gibt es keinen Tutor. Mit Plus P5 bleibt er während des Kurztests gesperrt (Vorschlag). |
 | Zeitlimit | Keines. |
 | Fragenauswahl | Je Thema der oberen Ebene kommen ein bis zwei feste Fragen aus dem Fragenpool, nicht adaptiv und auch mit Plus P2 nicht. Bei Wiederaufnahme erscheinen dieselben Fragen, und gemeldete oder pausierte Fragen kommen nicht vor. Solange der Fragenpool eines Themas der oberen Ebene nicht bereit ist, gibt es den Kurztest nicht. |

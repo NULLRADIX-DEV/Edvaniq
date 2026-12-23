@@ -149,6 +149,56 @@ public static class FeedbackTexts
         }
     }
 
+    // #1218: the user's own cards whose topic was deleted
+    public static class LooseCards
+    {
+        public const string Heading = "Karten ohne Thema";
+
+        public const string Intro = "Diese Karten pausieren, bis du ihnen ein Thema gibst.";
+
+        public const string Oldest = "Hier stehen die ältesten {0} von {1} Karten.";
+
+        public const string TopicForAll = "Thema für alle Karten";
+
+        public const string TopicForOne = "Thema für diese Karte";
+
+        public const string AssignAll = "Alle {0} Karten zuordnen";
+
+        public const string Assign = "Zuordnen";
+
+        public const string Assigning = "Wird zugeordnet …";
+
+        public const string ChooseTopic = "Wähl zuerst ein Thema.";
+
+        public const string OneMoved = "1 Karte gehört jetzt zu „{0}“.";
+
+        public const string Moved = "{0} Karten gehören jetzt zu „{1}“.";
+
+        // Another tab was faster, or an earlier try got through after all
+        public const string NothingLeft = "Alle Karten haben schon ein Thema.";
+
+        public const string LoadFailed = "Die Karten ohne Thema ließen sich gerade nicht laden.";
+
+        public const string NotThrough = "Das Zuordnen hat nicht geklappt.";
+
+        public const string NothingChanged = "Es hat sich nichts geändert. Versuch es noch einmal.";
+
+        public const string SafeToRepeat = "Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string TopicGone = "Dieses Thema gibt es nicht mehr. Wähl ein anderes.";
+
+        public const string TopicHidden = "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.";
+
+        public const string NoTopic = "Du hast noch kein Thema, dem du sie zuordnen kannst.";
+
+        public static string MovedTo(int cards, string topic) => cards switch
+        {
+            0 => NothingLeft,
+            1 => string.Format(CultureInfo.InvariantCulture, OneMoved, topic),
+            _ => string.Format(CultureInfo.InvariantCulture, Moved, cards, topic),
+        };
+    }
+
     // Label, hint and source at every question and summary (#351).
     public static class Sources
     {

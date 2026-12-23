@@ -20,6 +20,28 @@ public interface ICards
 
     // The same number counts once. Rejected: it did long ago. NotFound: the card is gone.
     Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default);
+
+    // The user's own cards whose topic is gone, only the oldest come along
+    Task<CallOutcome<CardsWithoutTopic>> WithoutTopicAsync(CancellationToken cancellationToken = default);
+
+    // Every card without a topic, also those that didn't come along
+    Task<CallOutcome<MovedCards>> AssignAllAsync(Guid topicId, CancellationToken cancellationToken = default);
+
+    // Only for a card the user wrote, Rejected comes with the reason in Value.Refusal
+    Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default);
+}
+
+public sealed record CardsWithoutTopic(int Count, IReadOnlyList<CardInfo> Cards);
+
+public sealed record MovedCards(int Count = 0, MoveRefusal Refusal = MoveRefusal.None);
+
+// Unavailable comes with Failed and was answered before anything was saved
+public enum MoveRefusal
+{
+    None,
+    TopicGone,
+    TopicHidden,
+    Unavailable,
 }
 
 // RemainingDue are cards that stay due, too many for today

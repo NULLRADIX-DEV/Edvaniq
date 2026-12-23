@@ -261,7 +261,7 @@ Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein
 dotnet Edvaniq.Services.Content.Api.dll document delete <id>
 ```
 
-Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte, Karten und die Fragenpools, die nur auf ihm beruhen, samt den Texten ihrer Fragen gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
+Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Er sucht den Eigentümer des Dokuments und löscht dann in dessen Namen, genau wie der Endpunkt: Datei, Abschnitte und die Fragenpools, die nur auf ihm beruhen, samt den Texten ihrer Fragen gehen mit, und `DocumentDeleted` landet im selben Speichern in der Outbox. Die laufende Content-Api schickt das Ereignis, Knowledge und Assessment entfernen, was aus dem Dokument entstanden ist. Er schreibt nur `deleted <id>` und endet mit 0. Gibt es das Dokument nicht, schreibt er `no document <id>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
 ## Fehlende Fragen nachholen (Betreiber)
 
@@ -273,20 +273,19 @@ dotnet Edvaniq.Services.Content.Api.dll document reopen <id>
 
 Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Das gilt auch für ein Dokument, das schon vor den Fragenpools fertig war und deshalb keinen Zeitpunkt der Analyse hat: Den bekommt es beim Öffnen, damit der Worker es nicht für eines hält, dessen Themen noch fehlen. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
 
-## Karten und Themen nachsenden (Betreiber)
+## Themen nachsenden (Betreiber)
 
-Flashcards hört erst seit #431 zu. Die Karten, die Content vorher erzeugt hat, und der Stand der Themen, die sich seitdem nicht geändert haben, fehlen dort. Zwei Befehle holen das nach, ihre Reihenfolge ist egal:
+Fehlt einem Empfänger der Stand der Themen, etwa weil er erst später dazukam, schickt ihn ein Befehl im Prozess der Knowledge-Api noch einmal:
 
 ```bash
-dotnet Edvaniq.Services.Content.Api.dll cards resend
 dotnet Edvaniq.Services.Knowledge.Api.dll topics announce
 ```
 
-`cards resend` schickt jede Karte, die noch nie an Flashcards ging, je Dokument und Thema als `ItemsGenerated` und merkt sich im selben Speichern den Zeitpunkt (`SentAt`). Ein zweiter Lauf schickt sie nicht noch einmal, eine Karte, die der Nutzer inzwischen gelöscht hat, kommt also nicht zurück. Karten, die der Worker neu erzeugt, gelten sofort als gesendet. Karten gelöschter Dokumente und Nutzer lässt der Befehl aus.
+Er schickt für jedes Lernziel mit Themen den aktuellen Stand als `TopicsChanged`, genau so wie nach einer Änderung, und lässt gelöschte Nutzer aus. Ändert jemand gleichzeitig ein Thema, geht die Änderung vor, und der Befehl schickt den neuen Stand. Wer den Stand schon hat, ändert nichts. Der Befehl lässt sich beliebig oft wiederholen.
 
-`topics announce` schickt für jedes Lernziel mit Themen den aktuellen Stand als `TopicsChanged`, genau so wie nach einer Änderung, und lässt gelöschte Nutzer aus. Ändert jemand gleichzeitig ein Thema, geht die Änderung vor, und der Befehl schickt den neuen Stand. Bei Planning, Assessment und LearningEngine ändert derselbe Stand nichts. Der Befehl lässt sich beliebig oft wiederholen.
+Er startet keinen Webserver und schreibt nur Zahlen. Er endet mit 0, bei falschen Argumenten mit 2, bei einem anderen Fehler mit 1.
 
-Beide starten keinen Webserver und schreiben nur Zahlen, zum Beispiel `cards sent: 12, left out: 0`. Sie enden mit 0, bei falschen Argumenten mit 2, bei einem anderen Fehler mit 1. Nach einem Abbruch macht ein neuer Lauf dort weiter oder fängt ohne Schaden von vorn an.
+Karten lassen sich nicht nachsenden. Sie liegen nur in Flashcards, Content behält nach `ItemsGenerated` keine Kopie (#1236).
 
 ## KI pausieren (Betreiber)
 

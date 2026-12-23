@@ -57,6 +57,15 @@ public sealed class TopicStandingTests : BunitContext
         Assert.Equal("true", page.Find(".topic-standing-bar").GetAttribute("aria-hidden"));
     }
 
+    // Rated low and introduced before any answer counted (#547)
+    [Fact]
+    public void WeaknessWithoutAnswers_ShowsValueAndState_AndNoReason()
+    {
+        var page = RenderPage(progress.Answer(new TopicProgress(Upper, 42, TopicState.Weakness, null)));
+
+        Assert.Equal("42 %, Schwäche", Standing(page, "Photosynthese"));
+    }
+
     [Fact]
     public void NewTopic_ShowsOnlyTheWord()
     {
