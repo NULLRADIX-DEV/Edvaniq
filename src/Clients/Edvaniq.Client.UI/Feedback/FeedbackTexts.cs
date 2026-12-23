@@ -602,6 +602,29 @@ public static class FeedbackTexts
 
         public const string CheckAi = "Vergleiche die Inhalte im Zweifel mit deinen Unterlagen.";
 
+        public const string FaqHeading = "Häufige Fragen";
+
+        public const string FaqAi = "Stimmt alles, was die KI schreibt?";
+
+        public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
+
+        public const string FaqData = "Was passiert mit meinen Daten?";
+
+        public const string FaqDataAnswer = "Edvaniq speichert dein Material und deine Antworten in deinem Konto. Den Text aus deinem Material wertet ein externer KI-Dienst aus. Werbung und Tracker gibt es nicht. Dein Konto kannst du in den Einstellungen selbst löschen.";
+
+        public const string FaqDataLink = "Zum Datenschutzhinweis";
+
+        public const string FaqMaterial = "Welches Material kann ich nutzen?";
+
+        public const string FaqMaterialAnswer = "Du kannst Text einfügen oder eine Datei mit .pdf, .docx, .txt oder .md hochladen. Nimm nur Material, das von dir ist oder das du nutzen darfst, und keins mit Daten anderer Personen. Du kannst es später wieder löschen.";
+
+        public const string FaqContact = "Wie erreiche ich euch?";
+
+        // #496 brings the address for this answer
+        public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
+
+        public const string FaqContactLink = "Zum Impressum";
+
         public const string AccessHeading = "Zugang";
 
         public const string Invite = "Edvaniq ist in einer Testphase. Für ein neues Konto brauchst du einen Einladungscode.";

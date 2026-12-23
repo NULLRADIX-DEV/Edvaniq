@@ -55,6 +55,47 @@ public sealed class StartPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"the start page at {Narrow} px with large text");
     }
 
+    // #495: Enter opens, Space closes, the links wait until the answer is open.
+    [Fact]
+    public async Task Faq_OpensByKeyboard_OnTheNarrowestScreen()
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/", Narrow);
+        var questions = page.Page.Locator(".start-faq summary");
+        await Assertions.Expect(questions).ToHaveCountAsync(4);
+        await Assertions.Expect(page.Page.Locator(".start-faq details[open]")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Page.Locator(".start-faq a").First).ToBeHiddenAsync();
+
+        await questions.First.FocusAsync();
+        for (var i = 0; i < 4; i++)
+        {
+            var question = questions.Nth(i);
+            await TabToAsync(page.Page, question);
+            var box = await question.BoundingBoxAsync();
+            Assert.True(box is { Height: >= 44, Width: >= 44 }, $"A question is {box!.Width} x {box.Height} px.");
+            await page.Page.Keyboard.PressAsync("Enter");
+            await Assertions.Expect(page.Page.Locator(".start-faq details").Nth(i).Locator("p").First).ToBeVisibleAsync();
+            await Assertions.Expect(question).ToBeFocusedAsync();
+        }
+
+        await ReflowTests.AssertFitsAsync(page.Page, $"the open questions at {Narrow} px");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"the open questions at {Narrow} px");
+
+        await page.Page.Keyboard.PressAsync("Space");
+        await Assertions.Expect(page.Page.Locator(".start-faq details[open]")).ToHaveCountAsync(3);
+    }
+
+    [Fact]
+    public async Task Faq_OpensWithoutScript()
+    {
+        var page = await shell.OpenWithoutScriptAsync("/", WebShell.PhoneWidth);
+        await using var context = page.Context;
+
+        await page.Locator(".start-faq summary").Nth(1).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Zum Datenschutzhinweis" }).ClickAsync();
+
+        await Assertions.Expect(page).ToHaveURLAsync(shell.Address + "/datenschutz");
+    }
+
     [Fact]
     public async Task ForcedColors_KeepTheShapeOfBothButtons()
     {
@@ -83,12 +124,7 @@ public sealed class StartPageTests(WebShell shell)
         await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.PhoneWidth);
         var target = page.Page.Locator(".start-access").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = link });
 
-        for (var press = 0; press < 20 && !await target.EvaluateAsync<bool>("element => element === document.activeElement"); press++)
-        {
-            await page.Page.Keyboard.PressAsync("Tab");
-        }
-
-        await Assertions.Expect(target).ToBeFocusedAsync();
+        await TabToAsync(page.Page, target);
         await page.Page.Keyboard.PressAsync("Enter");
 
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + path);
@@ -215,6 +251,16 @@ public sealed class StartPageTests(WebShell shell)
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/login?returnUrl=%2Fthemen");
         await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Anmelden");
         await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
+    }
+
+    private static async Task TabToAsync(IPage page, ILocator target)
+    {
+        for (var press = 0; press < 20 && !await target.EvaluateAsync<bool>("element => element === document.activeElement"); press++)
+        {
+            await page.Keyboard.PressAsync("Tab");
+        }
+
+        await Assertions.Expect(target).ToBeFocusedAsync();
     }
 
     private async Task SignInElsewhereAsync(IPage page)
