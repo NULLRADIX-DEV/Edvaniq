@@ -164,6 +164,11 @@ internal static class FileUploadEndpoint
             await files.DeleteAsync(stored.Id, CancellationToken.None);
             return DocumentEndpoints.Duplicate(duplicate);
         }
+        catch (LearningGoalDeletedException)
+        {
+            await files.DeleteAsync(stored.Id, CancellationToken.None);
+            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: GoalNotFound);
+        }
         catch
         {
             await files.DeleteAsync(stored.Id, CancellationToken.None);

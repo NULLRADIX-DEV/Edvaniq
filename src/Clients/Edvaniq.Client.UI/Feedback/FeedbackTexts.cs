@@ -208,6 +208,54 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // #475: reporting a question or a summary
+    public static class Report
+    {
+        public const string Open = "Melden";
+
+        public const string OpenQuestion = "Frage melden";
+
+        public const string OpenSummary = "Zusammenfassung melden";
+
+        public const string AskQuestion = "Was stimmt mit dieser Frage nicht?";
+
+        public const string AskSummary = "Was stimmt mit dieser Zusammenfassung nicht?";
+
+        public const string Consequence = "Wir prüfen sie. Bis dahin blenden wir sie aus. Du kannst das nicht zurücknehmen.";
+
+        public const string Wrong = "Inhalt stimmt nicht";
+
+        public const string Inappropriate = "Inhalt ist unangemessen";
+
+        public const string WithoutReason = "Ohne Grund melden";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Sending = "Wird gemeldet …";
+
+        public const string NotThrough = "Deine Meldung ist nicht angekommen.";
+
+        public const string NotThroughHint = "Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string QuestionDone = "Du hast diese Frage gemeldet.";
+
+        public const string QuestionDoneHint = "Wir prüfen sie. Bis dahin blenden wir sie aus. Für deinen Lernstand zählt sie nicht.";
+
+        public const string QuestionGone = "Diese Frage gibt es nicht mehr.";
+
+        public const string SummaryGone = "Diese Zusammenfassung gibt es nicht mehr.";
+
+        public const string QuizEmpty = "In diesem Quiz ist keine Frage mehr übrig.";
+
+        public const string QuizEmptyHint = "Du hast die offenen Fragen gemeldet. Es geht trotzdem weiter.";
+
+        public const string ChecksEmpty = "Es ist keine Checkfrage mehr übrig.";
+
+        public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
+
+        public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {

@@ -60,9 +60,16 @@
         break;
     case ViewState.Done:
         <section class="block-quiz-done" aria-labelledby="block-quiz-done-heading">
-            <h2 id="block-quiz-done-heading" tabindex="-1" @ref="doneHeading">@FeedbackTexts.BlockQuiz.Done</h2>
-            <p class="block-quiz-tally"><strong>@TallyText</strong></p>
-            <p>@FeedbackTexts.BlockQuiz.DoneHint</p>
+            <h2 id="block-quiz-done-heading" tabindex="-1" @ref="doneHeading">@(run!.Count == 0 ? FeedbackTexts.Report.QuizEmpty : FeedbackTexts.BlockQuiz.Done)</h2>
+            @if (run.Count == 0)
+            {
+                <p>@FeedbackTexts.Report.QuizEmptyHint</p>
+            }
+            else
+            {
+                <p class="block-quiz-tally"><strong>@TallyText</strong></p>
+                <p>@FeedbackTexts.BlockQuiz.DoneHint</p>
+            }
         </section>
         @AfterDone
         break;

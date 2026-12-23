@@ -26,6 +26,7 @@ internal sealed class Demo(ContentDbContext db, IDocuments documents, ICurrentUs
             return (false, existing);
         }
 
+        await db.RefuseDeletedGoalAsync(learningGoal.Id, cancellationToken);
         var now = time.GetUtcNow().UtcDateTime;
         var pasted = DemoMaterial.Documents.Select((material, index) =>
         {
@@ -62,7 +63,7 @@ internal sealed class Demo(ContentDbContext db, IDocuments documents, ICurrentUs
         var demoDocuments = await DocumentsAsync(cancellationToken);
         foreach (var document in demoDocuments)
         {
-            await documents.DeleteAsync(document.Id, cancellationToken);
+            await documents.DeleteAsync(document.Id, deleteOwnCards: null, cancellationToken);
         }
 
         return await db.DemoGoals.ExecuteDeleteAsync(cancellationToken) > 0 || demoDocuments.Count > 0;

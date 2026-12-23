@@ -16,8 +16,7 @@ public sealed class DocumentDeletedHandler(IDeletedDocuments documents, TopicsCh
             integrationEvent.UserId, integrationEvent.DocumentId, time.GetUtcNow().UtcDateTime, cancellationToken);
         foreach (var goal in removed.GroupBy(topic => topic.LearningGoalId))
         {
-            // Nobody asks about the user's own cards yet, so they stay
-            var deleted = goal.Select(topic => new DeletedTopic(topic.Id, DeleteOwnCards: false)).ToList();
+            var deleted = goal.Select(topic => new DeletedTopic(topic.Id, integrationEvent.DeleteOwnCards ?? false)).ToList();
             await changes.AnnounceAsync(integrationEvent.UserId, goal.Key, deleted, cancellationToken);
         }
     }

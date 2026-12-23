@@ -20,6 +20,9 @@
         case ViewState.SignedOut:
             @* No question yet: the shell says that the login ran out and leads to it (SessionEndedNotice). *@
             break;
+        case ViewState.NotReady when reportedHere:
+            <EmptyState Title="@FeedbackTexts.Report.NoFurtherQuestions" Hint="@FeedbackTexts.Report.NoFurtherQuestionsHint" />
+            break;
         case ViewState.NotReady when ownTopic:
             <EmptyState Title="@FeedbackTexts.Quiz.NoQuestionsOwnTopic" Hint="@FeedbackTexts.Quiz.NoQuestionsOwnTopicHint" />
             break;
@@ -46,6 +49,11 @@
 
 @switch (ActionState)
 {
+    case ViewState.NotReady when reportedHere:
+        <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic">
+            <a class="quiz-summary-link" href="@SummaryHref">@FeedbackTexts.Quiz.ReadSummary@NameForReaders()</a>
+        </StateActions>
+        break;
     case ViewState.NotReady when ownTopic:
         <StateActions Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic" />
         break;
@@ -80,7 +88,7 @@
             </Notice>
         }
         <QuestionCard Round="askCount" Question="asked!" TopicId="TopicId" Documents="documents" FocusOnShow="focusQuestion"
-                      Resume="resume" DraftKey="@DraftKey" OnGone="GoneAsync">
+                      Resume="resume" DraftKey="@DraftKey" OnReported="() => reportedHere = true" OnGone="GoneAsync">
             <Next>
                 <div class="quiz-actions">
                     <button type="button" class="button" @onclick="() => AskAsync(focus: true)">Nächste Frage</button>
@@ -111,6 +119,9 @@
 
     // The user made the topic (#317): no document, so no questions will come from one (#388).
     private bool ownTopic;
+
+    // #475: Assessment can't tell a topic without questions from one whose questions are all reported.
+    private bool reportedHere;
 
     // The questions just started to come again (#387), the live region says so once.
     private bool announceRepeated;
@@ -179,7 +190,7 @@
 
         loadedTopic = TopicId;
         topicName = null;
-        ownTopic = false;
+        ownTopic = reportedHere = false;
 
         // Back from the login: the same open attempt, so the answer goes to it and counts once.
         if (Services.GetService<Drafts>()?.Take<QuestionDraft>(DraftKey) is { } open)

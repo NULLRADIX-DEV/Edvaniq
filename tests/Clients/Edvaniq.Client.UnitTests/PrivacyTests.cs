@@ -63,6 +63,18 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
     }
 
+    // #475: released word for word
+    [Fact]
+    public void Notice_SaysWhatAReportKeeps_AndWhoSeesIt()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(
+            "Meldest du eine Frage oder eine Zusammenfassung, speichert Edvaniq in deinem Konto, wann du das getan hast und welchen Grund du angegeben hast. "
+            + "Zur Prüfung zeigt Edvaniq dem Team den gemeldeten Inhalt und den Grund, aber nicht, wer ihn gemeldet hat.",
+            text);
+    }
+
     // #536: no number for the backups, only what is sure
     [Fact]
     public void Notice_SaysHowToDeleteTheAccount()
