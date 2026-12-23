@@ -15,4 +15,8 @@ internal sealed class DeletedLearningGoals(PlanningDbContext db) : IDeletedLearn
             .OrderBy(goal => goal.DeletedAt)
             .ThenBy(goal => goal.LearningGoalId)
             .ToListAsync(cancellationToken);
+
+    public Task<bool> IsDeletedAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+        db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .AnyAsync(goal => goal.OwnerId == ownerId && goal.LearningGoalId == learningGoalId, cancellationToken);
 }

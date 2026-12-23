@@ -15,6 +15,7 @@ internal sealed class PlanningExport : ExportPlan
         Table<KnownTopic>("Themen im Lernplan");
         Table<TopicsSnapshot>("Letzter Stand der Themen je Lernziel");
         Table<DeletedLearningGoal>("Gelöschte Lernziele");
+        Table<DefaultGoalDeletions>("Zähler für das Standard-Lernziel");
         Table<ExampleItem>("Beispieleinträge");
 
         LeaveOut<PingRecord>("the ping of the walking skeleton, written without a user");

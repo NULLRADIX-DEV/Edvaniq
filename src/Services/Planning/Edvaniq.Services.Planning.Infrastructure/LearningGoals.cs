@@ -14,29 +14,39 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
 {
     private const int DuplicateKey = 1062;
 
+    // Twice for two calls at once, once more for a deletion in between.
+    private const int Attempts = 3;
+
+    public async Task<Guid> DefaultIdAsync(CancellationToken cancellationToken) =>
+        LearningGoal.DefaultIdFor(currentUser.Id, await DeletionsAsync(cancellationToken));
+
     public async Task<LearningGoal> DefaultAsync(CancellationToken cancellationToken)
     {
-        var id = LearningGoal.DefaultIdFor(currentUser.Id);
-        var stored = await FindAnyAsync(id, cancellationToken);
-        if (stored is not null)
+        for (var attempt = 0; attempt < Attempts; attempt++)
         {
-            return stored;
+            var goal = LearningGoal.CreateDefault(currentUser.Id, time.GetUtcNow().UtcDateTime, await DeletionsAsync(cancellationToken));
+            if (await FindAnyAsync(goal.Id, cancellationToken) is { } stored)
+            {
+                return stored;
+            }
+
+            // Losing the insert is fine, the goal of the call that won is the same one.
+            await TryInsertAsync(goal, cancellationToken);
         }
 
-        // Losing the insert is fine, the goal of the call that won is the same one.
-        await TryInsertAsync(LearningGoal.CreateDefault(currentUser.Id, time.GetUtcNow().UtcDateTime), cancellationToken);
-        return await FindAnyAsync(id, cancellationToken)
+        return await FindAnyAsync(await DefaultIdAsync(cancellationToken), cancellationToken)
             ?? throw new InvalidOperationException("The default learning goal was not stored.");
     }
 
     public async Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken)
     {
-        var defaultId = LearningGoal.DefaultIdFor(currentUser.Id);
         var now = time.GetUtcNow().UtcDateTime;
 
-        // Twice at most: losing the insert of the default goal to DefaultAsync leaves a default goal to take over.
-        for (var attempt = 0; attempt < 2; attempt++)
+        // Losing the insert of the default goal to DefaultAsync leaves a default goal to take over.
+        for (var attempt = 0; attempt < Attempts; attempt++)
         {
+            var defaultId = await DefaultIdAsync(cancellationToken);
+
             // One statement, so of calls at the same time only one finds the name still empty.
             var taken = await db.LearningGoals
                 .Where(goal => goal.Id == defaultId && goal.Name == null)
@@ -86,18 +96,39 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
     public Task<LearningGoal?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) =>
         db.LearningGoals.FirstOrDefaultAsync(goal => goal.Id == id && goal.Name != null, cancellationToken);
 
-    public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
 
     public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) =>
         db.LearningGoals.AsNoTracking().FirstOrDefaultAsync(goal => goal.Id == id, cancellationToken);
 
+    // Only for the default id, stores nothing once a deletion moved it on.
     private async Task<bool> TryInsertAsync(LearningGoal goal, CancellationToken cancellationToken)
     {
         db.LearningGoals.Add(goal);
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            return true;
+            if (!await db.DeletedLearningGoals.AnyAsync(deleted => deleted.LearningGoalId == goal.Id, cancellationToken))
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return true;
+            }
+
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return false;
         }
         catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
         {
@@ -106,6 +137,9 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
             return false;
         }
     }
+
+    private Task<int> DeletionsAsync(CancellationToken cancellationToken) =>
+        db.DefaultGoalDeletions.Select(deletions => deletions.Count).FirstOrDefaultAsync(cancellationToken);
 
     private async Task<LearningGoal> StoredAsync(Guid id, CancellationToken cancellationToken) =>
         await FindAnyAsync(id, cancellationToken) ?? throw new InvalidOperationException("The learning goal was not stored.");

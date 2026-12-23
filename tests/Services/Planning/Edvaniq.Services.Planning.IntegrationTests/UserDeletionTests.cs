@@ -88,6 +88,19 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    [Fact]
+    public async Task SecondDeletion_BringsNoRowBack()
+    {
+        var alice = NewUser("alice");
+        await SeedEveryTableAsync(alice);
+        await DeleteAsync(alice);
+
+        var again = await DeleteAsync(alice);
+
+        await WaitForAsync(() => InboxEntries(again) == 1, "The second deletion was not handled.");
+        Assert.All(Query(db => OwnedRows.Of(db, alice)), table => Assert.Equal(0, table.Value));
+    }
+
     // #573: the export holds every row of the user and none of anybody else.
     [Fact]
     public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
@@ -116,6 +129,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.KnownTopics.Add(KnownTopic.Create(user, Guid.NewGuid(), Guid.Empty, hidden: false));
         db.TopicsSnapshots.Add(TopicsSnapshot.Create(user, Guid.Empty, DateTime.UtcNow));
         db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.DefaultGoalDeletions.Add(DefaultGoalDeletions.None(user));
         var goal = LearningGoal.DefaultIdFor(user);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var block = new Block(Guid.NewGuid(), 15);

@@ -178,7 +178,7 @@ public sealed class SessionStarts(
     // a session needs its goal in the database, only the default goal may not be there yet
     private async Task StoreDefaultGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
     {
-        if (learningGoalId == LearningGoal.DefaultIdFor(currentUser.Id))
+        if (learningGoalId == await goals.DefaultIdAsync(cancellationToken))
         {
             await goals.DefaultAsync(cancellationToken);
         }

@@ -41,6 +41,20 @@ public class SeveralGoalsPlanTests
         Assert.Equal((TodayPlanEmpty.NoTopics, 0), (today.Plan.Empty, world.MasteryCalls));
     }
 
+    // #539: once the default goal is deleted, its id is as unknown as any other
+    [Fact]
+    public async Task DeletedDefaultGoal_IsNotPlanned_ItsSuccessorIs()
+    {
+        world.DefaultId = LearningGoal.DefaultIdFor(PlanWorld.Owner, 1);
+        world.AddTopic(PlanWorld.DefaultGoal);
+        var topic = world.AddTopic(world.DefaultId);
+
+        var today = await TodayAsync();
+
+        Assert.NotEmpty(today.Blocks);
+        Assert.All(today.Blocks, block => Assert.Equal((topic, world.DefaultId), (block.Block.TopicId, block.LearningGoalId)));
+    }
+
     // a new goal cuts the share of the first one, the block somebody works on stays as it is
     [Fact]
     public async Task StartedBlock_StaysAndComesNext_WhenItsGoalGetsLess()

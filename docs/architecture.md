@@ -632,13 +632,21 @@ Eingeschätzt wird auf `/lernziele/{id}/einschaetzung` (#548), erreichbar über 
 
 Jeder Nutzer hat ein Standard-Lernziel, auch bevor er selbst eines anlegt. Es gehört Planning (`LearningGoal`). Wer es braucht, fragt `POST /learning-goals/default` mit dem Token des Nutzers ab und bekommt `{ id, level, outputLanguage }` zurück. Ein Standard-Lernziel, das noch kein echtes Lernziel geworden ist, hat bei `level` und `outputLanguage` `null`, den Standard dafür legt der Aufrufer fest. Der erste Aufruf legt es an, jeder weitere liefert dasselbe. POST, weil der Aufruf anlegen kann. Content ruft es beim Einfügen eines Textes ohne `learningGoalId` auf und reicht dafür das Token des Nutzers weiter (#215). Nennt der Nutzer ein Lernziel, prüft Content es mit `GET /learning-goals/{id}/profile`, das nur `{ id, level, outputLanguage, examDate }` liefert. Ein fremdes und ein fehlendes Lernziel ergeben dieselbe 404. Das ist nach Regel 6 erlaubt, weil Planning auf Content hört und nicht umgekehrt.
 
-Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID ab (`LearningGoal.DefaultIdFor`). Kommen zwei erste Aufrufe gleichzeitig, legen beide dieselbe Zeile an, die Datenbank lässt nur eine durch, und der andere liest sie danach. Weil jeder mit der Nutzer-ID die Id ausrechnen kann, schützt sie nichts. Wer ein Lernziel sieht, regelt allein der Owner-Filter. Das erste Lernziel, das der Nutzer anlegt, übernimmt diese Id, und was darauf verweist, bleibt gleich. Es gehört dem Nutzer und geht mit `UserDeleted`.
+Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID und der Zahl der bisher gelöschten Standard-Lernziele ab (`LearningGoal.DefaultIdFor`). Kommen zwei erste Aufrufe gleichzeitig, legen beide dieselbe Zeile an, die Datenbank lässt nur eine durch, und der andere liest sie danach. Weil jeder mit der Nutzer-ID die Id ausrechnen kann, schützt sie nichts. Wer ein Lernziel sieht, regelt allein der Owner-Filter. Das erste Lernziel, das der Nutzer anlegt, übernimmt diese Id, und was darauf verweist, bleibt gleich. Es gehört dem Nutzer und geht mit `UserDeleted`.
 
 ### Lernziel ändern
 
 `PUT /learning-goals/{id}` ändert alles außer der Art. Wer ein Lernziel auf zwei Geräten offen hat, soll mit dem älteren Stand nicht still den neueren überschreiben. Der Client schickt deshalb in `basedOn` den Zeitpunkt mit, den er gelesen hat: `updatedAt`, vor der ersten Änderung `createdAt`. Passt er nicht mehr, antwortet Planning mit 409 und speichert nichts. Die Seite behält dann die Eingaben und bietet an, den neuen Stand zu laden. Fehlt `basedOn`, prüft Planning nichts. Kommen zwei Änderungen im selben Augenblick an, können beide durchgehen, dann gilt die spätere.
 
 Ein neuer Prüfungstermin darf nicht in der Vergangenheit liegen. Ist die Prüfung schon vorbei, darf der Termin aber stehen bleiben, sonst ließe sich nicht einmal mehr der Name ändern.
+
+### Lernziel löschen
+
+`DELETE /learning-goals/{id}?deleteOwnCards=true|false` entfernt das Lernziel mit seinen Themen, Blöcken und Sessions und hinterlässt einen Merker, alles in einem Speichern. Ab da fehlt es in der Liste, im Tagesplan und im Wochenplan. Eine laufende Session des Lernziels gilt als abgebrochen, und `SessionCompleted` geht noch hinaus. Der Aufruf antwortet auch beim zweiten Mal mit 204, solange es den Merker gibt, und die erste Wahl zu den eigenen Karten bleibt. Ein fremdes, ein unbekanntes und das unbenannte Standard-Lernziel ergeben 404. Wie Content, Knowledge und die übrigen Services davon erfahren, steht unter [Löschen](decisions/deletion.md#lernziel-löschen).
+
+Mit den erledigten Blöcken verschwinden auch ihre Minuten. Der Tagesplan verteilt die frei gewordene Zeit noch am selben Tag auf die übrigen Lernziele. War es das letzte, ist der Plan leer und nennt `noTopics`.
+
+Kommt danach noch ein `TopicsChanged` zu diesem Lernziel an, legt Planning kein Thema mehr an und entfernt, was noch da ist, egal wie alt der Stand ist. Wird das Lernziel mit der Id des Standard-Lernziels gelöscht, zählt `DefaultGoalDeletions` hoch, und das nächste bekommt eine neue Id. Der Merker trifft es deshalb nicht.
 
 ### Beim Einfügen eines Textes
 
@@ -730,7 +738,7 @@ Ist der Plan ganz leer, nennt `emptyReason` den Grund. Treffen mehrere zu, gilt 
 | `questionsPending` | Es gibt Themen, aber noch keinen bereiten Fragenpool. |
 | `allMastered` | Alle Themen sind gemeistert. |
 | `examOver` | Der Prüfungstermin ist vorbei. |
-| `noTopics` | Es gibt noch keine Themen. |
+| `noTopics` | Es gibt keine Themen. |
 
 Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, sind es weniger als 5 Minuten, bleiben sie frei. Eine Wiederholung wird nie gekürzt. Ein erledigter Block ersetzt genau einen Block seines Themas. Plant der Tag für ein Thema zwei Blöcke, bleibt der zweite offen. Im Plan stehen zuerst die erledigten Blöcke, dann die begonnenen, dann die offenen. Liegen erledigte und begonnene Blöcke allein schon über dem Budget, etwa weil der Nutzer es gesenkt hat, kommt nichts dazu.
 

@@ -141,6 +141,24 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("DailyBudgets");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.DefaultGoalDeletions", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Count")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DefaultGoalDeletions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.DeletedLearningGoal", b =>
                 {
                     b.Property<string>("OwnerId")

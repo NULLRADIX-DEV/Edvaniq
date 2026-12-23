@@ -12,6 +12,11 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
 {
     private const int DuplicateKey = 1062;
 
+    // The learning goal was deleted in the same moment.
+    private const int NoReferencedRow = 1452;
+
+    private const int Deadlock = 1213;
+
     public Task<Session?> ActiveAsync(CancellationToken cancellationToken) =>
         db.Sessions.AsNoTracking().Include(session => session.Review).FirstOrDefaultAsync(session => session.EndedAt == null, cancellationToken);
 
@@ -50,7 +55,7 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
             return true;
         }
         catch (DbUpdateException exception)
-            when (exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey })
+            when (exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey or NoReferencedRow or Deadlock })
         {
             db.ChangeTracker.Clear();
             return false;
@@ -65,7 +70,7 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
+        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey or NoReferencedRow or Deadlock })
         {
             // The unique index on ActiveOwnerId: another start of the user was first.
             if (session.Review is { } review)

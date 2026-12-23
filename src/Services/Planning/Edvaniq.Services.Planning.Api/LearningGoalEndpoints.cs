@@ -1,3 +1,4 @@
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Planning.Application;
 using Edvaniq.Services.Planning.Domain;
@@ -36,16 +37,19 @@ internal static class LearningGoalEndpoints
             }
 
             var goal = await goals.CreateAsync(fields, cancellationToken);
-            return Results.Created($"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal));
+            return Results.Created($"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)));
         });
 
         goals.MapGet("/", async (ILearningGoals goals, CancellationToken cancellationToken) =>
-            (await goals.ListAsync(cancellationToken)).Select(LearningGoalResponse.From));
+        {
+            var defaultId = await goals.DefaultIdAsync(cancellationToken);
+            return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, defaultId));
+        });
 
         // Someone else's goal and one that does not exist look the same: 404.
         goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, CancellationToken cancellationToken) =>
             await goals.FindAsync(id, cancellationToken) is { } goal
-                ? Results.Ok(LearningGoalResponse.From(goal))
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)))
                 : Results.NotFound());
 
         // Changes everything but the kind (#516), with the rules of POST. A kind in the body is ignored, the request has no
@@ -82,9 +86,15 @@ internal static class LearningGoalEndpoints
             }
 
             goal.Update(fields, now);
-            await goals.SaveAsync(cancellationToken);
-            return Results.Ok(LearningGoalResponse.From(goal));
+            return await goals.TrySaveAsync(cancellationToken)
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)))
+                : Results.NotFound();
         });
+
+        // Repeating it is no error. Without deleteOwnCards the cards the user wrote stay.
+        goals.MapDelete("/{id:guid}", async (
+                Guid id, bool? deleteOwnCards, ILearningGoalDeletion deletion, ICurrentUser user, CancellationToken cancellationToken) =>
+            await deletion.DeleteAsync(user.Id, id, deleteOwnCards, cancellationToken) ? Results.NoContent() : Results.NotFound());
 
         // Only what Content needs to take a document into the goal, also for the default goal: nothing to identify the
         // learner by, no name, no free text. Someone else's goal is 404 as well.
@@ -175,7 +185,7 @@ internal sealed record LearningGoalResponse(
     bool InPlan,
     DateTime? UpdatedAt)
 {
-    public static LearningGoalResponse From(LearningGoal goal) =>
+    public static LearningGoalResponse From(LearningGoal goal, Guid defaultId) =>
         new(
             goal.Id,
             goal.Kind!.Value.ToString(),
@@ -186,6 +196,6 @@ internal sealed record LearningGoalResponse(
             goal.OutputLanguage!,
             goal.Goal,
             goal.CreatedAt,
-            goal.Id == LearningGoal.DefaultIdFor(goal.OwnerId),
+            goal.Id == defaultId,
             goal.UpdatedAt);
 }

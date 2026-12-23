@@ -31,6 +31,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .List("GET", "/learning-goals")
         .Item("GET", "/learning-goals/{id:guid}")
         .Item("PUT", "/learning-goals/{id:guid}", new { name = "Ziel von B" })
+        .Item("DELETE", "/learning-goals/{id:guid}")
         .Item("GET", "/learning-goals/{id:guid}/profile")
         .Exempt("POST", "/learning-goals", "Adds a goal of the caller.")
         .Exempt("POST", "/learning-goals/default", "The caller's own default goal.");
