@@ -14,6 +14,7 @@ internal sealed class ContentExport : ExportPlan
         Table<TopicSummary>("Zusammenfassungen");
         Table<TopicSummarySection>("Abschnitte hinter den Zusammenfassungen");
         Table<TopicOutline>("Themenvorschläge der KI");
+        Table<Lesson>("Lerntexte zu deinen Themen");
         Table<QuestionPool>("Fragenpools je Thema");
         Table<PoolMaterial>("Abschnitte hinter den Fragenpools");
         Table<PoolQuestion>("Texte der Fragen in den Pools");

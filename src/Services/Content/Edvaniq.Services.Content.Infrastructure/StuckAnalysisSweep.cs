@@ -77,6 +77,9 @@ public sealed class StuckAnalysisSweep(
             .Where(document => document.Status == DocumentStatus.Uploaded || document.Status == DocumentStatus.Analyzing)
             .Where(document => (document.RetriedAt ?? document.CreatedAt) < startedBefore)
             .Where(document => document.NextAttemptAt == null || document.NextAttemptAt <= now)
+            // A learning text may wait for days, its time runs once it is written
+            .Where(document => document.Origin != DocumentOrigin.Synthetic
+                || (document.Status == DocumentStatus.Analyzing && document.AnalyzedAt < startedBefore))
             .OrderBy(document => document.RetriedAt ?? document.CreatedAt)
             .Take(Batch)
             .ToListAsync(cancellationToken);

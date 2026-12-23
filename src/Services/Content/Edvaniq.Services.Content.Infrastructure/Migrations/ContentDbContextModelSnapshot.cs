@@ -392,6 +392,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<Guid?>("FileId")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool?>("HumanReviewPossible")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<Guid?>("LearningGoalId")
                         .HasColumnType("char(36)");
 
@@ -423,6 +426,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<DateTime?>("RetriedAt")
                         .HasColumnType("datetime(6)");
@@ -536,6 +542,42 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("GenerationCharges");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Lesson", b =>
+                {
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("OutlineId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SectionsJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("DocumentId");
+
+                    b.HasIndex("OutlineId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "LearningGoalId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("Lessons");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.PageCharge", b =>
@@ -796,6 +838,12 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<int>("AiOutages")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ConfirmedTopicsJson")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -997,6 +1045,15 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
                         .WithMany()
                         .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.Lesson", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
+                        .WithOne()
+                        .HasForeignKey("Edvaniq.Services.Content.Domain.Lesson", "DocumentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

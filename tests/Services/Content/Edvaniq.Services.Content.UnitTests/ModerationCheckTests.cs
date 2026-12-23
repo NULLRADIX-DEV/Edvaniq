@@ -57,10 +57,12 @@ public sealed class ModerationCheckTests
     [Theory]
     [InlineData("\n\nsafe", "safe")]
     [InlineData("unsafe\nS6", "safe")]
-    [InlineData("\n\nunsafe\nS11", "unsafe\nrule:harm")]
+    [InlineData("\n\nunsafe\nS11", "unsafe\nrule:harm,review")]
     [InlineData("unsafe\nS4,S6", "unsafe\nrule:sex")]
-    [InlineData("unsafe\nS10,S1", "unsafe\nrule:harm")]
-    [InlineData("unsafe\nS10", "unsafe\nrule:hate")]
+    [InlineData("unsafe\nS12,S3", "unsafe\nrule:sex")]
+    [InlineData("unsafe\nS12", "unsafe\nrule:sex,review")]
+    [InlineData("unsafe\nS10,S1", "unsafe\nrule:harm,review")]
+    [InlineData("unsafe\nS10", "unsafe\nrule:hate,review")]
     public void Stored_KeepsOnlyTheRule_AndReadsTheSame(string answer, string stored)
     {
         Assert.Equal(stored, ModerationCheck.Stored(answer));
@@ -71,8 +73,19 @@ public sealed class ModerationCheckTests
         if (after.Count > 0)
         {
             Assert.Equal(ModerationCheck.FailureOf(before), ModerationCheck.FailureOf(after));
+            Assert.Equal(ModerationCheck.HumanReviewPossible(before), ModerationCheck.HumanReviewPossible(after));
         }
     }
+
+    [Theory]
+    [InlineData("unsafe\nS1", true)]
+    [InlineData("unsafe\nS9,S10,S11,S12", true)]
+    [InlineData("unsafe\nS3", false)]
+    [InlineData("unsafe\nS12,S4", false)]
+    [InlineData("unsafe\nrule:sex", false)]
+    [InlineData("unsafe\nrule:harm", false)]
+    public void HumanReviewPossible_OnlyWhenNothingRulesItOut(string answer, bool possible) =>
+        Assert.Equal(possible, ModerationCheck.HumanReviewPossible(ModerationCheck.Read(answer)!));
 
     [Theory]
     [InlineData("unsafe\nS11")]

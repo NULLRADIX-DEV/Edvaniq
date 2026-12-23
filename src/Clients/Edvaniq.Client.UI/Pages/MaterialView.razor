@@ -349,6 +349,14 @@ else if (FixedGoal is null && goals is [var only])
     private DeletionProblem? deletionProblem;
     private string? deletedTitle;
 
+    // #1220: the user's own cards on topics that go along, null while nobody knows yet
+    private int? ownCards;
+    private Task ownCardsAsked = Task.CompletedTask;
+    private CancellationTokenSource? ownCardsLife;
+    private bool waitingForOwnCards;
+    private bool deleteOwnCards;
+    private bool choiceFixed;
+
     // Set once the focused button went away with its document.
     private bool rescueFocus;
 
@@ -546,6 +554,8 @@ else if (FixedGoal is null && goals is [var only])
         {
             if (await RefreshAsync(everything: true, life.Token))
             {
+                // the first poll can run right away, a limit there is a pause and no failed load
+                loading = false;
                 StartFollowing();
             }
         }
@@ -832,20 +842,89 @@ else if (FixedGoal is null && goals is [var only])
             return;
         }
 
+        StopCounting();
         deletion = document;
         deletionProblem = null;
         deletedTitle = null;
+        ownCards = null;
+        deleteOwnCards = false;
+        choiceFixed = false;
+        ownCardsLife = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        ownCardsAsked = CountOwnCardsAsync(document.Id, ownCardsLife.Token);
+    }
+
+    private async Task CountOwnCardsAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var count = Services.GetService<ICards>() is { } cards
+                ? await OwnCardCount.OfAsync(Material.RemovedTopicsAsync(documentId, cancellationToken), cards.CountOwnAsync(cancellationToken))
+                : 0;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                ownCards = count;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void StopCounting()
+    {
+        // Cancelling wakes a waiting deletion right here, it has to see that this is over
+        var over = ownCardsLife;
+        ownCardsLife = null;
+        over?.Cancel();
+        over?.Dispose();
+    }
+
+    // False when the user has to answer first, or closed the warning meanwhile
+    private async Task<bool> OwnCardsSettledAsync()
+    {
+        var asked = ownCardsLife;
+        waitingForOwnCards = true;
+        try
+        {
+            await ownCardsAsked.WaitAsync(polling.OwnCardsWithin, life.Token);
+        }
+        catch (TimeoutException)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            waitingForOwnCards = false;
+        }
+
+        if (asked != ownCardsLife)
+        {
+            return false;
+        }
+
+        if (ownCards is null)
+        {
+            StopCounting();
+            ownCards = 0;
+        }
+
+        return ownCards == 0;
     }
 
     private void CancelDeletion()
     {
+        StopCounting();
         deletion = null;
         deletionProblem = null;
     }
 
     private async Task DeleteAsync(DocumentInfo document)
     {
-        if (deleting)
+        if (deleting || waitingForOwnCards || (ownCards is null && !await OwnCardsSettledAsync()))
         {
             return;
         }
@@ -854,7 +933,7 @@ else if (FixedGoal is null && goals is [var only])
         deletionProblem = null;
         try
         {
-            var outcome = await Material.DeleteAsync(document.Id, life.Token);
+            var outcome = await Material.DeleteAsync(document.Id, ownCards > 0 ? deleteOwnCards : null, life.Token);
             switch (outcome.Result)
             {
                 case CallResult.Ok:
@@ -892,6 +971,7 @@ else if (FixedGoal is null && goals is [var only])
                 break;
             case CallResult.Ok:
                 deletionProblem = new(DeletionProblemKind.StillThere, Trace: problem);
+                choiceFixed = false;
                 break;
             case CallResult.SignedOut:
                 signedOut = true;
@@ -899,6 +979,7 @@ else if (FixedGoal is null && goals is [var only])
                 break;
             default:
                 deletionProblem = new(DeletionProblemKind.Unclear, Trace: problem);
+                choiceFixed = true;
                 break;
         }
     }
@@ -1203,6 +1284,7 @@ else if (FixedGoal is null && goals is [var only])
                         </button>
                     }
                     <MaterialDeletion Document="document" Open="deletion?.Id == document.Id" Running="deleting" Problem="@deletionProblem"
+                                      OwnCards="ownCards" @bind-DeleteOwnCards="deleteOwnCards" ChoiceFixed="deleting || choiceFixed"
                                       OnOpen="() => AskToDelete(document)" OnCancel="CancelDeletion" OnConfirm="() => DeleteAsync(document)" />
                 </li>
             }
@@ -1274,5 +1356,6 @@ else if (FixedGoal is null && goals is [var only])
         life.Dispose();
         follow?.Dispose();
         topicsFollow?.Dispose();
+        ownCardsLife?.Dispose();
     }
 }

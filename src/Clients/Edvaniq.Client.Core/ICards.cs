@@ -9,6 +9,9 @@ public interface ICards
     // Only topics with cards, also ones Knowledge no longer has
     Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default);
 
+    // #1220: only cards the user wrote, suspended ones included
+    Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default);
+
     // Oldest first and without subtopics, cursor is NextCursor of the page before
     Task<CallOutcome<CardPage>> PageAsync(Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default);
 
@@ -30,6 +33,9 @@ public interface ICards
     // Rejected comes with the reason in Value.Refusal
     Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default);
 
+    // A lost answer may stand for a saved card. Rejected names a topic or fields.
+    Task<CallOutcome<CreatedCards>> CreateAsync(NewCard card, CancellationToken cancellationToken = default);
+
     // Rejected names the fields of CardFields
     Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default);
 
@@ -42,21 +48,27 @@ public interface ICards
 // Another front or back starts the history anew. Null leaves the explanation, empty removes it.
 public sealed record EditedCard(string Front, string Back, string? Explanation = null);
 
+public sealed record NewCard(Guid TopicId, string Front, string Back, bool BothDirections = false);
+
+// Two for both directions
+public sealed record CreatedCards(int Count = 0, TopicRefusal Refusal = TopicRefusal.None);
+
 public static class CardFields
 {
+    public const string Topic = "topicId";
     public const string Front = "front";
     public const string Back = "back";
     public const string Explanation = "explanation";
 
-    public static IReadOnlyCollection<string> All { get; } = [Front, Back, Explanation];
+    public static IReadOnlyCollection<string> All { get; } = [Topic, Front, Back, Explanation];
 }
 
 public sealed record CardsWithoutTopic(int Count, IReadOnlyList<CardInfo> Cards);
 
-public sealed record MovedCards(int Count = 0, MoveRefusal Refusal = MoveRefusal.None);
+public sealed record MovedCards(int Count = 0, TopicRefusal Refusal = TopicRefusal.None);
 
 // Unavailable comes with Failed and was answered before anything was saved
-public enum MoveRefusal
+public enum TopicRefusal
 {
     None,
     TopicGone,
@@ -80,6 +92,8 @@ public sealed record CardReview(Guid CardId, int Number, CardRating Rating, int 
 
 // Rating is the stored one, another tab may have been faster
 public sealed record ReviewedCard(CardRating Rating, int NextReviewNumber);
+
+public sealed record OwnCardsOfTopic(Guid TopicId, int OwnCards);
 
 public sealed record TopicCardCount(Guid TopicId, int Cards, int Suspended, int Mistakes);
 

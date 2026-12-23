@@ -213,6 +213,9 @@ public sealed class CardListTests : BunitContext
 
         Assert.EndsWith("/karten", Navigation.Uri);
         Assert.Equal("Zu „Zellatmung“ gibt es noch keine Karten.", EmptyTitle(page));
+        Assert.Contains(FeedbackTexts.CardList.TopicEmptyHint, page.Find(".card-list-status").TextContent);
+        var next = page.Find(".state-actions a");
+        Assert.Equal(($"themen/{Zellatmung}/ueben", FeedbackTexts.LearnCards.Practice), (next.GetAttribute("href"), next.TextContent));
         Assert.Equal(["Photosynthese"], GroupNames(page));
 
         page.Find("#cards-goal").Change(Biologie.Id.ToString());
@@ -433,6 +436,26 @@ public sealed class CardListTests : BunitContext
         var link = Render<CardsLink>(parameters => parameters.Add(view => view.TopicId, Photosynthese).Add(view => view.Name, "Photosynthese")).Find("a");
 
         Assert.Equal(("Karten ansehen zu „Photosynthese“", "karten?thema=" + Photosynthese), (link.TextContent, link.GetAttribute("href")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HiddenTopicWithoutCards_OffersNoPracticeAndNoCardForIt(bool withItsTopic)
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+        [
+            new(Photosynthese, "Photosynthese", []),
+            new(Zellatmung, "Zellatmung", [new(Lichtreaktion, "Lichtreaktion", Hidden: !withItsTopic)], Hidden: withItsTopic),
+        ]);
+        cards.Counts(new TopicCardCount(Photosynthese, 1, 0, 0));
+
+        var page = Open("?thema=" + Lichtreaktion);
+
+        Assert.Equal("Zu „Lichtreaktion“ gibt es noch keine Karten.", EmptyTitle(page));
+        Assert.Contains(FeedbackTexts.TopicDirectory.HiddenPauses, page.Find(".card-list-status").TextContent);
+        Assert.Empty(page.FindAll(".state-actions"));
+        Assert.Equal("karten/neu", page.Find(".new-card-link").GetAttribute("href"));
     }
 
     private IRenderedComponent<CardList> Open(string query = "")

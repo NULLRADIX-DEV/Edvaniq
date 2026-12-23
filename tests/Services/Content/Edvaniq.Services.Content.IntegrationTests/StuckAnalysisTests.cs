@@ -105,6 +105,38 @@ public sealed class StuckAnalysisTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(DocumentStatus.Failed, StatusOf(fresh).Status);
     }
 
+    // #563: waiting for days is normal for a learning text, once written it has as long as material
+    [Fact]
+    public async Task WaitingLearningText_IsNotStuck_MaterialOfTheSameAgeIs()
+    {
+        var old = DateTime.UtcNow.AddDays(-3);
+        var alice = NewUser();
+        var waiting = Document.Paste(alice, Guid.NewGuid(), "Zelle", "", old, origin: DocumentOrigin.Synthetic);
+        var fresh = Document.Paste(alice, Guid.NewGuid(), "Genetik", "", old, origin: DocumentOrigin.Synthetic);
+        var stuck = Document.Paste(alice, Guid.NewGuid(), "Evolution", "", old, origin: DocumentOrigin.Synthetic);
+        var material = Document.Paste(alice, Guid.NewGuid(), null, Text, old);
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+            db.Documents.AddRange(waiting, fresh, stuck, material);
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        foreach (var (id, writtenAt) in new[] { (fresh.Id, DateTime.UtcNow.AddMinutes(-5)), (stuck.Id, DateTime.UtcNow.AddHours(-2)) })
+        {
+            Update(id, db => db.Documents.IgnoreQueryFilters().Where(document => document.Id == id)
+                .ExecuteUpdate(set => set.SetProperty(document => document.Status, DocumentStatus.Analyzing)
+                    .SetProperty(document => document.AnalyzedAt, writtenAt)));
+        }
+
+        await Sweep(TimeSpan.FromHours(1)).SweepAsync(Cancel);
+
+        Assert.Equal(DocumentStatus.Uploaded, StatusOf(waiting.Id).Status);
+        Assert.Equal(DocumentStatus.Analyzing, StatusOf(fresh.Id).Status);
+        Assert.Equal((DocumentStatus.Failed, Document.AnalysisTimedOut), StatusOf(stuck.Id));
+        Assert.Equal((DocumentStatus.Failed, Document.AnalysisTimedOut), StatusOf(material.Id));
+    }
+
     // The sweep fails the document while the worker asks the AI for its topics. The worker's save loses on the status,
     // the document stays failed and no DocumentAnalyzed goes out.
     [Fact]

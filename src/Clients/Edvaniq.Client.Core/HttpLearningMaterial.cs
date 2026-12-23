@@ -56,11 +56,23 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     public Task<CallOutcome<DocumentInfo>> RetryAsync(Guid documentId, CancellationToken cancellationToken = default) =>
         CallAsync(token => http.PostAsync($"{DocumentsPath}/{documentId}/retry", content: null, token), MaterialJson.Default.DocumentInfo, cancellationToken);
 
-    public Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+    public async Task<CallOutcome<IReadOnlyList<Guid>>> RemovedTopicsAsync(Guid documentId, CancellationToken cancellationToken = default)
+    {
+        var outcome = await CallAsync(
+            token => http.GetAsync($"api/knowledge/documents/{documentId}/removed-topics", token),
+            MaterialJson.Default.IReadOnlyListRemovedTopic,
+            cancellationToken);
+        return outcome is { Result: CallResult.Ok, Value: { } topics }
+            ? CallOutcome<IReadOnlyList<Guid>>.Ok([.. topics.Select(topic => topic.Id)])
+            : new CallOutcome<IReadOnlyList<Guid>>(outcome.Result, default, outcome.TraceId, outcome.Messages, outcome.FieldErrors, outcome.RetryAfter);
+    }
+
+    public Task<CallOutcome<bool>> DeleteAsync(Guid documentId, bool? deleteOwnCards = null, CancellationToken cancellationToken = default) =>
         HostCall.GuardAsync(
             async () =>
             {
-                using var response = await http.DeleteAsync($"{DocumentsPath}/{documentId}", cancellationToken);
+                var choice = deleteOwnCards is { } own ? $"?deleteOwnCards={(own ? "true" : "false")}" : "";
+                using var response = await http.DeleteAsync($"{DocumentsPath}/{documentId}{choice}", cancellationToken);
                 return response.StatusCode switch
                 {
                     HttpStatusCode.NoContent or HttpStatusCode.NotFound => CallOutcome<bool>.Ok(true),
@@ -157,6 +169,8 @@ public sealed class HttpLearningMaterial(HttpClient http, HttpClient? files = nu
     }
 }
 
+internal sealed record RemovedTopic(Guid Id);
+
 internal sealed record PastedText(
     string? Title,
     string Text,
@@ -170,6 +184,7 @@ internal sealed record ValidationProblem(Dictionary<string, string[]?>? Errors, 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(IReadOnlyList<DocumentInfo>))]
 [JsonSerializable(typeof(IReadOnlyList<TopicInfo>))]
+[JsonSerializable(typeof(IReadOnlyList<RemovedTopic>))]
 [JsonSerializable(typeof(DocumentInfo))]
 [JsonSerializable(typeof(ValidationProblem))]
 internal sealed partial class MaterialJson : JsonSerializerContext;

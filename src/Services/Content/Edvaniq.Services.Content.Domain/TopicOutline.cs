@@ -70,6 +70,11 @@ public sealed class TopicOutline : IOwnedByUser
 
     public DateTime? ReadyAt { get; private set; }
 
+    // What the user made of the topics, null until confirmed. TopicsJson stays the AI's for Reuse
+    public string? ConfirmedTopicsJson { get; private set; }
+
+    public DateTime? ConfirmedAt { get; private set; }
+
     public int AiOutages { get; private set; }
 
     public DateTime? NextAttemptAt { get; private set; }
@@ -89,8 +94,26 @@ public sealed class TopicOutline : IOwnedByUser
     public static int WeeksUntil(DateOnly examDate, DateTime utcNow) =>
         Math.Clamp((examDate.DayNumber - StudyDay.Of(utcNow).DayNumber + 6) / 7, 1, MaxWeeks);
 
+    // The confirmed topics, before that the AI's
     public IReadOnlyList<OutlineTopic> TopicList() =>
-        TopicsJson is null ? [] : JsonSerializer.Deserialize<List<OutlineTopic>>(TopicsJson, JsonSerializerOptions.Web) ?? [];
+        (ConfirmedTopicsJson ?? TopicsJson) is { } topics
+            ? JsonSerializer.Deserialize<List<OutlineTopic>>(topics, JsonSerializerOptions.Web) ?? []
+            : [];
+
+    public bool IsConfirmedWith(IReadOnlyList<OutlineTopic> topics) =>
+        ConfirmedTopicsJson == JsonSerializer.Serialize(topics, JsonSerializerOptions.Web);
+
+    public void Confirm(IReadOnlyList<OutlineTopic> topics, DateTime now)
+    {
+        if (Status != OutlineStatus.Ready || ConfirmedAt is not null)
+        {
+            throw new InvalidOperationException($"Outline {Id} is {Status}, only a ready one can be confirmed once.");
+        }
+
+        ConfirmedTopicsJson = JsonSerializer.Serialize(topics, JsonSerializerOptions.Web);
+        // MySQL cuts to microseconds, uncut the first answer would differ from the next.
+        ConfirmedAt = new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
 
     public void Finish(IReadOnlyList<OutlineTopic> topics, string model, string promptVersion, string inputHash, DateTime now) =>
         Finish(JsonSerializer.Serialize(topics, JsonSerializerOptions.Web), model, promptVersion, inputHash, now);
