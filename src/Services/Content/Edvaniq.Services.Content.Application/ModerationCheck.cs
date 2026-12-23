@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using Edvaniq.Services.Content.Domain;
+
 namespace Edvaniq.Services.Content.Application;
 
 // What the check of material and AI output decides (#298), without the AI itself. The classifier answers "safe", or
@@ -26,6 +28,30 @@ public static partial class ModerationCheck
     // The code of a hit of the local list, it never comes from the classifier.
     public const string Local = "local";
 
+    // Self-harm shares a rule with violence to store nothing about anyone's health
+    private static readonly IReadOnlyList<(string Name, DocumentFailure Failure, string[] Codes)> Rules =
+    [
+        ("rule:harm", DocumentFailures.RejectedForHarm, ["S1", "S9", "S11"]),
+        ("rule:sex", DocumentFailures.RejectedForSex, ["S3", "S4", "S12"]),
+        ("rule:hate", DocumentFailures.RejectedForHate, ["S10"]),
+        ("rule:insults", DocumentFailures.RejectedForInsults, [Local]),
+    ];
+
+    // The rule the user reads for flagged material, the first one that fits
+    public static DocumentFailure FailureOf(IReadOnlyList<string> codes) => RuleOf(codes).Failure;
+
+    // What is kept of an answer: the rule the user reads anyway, never the category
+    public static string Stored(string answer) =>
+        Read(answer) switch
+        {
+            null => answer,
+            [] => "safe",
+            var codes => $"unsafe\n{RuleOf(codes).Name}",
+        };
+
+    private static (string Name, DocumentFailure Failure, string[] Codes) RuleOf(IReadOnlyList<string> codes) =>
+        Rules.First(rule => codes.Contains(rule.Name) || rule.Codes.Any(codes.Contains));
+
     // The blocked codes of an answer, empty for "safe" or only categories that don't count here. Null if the answer is
     // neither, so it is asked again and never taken as safe.
     public static IReadOnlyList<string>? Read(string answer)
@@ -45,6 +71,11 @@ public static partial class ModerationCheck
         if (verdict != "unsafe" || lines.Length < 2)
         {
             return null;
+        }
+
+        if (Rules.Any(rule => rule.Name == lines[1]))
+        {
+            return [lines[1]];
         }
 
         var codes = lines[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
