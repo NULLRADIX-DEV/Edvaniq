@@ -35,6 +35,8 @@ templates/
 | Analytics | Statistiken, Lernzeit-Analyse, Wochenrückblick |
 | Notifications | Push, Erinnerungen (Worker: Scheduler/Versand) |
 
+Tutor, Gamification, Analytics und Notifications sind bisher nur Projekte ohne Fachcode. Sie laufen weder lokal noch auf dem Server und haben keine Datenbank. `SkeletonServicesTests` hält das fest.
+
 ## Schichten eines Service
 
 | Projekt | Inhalt | darf referenzieren |
@@ -55,7 +57,7 @@ Diese sechs Regeln halten die Services auseinander. Zu jeder gehört eine Prüff
 1. **Eigene Datenbank.** Jeder Service mit Daten hat genau eine eigene Datenbank mit eigenem DB-Benutzer. Ihren Connection String bekommen nur die Prozesse dieses Service: lokal über `WithDatabase` im AppHost, auf dem Server über `<name>.env` in `deploy/compose.yml`.
    - Prüffrage: Bekommt ein Prozess die Datenbank eines anderen Service?
    - Test: `Rule1DatabaseTests` baut das Modell des AppHost, ohne es zu starten: Jeder Prozess bekommt höchstens eine Datenbank, nur die seines Service, und nie den ganzen Server. Seine `<name>.env` in `deploy/compose.yml` hängt nur an `<name>` und `<name>-*`, das prüft die CI im Job „Container images“. Dass MySQL einem Benutzer jeden Zugriff außerhalb seiner Datenbank verweigert, belegt `DatabaseUserTests` in den Integrationstests jedes Service, die Vorlage bringt ihn mit. Er legt zwei Datenbanken mit je eigenem Benutzer an, mit demselben `GRANT` wie der AppHost, und prüft gegen eine echte MySQL: Die fremde Datenbank lässt sich weder lesen noch ändern noch auflisten, und `CREATE DATABASE` scheitert.
-2. **Nur Contracts fremder Services.** Ein Projekt eines Service referenziert von einem anderen Service nur dessen `.Contracts`. Der AppHost ist kein Service, er referenziert jede Api, um sie zu starten.
+2. **Nur Contracts fremder Services.** Ein Projekt eines Service referenziert von einem anderen Service nur dessen `.Contracts`. Der AppHost ist kein Service, er referenziert jede Api, die er startet.
    - Prüffrage: Referenziert ein Projekt unter `src/Services` Domain, Application, Infrastructure, Api oder Worker eines anderen Service?
    - Test: `Rule2ContractsTests` liest die Projektreferenzen aller Projekte unter `src/Services`.
 3. **Schichten zeigen nach innen.** Ein Projekt eines Service referenziert direkt nur, was in der Tabelle [Schichten eines Service](#schichten-eines-service) unter „darf referenzieren“ steht. Domain und Application kennen weder EF Core noch ASP.NET Core, auch nicht über eine andere Referenz.
