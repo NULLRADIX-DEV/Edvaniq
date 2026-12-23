@@ -21,7 +21,7 @@ public static class SessionSteps
 
     public static IReadOnlyList<SessionStep> For(BlockKind kind, bool topicIsNew)
     {
-        // The review has no content before cards and wrong answers come in (M4).
+        // stays empty until the client shows the review of the session (#459)
         var steps = new List<SessionStep> { new(SessionStepKind.Review, Empty: true) };
         if (kind == BlockKind.Learn && topicIsNew)
         {

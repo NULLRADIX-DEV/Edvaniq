@@ -113,10 +113,72 @@ public sealed class SessionStartsTests
         Assert.Equal((weakest, goal, 0), (start.Session!.TopicId, start.Session.LearningGoalId, world.DefaultGoalCalls));
     }
 
+    // #458: whichever block of the goal comes first, the review gets the minutes of the review block
+    [Theory]
+    [InlineData(BlockKind.Review)]
+    [InlineData(BlockKind.Learn)]
+    public async Task FirstBlockOfTheDay_TakesTheReviewMinutes(BlockKind kind)
+    {
+        var world = WorldWithCards();
+
+        var start = await StartFirstAsync(world, kind);
+
+        Assert.Equal((10, 5), (start.Session!.Review!.CardLimit, start.Session.Review.Minutes));
+    }
+
+    [Fact]
+    public async Task LearnBlock_AfterTheReviewIsDone_HasAnEmptyReview()
+    {
+        var world = WorldWithCards();
+        var review = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks.First(block => block.Block.Kind == BlockKind.Review);
+        world.Done.Add(DoneBlock.Create(review.Id, PlanWorld.Owner, review.LearningGoalId, new DateOnly(2026, 11, 16), review.Block, Now));
+
+        var start = await StartFirstAsync(world, BlockKind.Learn);
+
+        Assert.Equal((0, 0), (start.Session!.Review!.CardLimit, world.ReviewCalls.Count));
+    }
+
+    [Fact]
+    public async Task BlockStartedAgain_KeepsItsReview()
+    {
+        var world = WorldWithCards();
+        var first = (await StartFirstAsync(world, BlockKind.Review)).Session!;
+        first.Abort(Now.AddMinutes(1));
+        sessions.Aborted = first;
+        world.Due = DueCards.None;
+
+        var again = (await StartFirstAsync(world, BlockKind.Review)).Session!;
+
+        Assert.NotEqual(first.Id, again.Id);
+        Assert.Equal((again.Id, 10), (again.Review!.SessionId, again.Review.CardLimit));
+        Assert.Equal(first.Review!.CardTopicIds, again.Review.CardTopicIds);
+    }
+
+    [Fact]
+    public async Task BonusReview_HasItsOwnTenMinutes()
+    {
+        var start = await StartsOf(WorldWithCards()).StartBonusAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((20, BonusReview.Minutes), (start.Session!.Review!.CardLimit, start.Session.Review.Minutes));
+    }
+
+    private static PlanWorld WorldWithCards()
+    {
+        var world = new PlanWorld { Now = Now };
+        world.Due = new([new(world.AddTopic(PlanWorld.DefaultGoal), 50, 0)], 10);
+        return world;
+    }
+
+    private async Task<SessionStart> StartFirstAsync(PlanWorld world, BlockKind kind)
+    {
+        var blocks = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks;
+        return await StartsOf(world).StartAsync(blocks.First(block => block.Block.Kind == kind && !block.Done).Id, TestContext.Current.CancellationToken);
+    }
+
     private SessionStarts StartsOf(PlanWorld world)
     {
         var changes = new SessionChanges(sessions, world, outbox, world.Time, NullLogger<SessionChanges>.Instance);
-        return new SessionStarts(sessions, changes, world, world.Plans(), world, world, world.Time, NullLogger<SessionStarts>.Instance);
+        return new SessionStarts(sessions, changes, world, world.Plans(), world.Reviews(), world, world, world.Time, NullLogger<SessionStarts>.Instance);
     }
 
     private static Session SessionOn(Guid topic) =>
@@ -128,9 +190,9 @@ public sealed class SessionStartsTests
         var topics = new FakeTopics(hidden);
         var doneBlocks = new NoDoneBlocks();
         var plans = new TodayPlans(
-            new FakeGoals(), topics, new FakeMastery(), new FakePools(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
+            new FakeGoals(), topics, new FakeMastery(), new FakePools(), new PlanWorld(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
         var changes = new SessionChanges(sessions, doneBlocks, outbox, time, NullLogger<SessionChanges>.Instance);
-        var starts = new SessionStarts(sessions, changes, topics, plans, new FakeGoals(), new FakeUser(), time, NullLogger<SessionStarts>.Instance);
+        var starts = new SessionStarts(sessions, changes, topics, plans, new PlanWorld().Reviews(), new FakeGoals(), new FakeUser(), time, NullLogger<SessionStarts>.Instance);
         var cancellationToken = TestContext.Current.CancellationToken;
         if (bonus)
         {
@@ -146,6 +208,8 @@ public sealed class SessionStartsTests
     {
         public Session? Active { get; set; }
 
+        public Session? Aborted { get; set; }
+
         public Queue<Session> Winners { get; } = new();
 
         public int Adds { get; private set; }
@@ -156,7 +220,8 @@ public sealed class SessionStartsTests
 
         public Task<Session?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => FindAsync(id, cancellationToken);
 
-        public Task<Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) => Task.FromResult<Session?>(null);
+        public Task<Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) =>
+            Task.FromResult(Aborted?.BlockId == blockId ? Aborted : null);
 
         public Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<Session>>(Active is null ? [] : [Active]);

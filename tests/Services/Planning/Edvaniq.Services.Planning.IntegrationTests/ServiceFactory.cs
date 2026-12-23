@@ -23,7 +23,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
-    // The calls to LearningEngine and Assessment together.
+    // The calls to all other services together.
     public OutgoingCalls Calls { get; } = new();
 
     // Answers in place of LearningEngine.
@@ -31,6 +31,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
 
     // Answers in place of Assessment.
     public AssessmentStub Assessment => field ??= new(Calls);
+
+    // Answers in place of Flashcards.
+    public FlashcardsStub Flashcards => field ??= new(Calls);
 
     public async ValueTask InitializeAsync()
     {
@@ -60,6 +63,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddHttpClient<IQuestionPoolSource, AssessmentQuestionPools>().ConfigurePrimaryHttpMessageHandler(Assessment.Handler);
                 services.AddHttpClient<IMasteryChanges, LearningEngineMasteryChanges>().ConfigurePrimaryHttpMessageHandler(LearningEngine.Handler);
                 services.AddHttpClient<ISessionAnswers, AssessmentAnswers>().ConfigurePrimaryHttpMessageHandler(Assessment.Handler);
+                services.AddHttpClient<ICardSource, FlashcardsDueCards>().ConfigurePrimaryHttpMessageHandler(Flashcards.Handler);
+                services.AddHttpClient<IMistakeSource, AssessmentMistakes>().ConfigurePrimaryHttpMessageHandler(Assessment.Handler);
+                services.AddHttpClient<IDecayedTopicSource, LearningEngineDecayedTopics>().ConfigurePrimaryHttpMessageHandler(LearningEngine.Handler);
                 services.AddTestResilience();
             });
 }

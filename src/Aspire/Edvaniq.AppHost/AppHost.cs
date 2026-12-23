@@ -89,6 +89,7 @@ planningApi.WithReference(learningEngineApi);
 assessmentApi.WithReference(learningEngineApi);
 flashcardsApi.WithReference(learningEngineApi);
 planningApi.WithReference(assessmentApi);
+planningApi.WithReference(flashcardsApi);
 
 // Identity asks every service with user data whether it has deleted an account (#535).
 identityApi
