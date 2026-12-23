@@ -159,6 +159,8 @@ public sealed class FlagRaceTests(ServiceFactory service) : IClassFixture<Servic
 
         public Task<bool> IsLearnableAsync(Guid cardId, CancellationToken cancellationToken) => inner.IsLearnableAsync(cardId, cancellationToken);
 
+        public Task<Guid?> FindGoalAsync(Guid cardId, int number, CancellationToken cancellationToken) => inner.FindGoalAsync(cardId, number, cancellationToken);
+
         public Task<Answer?> FindAsync(Guid cardId, int number, CancellationToken cancellationToken) => inner.FindAsync(cardId, number, cancellationToken);
 
         public void Add(Answer answer) => inner.Add(answer);

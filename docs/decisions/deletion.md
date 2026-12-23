@@ -29,7 +29,7 @@ Weil sich das nicht zurücknehmen lässt, löscht LearningEngine nur Themen, die
 - Es ist in ein anderes Lernziel umgezogen. Das `TopicsChanged` des alten Lernziels nennt es dann nicht mehr und kann vor dem des neuen ankommen.
 - Knowledge läuft nach einem Restore mit einem älteren Stand, der das Thema noch nicht kennt.
 
-Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es wie bisher nur aus den Listen, und seine Nachweise bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Aus demselben Grund räumt LearningEngine Nachweise, deren Thema schon vor #543 wegfiel, nicht nachträglich auf: An einem unbekannten Thema sieht es nicht, welcher der vier Gründe zutrifft. Diese Nachweise sind nirgends zu sehen und gehen mit ihrer Frist, ein daraus berechneter Übertrag mit dem Konto. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
+Nur in den ersten beiden Fällen soll der Lernstand weg. `TopicsChanged` bekommt dafür das optionale Feld `deletedTopics` ([Ereigniskatalog](../spec/events.md#felder)). Fehlt ein Thema, ohne dort zu stehen, verschwindet es nur aus den Listen, und seine Nachweise und Fragen bleiben liegen. Ein alter oder unvollständiger Stand löscht also nie einen Lernstand. Aus demselben Grund räumt LearningEngine Nachweise, deren Thema schon vor #543 wegfiel, nicht nachträglich auf: An einem unbekannten Thema sieht es nicht, welcher der vier Gründe zutrifft. Diese Nachweise sind nirgends zu sehen und gehen mit ihrer Frist, ein daraus berechneter Übertrag mit dem Konto. Ausgeblendete Themen stehen in `hiddenTopicIds` und gelten nicht als weg.
 
 Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen etwas, das passiert ist. Ein Empfänger wertet das Feld deshalb auch in einer Nachricht aus, deren Stand schon überholt ist. Das ist sicher, weil Knowledge die ID eines gelöschten Themas nie wieder vergibt.
 
@@ -107,7 +107,7 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
-| #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es künftig nach `deletedTopics` statt nach dem Fehlen im Stand. |
+| #542 | Assessment: Lernziel über die bestehenden Ereignisse. Fragen weggefallener Themen löscht es nach `deletedTopics`, nicht nach dem Fehlen im Stand. |
 | #543 | LearningEngine: Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen |
 
 LearningEngine muss nach dem Löschen nichts neu berechnen, denn die Mastery entsteht bei jeder Abfrage aus den Nachweisen. `DeletedTopicTests` prüft auch, dass ein Umzug, ein älterer Stand und ein ausgeblendetes Thema nichts löschen.

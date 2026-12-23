@@ -152,17 +152,21 @@ public sealed class Card : IOwnedByUser
         ];
     }
 
-    public void Review(CardRating rating, DateTime utcNow)
+    public void Review(CardRating rating, DateTime utcNow, DateOnly? examDate = null)
     {
         var today = StudyDay.Of(utcNow);
         var memory = Fsrs.Review(Memory, rating, today);
         (Stability, Difficulty, LastReviewOn) = (memory.Stability, memory.Difficulty, memory.LastReview);
 
         // Fsrs never goes below a day, but a forgotten card comes back today.
-        DueOn = rating == CardRating.Again ? today : today.AddDays(Fsrs.IntervalDays(memory));
+        DueOn = rating == CardRating.Again ? today : BeforeExam(today.AddDays(Fsrs.IntervalDays(memory)), today, examDate);
         ReviewCount++;
         Version++;
     }
+
+    // From the day before the exam on there is no later day left, so the interval stays.
+    private static DateOnly BeforeExam(DateOnly dueOn, DateOnly today, DateOnly? examDate) =>
+        examDate?.AddDays(-1) is { } lastDay && lastDay > today && lastDay < dueOn ? lastDay : dueOn;
 
     // A typo looks like a new question, so every changed text starts over.
     public void ChangeText(string front, string back)

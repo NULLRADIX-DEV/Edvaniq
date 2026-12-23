@@ -36,7 +36,7 @@ Die Werte in `FsrsTests` hat `py-fsrs` in der genannten Version ausgegeben, nich
 
 Weggelassen sind die Lernschritte von wenigen Minuten, die zufällige Streuung der Termine und der Optimierer, der die Parameter an einen Nutzer anpasst. Alle Nutzer lernen mit denselben Parametern.
 
-Die Intervalle wachsen schnell. Den Deckel bis zur Prüfung setzt #441 auf das fertige Intervall. Die nächste Bewertung rechnet mit den Tagen, die wirklich vergangen sind, ein gekürztes Intervall verfälscht sie also nicht.
+Die Intervalle wachsen schnell. Den Deckel bis zur Prüfung setzt `Card.Review` auf das fertige Intervall (#441). Die nächste Bewertung rechnet mit den Tagen, die wirklich vergangen sind, ein gekürztes Intervall verfälscht sie also nicht.
 
 ## Nochmal
 
