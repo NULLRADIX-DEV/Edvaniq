@@ -55,6 +55,7 @@ app.MapDeletedUserStatus();
 app.MapAttemptEndpoints();
 app.MapQuestionPoolEndpoints();
 app.MapQuizEndpoints();
+app.MapPlacementQuizEndpoints();
 app.MapAnswerEndpoints();
 app.MapQuestionEndpoints();
 
