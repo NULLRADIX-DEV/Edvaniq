@@ -76,6 +76,19 @@ public sealed class Attempt : IOwnedByUser
         return attempt;
     }
 
+    // Ascending ids keep the questions in this order, a quiz is read by them.
+    public static IReadOnlyList<Attempt> AskReview(BlockQuiz quiz, IReadOnlyCollection<Question> questions, DateTime askedAt)
+    {
+        ArgumentNullException.ThrowIfNull(quiz);
+        return [.. questions.Zip(questions.Select(_ => Guid.NewGuid()).Order(), (question, id) =>
+        {
+            var attempt = Ask(question, question.TopicId ?? throw new ArgumentException("A question of a review needs a topic.", nameof(questions)), askedAt);
+            attempt.Id = id;
+            attempt.QuizId = quiz.Id;
+            return attempt;
+        })];
+    }
+
     // EF inserts by id, ascending ids keep parallel sets from deadlocking (#1164).
     public static IReadOnlyList<Attempt> AskChecks(IReadOnlyCollection<Question> questions, Guid topicId, DateTime askedAt, Guid sessionId) =>
         [.. questions.Zip(questions.Select(_ => Guid.NewGuid()).Order(), (question, id) => (question, id)).Select((check, position) =>

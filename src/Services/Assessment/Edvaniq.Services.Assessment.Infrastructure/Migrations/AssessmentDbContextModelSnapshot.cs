@@ -180,6 +180,11 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<string>("OwnerId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -198,7 +203,7 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
-                    b.HasIndex("OwnerId", "BlockId")
+                    b.HasIndex("OwnerId", "BlockId", "Kind")
                         .IsUnique();
 
                     b.ToTable("BlockQuizzes");
