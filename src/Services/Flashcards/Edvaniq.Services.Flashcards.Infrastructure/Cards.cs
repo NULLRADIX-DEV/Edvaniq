@@ -63,6 +63,24 @@ internal sealed class Cards(
         return new AssignedCards(cards.Count, null);
     });
 
+    public async Task<IReadOnlyList<Card>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+    {
+        var due = db.DueCards(studyDay).AsNoTracking();
+        return await (topicIds.Count == 0 ? due : due.Where(card => topicIds.Contains(card.TopicId))).ToListAsync(cancellationToken);
+    }
+
+    public async Task<ReviewsDone> CountReviewsAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        // The longest study day has 25 hours, StudyDay sorts out the rest.
+        var since = time.GetUtcNow().UtcDateTime.AddHours(-25);
+        var recent = await db.Answers
+            .Where(answer => answer.AnsweredAt >= since)
+            .Select(answer => new { answer.AnsweredAt, answer.NewCard })
+            .ToListAsync(cancellationToken);
+        var done = recent.Where(answer => StudyDay.Of(answer.AnsweredAt) == today).ToList();
+        return new(done.Count, done.Count(answer => answer.NewCard));
+    }
+
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

@@ -33,6 +33,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService(provider => provider.GetRequiredService<DeletedTopicRetention>());
         builder.Services.AddScoped<IAnswers, Answers>();
         builder.Services.AddScoped<CardReviews>();
+        builder.Services.AddScoped<CardsForToday>();
 
         builder.Services.AddOptions<AnswerRetentionOptions>()
             .BindConfiguration(AnswerRetentionOptions.Section)

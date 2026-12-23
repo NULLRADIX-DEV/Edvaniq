@@ -21,6 +21,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/cards", "A's topic in the query.", nameof(CardListTests.ForeignTopic_LooksLikeAnUnknownOne))
         .Exempt("GET", "/cards/without-topic", "The seeded card has a topic.", nameof(CardsWithoutTopicTests.OtherUser_NeitherSeesNorMovesThem))
         .Exempt("PUT", "/cards/without-topic/topic", "A's topic in the body.", nameof(CardsWithoutTopicTests.OtherUser_NeitherSeesNorMovesThem))
+        .List("GET", "/cards/today")
         .Item("PUT", "/cards/{id:guid}", new { front = "Von Bob", back = "Von Bob" })
         .Item("DELETE", "/cards/{id:guid}")
         .Item("PUT", "/cards/{id:guid}/suspended")
@@ -79,7 +80,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         var card = await service.AddCardAsync(owner);
         await service.AddKnownTopicAsync(owner, card.TopicId);
 
-        // The topic marks it, the list names no card.
+        // The topic marks it, the count names no card.
         return new OwnedResource(card.Id, $"/cards/{card.Id}", $"{card.TopicId}");
     }
 

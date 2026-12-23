@@ -20,6 +20,12 @@ public interface ICards
     // Gives all of them the topic, they keep their history. Zero if there are none.
     Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken);
 
+    // The cards CountDueAsync counts, no topics means all of them.
+    Task<IReadOnlyList<Card>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+
+    // Only for today, counts every rating.
+    Task<ReviewsDone> CountReviewsAsync(DateOnly today, CancellationToken cancellationToken);
+
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 

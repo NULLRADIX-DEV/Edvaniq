@@ -39,6 +39,9 @@ public sealed class Answer : IOwnedByUser
     // What this review made of the card.
     public DateOnly DueOn { get; private set; }
 
+    // The card had no history before, counts against the daily limit of new cards.
+    public bool NewCard { get; private set; }
+
     // Only a forgotten card counts as wrong, FSRS sees it the same way.
     public bool Correct => Rating != CardRating.Again;
 
@@ -46,6 +49,7 @@ public sealed class Answer : IOwnedByUser
     public static Answer Give(Card card, CardRating rating, int measuredMs, Guid? sessionId, DateTime utcNow, DateOnly? examDate = null)
     {
         var answeredAt = Microseconds.Of(utcNow);
+        var newCard = card.DueOn is null;
         card.Review(rating, answeredAt, examDate);
         return new()
         {
@@ -59,6 +63,7 @@ public sealed class Answer : IOwnedByUser
             ResponseTimeMs = Math.Clamp(measuredMs, 0, MaxResponseTimeMs),
             AnsweredAt = answeredAt,
             DueOn = card.DueOn!.Value,
+            NewCard = newCard,
         };
     }
 }

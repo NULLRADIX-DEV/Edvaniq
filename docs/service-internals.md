@@ -373,7 +373,7 @@ Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block
 
 ## Aufbewahrung der Bewertungen in Flashcards
 
-Flashcards hält jede Bewertung einer Karte als `Answer`, damit ein Client sie noch einmal schicken kann. Wann die Karte wieder fällig ist, steht an der Karte selbst, den Lern-Nachweis hält nach `CardReviewed` LearningEngine. Deshalb löscht `AnswerRetention` eine Bewertung nach 30 Tagen (`AnswerRetention:Days`), stündlich und in Portionen. Der Zähler der Karte bleibt. Kommt eine gelöschte Bewertung danach noch einmal, lehnt Flashcards sie ab und terminiert nicht neu.
+Flashcards hält jede Bewertung einer Karte als `Answer`, damit ein Client sie noch einmal schicken kann und damit die Bewertungen des Lerntags vom Tagesbudget abgehen. Wann die Karte wieder fällig ist, steht an der Karte selbst, den Lern-Nachweis hält nach `CardReviewed` LearningEngine. Deshalb löscht `AnswerRetention` eine Bewertung nach 30 Tagen (`AnswerRetention:Days`), stündlich und in Portionen. Der Zähler der Karte bleibt. Kommt eine gelöschte Bewertung danach noch einmal, lehnt Flashcards sie ab und terminiert nicht neu.
 
 ## Tests
 
