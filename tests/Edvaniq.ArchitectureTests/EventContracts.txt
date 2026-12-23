@@ -14,6 +14,7 @@ Assessment.AnswerRecorded.UserId: string
 Assessment.AnswerRecorded.Version: int
 Assessment.ItemFlagged.FlaggedAt: DateTime
 Assessment.ItemFlagged.ItemId: Guid
+Assessment.ItemFlagged.ReleasedAt: DateTime?
 Assessment.ItemFlagged.TopicId: Guid
 Assessment.ItemFlagged.UserId: string
 Assessment.Mode.MockExam: = 2
@@ -79,6 +80,7 @@ Flashcards.CardReviewed.UserId: string
 Flashcards.CardReviewed.Version: int
 Flashcards.ItemFlagged.FlaggedAt: DateTime
 Flashcards.ItemFlagged.ItemId: Guid
+Flashcards.ItemFlagged.ReleasedAt: DateTime?
 Flashcards.ItemFlagged.TopicId: Guid
 Flashcards.ItemFlagged.UserId: string
 Flashcards.Mode.MockExam: = 2
