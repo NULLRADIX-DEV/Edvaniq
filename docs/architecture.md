@@ -471,6 +471,10 @@ Der Verlauf bleibt in beiden Fällen, ausgesetzte Karten bleiben ausgesetzt. Wir
 
 Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rating` (`again`, `hard`, `good` oder `easy`), die Antwortzeit `responseTimeMs` und in einer Session die `sessionId`. Die Nummer hat er mit der Karte als `nextReviewNumber` bekommen. Flashcards terminiert die Karte neu und speichert dabei die Bewertung (`Answer`) und `CardReviewed` im selben Speichern. Die Antwort nennt die Bewertung, den neuen Termin `dueOn` und die nächste Nummer.
 
+Kein Termin reicht über die Prüfung hinaus: Hat das Lernziel der Karte einen Prüfungstermin, ist sie spätestens am Tag davor wieder fällig. Den Termin fragt Flashcards vor dem Speichern bei Planning ab (`GET /learning-goals/{id}/profile`), mit dem Token des Nutzers und bei jeder Bewertung neu. Ein geänderter Prüfungstermin gilt deshalb ab der nächsten Bewertung, schon gesetzte Termine bleiben. Ab dem Tag vor der Prüfung gibt es keinen Deckel mehr, sonst käme die Karte am selben Tag immer wieder. Antwortet Planning nicht, zählt die Bewertung trotzdem, der Termin entsteht ohne Deckel, und das Log hält den Ausfall fest.
+
+Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin, Planning die fälligen Karten (`GET /cards/due`). Beide beantworten ihre Abfrage allein aus der eigenen Datenbank. Keine löst also eine weitere aus.
+
 Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 
 | Antwort | Wann |
