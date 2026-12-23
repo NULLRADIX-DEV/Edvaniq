@@ -433,6 +433,8 @@ Die Karten eines Themas holt der Client seitenweise mit `GET /cards?topicId=&ori
 
 `GET /cards/counts` zählt dieselben Karten je Thema: `{ topics: [{ topicId, cards, suspended, mistakes }] }`, auch für ausgeblendete Themen, aber nur, wo es Karten gibt. Beide fragen nicht nach dem Stand des Themas. Eigene Karten eines verschwundenen Themas stehen dort also weiter unter dessen alter ID und zugleich in der Gruppe [ohne Thema](#karten-und-themen).
 
+In der App zeigt die Seite `/karten` (`CardListView`) diese Karten nach Themen. Welche Themen es gibt, sagt Knowledge, die Zahlen kommen aus `GET /cards/counts`. Karten eines verschwundenen Themas stehen deshalb nicht in der Liste. Ein Thema lädt seine Karten erst, wenn der Nutzer es öffnet. Die Filter nach Lernziel und Herkunft stehen in der Adresse und bleiben beim Neuladen. Mit `?thema=<id>` öffnet die Seite gleich ein Thema, so führt „Karten ansehen“ aus dem Themenverzeichnis dorthin. Eine geschlossene Karte zeigt nur die Frage. Antwort, Erklärung und Quelle kommen erst beim Öffnen dazu.
+
 ## Karten bearbeiten, aussetzen und löschen
 
 Alle Änderungen gelten nur für die eine Karte. Hat sie eine zweite Richtung, bleibt die, wie sie ist.
@@ -472,6 +474,8 @@ Je Nutzer und Frage gibt es höchstens eine Karte, dafür sorgt ein eindeutiger 
 | 503 | Assessment antwortet nicht innerhalb von 2 Sekunden, Wiederholungen eingeschlossen. |
 
 Assessment merkt sich beim Abholen, dass die Frage gespeichert ist. Scheitert Flashcards erst danach, gilt sie dort als gespeichert, obwohl es noch keine Karte gibt. Ein neuer Versuch legt sie an.
+
+In der App steht dafür „Als Karte speichern“ unter der Lösung, beim Üben, im Quiz, bei den Checkfragen und in der Session (`SaveAsCard`). Der Knopf erscheint nur, wenn die Antwort nicht richtig war oder der Nutzer sich die Lösung anzeigen ließ. Ob es die Karte schon gab, sagt der Client nach `alreadySaved`, warum es nicht ging, nach `code`. Geht der Nutzer zur nächsten Frage, bevor die Antwort da ist, läuft das Speichern weiter.
 
 Mit `DocumentDeleted` geht eine solche Karte wie eine erzeugte samt Verlauf. Wird das Dokument gelöscht, während die Karte entsteht, bleibt keine übrig. Kennt Flashcards das Thema nicht oder ist es ausgeblendet, pausiert die Karte.
 
@@ -559,7 +563,7 @@ Gefragt werden nur Fragen, die Assessment überhaupt ausgeben darf: eigene Frage
 
 Gemeldete Fragen prüft das Team (#477). Beim Melden kann der Nutzer den Grund mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Das Team sieht den Grund und die Frage mit Optionen, Lösung, Erklärung, Modell und Promptversion, aber weder den Nutzer noch sein Thema oder sein Material. Eine erledigte Meldung ändert für den Nutzer nichts, die Frage bleibt pausiert. Löscht er das Dokument oder sein Konto, geht die Meldung mit der Frage.
 
-In der Oberfläche steht „Melden“ an jeder Frage, vor und nach der Antwort, und an jeder fertigen Zusammenfassung (`ReportButton`, #475). Es sind zwei Klicks: Der erste öffnet die Auswahl mit den Gründen, der zweite meldet, auch ohne Grund. Mit einem Klick ginge es nicht gut, denn der Nutzer kann eine Meldung nicht zurücknehmen, und die Services behalten nur den ersten Grund. Danach verschwindet der Inhalt sofort. Eine Frage ohne Antwort fällt auch aus dem laufenden Quiz, so wie Assessment sie nach dem Neuladen weglässt. Eine beantwortete zählt weiter in „x von y richtig“, im Quiz wie im Ergebnis der Session, aber nicht für die Mastery. Sind alle offenen Fragen gemeldet, bleibt das Quiz leer und die Session lässt sich trotzdem abschließen.
+In der Oberfläche steht „Melden“ an jeder Frage, vor und nach der Antwort, und an jeder fertigen Zusammenfassung (`ReportButton`, #475). An einer geöffneten Karte steht es nur, wenn das Team ihren Text sehen darf, also weder an eigenen Karten noch an solchen, deren Text der Nutzer geändert hat (`CardInfo.CanReport`). Mit der Karte verschwindet auch ihre Gegenrichtung. Es sind zwei Klicks: Der erste öffnet die Auswahl mit den Gründen, der zweite meldet, auch ohne Grund. Mit einem Klick ginge es nicht gut, denn der Nutzer kann eine Meldung nicht zurücknehmen, und die Services behalten nur den ersten Grund. Danach verschwindet der Inhalt sofort. Eine Frage ohne Antwort fällt auch aus dem laufenden Quiz, so wie Assessment sie nach dem Neuladen weglässt. Eine beantwortete zählt weiter in „x von y richtig“, im Quiz wie im Ergebnis der Session, aber nicht für die Mastery. Sind alle offenen Fragen gemeldet, bleibt das Quiz leer und die Session lässt sich trotzdem abschließen.
 
 ## Standard-Lernziel
 
