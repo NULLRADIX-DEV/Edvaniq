@@ -29,7 +29,7 @@ builder.Services.AddQuickQuery<ICardSource, FlashcardsDueCards>(FlashcardsDueCar
 builder.Services.AddQuickQuery<IMistakeSource, AssessmentMistakes>(AssessmentQuestionPools.Address);
 builder.Services.AddQuickQuery<IDecayedTopicSource, LearningEngineDecayedTopics>(LearningEngineMastery.Address);
 
-if (ExportCommand.Matches(args))
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
 {
     ExportCommand.Register(builder);
 }
@@ -48,6 +48,15 @@ if (DeletionCommand.Matches(args))
     await using (app)
     {
         return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
     }
 }
 

@@ -83,8 +83,11 @@ public sealed class OutlineConfirmationTests(GenerationQuotaFactory service) : I
         var second = await ConfirmAsync(client, id, Edited);
         using var other = await PutAsync(client, id, One("Zelle"));
 
-        Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(second));
+        Assert.All(second.Topics, topic => Assert.Equal(("waiting", "ai"), (topic.Lesson!.Status, topic.Lesson.WaitsFor)));
         await AssertConflictAsync(other, "alreadyConfirmed");
+        await PauseAsync(false);
+        await SetBudgetAsync(null);
+        Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(await ReadAsync(client, id)));
         Assert.Equal(2, LessonsOf(alice).Count);
         Assert.All(first.Topics, topic => Assert.Single(AnnouncedAsync(topic.Lesson!.DocumentId).GetAwaiter().GetResult()));
     }

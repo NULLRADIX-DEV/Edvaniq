@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Edvaniq.Services.Planning.Infrastructure.Migrations
 {
     [DbContext(typeof(PlanningDbContext))]
-    [Migration("20261223134118_LearningGoalConfirmations")]
+    [Migration("20261223161527_LearningGoalConfirmations")]
     partial class LearningGoalConfirmations
     {
         /// <inheritdoc />
@@ -343,6 +343,24 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("LearningGoals");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.OwnerlessGoalDeletion", b =>
+                {
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("LearningGoalId");
+
+                    b.HasIndex("DeletedAt");
+
+                    b.ToTable("OwnerlessGoalDeletions");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.PingRecord", b =>

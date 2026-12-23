@@ -15,7 +15,7 @@ if (TopicCommand.Matches(args))
     TopicCommand.Register(builder.Services);
 }
 
-if (ExportCommand.Matches(args))
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
 {
     ExportCommand.Register(builder);
 }
@@ -35,6 +35,15 @@ if (TopicCommand.Matches(args))
     await using (app)
     {
         return await TopicCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
     }
 }
 

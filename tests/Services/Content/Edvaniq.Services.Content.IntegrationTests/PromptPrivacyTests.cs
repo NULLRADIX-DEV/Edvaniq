@@ -108,7 +108,7 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
             .Select(type => (type, type.GetField("Task", BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() as string
                 ?? throw new InvalidOperationException($"{type.Name} has a PromptVersion but no Task its system prompt starts with.")))];
 
-    // Runs every prompt once like the worker: analysis, pools, a summary and an outline.
+    // Runs every prompt once like the worker: analysis, pools, summary, outline and learning text.
     private async Task AnalyzeWithQuestionsAsync(HttpClient client, string user, Guid id)
     {
         var chat = ai.Services.GetRequiredService<IChatClient>();
@@ -130,6 +130,11 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
             "/outlines", new { learningGoalId = service.Planning.GoalOf(user), subject = "Biologie", weeks = 2 }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Accepted, outline.StatusCode);
         await ActivatorUtilities.CreateInstance<OutlineWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
+        var outlineId = (await outline.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("id").GetGuid();
+        using var confirmed = await client.PutAsJsonAsync(
+            $"/outlines/{outlineId}/confirmation", new { topics = new[] { new { name = "Zelle", subtopics = Array.Empty<string>() } } }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        await ActivatorUtilities.CreateInstance<LessonWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<List<T>> OutboxAsync<T>(Guid documentId)

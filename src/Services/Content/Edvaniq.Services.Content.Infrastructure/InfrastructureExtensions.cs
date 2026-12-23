@@ -62,6 +62,9 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IAiUsageArchive, AiUsageArchive>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionsElsewhere("topic");
         builder.Services.AddUserDataExport<ContentDbContext, ContentExport>(ServiceKey);
         builder.Services.AddScoped<IUserExportFiles, UserExportFiles>();
 
@@ -98,6 +101,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<QuestionTopUps>();
         builder.Services.AddHostedService<SummaryWriter>();
         builder.Services.AddHostedService<OutlineWriter>();
+        builder.Services.AddHostedService<LessonWriter>();
         AnalysisOptions.AddTo(builder.Services);
         builder.Services.AddHostedService<StuckAnalysisSweep>();
         builder.Services.AddSingleton<AiUsageRollup>();
@@ -134,6 +138,7 @@ public static class InfrastructureExtensions
         services.AddOptions<GenerationQuotaOptions>()
             .BindConfiguration(PageQuotaOptions.Section)
             .Validate(options => options.GenerationsPerDay > 0, "Content:GenerationsPerDay must be above 0.")
+            .Validate(options => options.LessonGenerationsPerDay > 0, "Content:LessonGenerationsPerDay must be above 0.")
             .ValidateOnStart();
         services.AddScoped<IGenerationQuota, GenerationQuotas>();
     }

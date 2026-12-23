@@ -10,7 +10,7 @@ builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
-if (ExportCommand.Matches(args))
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
 {
     ExportCommand.Register(builder);
 }
@@ -21,6 +21,15 @@ var app = builder.Build();
 if (args is ["migrate"])
 {
     return app.RunMigrations();
+}
+
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
+    }
 }
 
 // The operator's export of one user. Never starts the web server.

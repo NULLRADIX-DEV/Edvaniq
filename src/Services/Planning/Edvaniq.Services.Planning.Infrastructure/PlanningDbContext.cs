@@ -27,6 +27,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
 
+    public DbSet<OwnerlessGoalDeletion> OwnerlessGoalDeletions => Set<OwnerlessGoalDeletion>();
+
     public DbSet<DefaultGoalDeletions> DefaultGoalDeletions => Set<DefaultGoalDeletions>();
 
     public DbSet<DailyBudgetSetting> DailyBudgets => Set<DailyBudgetSetting>();
@@ -58,6 +60,11 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
         deletedGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
         deletedGoal.HasIndex(item => item.DeletedAt);
+
+        var ownerlessGoal = modelBuilder.Entity<OwnerlessGoalDeletion>();
+        ownerlessGoal.HasKey(item => item.LearningGoalId);
+        ownerlessGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
+        ownerlessGoal.HasIndex(item => item.DeletedAt);
 
         var defaultGoalDeletions = modelBuilder.Entity<DefaultGoalDeletions>();
         defaultGoalDeletions.HasKey(item => item.OwnerId);

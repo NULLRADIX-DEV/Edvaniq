@@ -53,6 +53,10 @@ public sealed class AccountDeletion(
         return account is not null && await RemoveAsync(account, cancellationToken);
     }
 
+    // By id for the list of deletions after a restore, a team account goes too.
+    public async Task<bool> DeleteAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await accounts.FindByIdAsync(accountId, cancellationToken) is { } account && await RemoveAsync(account, cancellationToken);
+
     // False if another deletion came first, that one sent the event.
     private Task<bool> RemoveAsync(Account account, CancellationToken cancellationToken)
     {

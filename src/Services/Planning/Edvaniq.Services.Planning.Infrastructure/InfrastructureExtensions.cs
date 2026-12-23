@@ -64,6 +64,8 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<PlanningDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionsElsewhere("document", "topic");
         builder.Services.AddUserDataExport<PlanningDbContext, PlanningExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.

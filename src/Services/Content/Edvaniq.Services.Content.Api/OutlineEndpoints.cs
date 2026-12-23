@@ -243,7 +243,7 @@ internal sealed record OutlineResponse(
 // Generations is what the learning text and its questions take from the daily quota.
 internal sealed record OutlineTopicResponse(string Name, IReadOnlyList<string> Subtopics, int Generations, LessonResponse? Lesson);
 
-// Status is waiting, questions, ready or failed. WaitsFor is only set while waiting
+// Status: waiting, writing, questions, ready, failed. WaitsFor while waiting: turn, quota, ai
 internal sealed record LessonResponse(
     Guid DocumentId, string Status, string? WaitsFor, DateTime? StartsAt, string? FailureCode, string? FailureReason)
 {
@@ -251,13 +251,13 @@ internal sealed record LessonResponse(
         lesson.DocumentId,
         lesson.Status switch
         {
-            DocumentStatus.Uploaded => "waiting",
+            DocumentStatus.Uploaded => lesson.Writing ? "writing" : "waiting",
             DocumentStatus.Analyzing => "questions",
             DocumentStatus.Ready => "ready",
             _ => "failed",
         },
-        lesson.Status == DocumentStatus.Uploaded ? "turn" : null,
-        StartsAt: null,
+        lesson.Wait?.Reason.ToString().ToLowerInvariant(),
+        lesson.Wait?.StartsAt,
         lesson.FailureCode?.ToString(),
         lesson.FailureReason);
 }

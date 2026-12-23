@@ -14,7 +14,8 @@ public sealed partial class DeletedLearningGoalRetention(
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
-    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(1);
+    // Deletions repeated after a restore look overdue at once, the services need some minutes to confirm.
+    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
@@ -24,14 +25,15 @@ public sealed partial class DeletedLearningGoalRetention(
         var now = time.GetUtcNow().UtcDateTime;
         var (cutoff, overdue) = (now - Retention, now - DeletedLearningGoal.OverdueAfter);
         using var scope = scopes.CreateScope();
-        var goals = scope.ServiceProvider.GetRequiredService<PlanningDbContext>().DeletedLearningGoals
-            .IgnoreQueryFilters([ServiceDbContext.OwnerFilter]);
+        var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+        var goals = db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]);
         if (goals.Count(goal => goal.DeletedAt <= overdue && (goal.ContentConfirmedAt == null || goal.KnowledgeConfirmedAt == null)) is > 0 and var open)
         {
             LogOverdue(open);
         }
 
-        return goals.Where(goal => goal.ContentConfirmedAt < cutoff && goal.KnowledgeConfirmedAt < cutoff).ExecuteDelete();
+        return goals.Where(goal => goal.ContentConfirmedAt < cutoff && goal.KnowledgeConfirmedAt < cutoff).ExecuteDelete()
+            + db.OwnerlessGoalDeletions.Where(goal => goal.DeletedAt < cutoff).ExecuteDelete();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

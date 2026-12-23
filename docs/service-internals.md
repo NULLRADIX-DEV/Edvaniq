@@ -278,6 +278,37 @@ Eine Entity mit `IOwnedByUser` braucht nur ihre Überschrift. Eine ohne `OwnerId
 
 Nicht im Export sind Passwort-Hash, Bestätigungs- und Reset-Links, Ereignisse auf dem Weg zu anderen Services, Logs und Sicherungen.
 
+## Löschungen nachholen
+
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Spielst du sie ein, ist alles wieder da, was Nutzer danach gelöscht haben. Deshalb merkt sich jeder Service, was er gelöscht hat, und kann diese Liste herausgeben und später noch einmal anwenden:
+
+```bash
+dotnet Edvaniq.Services.Knowledge.Api.dll deletions export > knowledge.jsonl
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat --dry-run
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat
+```
+
+Exportiert wird vor dem Restore und aus allen Services, denn nicht jeder merkt sich alles: Content kennt seine gelöschten Dokumente nicht mehr, Knowledge schon. Nach dem Restore bekommt jeder Service dieselbe zusammengefügte Liste. Mit `--dry-run` zeigt er nur, wie viel er löschen würde.
+
+Eine Zeile nennt die Art, einen Schlüssel, den Zeitpunkt und, wenn es sie gibt, die Wahl des Nutzers zu seinen eigenen Karten. Der Schlüssel ist bei einem Konto der Hash, sonst die zufällige ID des Lernziels, Dokuments oder Themas. Wem es gehörte, steht nicht in der Liste, das liest der Service aus den Zeilen, die wieder da sind.
+
+```json
+{"kind":"document","key":"0197a000-0000-7000-8000-000000000001","deletedAt":"2026-12-01T08:00:00Z","choice":true}
+{"kind":"end","count":1}
+```
+
+`repeat` liest zuerst die ganze Liste. Ist eine Zeile kaputt, fehlt die Endzeile eines Exports oder kennt der Service eine Art nicht, endet der Befehl mit 2 und hat nichts gelöscht. Bricht er mittendrin ab, endet er mit 1, und du startest ihn einfach noch einmal. Die Ausgabe enthält nur Anzahlen:
+
+```text
+document: 3 listed, 1 deleted, 1 without a choice
+```
+
+„without a choice“ sind Löschungen, bei denen die Wahl zu eigenen Karten unbekannt ist. Diese Karten bleiben dann stehen.
+
+Die Merker halten 30 Tage, eine ältere Sicherung lässt sich damit nicht mehr bereinigen. Welche Arten ein Service selbst löscht, trägt er mit `AddDeletionReplay` ein. Eine Art, von der bei ihm nichts liegt, nennt er mit `AddDeletionsElsewhere`. Fehlt eine, wird `DeletionKindsTests` rot. Konten sind über `AddUserDeletion` schon dabei.
+
+In Planning kann ein gelöschtes Lernziel jünger sein als die Sicherung. Dann ist dort keine Zeile mehr, die sagt, wem es gehörte. Planning merkt sich in diesem Fall nur die ID, den Zeitpunkt und die Wahl zu den Karten, ebenfalls 30 Tage. Würde ein Nutzer in dieser Zeit genau diese ID als Standard-Lernziel bekommen, trägt Planning die Löschung bei ihm nach und vergibt die nächste.
+
 ## Dokument löschen (Betreiber)
 
 Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein Dokument auch ohne Token des Nutzers löschen, etwa Testdaten, mit einem Befehl im Prozess der Content-Api:
@@ -370,7 +401,7 @@ Schalter und Budget sitzen vor dem `IChatClient` des Content-Workers (`AiGate`),
 
 ## Logzeilen des Workers
 
-Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Innerhalb eines Service ist jede feste Event-ID ab 1000 nur einmal vergeben, ein Architekturtest wird sonst rot (`EventIdTests`). Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
+Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Innerhalb eines Service ist jede feste Event-ID ab 1000 nur einmal vergeben, ein Architekturtest wird sonst rot (`EventIdTests`). Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33961 bis 33966 die Lerntexte, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
 
 Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline`, bei seiner Prüfung `moderation`, mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
 
@@ -407,6 +438,8 @@ Löscht der Nutzer das Dokument, während die KI Fragen erzeugt oder einen Pool 
 Die Runden eines Themas zählen über seinen Pool hinaus weiter. Der erste Pool eines Themas ist Runde 0. Wird er mit seinem Dokument gelöscht und bekommt das Thema später einen neuen, nimmt dieser die nächste freie Nummer und zählt als weitere Generierung, denn die KI läuft dafür noch einmal. Der Worker liest die gebuchten Runden vor den Pools. So wollen zwei gleichzeitige Läufe dieselbe Nummer, und nur einer kann speichern.
 
 Ein Themengerüst bucht mit seiner eigenen ID statt der eines Themas und `Guid.Empty` als Dokument, im selben Speichern wie sein Ergebnis. Anders als ein Pool bucht es auch, wenn die Moderation es beanstandet oder die Antwort unbrauchbar ist: Jede neue Anforderung fragt dann wieder die KI. Nur ein Ausfall bucht nichts. Löscht der Nutzer das Lernziel, während die KI schreibt, geht das Gerüst weg, die Generierung bleibt gebucht.
+
+Ein Lerntext ohne Material (#563) bucht eine Generierung mit seiner eigenen ID, sobald die KI geantwortet hat, auch wenn der Text unbrauchbar ist oder beanstandet wird. Seine Fragen buchen wie bei jedem Dokument. Lerntexte und ihre Fragen dürfen zusammen nur einen Teil des Tages verbrauchen, Standard 15 (`Content:LessonGenerationsPerDay`), damit für eigenes Material etwas übrig bleibt. Welche Buchung dazu zählt, steht in `ForLesson`. Der Worker beginnt einen Lerntext nur, wenn der Rest des Tages und der Rest dieses Anteils für Text und Fragen reichen. Was schon geschriebene Texte für ihre Fragen noch brauchen, zieht er vorher ab. Reicht es nicht, wartet der Text bis zur Rücksetzung und scheitert nicht.
 
 Ein Dokument kann bis zu 30 Themen haben, mehr als ein ganzer Tag erlaubt. Damit es nicht für immer scheitert, darf ein Dokument mit mehr Themen als dem Tageskontingent an einem Tag starten, an dem noch nichts verbraucht ist. Es bucht dann alle seine Themen, und der Tag ist aufgebraucht. `generationsLeftToday` zeigt dann 0, nie weniger.
 

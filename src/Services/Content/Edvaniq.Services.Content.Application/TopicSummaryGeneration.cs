@@ -142,7 +142,7 @@ public static partial class TopicSummaryGeneration
     public static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     // Paragraphs stay, each on one line. Code between fences keeps its lines.
-    private static string Clean(string text)
+    internal static string Clean(string text)
     {
         var lines = text.Replace("\r", "", StringComparison.Ordinal).Split('\n');
         var parts = new List<string>();
