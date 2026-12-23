@@ -28,11 +28,17 @@
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && Analyzing:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.Analyzing" Hint="@FeedbackTexts.TopicDirectory.AnalyzingHint" />
             break;
+        case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && HasMaterial:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.NoTopicsYet" Hint="@(FailedMaterial is null ? FeedbackTexts.TopicDirectory.MoreMaterialHint : FeedbackTexts.TopicDirectory.AnalysisFailedHint)" />
+            break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && goalId is not null:
             <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.NoMaterial" Hint="@FeedbackTexts.TopicDirectory.NoMaterialHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.AllHidden" Hint="@FeedbackTexts.TopicDirectory.AllHiddenHint" />
             break;
     }
 </div>
@@ -45,7 +51,10 @@
 @switch (state)
 {
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
-        <StateActions Href="@(goalId is { } id ? Topics.LinkTo(id) : Topics.Path)" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        <StateActions Href="@MaterialHref" LinkText="@(Analyzing || FailedMaterial is not null ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        break;
+    case ViewState.Shown when topics.Count == 0:
+        <StateActions ActionText="@FeedbackTexts.TopicDirectory.ShowHidden" OnAction="OpenHidden" />
         break;
 }
 
@@ -173,7 +182,7 @@
     {
         <section class="directory-hidden">
             <h2>
-                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics"
+                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics" @ref="hiddenToggle"
                         @onclick="() => showHidden = !showHidden">
                     <span class="disclosure-mark" aria-hidden="true"></span>@string.Format(FeedbackTexts.TopicDirectory.Hidden, hidden.Count)
                 </button>
@@ -269,6 +278,7 @@
     private bool editing;
     private ElementReference undoButton;
     private ElementReference retryButton;
+    private ElementReference hiddenToggle;
 
     // The topic a link leads to, null once the page went there.
     private Guid? target;
@@ -279,6 +289,16 @@
 
     private bool Analyzing => documents.Any(document =>
         InGoal(document.LearningGoalId) && document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded);
+
+    private bool HasMaterial => documents.Any(document => InGoal(document.LearningGoalId));
+
+    private DocumentInfo? FailedMaterial => documents
+        .Where(document => InGoal(document.LearningGoalId) && document.Status == DocumentStatus.Failed)
+        .MaxBy(document => document.CreatedAt);
+
+    // The material page shows one goal at a time, the failed text may belong to another than its first.
+    private string MaterialHref =>
+        (goalId ?? (Analyzing ? null : FailedMaterial?.LearningGoalId)) is { } id ? Topics.LinkTo(id) : Topics.Path;
 
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
@@ -389,6 +409,12 @@
             awaited.Clear();
             catchingUp = false;
         }
+    }
+
+    private void OpenHidden()
+    {
+        showHidden = true;
+        focusNext = Focus.Hidden;
     }
 
     // The button has the focus and stays while it runs.
@@ -679,6 +705,9 @@
                 case Focus.AddGoal when goalField is not null:
                     await goalField.FocusAsync();
                     break;
+                case Focus.Hidden when hidden.Count > 0:
+                    await hiddenToggle.FocusAsync();
+                    break;
             }
         }
         catch (JSException)
@@ -705,6 +734,7 @@
         Topic,
         AddName,
         AddGoal,
+        Hidden,
     }
 
     public void Dispose()

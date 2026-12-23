@@ -617,8 +617,6 @@ public static class FeedbackTexts
 
         public const string Empty = "Du hast noch keinen Text eingefügt.";
 
-        public const string EmptyHint = "Füge unten deinen ersten Text ein, dann erscheinen hier deine Themen.";
-
         // #532: the goal the page shows, new material goes there.
         public const string GoalLabel = "Lernziel";
 
@@ -1556,6 +1554,18 @@ public static class FeedbackTexts
         public const string AnalyzingHint = "Sobald dein Material ausgewertet ist, stehen die Themen hier.";
 
         public const string ToMaterial = "Zum Material";
+
+        public const string NoTopicsYet = "Aus deinem Material sind noch keine Themen entstanden.";
+
+        public const string AnalysisFailedHint = "Schau beim Material nach, woran es liegt.";
+
+        public const string MoreMaterialHint = "Füge mehr Material hinzu, dann erkennt Edvaniq daraus Themen.";
+
+        public const string AllHidden = "Alle Themen sind ausgeblendet.";
+
+        public const string AllHiddenHint = "Blende eins wieder ein, wenn du damit lernen willst.";
+
+        public const string ShowHidden = "Ausgeblendete Themen zeigen";
 
         public const string NoMaterial = "Du hast noch kein Material.";
 
