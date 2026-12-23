@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Contracts;
+using Edvaniq.Services.Knowledge.Contracts;
 
 namespace Edvaniq.Services.Knowledge.Application;
 
@@ -13,9 +14,11 @@ public sealed class DocumentDeletedHandler(IDeletedDocuments documents, TopicsCh
     {
         var removed = await documents.RemoveAsync(
             integrationEvent.UserId, integrationEvent.DocumentId, time.GetUtcNow().UtcDateTime, cancellationToken);
-        foreach (var goal in removed.Select(topic => topic.LearningGoalId).Distinct())
+        foreach (var goal in removed.GroupBy(topic => topic.LearningGoalId))
         {
-            await changes.AnnounceAsync(integrationEvent.UserId, goal, cancellationToken);
+            // Nobody asks about the user's own cards yet, so they stay
+            var deleted = goal.Select(topic => new DeletedTopic(topic.Id, DeleteOwnCards: false)).ToList();
+            await changes.AnnounceAsync(integrationEvent.UserId, goal.Key, deleted, cancellationToken);
         }
     }
 }

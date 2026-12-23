@@ -95,6 +95,7 @@ public sealed class TopicsChangedTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(TopicIds(alice).Order(), events[1].TopicIds.Order());
         Assert.Equal(3, events[1].TopicIds.Count);
         Assert.Empty(events[2].TopicIds);
+        Assert.All(events, changed => Assert.Empty(changed.DeletedTopics!));
         Assert.Equal([goal], Query(db => db.Topics.IgnoreQueryFilters().Where(topic => topic.OwnerId == alice).Select(topic => topic.LearningGoalId).Distinct().ToList()));
     }
 

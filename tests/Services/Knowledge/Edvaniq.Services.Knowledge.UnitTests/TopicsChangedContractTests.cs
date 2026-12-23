@@ -20,6 +20,7 @@ public class TopicsChangedContractTests
 
         Assert.Null(changed.Parents);
         Assert.Null(changed.Topics);
+        Assert.Null(changed.DeletedTopics);
         Assert.Equal([new Guid("6f1c2a1e-0000-4000-8000-000000000002")], changed.TopicIds);
     }
 
@@ -48,5 +49,18 @@ public class TopicsChangedContractTests
 
         Assert.Contains("\"topics\":[{\"topicId\":", json, StringComparison.Ordinal);
         Assert.Equal([new TopicFacts(topic, 0, 3)], read.Topics);
+    }
+
+    [Fact]
+    public void DeletedTopics_AreWrittenAndReadBack()
+    {
+        var topic = Guid.NewGuid();
+        var changed = new TopicsChanged("alice", Guid.NewGuid(), DateTime.UnixEpoch, [], [], [], [], [new(topic, DeleteOwnCards: true)]);
+
+        var json = JsonSerializer.Serialize(changed, EventJson.Options);
+        var read = JsonSerializer.Deserialize<TopicsChanged>(json, EventJson.Options)!;
+
+        Assert.Contains($"\"deletedTopics\":[{{\"topicId\":\"{topic}\",\"deleteOwnCards\":true}}]", json, StringComparison.Ordinal);
+        Assert.Equal([new DeletedTopic(topic, true)], read.DeletedTopics);
     }
 }

@@ -7,7 +7,12 @@ namespace Edvaniq.Services.Knowledge.Application;
 // with the change or not at all. Every subtopic comes with its parent (#909).
 public sealed class TopicsChangedEvents(ITopicState state, IEventOutbox outbox, TimeProvider time)
 {
-    public async Task AnnounceAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken)
+    public Task AnnounceAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+        AnnounceAsync(ownerId, learningGoalId, [], cancellationToken);
+
+    // deletedTopics only names topics gone for good, never ones that moved to another goal
+    public async Task AnnounceAsync(
+        string ownerId, Guid learningGoalId, IReadOnlyList<DeletedTopic> deletedTopics, CancellationToken cancellationToken)
     {
         await state.TouchAsync(ownerId, learningGoalId, cancellationToken);
         var topics = await state.TopicsAsync(ownerId, learningGoalId, cancellationToken);
@@ -20,7 +25,14 @@ public sealed class TopicsChangedEvents(ITopicState state, IEventOutbox outbox, 
         var hiddenOnes = topics.Where(topic => topic.Hidden).Select(topic => topic.Id).ToHashSet();
         var hidden = topics.ToLookup(topic => hiddenOnes.Contains(topic.Id) || (topic.ParentId is { } parent && hiddenOnes.Contains(parent)));
         outbox.Add(new TopicsChanged(
-            ownerId, learningGoalId, Now(), [.. hidden[false].Select(topic => topic.Id)], [.. hidden[true].Select(topic => topic.Id)], parents, Facts(topics)));
+            ownerId,
+            learningGoalId,
+            Now(),
+            [.. hidden[false].Select(topic => topic.Id)],
+            [.. hidden[true].Select(topic => topic.Id)],
+            parents,
+            Facts(topics),
+            deletedTopics));
     }
 
     // Every topic, hidden or not, with its place in the material and its sections (#380). The order of the topic list:

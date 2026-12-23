@@ -34,6 +34,7 @@ public sealed class DocumentDeletionTests(ServiceFactory service) : IClassFixtur
         await DeliverAsync(deleted);
         await DeliverAsync(kept);
         var before = Events(alice).Count;
+        var gone = new[] { IdOf(alice, "Photosynthese"), IdOf(alice, "Lichtreaktion") };
 
         await DeliverAsync(new DocumentDeleted(alice, deleted.DocumentId, goal));
 
@@ -46,6 +47,11 @@ public sealed class DocumentDeletionTests(ServiceFactory service) : IClassFixtur
         Assert.Equal(before + 1, changes.Count);
         Assert.Equal(goal, changes[^1].LearningGoalId);
         Assert.Equal(2, changes[^1].TopicIds.Count);
+
+        // #541: only what is gone for good, so not the shared topic. Own cards stay.
+        Assert.Equal(gone.Order(), changes[^1].DeletedTopics!.Select(topic => topic.TopicId).Order());
+        Assert.All(changes[^1].DeletedTopics!, topic => Assert.False(topic.DeleteOwnCards));
+        Assert.All(changes[..^1], changed => Assert.Empty(changed.DeletedTopics!));
 
         // #380: Zellatmung had a section in both documents, now only that of the one kept.
         var zellatmung = IdOf(alice, "Zellatmung");
