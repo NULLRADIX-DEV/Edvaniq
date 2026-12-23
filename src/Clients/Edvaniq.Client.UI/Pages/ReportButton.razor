@@ -63,7 +63,7 @@ else
     private readonly string headingId = $"report-{Guid.NewGuid():N}";
     private bool open;
 
-    // The way pressed while its call runs. The buttons stay enabled, a disabled one would lose the focus.
+    // The way pressed while its call runs. A disabled button would lose the focus.
     private string? sending;
     private CallOutcome<bool>? failure;
     private bool focusHeading;

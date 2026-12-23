@@ -46,7 +46,7 @@ public sealed class QuestionRun
         }
     }
 
-    // Reported ones without an answer leave the run here, as Assessment leaves them out after a reload.
+    // Reported ones without an answer leave the run, after a reload Assessment skips them too
     public void MoveOn()
     {
         var next = NextOpen(Index + 1) is var index && index < Count ? entries[index] : null;

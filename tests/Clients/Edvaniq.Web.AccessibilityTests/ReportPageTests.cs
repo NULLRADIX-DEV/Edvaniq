@@ -2,7 +2,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #475: reporting on a small phone with the keyboard only. The focus never gets lost, each state passes axe-core.
+// #475: reporting on a small phone with the keyboard only, each state passes axe-core
 public sealed class ReportPageTests(WebShell shell)
 {
     private const int SmallestPhone = 320;
