@@ -1063,9 +1063,6 @@ public static class FeedbackTexts
 
         public const string ToTopics = "Weiter zu deinen Themen";
 
-        // Only goals after the first: plan, sessions and texts stay with the first one for now.
-        public const string NotFirst = "Dein Plan richtet sich vorerst nach deinem ersten Lernziel.";
-
         public const string SaveFailed = "Dein Lernziel ließ sich gerade nicht speichern.";
 
         public const string Kept = "Dein Lernziel ist noch nicht gespeichert. Deine Eingaben bleiben hier, bis du dich neu angemeldet hast.";
