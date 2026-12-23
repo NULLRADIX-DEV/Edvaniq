@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Edvaniq.BuildingBlocks.AI;
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Api;
 using Edvaniq.Services.Content.Application;
@@ -431,6 +432,33 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(second, PoolOf(topic.Id).DocumentId);
         Assert.Equal(DocumentStatus.Ready, Stored(second).Status);
         Assert.Equal([0, 1], ChargesOf(topic.Id));
+        var quota = await client.GetFromJsonAsync<JsonElement>("/quota", TestContext.Current.CancellationToken);
+        Assert.Equal(GenerationQuota.DefaultGenerationsPerDay - 2, quota.GetProperty("generationsLeftToday").GetInt32());
+    }
+
+    // #1255: the pool of the first document never heard of the third one's round
+    [Fact]
+    public async Task NewMaterialDeletedMeanwhile_StaysCharged_AndTheNextGetsItsOwnRound()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var (_, _, topic) = await SharedTopicAsync(client);
+        Assert.Equal([0, 1], ChargesOf(topic.Id));
+        var third = await AddMaterialAsync(client, $"# Dunkelreaktion\nOhne Licht baut die Pflanze den Zucker auf.\n\n# Weiter\n{TestTexts.Lesson}", topic);
+        var answer = new BrokenAnswers(failures: int.MaxValue, answer: NewMaterialAnswer("Neu drei"));
+
+        Assert.True(await PoolsOf(new DeletingChatClient(Chat(answer), ContentAi.QuestionsTask, () => DeleteAsync(client, third)))
+            .FinishAsync(third, TestContext.Current.CancellationToken));
+
+        Assert.Equal([0, 1, 2], ChargesOf(topic.Id));
+        Assert.Equal(1, PoolOf(topic.Id).Rounds);
+        Assert.Equal(["Neu eins", "Neu zwei"], TextsOf(topic.Id).Where(text => text.StartsWith("Neu", StringComparison.Ordinal)));
+        Assert.Empty(await GeneratedAsync(third));
+
+        var fourth = await AddMaterialAsync(client, $"# Blatt\nIm Blatt liegen die Zellen mit dem grünen Farbstoff.\n\n# Schluss\n{TestTexts.Lesson}", topic);
+        Assert.True(await Pools(new BrokenAnswers(failures: int.MaxValue, answer: NewMaterialAnswer("Neu vier"))).FinishAsync(fourth, TestContext.Current.CancellationToken));
+
+        Assert.Equal(DocumentStatus.Ready, Stored(fourth).Status);
+        Assert.Equal([0, 1, 2, 3], ChargesOf(topic.Id));
     }
 
     // A topic with its pool from the first document and two new questions on material of the second.
@@ -1464,7 +1492,7 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
             && entry.Message == $"Document {id} was deleted during its analysis, nothing of it was saved");
     }
 
-    // The same while the AI makes the questions: no pool and no ItemsGenerated, the next document gets ready.
+    // #1255: only the topic asked before the deletion is charged, the others aren't asked anymore
     [Fact]
     public async Task DocumentDeletedWhileItsQuestionsAreMade_SendsNoQuestion_AndThePoolsGoOn()
     {
@@ -1483,10 +1511,53 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
 
         Assert.Empty(await GeneratedAsync(id));
         Assert.Empty(PooledTopics(id));
+        Assert.Equal(1, QuestionCalls(id));
+        Assert.Equal(1, ChargesFor(id));
         Assert.NotEmpty(await GeneratedAsync(next));
+        Assert.Equal(PooledTopics(next).Count, ChargesFor(next));
         Assert.Equal("Ready", (await client.GetFromJsonAsync<DocumentDto>($"/documents/{next}", TestContext.Current.CancellationToken))!.Status);
         Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Information
             && entry.Message == $"Document {id} was deleted during its questions, nothing of it was saved");
+    }
+
+    [Fact]
+    public async Task DocumentDeletedWhileTheAiIsDown_IsNotCharged()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        await AnalyzeAsync(id);
+        service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
+        var down = new BrokenAnswers(failures: int.MaxValue, outage: true);
+
+        Assert.True(await PoolsOf(new DeletingChatClient(Chat(down), ContentAi.QuestionsTask, () => DeleteAsync(client, id)))
+            .FinishAsync(id, TestContext.Current.CancellationToken));
+
+        Assert.True(down.Calls > 0);
+        Assert.Equal(0, ChargesFor(id));
+    }
+
+    [Fact]
+    public async Task AccountDeletedWhileItsQuestionsAreMade_LeavesNoCharge()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        using var client = ClientFor(alice);
+        var id = await PasteAsync(client, Text);
+        await AnalyzeAsync(id);
+        service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
+        var asked = false;
+        var deleting = new DeletingChatClient(Chat(), ContentAi.QuestionsTask, async () =>
+        {
+            asked = true;
+            using var scope = service.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<IUserDataRemover>().RemoveAll(alice);
+            await scope.ServiceProvider.GetRequiredService<ContentDbContext>().SaveChangesAsync(TestContext.Current.CancellationToken);
+        });
+
+        Assert.True(await PoolsOf(deleting).FinishAsync(id, TestContext.Current.CancellationToken));
+
+        Assert.True(asked);
+        Assert.Equal(0, Query(db => db.GenerationCharges.IgnoreQueryFilters().Count(charge => charge.OwnerId == alice)));
+        Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.OwnerId == alice)));
     }
 
     // The splitter's save: sections of a document deleted meanwhile fail on their key, and nothing stays.
@@ -1782,6 +1853,16 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         pools.OutageDelays = delays ?? [];
         return pools;
     }
+
+    private QuestionPools PoolsOf(IChatClient chat)
+    {
+        var pools = ActivatorUtilities.CreateInstance<QuestionPools>(service.Services, chat, LoggerOf<QuestionPools>());
+        pools.OutageDelays = [];
+        return pools;
+    }
+
+    private int ChargesFor(Guid documentId) =>
+        Query(db => db.GenerationCharges.IgnoreQueryFilters().Count(charge => charge.DocumentId == documentId));
 
     private T Query<T>(Func<ContentDbContext, T> read)
     {
