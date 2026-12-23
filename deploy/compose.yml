@@ -288,6 +288,7 @@ services:
     environment:
       <<: *messaging-environment
       services__knowledge-api__http__0: http://knowledge-api:8080
+      services__assessment-api__http__0: http://assessment-api:8080
   flashcards-migrate:
     <<: *flashcards
     image: ghcr.io/nullradix-dev/edvaniq/flashcards-api:sha-${APP_COMMIT:?}

@@ -23,6 +23,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // Knowledge, behind the real client.
     public KnowledgeStub Knowledge { get; } = new();
 
+    // Assessment, behind the real client.
+    public AssessmentStub Assessment { get; } = new();
+
     // What the service logs, for the tests that look for a log line.
     public TestLogs Logs { get; } = new();
 
@@ -39,6 +42,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
             .UseSetting("services:knowledge-api:http:0", "http://knowledge-api")
+            .UseSetting("services:assessment-api:http:0", "http://assessment-api")
             .ConfigureTestServices(services =>
             {
                 services.PostConfigure<JwtBearerOptions>(
@@ -53,6 +57,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddInMemoryTransport();
                 services.AddTestResilience();
                 services.AddHttpClient<ITopicSource, KnowledgeTopicSource>().ConfigurePrimaryHttpMessageHandler(() => Knowledge);
+                services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>().ConfigurePrimaryHttpMessageHandler(() => Assessment);
                 services.AddSingleton<ILoggerProvider>(Logs);
             });
 }

@@ -29,6 +29,25 @@ public class CardOriginTests
         Assert.Equal((CardOrigin.Generated, Source), (card.Origin, card.Source));
     }
 
+    // The user's own words never reach the team, not even in the explanation.
+    [Fact]
+    public void ChangedExplanation_MarksTheText_AndKeepsTheHistory()
+    {
+        var question = Guid.NewGuid();
+        var card = Card.CreateMistake("alice", Guid.NewGuid(), question, "Frage", "Antwort", " Darum. ", Source, Now);
+        card.Review(CardRating.Good, Now);
+        var (due, version) = (card.DueOn, card.Version);
+        Assert.Equal((CardOrigin.Mistake, question, "Darum."), (card.Origin, card.QuestionId!.Value, card.Explanation));
+
+        card.ChangeExplanation("Darum. ");
+        Assert.Equal((false, version), (card.TextChanged, card.Version));
+
+        card.ChangeExplanation(" ");
+
+        Assert.Null(card.Explanation);
+        Assert.Equal((true, version + 1, due), (card.TextChanged, card.Version, card.DueOn));
+    }
+
     [Fact]
     public void InvalidCard_IsRefused() =>
         Assert.Throws<ArgumentException>(() => Card.CreateGenerated(Guid.NewGuid(), "alice", Guid.NewGuid(), " ", "Antwort", Source, Now));

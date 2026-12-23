@@ -11,7 +11,7 @@ Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu
 | Content | Datei, Seiten, Abschnitte, KI-Antworten, Karten, Zusammenfassungen und die Fragenpools, die nur darauf beruhen | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
 | Knowledge | Abschnitte, Kernbegriffe und Themen nach der [Regel unten](#themen-und-lernstand) | alle Themen, auch selbst angelegte | alles |
 | Assessment | Fragen des Dokuments mit ihren Versuchen, Quizze weggefallener Themen | alle Fragen, Versuche und Quizze | alles |
-| Flashcards | erzeugte Karten des Dokuments mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
+| Flashcards | erzeugte Karten und Karten aus falschen Antworten zum Dokument mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
 | LearningEngine | Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen | dasselbe für alle Themen des Lernziels | alles |
 
 Zwei Dinge überleben ein Dokument oder Lernziel in Content. Die verbrauchten Seiten und Generierungen bleiben bis zur Kontolöschung, sonst setzte Löschen und neu Hochladen das Tageslimit zurück. Die KI-Kosten gehen wie immer nach 14 Tagen in Tagessummen ohne Nutzer und Dokument auf. Inhalte stehen in beidem nicht.
@@ -35,7 +35,7 @@ Die Listen in `TopicsChanged` beschreiben einen Stand, `deletedTopics` dagegen e
 
 ## Eigene Karten
 
-Erzeugte Karten gehen mit ihrem Dokument. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
+Erzeugte Karten gehen mit ihrem Dokument, ebenso Karten, die der Nutzer aus einer falschen Antwort gespeichert hat. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
 
 Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben.
 

@@ -9,6 +9,13 @@ internal static class CardEndpoints
     public const string TopicHidden = "Das Thema ist ausgeblendet. Blende es zuerst ein.";
     public const string KnowledgeUnavailable = "Die Themen sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
+    public const string AnswerMissing = "Es fehlt die Antwort, aus der die Karte entstehen soll.";
+    public const string AnswerNotWrong = "Als Karte speichern geht nur bei falsch beantworteten Fragen.";
+    public const string QuestionFlagged = "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.";
+    public const string QuestionTooLong = "Diese Frage ist zu lang für eine Karte.";
+    public const string AssessmentUnavailable = "Die Frage ist gerade nicht erreichbar. Versuch es gleich noch einmal.";
+    public const string ExplanationTooLong = "Die Erklärung ist zu lang. Erlaubt sind höchstens 4000 Zeichen.";
+
     public static IEndpointRouteBuilder MapCardEndpoints(this IEndpointRouteBuilder app)
     {
         // Someone else's card looks like one that doesn't exist.
@@ -22,6 +29,7 @@ internal static class CardEndpoints
             new DueCardsResponse(await cards.CountDueAsync(cancellationToken)));
 
         app.MapPost("/cards", CreateAsync);
+        app.MapPost("/cards/from-answer", CreateFromAnswerAsync);
         app.MapPut("/cards/{id:guid}", EditAsync);
 
         // Both may be repeated, the history stays.
@@ -86,6 +94,45 @@ internal static class CardEndpoints
         };
     }
 
+    private static async Task<IResult> CreateFromAnswerAsync(
+        AnswerToSave request, IAnswerSource answers, ICards cards, CancellationToken cancellationToken)
+    {
+        if (request.AnswerId is not { } answerId || answerId == Guid.Empty)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["answerId"] = [AnswerMissing] });
+        }
+
+        WrongAnswer answer;
+        try
+        {
+            answer = await answers.FindAsync(answerId, cancellationToken);
+        }
+        catch (AnswerSourceUnavailableException)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: AssessmentUnavailable);
+        }
+
+        if (answer.Question is not { } question)
+        {
+            return answer.Refusal switch
+            {
+                AnswerRefusal.NotWrong => Conflict("notWrong", AnswerNotWrong),
+                AnswerRefusal.Flagged => Conflict("flagged", QuestionFlagged),
+                _ => Results.NotFound(),
+            };
+        }
+
+        var saved = await cards.SaveMistakeAsync(question, cancellationToken);
+        return saved.Outcome switch
+        {
+            MistakeOutcome.Saved => Results.Created($"/cards/{saved.Card!.Id}", new SavedCardResponse(CardResponse.From(saved.Card), false)),
+            MistakeOutcome.AlreadySaved => Results.Ok(new SavedCardResponse(CardResponse.From(saved.Card!), true)),
+            MistakeOutcome.Flagged => Conflict("flagged", QuestionFlagged),
+            MistakeOutcome.TooLong => Conflict("tooLong", QuestionTooLong),
+            _ => Results.NotFound(),
+        };
+    }
+
     private static async Task<IResult> EditAsync(
         Guid id, ChangedCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
     {
@@ -93,6 +140,11 @@ internal static class CardEndpoints
         if (request.TopicId == Guid.Empty)
         {
             errors["topicId"] = [TopicMissing];
+        }
+
+        if (request.Explanation?.Trim().Length > Card.ExplanationMaxLength)
+        {
+            errors["explanation"] = [ExplanationTooLong];
         }
 
         if (CardText.Parse(request.Front, request.Back, bothDirections: false, errors) is not { } text)
@@ -124,7 +176,7 @@ internal static class CardEndpoints
             }
         }
 
-        var edited = await cards.EditAsync(id, text, topic, cancellationToken);
+        var edited = await cards.EditAsync(id, text, request.Explanation, topic, cancellationToken);
         return edited switch
         {
             { Card: { } changed } => Results.Ok(CardResponse.From(changed)),
@@ -142,10 +194,12 @@ internal static class CardEndpoints
     private static IResult Unavailable() =>
         Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: KnowledgeUnavailable);
 
-    private static IResult Hidden() => Results.Problem(
+    private static IResult Hidden() => Conflict("topicHidden", TopicHidden);
+
+    private static IResult Conflict(string code, string detail) => Results.Problem(
         statusCode: StatusCodes.Status409Conflict,
-        detail: TopicHidden,
-        extensions: new Dictionary<string, object?> { ["code"] = "topicHidden" });
+        detail: detail,
+        extensions: new Dictionary<string, object?> { ["code"] = code });
 
     // The code tells it apart from a missing card.
     private static IResult TopicNotFound() => Results.Problem(
@@ -155,7 +209,13 @@ internal static class CardEndpoints
 
 internal sealed record NewCard(Guid? TopicId, string? Front, string? Back, bool BothDirections = false);
 
-internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null);
+// AnswerId is the attempt in Assessment, the answerId of its learning record.
+internal sealed record AnswerToSave(Guid? AnswerId);
+
+internal sealed record SavedCardResponse(CardResponse Card, bool AlreadySaved);
+
+// Without an explanation the old one stays, an empty one removes it.
+internal sealed record ChangedCard(string? Front, string? Back, Guid? TopicId = null, string? Explanation = null);
 
 internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics);
 
@@ -163,11 +223,11 @@ internal sealed record NewCardsResponse(IReadOnlyList<CardResponse> Cards);
 
 internal sealed record CardResponse(
     Guid Id, Guid TopicId, string Front, string Back, Guid? PairId, DateOnly? DueOn, int NextReviewNumber, bool Suspended,
-    CardSourceResponse? Source)
+    string? Explanation, CardSourceResponse? Source)
 {
     public static CardResponse From(Card card) =>
         new(card.Id, card.TopicId, card.Front, card.Back, card.PairId, card.DueOn, card.NextReviewNumber, card.Suspended,
-            CardSourceResponse.Of(card));
+            card.Explanation, CardSourceResponse.Of(card));
 }
 
 // The same fields as the source of a question, null for a card the user wrote.

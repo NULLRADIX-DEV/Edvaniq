@@ -60,6 +60,19 @@ internal static class AttemptEndpoints
             };
         });
 
+        // Asked by Flashcards with the user's token (#450).
+        attempts.MapPost("/{id:guid}/card", async (Guid id, QuestionCards cards, CancellationToken cancellationToken) =>
+        {
+            var content = await cards.SaveAsync(id, cancellationToken);
+            return content.Outcome switch
+            {
+                CardContentOutcome.Saved => Results.Ok(CardContentResponse.From(content.Question!, content.TopicId)),
+                CardContentOutcome.NotWrong => Conflict("notWrong", "Als Karte speichern geht nur bei falsch beantworteten Fragen."),
+                CardContentOutcome.Flagged => Conflict("flagged", "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern."),
+                _ => Results.NotFound(),
+            };
+        });
+
         // Two or three questions for a new topic. With a session every call brings the same ones (#1164).
         app.MapPost("/check-questions", async (CheckRequest request, Quiz quiz, CancellationToken cancellationToken) =>
         {
@@ -89,6 +102,11 @@ internal static class AttemptEndpoints
 
     private static IResult Invalid(string field, string error) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [error] });
+
+    private static IResult Conflict(string code, string detail) => Results.Problem(
+        statusCode: StatusCodes.Status409Conflict,
+        detail: detail,
+        extensions: new Dictionary<string, object?> { ["code"] = code });
 
     internal static string Name(QuestionType type) => JsonNamingPolicy.CamelCase.ConvertName(type.ToString());
 }
@@ -121,6 +139,19 @@ internal sealed record AskedResponse(
 internal sealed record QuestionSource(Guid DocumentId, Guid SectionId, string Model, string PromptVersion)
 {
     public static QuestionSource Of(Question question) => new(question.DocumentId, question.SectionId, question.ModelId, question.PromptVersion);
+}
+
+// Answers are the texts of all right options.
+internal sealed record CardContentResponse(
+    Guid QuestionId, Guid TopicId, string Text, IReadOnlyList<string> Answers, string Explanation, QuestionSource Source)
+{
+    public static CardContentResponse From(Question question, Guid topicId) => new(
+        question.Id,
+        topicId,
+        question.Text,
+        [.. question.RightOptions.Select(option => question.Options[option])],
+        question.Explanation,
+        QuestionSource.Of(question));
 }
 
 // Status is ready with questions, notReady or notStarted without.

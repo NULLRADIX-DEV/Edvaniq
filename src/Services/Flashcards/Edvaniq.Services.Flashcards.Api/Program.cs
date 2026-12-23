@@ -27,6 +27,21 @@ builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => cli
         options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
     });
 
+// Assessment gives the question for a mistake card. A repeated POST only finds its own mark.
+#pragma warning disable EXTEXP0001
+builder.Services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>(client => client.BaseAddress = AssessmentAnswerSource.Address)
+    .AddHttpMessageHandler<ForwardUserToken>()
+    .RemoveAllResilienceHandlers()
+#pragma warning restore EXTEXP0001
+    .AddStandardResilienceHandler(options =>
+    {
+        options.TotalRequestTimeout.Timeout = AssessmentAnswerSource.TotalTimeout;
+        options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(1);
+        options.Retry.MaxRetryAttempts = 2;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(100);
+        options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
+    });
+
 if (ReportCommand.Matches(args))
 {
     ReportCommand.Register(builder.Services);
