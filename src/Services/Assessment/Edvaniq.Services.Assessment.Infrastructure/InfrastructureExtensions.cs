@@ -34,6 +34,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<QuestionCards>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
+        builder.Services.AddSingleton<ReportDecisionRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportDecisionRetention>());
 
         // Attempts and block quizzes go after AttemptRetention:Days (#962).
         builder.Services.AddOptions<AttemptRetentionOptions>()
