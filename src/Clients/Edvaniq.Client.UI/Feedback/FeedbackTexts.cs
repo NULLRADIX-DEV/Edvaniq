@@ -149,6 +149,65 @@ public static class FeedbackTexts
         }
     }
 
+    // #435: what the user can do with an open card
+    public static class CardEditing
+    {
+        public const string Edit = "Bearbeiten";
+
+        public const string EditCard = "Karte bearbeiten";
+
+        public const string Suspend = "Aussetzen";
+
+        public const string SuspendCard = "Karte aussetzen";
+
+        public const string Resume = "Wieder aufnehmen";
+
+        public const string ResumeCard = "Karte wieder aufnehmen";
+
+        public const string Delete = "Löschen";
+
+        public const string DeleteCard = "Karte löschen";
+
+        public const string Front = "Frage";
+
+        public const string Back = "Antwort";
+
+        public const string Explanation = "Erklärung";
+
+        public const string ExplanationHint = "Lässt du das Feld leer, verschwindet die Erklärung.";
+
+        public const string StartsAnew =
+            "Änderst du Frage oder Antwort, beginnt der Lernverlauf dieser Karte neu. Die Erklärung zählt nicht dazu.";
+
+        public const string PairStays = "Die Gegenrichtung bleibt, wie sie ist.";
+
+        public const string Save = "Speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Saved = "Die Karte ist gespeichert.";
+
+        public const string NotSaved = "Die Karte wurde nicht gespeichert.";
+
+        public const string SuspendedNow = "Die Karte ist ausgesetzt. Sie kommt erst wieder dran, wenn du sie wieder aufnimmst.";
+
+        public const string ResumedNow = "Die Karte ist wieder dabei.";
+
+        public const string NotChanged = "Das hat nicht geklappt.";
+
+        public const string AskDelete = "Diese Karte löschen?";
+
+        public const string DeleteConsequence = "Ihr Lernverlauf geht mit. Das lässt sich nicht rückgängig machen.";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Deleted = "Karte gelöscht.";
+
+        public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
+    }
+
     // #1218: the user's own cards whose topic was deleted
     public static class LooseCards
     {
