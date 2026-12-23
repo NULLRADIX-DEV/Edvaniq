@@ -561,7 +561,9 @@ Eine Frage steht darin, wenn ihre letzte Antwort falsch war. „Lösung anzeigen
 
 Gefragt werden nur Fragen, die Assessment überhaupt ausgeben darf: eigene Fragen eines bekannten Themas, das der Nutzer nicht ausgeblendet hat. Diese Regel steht an einer Stelle (`AssessmentDbContext.DeliverableQuestions`), Quiz, Checkfragen und das Quiz der Schwächen nutzen sie ebenso. Gemeldete Fragen gehören nicht dazu. `savedAsCard` sagt, ob der Nutzer aus der Frage schon eine Karte gemacht hat ([Fehlerkarte](spec/object-model.md#eine-fehlerkarte-ist-eine-neue-karte)). Den Zeitpunkt hält die Frage selbst, er geht mit ihr und mit dem Nutzer.
 
-Gemeldete Fragen prüft das Team (#477). Beim Melden kann der Nutzer den Grund mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Das Team sieht den Grund und die Frage mit Optionen, Lösung, Erklärung, Modell und Promptversion, aber weder den Nutzer noch sein Thema oder sein Material. Eine erledigte Meldung ändert für den Nutzer nichts, die Frage bleibt pausiert. Löscht er das Dokument oder sein Konto, geht die Meldung mit der Frage.
+Gemeldete Fragen prüft das Team (#477). Beim Melden kann der Nutzer den Grund mitschicken (`reason`: `wrong` oder `inappropriate`), ein anderer Wert ergibt 400. Das Team sieht den Grund und die Frage mit Optionen, Lösung, Erklärung, Modell und Promptversion, aber weder den Nutzer noch sein Thema oder sein Material. Löscht der Nutzer das Dokument oder sein Konto, geht die Meldung mit der Frage.
+
+Danach entscheidet das Team (#478). Gibt es die Frage frei, wird sie sofort wieder gestellt, taucht in einem angefangenen Quiz an ihrem Platz wieder auf, und im selben Speichern geht `ItemFlagged` mit `releasedAt` hinaus, damit die Antworten wieder zählen ([Meldung und Freigabe](spec/events.md#meldung-und-freigabe)). Der Nutzer kann sie danach erneut melden. Ein zweiter Aufruf von `reports release` schickt dieselbe Freigabe noch einmal, falls LearningEngine sie mit einem älteren Stand verworfen hat. Löscht das Team die Frage, verschwindet sie mit allen Versuchen, und ihre Antworten zählen nie wieder. Hat der Nutzer sie vorher als Karte gespeichert, bleibt die Karte: Sie gehört ihm, und er kann sie selbst löschen oder melden. Jede Entscheidung bleibt als `ReportDecision` stehen: ID der Frage, Entscheidung, Meldegrund und beide Zeitpunkte, ohne Inhalt. Daran erkennt `ItemsGeneratedHandler` auch eine gelöschte Frage und legt sie nicht noch einmal an. Der Eintrag gehört dem Nutzer und geht mit seinem Konto.
 
 In der Oberfläche steht „Melden“ an jeder Frage, vor und nach der Antwort, und an jeder fertigen Zusammenfassung (`ReportButton`, #475). An einer geöffneten Karte steht es nur, wenn das Team ihren Text sehen darf, also weder an eigenen Karten noch an solchen, deren Text der Nutzer geändert hat (`CardInfo.CanReport`). Mit der Karte verschwindet auch ihre Gegenrichtung. Es sind zwei Klicks: Der erste öffnet die Auswahl mit den Gründen, der zweite meldet, auch ohne Grund. Mit einem Klick ginge es nicht gut, denn der Nutzer kann eine Meldung nicht zurücknehmen, und die Services behalten nur den ersten Grund. Danach verschwindet der Inhalt sofort. Eine Frage ohne Antwort fällt auch aus dem laufenden Quiz, so wie Assessment sie nach dem Neuladen weglässt. Eine beantwortete zählt weiter in „x von y richtig“, im Quiz wie im Ergebnis der Session, aber nicht für die Mastery. Sind alle offenen Fragen gemeldet, bleibt das Quiz leer und die Session lässt sich trotzdem abschließen.
 
@@ -613,6 +615,26 @@ In der Endphase, dem letzten Fünftel der Tage vor der Prüfung und mindestens z
 
 Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen und dann die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit, wird aber weiter wiederholt.
 
+## Prioritätsregel
+
+Was an einem Tag zuerst drankommt, legt eine einzige Regel in der Domain von Planning fest (`PriorityRule`). Sie bekommt je Lernziel die Blöcke, die heute infrage kommen, und seinen Anteil am Budget. Daraus wählt sie aus, bis der Tag voll ist. Der Tagesplan nutzt sie noch nicht, das folgt mit #462.
+
+Zuerst kommen die Wiederholungen, dann Lernblöcke zu Schwächen, dann neue Themen in der Reihenfolge des Materials. Die Reihenfolge gilt über alle Lernziele hinweg. Danach folgt eine vierte Stufe, die in der [Abnahme](spec/acceptance.md) (A91) nicht vorkommt: eingeführte Themen, die keine Schwäche sind. Sie füllt den Tag, wenn sonst Minuten übrig blieben, etwa weil alle Themen schon im Aufbau sind.
+
+Ob ein Thema eine Schwäche ist, sagt allein LearningEngine. Unter den Schwächen zählt die Lücke bis zur vollen Mastery mal dem Gewicht der Prüfung, das auch das [Tagesbudget verteilt](#tagesbudget-verteilen). Der größte Wert kommt zuerst, in der vierten Stufe genauso.
+
+| Mastery | Prüfung | Wert |
+|---|---|---|
+| 45 % | morgen | 55 × 8 = 440 |
+| 40 % | in 7 Tagen | 60 × 2 = 120 |
+| 20 % | ohne Termin | 80 × 1 = 80 |
+| 40 % | in 21 Tagen | 60 × 1,333 = 79,98 |
+| 40 % | ohne Termin | 60 × 1 = 60 |
+
+Bei gleichem Wert kommt die nähere Prüfung zuerst, danach entscheiden die ID des Lernziels und der Platz im Material. Dieselben Eingaben ergeben deshalb immer dieselbe Auswahl. Mehrere Lernblöcke zu einem Thema stehen direkt hintereinander.
+
+Kein Lernziel bekommt mehr als seinen Anteil, und zusammen bleibt alles im Tagesbudget. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, aber nie unter 5 Minuten. Eine Wiederholung wird nie gekürzt, sondern ausgelassen. In beiden Fällen prüft die Regel die nächsten Blöcke weiter, denn ein anderes Lernziel kann noch Platz haben. Bei weniger als 5 Minuten Budget bleibt die Auswahl leer. Ab dem Prüfungstag fallen alle Blöcke eines Lernziels weg.
+
 ## Tagesplan über alle Lernziele
 
 Tagesplan und Wochenplan enthalten die Blöcke aller aktiven Lernziele (`GoalsPlanner`, #1188). Für jeden Lerntag teilt Planning das Budget [nach Prüfungsnähe](#tagesbudget-verteilen) auf und plant jedes Lernziel für sich mit seinem Anteil. Ein einzelnes Lernziel bekommt so weiterhin das ganze Budget. Der Plan beginnt mit den Wiederholungen aller Lernziele, dann folgen die Lernblöcke, jeweils mit der nächsten Prüfung zuerst.
@@ -629,7 +651,7 @@ Ist der Plan ganz leer, nennt `emptyReason` den Grund. Treffen mehrere zu, gilt 
 | `examOver` | Der Prüfungstermin ist vorbei. |
 | `noTopics` | Es gibt noch keine Themen. |
 
-Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist.
+Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, sind es weniger als 5 Minuten, bleiben sie frei. Eine Wiederholung wird nie gekürzt. Ein erledigter Block ersetzt genau einen Block seines Themas. Plant der Tag für ein Thema zwei Blöcke, bleibt der zweite offen. Liegen erledigte und begonnene Blöcke allein schon über dem Budget, etwa weil der Nutzer es gesenkt hat, kommt nichts dazu.
 
 Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
 

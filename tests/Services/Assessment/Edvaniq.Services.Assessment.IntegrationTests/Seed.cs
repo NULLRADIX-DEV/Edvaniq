@@ -1,6 +1,9 @@
+using Edvaniq.Services.Assessment.Api;
 using Edvaniq.Services.Assessment.Domain;
 using Edvaniq.Services.Assessment.Infrastructure;
 
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Assessment.IntegrationTests;
@@ -48,5 +51,15 @@ internal static class Seed
         db.Attempts.Add(attempt);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return attempt;
+    }
+
+    // The service as the command builds it: same database, plus what ReportCommand.Register adds.
+    public static async Task<(int ExitCode, string Output, string Error)> RunReportsAsync(this ServiceFactory service, params string[] args)
+    {
+        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(ReportCommand.Register));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await ReportCommand.RunAsync(host.Services, args, output, error);
+        return (exitCode, output.ToString(), error.ToString());
     }
 }
