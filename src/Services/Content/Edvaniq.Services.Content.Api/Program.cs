@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
+builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
 // Planning gives every pasted text the user's default learning goal, asked with the caller's own token. The user waits
@@ -104,6 +105,7 @@ app.UseAuthorization();
 
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
+app.MapDeletedUserStatus();
 app.MapDocumentEndpoints();
 app.MapQuotaEndpoints();
 app.MapSummaryEndpoints();
