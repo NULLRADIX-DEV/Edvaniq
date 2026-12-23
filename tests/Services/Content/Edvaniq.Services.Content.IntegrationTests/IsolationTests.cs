@@ -37,6 +37,8 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
             nameof(SummaryTests.OtherUser_NeitherReadsNorRequestsASummary))
         .Exempt("POST", "/topics/{topicId:guid}/summaries/{length}", "Two parameters.",
             nameof(SummaryTests.OtherUser_NeitherReadsNorRequestsASummary))
+        .Exempt("POST", "/topics/{topicId:guid}/summaries/{length}/flag", "Two parameters.",
+            nameof(SummaryFlagTests.OtherUser_CannotFlagASummary))
         .Exempt("POST", "/outlines", "A goal id in the body, a foreign goal is Planning's.",
             nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo))
         .Exempt("GET", "/outlines/{id:guid}", "Needs a written outline, its own test reads a foreign one.",

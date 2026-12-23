@@ -95,7 +95,21 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
     }
 
     [Fact]
-    public async Task WithoutAReadySummaryOfTheUser_IsNotFound()
+    public async Task OtherUser_CannotFlagASummary()
+    {
+        var alice = NewUser();
+        var (topic, _) = await TopicAsync(alice);
+        await ReadyAsync(alice, topic, "short");
+
+        Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(NewUser(), topic));
+
+        Assert.Null(Stored(topic).FlaggedAt);
+        var (_, body) = await SendAsync(alice, HttpMethod.Get, topic, "short");
+        Assert.Equal("ready", body.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task WithoutAReadySummary_IsNotFound()
     {
         var alice = NewUser();
         var (topic, _) = await TopicAsync(alice);
@@ -103,7 +117,6 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
 
         Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(alice, topic));
         await WriteAsync();
-        Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(NewUser(), topic));
         Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(alice, Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(alice, topic, length: "detailed"));
 
