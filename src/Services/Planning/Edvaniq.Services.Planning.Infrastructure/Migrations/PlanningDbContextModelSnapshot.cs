@@ -383,6 +383,9 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
 
+                    b.Property<long>("ActiveDayMilliseconds")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ActiveMilliseconds")
                         .HasColumnType("bigint");
 
@@ -390,6 +393,9 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<long>("ActiveWeekMilliseconds")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("BlockId")
                         .HasColumnType("char(36)");
