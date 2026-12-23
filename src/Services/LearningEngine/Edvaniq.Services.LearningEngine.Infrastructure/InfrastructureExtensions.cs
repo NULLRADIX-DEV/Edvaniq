@@ -41,6 +41,7 @@ public static class InfrastructureExtensions
         // Outbox, dispatcher and consumers. They only run when a broker is configured (ConnectionStrings:nats).
         builder.Services.AddMessaging<LearningEngineDbContext>(ServiceKey);
         builder.Services.AddIntegrationEventHandler<AnswerRecorded, AnswerRecordedHandler>();
+        builder.Services.AddIntegrationEventHandler<Flashcards.Contracts.CardReviewed, CardReviewedHandler>();
         builder.Services.AddIntegrationEventHandler<Assessment.Contracts.ItemFlagged, QuestionFlaggedHandler>();
         builder.Services.AddIntegrationEventHandler<Flashcards.Contracts.ItemFlagged, CardFlaggedHandler>();
         builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();

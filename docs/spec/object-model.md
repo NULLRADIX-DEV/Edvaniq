@@ -145,7 +145,7 @@ LearningEngine besitzt, was aus den Antworten über den Lernstand folgt. Es send
 
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
-| [Lern-Nachweis](glossary.md#lern-nachweis) (`LearningRecord`) | `answerId`, denn jede Antwort hinterlässt genau einen Nachweis | Kein anderer Service liest ihn. Er entsteht aus `AnswerRecorded` und `CardReviewed` und trägt dazu `userId`, `topicId`, `itemId` und `sessionId`. |
+| [Lern-Nachweis](glossary.md#lern-nachweis) (`LearningRecord`) | `answerId`, denn jede Antwort hinterlässt genau einen Nachweis | Kein anderer Service liest ihn. Er entsteht aus `AnswerRecorded` und `CardReviewed` und trägt dazu `userId`, `topicId`, `itemId` und `sessionId`, bei einer Karte auch ihre Bewertung. |
 | Gemeldetes [Item](glossary.md#item) (`FlaggedItem`) | `userId` und `itemId` | Kein anderer Service liest es. Es entsteht aus `ItemFlagged` und sagt nur, dass die Antworten auf das Item nicht zählen. Die Meldung selbst gehört Assessment oder Flashcards. |
 | [Mastery](glossary.md#mastery) (`Mastery`) | `userId` und `topicId` | Planning und Client fragen sie ab (Abfrage). Sie lässt sich aus den Lern-Nachweisen innerhalb ihrer Aufbewahrungsfrist neu berechnen. |
 | [Themenzustand](glossary.md#themenzustand) (`TopicState`) | `userId` und `topicId` | Planning und Client fragen ihn ab und rechnen ihn nicht selbst (Abfrage). |

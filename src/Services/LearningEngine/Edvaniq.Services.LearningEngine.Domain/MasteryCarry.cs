@@ -25,9 +25,13 @@ public sealed class MasteryCarry : IOwnedByUser
     // UTC, the time of the last counted record that went.
     public DateTime? At { get; private set; }
 
+    // Questions only, null while just cards went
     public bool? LastCorrect { get; private set; }
 
     public bool? PreviousCorrect { get; private set; }
+
+    // Null in carries from before #444
+    public bool? EarlierCorrect { get; private set; }
 
     public Guid LastAnswerId { get; private set; }
 
@@ -39,12 +43,12 @@ public sealed class MasteryCarry : IOwnedByUser
     // as they wouldn't if they were still there.
     public MasteryFold? FoldFor(TopicIntroduction? introduction)
     {
-        if (Value is not { } value || At is not { } at || LastCorrect is not { } lastCorrect)
+        if (Value is not { } value || At is not { } at)
         {
             return null;
         }
 
-        return introduction is not null && introduction.CountsFrom > at ? null : new MasteryFold(value, at, lastCorrect, PreviousCorrect);
+        return introduction is not null && introduction.CountsFrom > at ? null : new MasteryFold(value, at, LastCorrect, PreviousCorrect, EarlierCorrect);
     }
 
     // Records must be older than any that stays, uncounted ones still give the last answer
@@ -63,12 +67,11 @@ public sealed class MasteryCarry : IOwnedByUser
         }
 
         var result = carry ?? new MasteryCarry(ownerId, topicId);
-        var kept = TopicStates.Kept(records, excludedItemIds);
-        var counted = introduction is null ? kept : [.. kept.Where(introduction.Counts)];
+        var (_, counted) = TopicStates.Counted(TopicStates.Kept(records, excludedItemIds), introduction, carry);
         if (Mastery.Fold(counted, Mastery.Start, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
         {
-            (result.Value, result.At, result.LastCorrect, result.PreviousCorrect) =
-                (fold.Value, DateTime.SpecifyKind(fold.At, DateTimeKind.Utc), fold.LastCorrect, fold.PreviousCorrect);
+            (result.Value, result.At, result.LastCorrect, result.PreviousCorrect, result.EarlierCorrect) =
+                (fold.Value, DateTime.SpecifyKind(fold.At, DateTimeKind.Utc), fold.LastCorrect, fold.PreviousCorrect, fold.EarlierCorrect);
         }
 
         result.LastAnswerId = LearningRecord.Latest(records)!.Value;
@@ -86,6 +89,7 @@ public sealed class MasteryCarry : IOwnedByUser
             At = fold is null ? null : DateTime.SpecifyKind(fold.At, DateTimeKind.Utc),
             LastCorrect = fold?.LastCorrect,
             PreviousCorrect = fold?.PreviousCorrect,
+            EarlierCorrect = fold?.EarlierCorrect,
             LastAnswerId = lastAnswerId,
             RuleVersion = ruleVersion,
             Version = 1,

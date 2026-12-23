@@ -178,6 +178,9 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
 
+                    b.Property<int?>("Rating")
+                        .HasColumnType("int");
+
                     b.Property<int>("ResponseTimeMs")
                         .HasColumnType("int");
 
@@ -213,6 +216,9 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
 
                     b.Property<DateTime?>("At")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool?>("EarlierCorrect")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<Guid>("LastAnswerId")
                         .HasColumnType("char(36)");

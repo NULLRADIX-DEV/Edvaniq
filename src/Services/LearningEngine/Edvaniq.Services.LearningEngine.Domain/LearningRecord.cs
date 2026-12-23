@@ -36,6 +36,11 @@ public sealed class LearningRecord : IOwnedByUser
 
     public DateTime AnsweredAt { get; private set; }
 
+    // Only set for cards, a missing difficulty wouldn't tell them from questions
+    public CardRating? Rating { get; private set; }
+
+    public bool IsCard => Rating is not null;
+
     // The answer of the newest record, so a client can tell its answer has arrived. Two at the same time go by the
     // larger id, the same records always give the same one. Without records the carry's, the records that went were all
     // older. Null without either.
@@ -55,7 +60,8 @@ public sealed class LearningRecord : IOwnedByUser
         int responseTimeMs,
         int? confidence,
         Mode source,
-        DateTime answeredAt) =>
+        DateTime answeredAt,
+        CardRating? rating = null) =>
         new()
         {
             AnswerId = answerId,
@@ -69,5 +75,6 @@ public sealed class LearningRecord : IOwnedByUser
             Confidence = confidence,
             Source = source,
             AnsweredAt = DateTime.SpecifyKind(answeredAt, DateTimeKind.Utc),
+            Rating = rating,
         };
 }

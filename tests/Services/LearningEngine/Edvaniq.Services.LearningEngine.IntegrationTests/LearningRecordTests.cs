@@ -40,7 +40,6 @@ public sealed class LearningRecordTests(ServiceFactory service) : IClassFixture<
         Assert.Equal(DateTimeKind.Utc, record.AnsweredAt.Kind);
     }
 
-    // No session, no difficulty (a card) and no confidence: the optional fields stay empty.
     [Fact]
     public async Task Answer_WithoutTheOptionalFields_KeepsThemEmpty()
     {

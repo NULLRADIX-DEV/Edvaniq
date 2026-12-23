@@ -238,7 +238,7 @@ Der Fortschritt eines Nutzers hängt am Thema.
 
 ### Mastery
 
-Ein Wert von 0 bis 100 % je Nutzer und Thema, der sagt, wie gut er das Thema beherrscht. Er entsteht aus den Lern-Nachweisen, bei denen neuere und schwerere Antworten stärker zählen und ohne Wiederholung ein einfacher Zeitverfall wirkt, und lässt sich daraus innerhalb der Aufbewahrungsfrist der Lern-Nachweise neu berechnen.
+Ein Wert von 0 bis 100 % je Nutzer und Thema, der sagt, wie gut er das Thema beherrscht. Er entsteht aus den Lern-Nachweisen, bei denen neuere und schwerere Antworten stärker und Kartenbewertungen schwächer als jede Frage zählen und ohne Wiederholung ein einfacher Zeitverfall wirkt, und lässt sich daraus innerhalb der Aufbewahrungsfrist der Lern-Nachweise neu berechnen.
 
 Im Code: `Mastery`
 
@@ -246,7 +246,7 @@ Nicht: Wissensstand, Wissenswert, Skill-Level
 
 ### Themenzustand
 
-Der Zustand eines Themas für einen Nutzer, immer genau einer von vier: neu, Schwäche, im Aufbau oder sicher. Neu ist ein Thema bis zur Einführung, danach gilt es bei Mastery unter 50 % oder hoher Fehlerquote zuletzt als Schwäche, ab 80 % als sicher und sonst als im Aufbau. Wie schwer eine Schwäche ist, misst ihre Mastery: je niedriger, desto schwerer. Eine Schwäche nur wegen der Fehlerquote ist deshalb leichter als eine mit Mastery unter 50 %.
+Der Zustand eines Themas für einen Nutzer, immer genau einer von vier: neu, Schwäche, im Aufbau oder sicher. Neu ist ein Thema bis zur Einführung, danach gilt es bei Mastery unter 50 % oder hoher Fehlerquote zuletzt als Schwäche, ab 80 % als sicher und sonst als im Aufbau. Die Fehlerquote sieht nur Antworten auf Fragen, weil ein „Nochmal“ dort sonst so viel wöge wie eine falsche Quizantwort. Wie schwer eine Schwäche ist, misst ihre Mastery: je niedriger, desto schwerer. Eine Schwäche nur wegen der Fehlerquote ist deshalb leichter als eine mit Mastery unter 50 %.
 
 Im Code: `TopicState`
 
@@ -254,7 +254,7 @@ Nicht: offen (für neu), gemeistert, Stärke (für sicher)
 
 ### eingeführt
 
-Ein Thema ist eingeführt, sobald der Nutzer die Lerneinheit „Neues Thema“ dazu abgeschlossen hat. Ab dann wirken Antworten auf die Mastery, das Thema kommt in die Wiederholung, und der Plan behandelt es nicht mehr als neu.
+Ein Thema ist eingeführt, sobald der Nutzer die Lerneinheit „Neues Thema“ dazu abgeschlossen hat. Ab dann wirken Antworten auf die Mastery, das Thema kommt in die Wiederholung, und der Plan behandelt es nicht mehr als neu. Kartenbewertungen allein führen ein Thema nicht ein.
 
 Im Code: `Introduced`
 
