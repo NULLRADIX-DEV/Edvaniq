@@ -169,6 +169,10 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<DateTime?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("FlaggedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Front")
                         .IsRequired()
                         .HasMaxLength(500)

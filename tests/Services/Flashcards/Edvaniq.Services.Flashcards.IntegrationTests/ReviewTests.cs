@@ -135,6 +135,23 @@ public sealed class ReviewTests(ReviewFactory service) : IClassFixture<ReviewFac
     }
 
     [Fact]
+    public async Task FlaggedCard_GivesItsStoredAnswer_ButTakesNoNewOne()
+    {
+        var card = await AddCardAsync(_alice);
+        using var client = ClientFor(_alice);
+        var first = await ReviewedAsync(client, card.Id, 1, "good");
+        using var flagged = await client.PostAsync($"/cards/{card.Id}/flag", null, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, flagged.StatusCode);
+
+        Assert.Equal(first, await ReviewedAsync(client, card.Id, 1, "good"));
+        using var next = await PostAsync(client, card.Id, new { number = 2, rating = "good", responseTimeMs = 0 });
+
+        Assert.Equal(HttpStatusCode.NotFound, next.StatusCode);
+        Assert.Equal(1, ScheduleOf(card.Id).ReviewCount);
+        Assert.Single(SentFor(card.Id));
+    }
+
+    [Fact]
     public async Task ForeignCard_IsNotFound_AndStaysAsItIs()
     {
         var card = await AddCardAsync(_alice);

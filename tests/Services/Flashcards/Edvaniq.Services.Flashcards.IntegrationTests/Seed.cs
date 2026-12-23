@@ -30,12 +30,22 @@ internal static class Seed
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    public static async Task AddKnownTopicAsync(this ServiceFactory service, string owner)
+    public static async Task<IReadOnlyList<Card>> AddPairAsync(this ServiceFactory service, string owner)
+    {
+        var pair = Card.CreateBothDirections(owner, Guid.NewGuid(), "Prisma", "prism", Now);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.Cards.AddRange(pair);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return pair;
+    }
+
+    public static async Task AddKnownTopicAsync(this ServiceFactory service, string owner, Guid? topicId = null)
     {
         var goal = Guid.NewGuid();
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
-        db.KnownTopics.Add(KnownTopic.Create(owner, Guid.NewGuid(), goal, hidden: false, Now));
+        db.KnownTopics.Add(KnownTopic.Create(owner, topicId ?? Guid.NewGuid(), goal, hidden: false, Now));
         db.TopicsSnapshots.Add(TopicsSnapshot.Create(owner, goal, Now));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }

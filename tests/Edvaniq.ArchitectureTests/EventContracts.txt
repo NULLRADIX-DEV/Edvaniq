@@ -77,6 +77,10 @@ Flashcards.CardReviewed.Source: Mode
 Flashcards.CardReviewed.TopicId: Guid
 Flashcards.CardReviewed.UserId: string
 Flashcards.CardReviewed.Version: int
+Flashcards.ItemFlagged.FlaggedAt: DateTime
+Flashcards.ItemFlagged.ItemId: Guid
+Flashcards.ItemFlagged.TopicId: Guid
+Flashcards.ItemFlagged.UserId: string
 Flashcards.Mode.MockExam: = 2
 Flashcards.Mode.Placement: = 1
 Flashcards.Mode.Practice: = 0

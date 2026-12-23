@@ -407,6 +407,10 @@ Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte
 | 404 | Die Karte gibt es nicht, sie gehört jemand anderem, oder sie pausiert und die Nummer ist neu. |
 | 409 mit `code` `reviewExpired` | Die Bewertung ist längst gespeichert, ihr Ergebnis aber schon gelöscht ([Aufbewahrung](service-internals.md#aufbewahrung-der-bewertungen-in-flashcards)). |
 
+## Karten melden
+
+Meldet der Nutzer eine Karte als falsch oder unangemessen (`POST /cards/{id}/flag`), pausiert Flashcards sie sofort. Hat sie eine zweite Richtung, pausiert auch die, weil beide denselben Inhalt zeigen. Je Karte geht im selben Speichern ein `ItemFlagged` hinaus. Eine erneute Meldung ändert nichts und antwortet wieder mit 204, eine fremde oder unbekannte Karte ergibt 404. Danach antwortet `GET /cards/{id}` für die gemeldete Karte mit 404. Trifft sie im selben Moment auf eine Bewertung, gilt die Meldung trotzdem, und die Bewertung zählt nur, wenn sie zuerst gespeichert war.
+
 ## Fragen in Assessment
 
 Assessment übernimmt die Fragen aus `ItemsGenerated` und besitzt sie ab dann (`ItemsGeneratedHandler`). Eine `Question` gehört dem Nutzer aus dem Ereignis und hat als Schlüssel die `itemId`, die Content vergeben hat. Kommt dieselbe Nachricht noch einmal, verwirft sie die Inbox. Kommen dieselben Items unter einer neuen Nachrichten-ID, findet der Handler sie schon in der Tabelle und legt nur fehlende an. Karten überspringt er, die gehören Flashcards. Ein Item, das den Vertrag verletzt, etwa mit einer Lösung außerhalb der Optionen, lässt er mit einer Logzeile weg, die nur die IDs nennt. Die übrigen Fragen des Themas kommen trotzdem an.
