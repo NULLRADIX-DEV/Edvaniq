@@ -1,0 +1,56 @@
+@page "/karten"
+@attribute [Authorize]
+
+<PageTitle>Karten – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.CardList.Heading</h1>
+
+<p>@FeedbackTexts.CardList.Intro</p>
+
+@* Only the browser talks to Flashcards, nobody to ask while prerendering *@
+@if (RendererInfo.IsInteractive)
+{
+    <CardListView Goal="@Goal" Target="@(Guid.TryParse(Topic, out var id) ? id : null)" OnlyFromQuestions="@(Origin == FromQuestions)" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    public const string Path = "karten";
+
+    public const string TopicQuery = "thema";
+
+    public const string OriginQuery = "herkunft";
+
+    public const string FromQuestions = "fragen";
+
+    [SupplyParameterFromQuery(Name = Topics.GoalQuery)]
+    public string? Goal { get; set; }
+
+    [SupplyParameterFromQuery(Name = TopicQuery)]
+    public string? Topic { get; set; }
+
+    [SupplyParameterFromQuery(Name = OriginQuery)]
+    public string? Origin { get; set; }
+
+    // The list with this topic open
+    public static string LinkTo(Guid topicId) => $"{Path}?{TopicQuery}={topicId:D}";
+
+    public static string LinkTo(Guid? goalId, bool onlyFromQuestions)
+    {
+        var query = new List<string>(2);
+        if (goalId is { } goal)
+        {
+            query.Add($"{Topics.GoalQuery}={goal:D}");
+        }
+
+        if (onlyFromQuestions)
+        {
+            query.Add($"{OriginQuery}={FromQuestions}");
+        }
+
+        return query.Count == 0 ? Path : $"{Path}?{string.Join('&', query)}";
+    }
+}

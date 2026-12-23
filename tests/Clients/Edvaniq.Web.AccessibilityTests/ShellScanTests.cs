@@ -99,6 +99,11 @@ public sealed class ShellScanTests(WebShell shell)
             await Assertions.Expect(page.Locator(".week-days")).ToContainTextAsync("Photosynthese");
         }
 
+        if (path == "/karten")
+        {
+            await Assertions.Expect(page.Locator(".card-group")).ToHaveCountAsync(2);
+        }
+
         if (path == "/lernziele")
         {
             await Assertions.Expect(page.Locator(".goal-card")).ToHaveCountAsync(2);

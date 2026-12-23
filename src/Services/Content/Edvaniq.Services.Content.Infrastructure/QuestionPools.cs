@@ -282,9 +282,7 @@ public sealed class QuestionPools(
                     quota.Charge(document, topic.Id, charged.TryGetValue(topic.Id, out var last) ? pool.NextRound(last) : 0);
                 }
 
-                // The cards go out with the questions (#340).
-                db.Cards.AddRange(cards.Select(card => Card.Of(
-                    pool, card.ItemId, card.SectionId, card.ModelId, card.PromptVersion, card.Card!.Front, card.Card.Back, now)));
+                // The cards go out with the questions, only Flashcards keeps them
                 outbox.Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, [.. items, .. cards], topic.Id));
                 continue;
             }

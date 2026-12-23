@@ -8,8 +8,6 @@ using Edvaniq.Services.Assessment.Domain;
 using Edvaniq.Services.Assessment.Infrastructure;
 using Edvaniq.Testing;
 
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -82,52 +80,13 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.DoesNotContain('\u001b', output);
     }
 
-    [Fact]
-    public async Task Done_TakesTheReportOffTheList_AndLeavesTheQuestionPaused()
-    {
-        var alice = NewUser("alice");
-        var (handled, open) = (await AddAsync(alice), await AddAsync(alice));
-        await FlagAsync(alice, handled.Id);
-        await FlagAsync(alice, open.Id);
-
-        var (exitCode, output, error) = await RunAsync("reports", "done", $"{handled.Id}");
-
-        Assert.Equal((ReportCommand.Ok, $"done {handled.Id:D}", ""), (exitCode, output.Trim(), error));
-        var (_, list, _) = await RunAsync("reports", "list");
-        Assert.DoesNotContain($"{handled.Id:D}", list, StringComparison.Ordinal);
-        Assert.Contains($"{open.Id:D}", list, StringComparison.Ordinal);
-        Assert.NotNull(Stored(handled.Id).FlaggedAt);
-
-        // A repeated flag opens nothing again.
-        await FlagAsync(alice, handled.Id);
-        Assert.DoesNotContain($"{handled.Id:D}", (await RunAsync("reports", "list")).Output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Done_WithoutAnOpenReport_IsRefused_AndChangesNothing()
-    {
-        var alice = NewUser("alice");
-        var (unflagged, handled) = (await AddAsync(alice), await AddAsync(alice));
-        await FlagAsync(alice, handled.Id);
-        await RunAsync("reports", "done", $"{handled.Id}");
-        var handledAt = Stored(handled.Id).ReportHandledAt;
-        Assert.NotNull(handledAt);
-
-        foreach (var id in new[] { Guid.NewGuid(), unflagged.Id, handled.Id })
-        {
-            var (exitCode, output, error) = await RunAsync("reports", "done", $"{id}");
-
-            Assert.Equal((ReportCommand.Refused, "", $"no open report {id:D}"), (exitCode, output, error.Trim()));
-        }
-
-        Assert.Null(Stored(unflagged.Id).ReportHandledAt);
-        Assert.Equal(handledAt, Stored(handled.Id).ReportHandledAt);
-    }
-
     [Theory]
     [InlineData("reports")]
-    [InlineData("reports", "done")]
-    [InlineData("reports", "done", "not-a-guid")]
+    [InlineData("reports", "release")]
+    [InlineData("reports", "delete")]
+    [InlineData("reports", "release", "not-a-guid")]
+    [InlineData("reports", "delete", "not-a-guid")]
+    [InlineData("reports", "done", "0a1b2c3d-4e5f-4a6b-9c7d-8e9f0a1b2c3d")]
     [InlineData("reports", "list", "all")]
     public async Task OtherArguments_PrintTheUsage(params string[] args)
     {
@@ -191,15 +150,7 @@ public sealed class ReportCommandTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    // The service as the command builds it: same database, plus what ReportCommand.Register adds.
-    private async Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args)
-    {
-        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(ReportCommand.Register));
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var exitCode = await ReportCommand.RunAsync(host.Services, args, output, error);
-        return (exitCode, output.ToString(), error.ToString());
-    }
+    private Task<(int ExitCode, string Output, string Error)> RunAsync(params string[] args) => service.RunReportsAsync(args);
 
     private List<TestLogEntry> Lines(string eventName) => [.. service.Logs.Entries.Where(entry => entry.EventName == eventName)];
 

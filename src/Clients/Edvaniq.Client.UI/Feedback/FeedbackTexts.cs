@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UI.Feedback;
@@ -43,6 +45,108 @@ public static class FeedbackTexts
         public const string Revealed = "Hier ist die Lösung.";
 
         public const string RevealedHint = "Schau dir die Erklärung in Ruhe an, so bleibt sie hängen.";
+    }
+
+    // Keeping a question as a flashcard, below its solution
+    public static class SaveCard
+    {
+        public const string Button = "Als Karte speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Saved = "Als Karte gespeichert";
+
+        public const string Done = "Die Frage ist jetzt eine Karte. Du findest sie unter „Karten“.";
+
+        public const string AlreadySaved = "Zu dieser Frage hast du schon eine Karte.";
+
+        public const string NotThrough = "Die Karte wurde nicht gespeichert.";
+
+        public const string Flagged = "Du hast diese Frage oder ihre Karte gemeldet. Wir prüfen das noch.";
+
+        public const string TooLong = "Diese Frage ist zu lang für eine Karte.";
+
+        public const string Removed = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
+
+        public const string Refused = "Diese Frage lässt sich nicht als Karte speichern.";
+
+        public const string SignedOut = "Die Karte ist nicht gespeichert, weil deine Anmeldung abgelaufen ist.";
+
+        public static string RefusalOf(CardRefusal? refusal) => refusal switch
+        {
+            CardRefusal.Flagged => Flagged,
+            CardRefusal.TooLong => TooLong,
+            CardRefusal.Removed => Removed,
+            _ => Refused,
+        };
+    }
+
+    // The cards by topic
+    public static class CardList
+    {
+        public const string Heading = "Karten";
+
+        public const string Intro = "Hier stehen deine Karteikarten, nach Themen sortiert.";
+
+        public const string OriginLabel = "Herkunft";
+
+        public const string AllOrigins = "Alle Karten";
+
+        public const string OnlyFromQuestions = "Aus Fragen gespeichert";
+
+        public const string OneCard = "1 Karte";
+
+        public const string Cards = "{0} Karten";
+
+        public const string SuspendedCount = "{0} ausgesetzt";
+
+        public const string Active = "Aktiv";
+
+        public const string Suspended = "Ausgesetzt";
+
+        public const string Own = "Eigene Karte";
+
+        public const string FromQuestion = "Aus einer Frage";
+
+        public const string Changed = "Von dir geändert";
+
+        public const string More = "Weitere Karten laden";
+
+        public const string TopicHidden = "Dieses Thema ist ausgeblendet. Seine Karten pausieren, bis du es wieder einblendest.";
+
+        public const string Link = "Karten ansehen";
+
+        public const string Empty = "Du hast noch keine Karten.";
+
+        public const string EmptyHint =
+            "Karten entstehen aus deinem Material. Eine Frage, die diesmal nicht richtig war, kannst du nach der Antwort als Karte speichern.";
+
+        public const string ToTopics = "Zu den Themen";
+
+        // Cards are there, but their topics are gone
+        public const string NoneInTopics = "Zu deinen Themen gibt es gerade keine Karten.";
+
+        public const string GoalEmpty = "Zu diesem Lernziel gibt es noch keine Karten.";
+
+        public const string GoalEmptyHint = "Füge Material hinzu oder wähl ein anderes Lernziel.";
+
+        public const string AddMaterial = "Material hinzufügen";
+
+        public const string NoneFromQuestions = "Hier gibt es keine Karten, die du aus Fragen gespeichert hast.";
+
+        public const string ShowAll = "Alle Karten anzeigen";
+
+        public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
+
+        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+
+        public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";
+
+        public static string Count(int cards, int suspended)
+        {
+            var count = cards == 1 ? OneCard : string.Format(CultureInfo.InvariantCulture, Cards, cards);
+            return suspended == 0 ? count : $"{count}, {string.Format(CultureInfo.InvariantCulture, SuspendedCount, suspended)}";
+        }
     }
 
     // Label, hint and source at every question and summary (#351).
