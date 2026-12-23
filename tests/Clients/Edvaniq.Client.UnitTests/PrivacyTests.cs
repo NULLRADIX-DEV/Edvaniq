@@ -87,6 +87,25 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("Interne Nachrichten zwischen den Teilen von Edvaniq, in denen auch Teile deiner Daten stehen können, werden spätestens 7 Tage nach dem Versand gelöscht.", text);
     }
 
+    // #482: released word for word
+    [Theory]
+    [InlineData("Wer es zu oft falsch versucht, muss bis zu 15 Minuten warten.")]
+    [InlineData("Wer in kurzer Zeit zu viele Anfragen schickt, wird für eine Weile gesperrt, beim nächsten Mal länger. Die IP-Adresse steht dann in der Regel bis zu fünf Wochen im Protokoll der Sperren.")]
+    [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan und speichert, welche Blöcke du erledigt hast.")]
+    [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast, löscht Edvaniq nach 30 Tagen.")]
+    [InlineData("Bestätigst du deine E-Mail-Adresse nicht, löscht Edvaniq das Konto nach etwa 7 Tagen.")]
+    [InlineData("Damit nichts davon versehentlich wieder entsteht, merkt sich Edvaniq noch etwa 30 Tage, dass es das Konto gab, aber ohne Namen, E-Mail-Adresse und Inhalte.")]
+    [InlineData("Der KI-Dienst ist OpenRouter in den USA, das Modell führt DeepInfra aus, ebenfalls in den USA. Beide bekommen den Text, aber weder deinen Namen noch deine E-Mail-Adresse oder die Datei. Edvaniq verlangt bei jeder Anfrage, dass sie den Text danach nicht aufbewahren und nicht zum Training nutzen. Eine Ausnahme gibt es: Bei Verdacht auf Missbrauchsdarstellungen von Kindern kann OpenRouter eine Anfrage aufbewahren und melden. Über denselben Dienst prüft Edvaniq Material und Ergebnisse auch auf ungeeignete Inhalte.")]
+    [InlineData("Zu jeder KI-Anfrage speichert Edvaniq etwa 14 Tage lang, zu welchem Konto sie gehört, wofür sie war und wie umfangreich, aber nicht den Inhalt. Für die täglichen Grenzen speichert Edvaniq in deinem Konto, wie viel du auswerten und erstellen lässt.")]
+    [InlineData("Verschlüsselte Sicherungskopien liegen bei Backblaze, einem Anbieter aus den USA, in einem Rechenzentrum in der EU. Backblaze kann sie nicht lesen.")]
+    [InlineData("ihre Berichtigung, Löschung, eingeschränkte Verarbeitung oder Herausgabe in einem gängigen Format, und du kannst der Verarbeitung widersprechen (Art. 15 bis 18, 20 und 21 DSGVO).")]
+    public void Notice_SaysWhatIsKept_AndWhoGetsIt(string sentence)
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(sentence, text);
+    }
+
     // The retention of learning records (Q27, #365).
     [Fact]
     public void Notice_NamesTheRetentionOfLearningRecords()
