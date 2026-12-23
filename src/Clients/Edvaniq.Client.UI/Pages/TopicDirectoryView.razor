@@ -67,6 +67,11 @@
         </Notice>
     }
 
+    @if (AssessedGoal is { } assessed && topics.Count > 0)
+    {
+        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
+    }
+
     <section class="directory-add" aria-labelledby="topic-add-heading">
         <h2 id="topic-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h2>
         @if (goals.Count == 0)
@@ -301,6 +306,9 @@
         (goalId ?? (Analyzing ? null : FailedMaterial?.LearningGoalId)) is { } id ? Topics.LinkTo(id) : Topics.Path;
 
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
+
+    // The chosen goal, or the only one.
+    private Guid? AssessedGoal => goalId ?? (goals is [var only] ? only.Id : null);
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
