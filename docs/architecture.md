@@ -433,6 +433,7 @@ In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{i
 - Eine Karte bleibt stehen, bis ihre Bewertung gespeichert ist. Der zweite Versuch schickt dieselbe Nummer und dieselbe Zeit, zählt also nicht doppelt.
 - „Nochmal“ bringt die Karte ans Ende der Runde. Dafür gilt die Stufe aus der Antwort, ein zweiter Tab kann schneller gewesen sein.
 - Solange `remainingDue` nicht 0 ist, sagt die Ansicht nicht „Alles erledigt“, sondern bietet 20 Karten über das Tagesbudget hinaus an.
+- Kommt gar keine Karte, fragt sie `GET /cards/counts`, ob es zu dem Thema überhaupt welche gibt. Gibt es keine, sagt sie das und führt zum Üben, ohne Thema zu den Themen. Lädt die Zahl nicht, bleibt „Alles erledigt“.
 
 Die Mastery kommt aus LearningEngine (`GET /mastery`), beide Abfragen laufen gleichzeitig und mit dem Token des Nutzers. Fällt eine aus, kommt die Liste trotzdem, und das Log hält es fest: ohne Planning mit 30 Minuten, ohne LearningEngine nur nach Termin sortiert und mit `masteryAvailable: false`.
 

@@ -428,6 +428,10 @@ public static class FeedbackTexts
 
         public const string GoOn = "Weiter";
 
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
         public const string AllDone = "Alles erledigt.";
 
         public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";

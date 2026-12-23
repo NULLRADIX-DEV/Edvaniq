@@ -30,7 +30,7 @@
         <CardRun Round="cards!" Documents="documents" Sections="sections" TopicNames="@(TopicId is null ? topicNames : null)" FocusOnShow="focusRound" OnFinished="Finished" />
         <p class="cards-plan">@ToPlan</p>
         break;
-    case View.Done or View.AllDone or View.Enough or View.OnlyNew:
+    case View.Done or View.AllDone or View.NoCards or View.Enough or View.OnlyNew:
         <section class="cards-done" aria-labelledby="cards-done-heading">
             <h2 id="cards-done-heading" tabindex="-1" @ref="doneHeading">@DoneTitle</h2>
             @if (DoneHint is { } hint)
@@ -45,6 +45,14 @@
                 else if (view == View.Enough)
                 {
                     <button type="button" class="button" @onclick="() => LoadAsync(ExtraCards)">@FeedbackTexts.LearnCards.KeepLearning</button>
+                }
+                else if (view == View.NoCards && TopicId is { } empty)
+                {
+                    <a href="themen/@empty.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a>
+                }
+                else if (view == View.NoCards)
+                {
+                    <a href="@Topics.Path">@FeedbackTexts.CardList.ToTopics</a>
                 }
                 @ToPlan
             </div>
@@ -87,6 +95,7 @@
         Round,
         Done,
         AllDone,
+        NoCards,
 
         // More are due than today holds
         Enough,
@@ -103,6 +112,7 @@
     {
         View.Done => learned == 0 ? FeedbackTexts.LearnCards.NoneLeft : FeedbackTexts.LearnCards.RoundDone,
         View.AllDone => FeedbackTexts.LearnCards.AllDone,
+        View.NoCards => TopicId is null ? FeedbackTexts.CardList.Empty : FeedbackTexts.LearnCards.TopicEmpty,
         _ => FeedbackTexts.LearnCards.Enough,
     };
 
@@ -112,6 +122,7 @@
         View.Done when learned == 1 => FeedbackTexts.LearnCards.OneLearned,
         View.Done => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LearnCards.Learned, learned),
         View.AllDone => FeedbackTexts.LearnCards.AllDoneHint,
+        View.NoCards => FeedbackTexts.CardList.EmptyHint,
         View.Enough => FeedbackTexts.LearnCards.EnoughHint,
         _ => FeedbackTexts.LearnCards.OnlyNewHint,
     };
@@ -167,9 +178,11 @@
         asking = true;
         loading = !quiet;
         CallOutcome<TodaysCards> outcome;
+        var none = false;
         try
         {
             outcome = await Cards.ListTodayAsync(topic, most, life.Token);
+            none = outcome.Value is { Cards.Count: 0, RemainingDue: 0 } && await HasNoCardsAsync(topic);
         }
         catch (OperationCanceledException)
         {
@@ -194,16 +207,21 @@
             { Result: CallResult.SignedOut } => View.Nothing,
             { Value: null } => View.Failed,
             { Value.Cards.Count: > 0 } => View.Round,
-            { Value.RemainingDue: 0 } => View.AllDone,
+            { Value.RemainingDue: 0 } => none ? View.NoCards : View.AllDone,
             _ => most is null ? View.Enough : View.OnlyNew,
         };
 
         // A refresh that swaps the view takes the button away that may hold the focus.
         var moves = focus || (quiet && view != from);
         focusRound = moves && view == View.Round;
-        focusDone = moves && view is (View.AllDone or View.Enough or View.OnlyNew);
+        focusDone = moves && view is (View.AllDone or View.NoCards or View.Enough or View.OnlyNew);
         focusPage = focus && view == View.Failed && from != View.Failed;
     }
+
+    // False as well when nobody can tell
+    private async Task<bool> HasNoCardsAsync(Guid? topic) =>
+        await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } counts }
+        && !counts.Any(count => count.Cards > 0 && (topic is null || count.TopicId == topic));
 
     private void Finished(int count)
     {
@@ -214,7 +232,7 @@
 
     private async Task RefreshOnReturnAsync()
     {
-        if (view is View.Failed or View.AllDone or View.Enough or View.OnlyNew)
+        if (view is View.Failed or View.AllDone or View.NoCards or View.Enough or View.OnlyNew)
         {
             await LoadAsync(limit, focus: false, quiet: true);
         }

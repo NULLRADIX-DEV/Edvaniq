@@ -29,6 +29,7 @@ public sealed class LearnCardsPageTests(WebShell shell)
             newCardLimitReached = false,
             masteryAvailable = true,
         }));
+        await AnswerCountsAsync(page, new { topicId = Material.TopicId, cards = 2, suspended = 0, mistakes = 0 });
         await page.RouteAsync("**/api/flashcards/cards/*/reviews", route =>
         {
             sent.Add(route.Request.PostData!);
@@ -98,6 +99,28 @@ public sealed class LearnCardsPageTests(WebShell shell)
     }
 
     [Fact]
+    public async Task TopicWithoutCards_LeadsToPractice()
+    {
+        await using var open = await shell.OpenSignedInAsync($"/themen/{Material.TopicId}/karten/lernen", SmallestPhone, prepare: async browser =>
+        {
+            await Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]);
+            await browser.RouteAsync("**/api/flashcards/cards/today*", route => FulfillAsync(route, new
+            {
+                cards = Array.Empty<object>(),
+                remainingDue = 0,
+                newCardLimitReached = false,
+                masteryAvailable = true,
+            }));
+            await AnswerCountsAsync(browser);
+        });
+
+        await Assertions.Expect(open.Page.Locator("#cards-done-heading")).ToHaveTextAsync("Zu diesem Thema gibt es noch keine Karten.");
+        var practice = open.Page.Locator(".cards-done").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Üben" });
+        await AssertLargeEnoughAsync(practice);
+        await CheckAsync(open.Page, "a topic without cards");
+    }
+
+    [Fact]
     public async Task Start_LeadsToTheCards()
     {
         await using var open = await shell.OpenSignedInAsync("/", SmallestPhone, prepare: async browser =>
@@ -111,6 +134,9 @@ public sealed class LearnCardsPageTests(WebShell shell)
         await Assertions.Expect(open.Page.Locator("h1")).ToHaveTextAsync("Karten lernen");
         await Assertions.Expect(open.Page.Locator(".card-reveal")).ToBeVisibleAsync();
     }
+
+    private static Task AnswerCountsAsync(IPage page, params object[] topics) =>
+        page.RouteAsync("**/api/flashcards/cards/counts", route => FulfillAsync(route, new { topics }));
 
     private static async Task RateAsync(IPage page, string rating)
     {

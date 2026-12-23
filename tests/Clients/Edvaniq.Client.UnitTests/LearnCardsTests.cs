@@ -331,12 +331,52 @@ public sealed class LearnCardsTests : BunitContext
     [Fact]
     public void NothingDue_LeadsToThePlan()
     {
+        cards.Counts(new TopicCardCount(Topic, 1, 1, 0));
         var page = Open();
 
         Assert.Equal("Alles erledigt.", page.Find("#cards-done-heading").TextContent);
         Assert.Contains("Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.", page.Find(".cards-done").TextContent);
         Assert.Empty(page.FindAll(".cards-done button"));
         Assert.Equal(("Zum Tagesplan", ""), (page.Find(".cards-done a").TextContent, page.Find(".cards-done a").GetAttribute("href")));
+    }
+
+    // Nothing was done here, so nothing is praised
+    [Fact]
+    public void WithoutAnyCards_SaysSo_AndLeadsToTheTopics()
+    {
+        var page = Open();
+
+        Assert.Equal("Du hast noch keine Karten.", page.Find("#cards-done-heading").TextContent);
+        Assert.Contains("Karten entstehen aus deinem Material.", page.Find(".cards-done").TextContent);
+        Assert.Equal([("Zu den Themen", "themen"), ("Zum Tagesplan", "")], Ways(page));
+    }
+
+    [Fact]
+    public void TopicWithoutCards_SaysSo_AndLeadsToPractice()
+    {
+        cards.Counts(new TopicCardCount(Guid.NewGuid(), 3, 0, 0));
+        var page = Open(Topic);
+
+        Assert.Equal("Zu diesem Thema gibt es noch keine Karten.", page.Find("#cards-done-heading").TextContent);
+        Assert.Equal([("Üben", $"themen/{Topic:D}/ueben"), ("Zum Tagesplan", "")], Ways(page));
+    }
+
+    [Fact]
+    public void TopicWithNothingDue_IsDone()
+    {
+        cards.Counts(new TopicCardCount(Topic, 3, 0, 0));
+
+        Assert.Equal("Alles erledigt.", Open(Topic).Find("#cards-done-heading").TextContent);
+    }
+
+    [Fact]
+    public void CountFailed_KeepsTheUsualSentence()
+    {
+        cards.Counts(CallOutcome<IReadOnlyList<TopicCardCount>>.Failed(TraceId));
+        var page = Open(Topic);
+
+        Assert.Equal("Alles erledigt.", page.Find("#cards-done-heading").TextContent);
+        Assert.Empty(page.FindAll(".connection-problem"));
     }
 
     // Cards are still due, "all done" would be wrong
@@ -455,6 +495,9 @@ public sealed class LearnCardsTests : BunitContext
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<LearnCards>(parameters => parameters.Add(p => p.TopicId, topic));
     }
+
+    private static IEnumerable<(string, string?)> Ways(IRenderedComponent<LearnCards> page) =>
+        page.FindAll(".cards-done a").Select(link => (link.TextContent, link.GetAttribute("href")));
 
     private static void Rate(IRenderedComponent<LearnCards> page, string rating)
     {
