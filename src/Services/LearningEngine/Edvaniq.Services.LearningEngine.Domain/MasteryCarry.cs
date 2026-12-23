@@ -58,7 +58,8 @@ public sealed class MasteryCarry : IOwnedByUser
         Guid topicId,
         IReadOnlyList<LearningRecord> records,
         TopicIntroduction? introduction,
-        IReadOnlySet<Guid>? excludedItemIds = null)
+        IReadOnlySet<Guid>? excludedItemIds = null,
+        double start = Mastery.Start)
     {
         ArgumentNullException.ThrowIfNull(records);
         if (records.Count == 0)
@@ -68,7 +69,7 @@ public sealed class MasteryCarry : IOwnedByUser
 
         var result = carry ?? new MasteryCarry(ownerId, topicId);
         var (_, counted) = TopicStates.Counted(TopicStates.Kept(records, excludedItemIds), introduction, carry);
-        if (Mastery.Fold(counted, Mastery.Start, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
+        if (Mastery.Fold(counted, start, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
         {
             (result.Value, result.At, result.LastCorrect, result.PreviousCorrect, result.EarlierCorrect) =
                 (fold.Value, DateTime.SpecifyKind(fold.At, DateTimeKind.Utc), fold.LastCorrect, fold.PreviousCorrect, fold.EarlierCorrect);
