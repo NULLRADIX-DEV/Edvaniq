@@ -241,6 +241,8 @@ Der Remover geht jede Entity mit `IOwnedByUser` im Modell durch und markiert all
 
 Gespeichert wird wie bei jedem Handler vom Consumer, zusammen mit dem Inbox-Eintrag. Ob ein Service die Daten entfernt hat, zeigen dieser Eintrag für `<name>-UserDeletedHandler` und die Logzeile „Consumer <name>-UserDeletedHandler has handled message <MessageId>“. Die Zeile trägt die `TraceId` der Anfrage, die den Nutzer gelöscht hat, aber nicht seine `UserId`. Mit dieser Kennung findet man die Bestätigung jedes Service ([Ereignis empfangen](#ereignis-empfangen)).
 
+Identity fragt außerdem jeden Service, bis alle fertig sind ([Bestätigung](decisions/deletion.md#bestätigung)). Die Antwort gibt `MapDeletedUserStatus` aus `BuildingBlocks.Web`, die Vorlage bringt den Aufruf mit. Nur Identity darf dort fragen.
+
 ### Späte Ereignisse
 
 Zwischen den Streams der Services gibt es keine Reihenfolge. Ein `TopicsChanged` oder `AnswerRecorded` des Nutzers kann also nach `UserDeleted` ankommen und würde seine Daten wieder anlegen. Deshalb merkt sich jeder Service im selben Speichern wie die Löschung, dass der Nutzer gelöscht ist, in der Tabelle `deleted_users`. Der Consumer schaut dort vor jedem Handler nach: Gehört das Ereignis einem gelöschten Nutzer, bestätigt er es ohne Wirkung, mit Inbox-Eintrag und der Logzeile „Consumer <name> skipped <Ereignis> of a deleted user“.

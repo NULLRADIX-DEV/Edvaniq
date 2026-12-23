@@ -15,4 +15,9 @@ internal sealed class DeletedUsers<TContext>(TContext db) : IDeletedUsers
         var hash = DeletedUser.HashOf(userId);
         return db.Set<DeletedUser>().AsNoTracking().Any(user => user.Hash == hash);
     }
+
+    public DeletedUserState? Find(string hash) =>
+        db.Set<DeletedUser>().AsNoTracking().FirstOrDefault(user => user.Hash == hash) is { } user
+            ? new DeletedUserState(user.DeletedAt, user.Swept)
+            : null;
 }

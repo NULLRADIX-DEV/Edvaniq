@@ -74,21 +74,30 @@ Ein Ereignis kann ankommen, nachdem die Daten dazu schon gelöscht sind, etwa ei
 | Merker | Wo | Was drinsteht | Wie lange |
 |---|---|---|---|
 | gelöschter Nutzer (`DeletedUser`) | jeder Service mit Messaging | Hash der Nutzer-ID, Zeitpunkt | 30 Tage |
+| Vorgang einer Kontolöschung (`DeletionOperation`) | Identity | Nutzer-ID bis zur letzten Bestätigung, Hash, Zeitpunkte, Stand je Service | bis 30 Tage nach der letzten Bestätigung |
 | gelöschtes Dokument (`DeletedDocument`) | Knowledge, Assessment, Flashcards | Dokument-ID, Nutzer-ID, Zeitpunkt | bis zur Kontolöschung |
 | gelöschtes Lernziel | Planning, Content, Knowledge | Lernziel-ID, Nutzer-ID, Zeitpunkt, die Wahl zu eigenen Karten, bei Planning dazu der Stand der Bestätigungen | 30 Tage, bei Planning mindestens bis zur letzten Bestätigung |
 | gelöschtes Thema | LearningEngine, Flashcards | Themen-ID, Nutzer-ID, Zeitpunkt | 30 Tage |
 
-Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto. Übrig bleibt dann nur der Hash in `DeletedUser`, bis auch er abläuft.
+Der Broker hält eine Nachricht höchstens 7 Tage (`StreamMaxAge`). 30 Tage liegen mit Abstand darüber und sind auch das Ziel für Sicherungen (Q26). Namen, Texte oder Antworten stehen in keinem Merker. Alle Merker mit Nutzer-ID sind Daten des Nutzers (`IOwnedByUser`) und gehen mit dem Konto, nur der Vorgang in Identity behält sie bis zur letzten Bestätigung. Übrig bleibt dann der Hash in `DeletedUser` und im Vorgang, bis auch er abläuft.
 
 ## Bestätigung
 
 Ein Ereignis kennt keine Antwort ([Regeln für Ereignisse](../spec/events.md#regeln-für-ereignisse)). Wer eine Löschung ausgelöst hat, fragt deshalb nach, ob sie erledigt ist. Eine Abfrage lässt sich beliebig oft wiederholen, doppelte Bestätigungen können also keinen Schaden anrichten.
 
-Bei einem Konto führt Identity je Löschung einen Vorgang mit dem Stand jedes Service. Es fragt jeden Service, ob er den Nutzer als gelöscht kennt und schon ein zweites Mal nach Resten gesehen hat. Bleibt eine Bestätigung aus, schickt Identity `UserDeleted` erneut. Bei einem Lernziel fragt Planning genauso Content und Knowledge. Haben nicht alle innerhalb von 24 Stunden bestätigt (Q28), gibt es einen Alarm. Der Vorgang enthält nur IDs, Zeitpunkte und den Stand je Service, und nach der letzten Bestätigung verschwindet auch die Nutzer-ID daraus.
+Bei einem Konto führt Identity je Löschung einen Vorgang mit dem Stand jedes Service. Er entsteht im selben Speichern wie `UserDeleted`. Solange er offen ist, fragt Identity jede Minute die Services, deren Bestätigung fehlt. Bestätigt hat ein Service erst, wenn er den Nutzer als gelöscht kennt und schon ein zweites Mal nach Resten gesehen hat. Keine Antwort oder ein Fehler zählt nie als Bestätigung, und ein Service, der hängt, hält die anderen nicht auf.
+
+Die Abfrage ist `GET /internal/deleted-users/{hash}` mit dem Hash aus `DeletedUser`, sie antwortet mit `deletedAt` und `swept`. Die Nutzer-ID steht so in keiner Adresse und damit in keinem Log. Welche Services Identity fragt, steht in seiner `appsettings.json` unter `Deletion:Services`. Fehlt dort einer, der `UserDeleted` behandelt, wird `DeletionServicesTests` rot.
+
+Eine Bestätigung bleibt, auch wenn der Service den Nutzer nach 30 Tagen wieder vergisst, während der Vorgang wegen eines anderen noch offen ist. Fehlt eine nach einer Stunde, schickt Identity `UserDeleted` erneut, danach alle 6 Stunden. Haben nicht alle innerhalb von 24 Stunden bestätigt (Q28), gibt es einen Alarm. Den Stand zeigt der Befehl [`deletions list`](../tokens.md#stand-der-löschungen).
+
+Mit der letzten Bestätigung verschwindet die Nutzer-ID aus dem Vorgang. Der Hash und die Zeitpunkte bleiben noch 30 Tage, so lange wie eine Sicherung höchstens leben soll. Nach einem Restore lässt sich damit erkennen, welche Konten noch einmal gelöscht werden müssen (#546). Danach löscht Identity den ganzen Vorgang.
+
+Bei einem Lernziel fragt Planning genauso Content und Knowledge, das ist noch nicht umgesetzt.
 
 Für ein einzelnes Dokument und für die Empfänger hinter Content und Knowledge gibt es keinen eigenen Vorgang. Dort reichen Inbox und Log als Nachweis, und ein Consumer, der an einer Nachricht hängen bleibt, macht den Health-Check seines Service rot ([Wenn ein Ereignis dauerhaft scheitert](../service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)).
 
-Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identity ein internes Token, und ein Endpunkt muss mehr als einen Client zulassen können ([Interne Tokens](../tokens.md#interne-tokens)). Heute nimmt `RequireInternalClient` genau einen.
+Für diese Abfragen brauchen außer Content auch Knowledge, Planning und Identity ein internes Token ([Interne Tokens](../tokens.md#interne-tokens)). Identity stellt sich seines selbst aus.
 
 ## Sicherungen
 
@@ -103,7 +112,7 @@ Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Wird sie eing
 | #519 | Der Weg über Planning, Content und Knowledge, Zähler in der ID des Standard-Lernziels. Heute plant Planning nur für das Standard-Lernziel, hier entscheidet sich auch, welches Lernziel nach dem Löschen den Tagesplan bekommt. |
 | #522 | Warnung und Frage zu eigenen Karten beim Lernziel. Im Datenschutzhinweis kommt „oder sein Lernziel“ zum Satz über weggefallene Themen dazu. |
 | #533 | Warnung mit dem Hinweis auf den Lernstand und Frage zu eigenen Karten beim Dokument |
-| #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden, für Konto und Lernziel |
+| #535 | Vorgang mit Stand je Service, Wiederholung und Alarm nach 24 Stunden für ein Konto |
 | #539 | Planning: Lernziel, Blöcke und Sessions, Merker |
 | #540 | Content: Dokumente, Themengerüste und Demo-Eintrag des Lernziels, `deleteOwnCards`, Merker |
 | #541 | Knowledge: Themen des Lernziels, `deletedTopics`, Merker |
@@ -116,5 +125,6 @@ In keinem dieser Issues stehen bisher:
 
 - die Vorschau in Knowledge, welche Themen mit einem Dokument wegfielen, und die Zahl eigener Karten je Thema in Flashcards
 - die Gruppe der Karten ohne Thema mit Pause und Zuordnung, im Service und in der Oberfläche
-- interne Clients für Knowledge, Planning und Identity und Endpunkte für mehrere Clients
+- der Stand der Bestätigungen je Lernziel in Planning, mit Wiederholung und Alarm wie beim Konto
+- interne Clients für Knowledge und Planning
 - das Wiederholen gelöschter Lernziele und Dokumente nach einem Restore, #546 deckt nur Konten ab

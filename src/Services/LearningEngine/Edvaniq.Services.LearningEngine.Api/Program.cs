@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
+builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
 var app = builder.Build();
@@ -29,6 +30,7 @@ app.UseAuthorization();
 
 // Who the token says the caller is. Smoke test for the token check, ignores any user id in the request.
 app.MapGet("/me", (ICurrentUser user) => new { user.Id });
+app.MapDeletedUserStatus();
 
 // Someone else's topic and one this service doesn't know (yet) look the same: 404. A hidden topic still answers: it is
 // asked for by its id, practising it or showing an answer given just before it was hidden must not end in a 404 (#390).
