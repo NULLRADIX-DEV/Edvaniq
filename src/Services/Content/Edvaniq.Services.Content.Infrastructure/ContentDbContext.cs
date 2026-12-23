@@ -50,8 +50,6 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
 
-    public DbSet<Card> Cards => Set<Card>();
-
     public const string DuplicateIndex = "IX_Documents_Material";
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
@@ -206,19 +204,6 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
         outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
-
-        // #340: the cards go with their document.
-        var card = modelBuilder.Entity<Card>();
-        card.Property(item => item.Id).ValueGeneratedNever();
-        card.HasOne<Document>().WithMany().HasForeignKey(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
-        card.Property(item => item.ModelId).HasMaxLength(AiAttempt.ModelMaxLength);
-        card.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
-        card.Property(item => item.Front).HasMaxLength(QuestionGeneration.FrontMaxLength);
-        card.Property(item => item.Back).HasMaxLength(QuestionGeneration.BackMaxLength);
-        card.HasIndex(item => item.TopicId);
-
-        // Two runs of cards resend at once: the later one updates no row and sends nothing.
-        card.Property(item => item.SentAt).IsConcurrencyToken();
 
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();
