@@ -54,6 +54,11 @@ public sealed class Document : IOwnedByUser
     // Learning texts don't count, their outline has its own limit.
     public const int MaxDocumentsPerGoal = 10;
 
+    public const string LessonUnusable = "Die KI hat keinen brauchbaren Lerntext geliefert. Versuch es noch einmal.";
+
+    public const string LessonInappropriate =
+        "Zu diesem Thema gibt es hier keinen Lerntext. Das Thema bleibt, du kannst eigenes Material dazu hinzufügen.";
+
     public const string GoalFull =
         "Dieses Lernziel hat schon 10 Dokumente. Lösche eines, das du nicht mehr brauchst, oder lege ein neues Lernziel an.";
 
@@ -129,6 +134,9 @@ public sealed class Document : IOwnedByUser
 
     // A document from a file that the worker still has to read.
     public bool WaitsForText => Status == DocumentStatus.Uploaded && IsFromFile && TextExtractedAt is null;
+
+    // A learning text the AI still has to write.
+    public bool WaitsForLesson => Status == DocumentStatus.Uploaded && Origin == DocumentOrigin.Synthetic;
 
     public DocumentStatus Status { get; private set; } = DocumentStatus.Uploaded;
 
@@ -384,6 +392,52 @@ public sealed class Document : IOwnedByUser
         return sections;
     }
 
+    // The topics went out with the confirmation, only the questions follow
+    public IReadOnlyList<Section> TakeLesson(IReadOnlyList<LessonSection> sections, IReadOnlyList<string> texts, DateTime writtenAt)
+    {
+        if (!WaitsForLesson)
+        {
+            throw new InvalidOperationException($"Document {Id} is {Status}, it waits for no learning text.");
+        }
+
+        if (sections.Count == 0 || sections.Count != texts.Count)
+        {
+            throw new ArgumentException($"Document {Id} needs {sections.Count} texts and got {texts.Count}.", nameof(texts));
+        }
+
+        var text = new System.Text.StringBuilder();
+        var taken = new List<Section>();
+        foreach (var (section, content) in sections.Zip(texts))
+        {
+            if (taken.Count > 0)
+            {
+                text.Append(PageBreak);
+            }
+
+            var start = text.Length;
+            text.Append("# ").Append(section.Name).Append(PageBreak).Append(content);
+            taken.Add(Section.Announced(section.SectionId, this, taken.Count, new TextSpan(start, text.Length - start)));
+        }
+
+        Text = text.ToString();
+        Status = DocumentStatus.Analyzing;
+        AnalyzedAt = writtenAt;
+        ClearOutages();
+        return taken;
+    }
+
+    // A used up day is no outage, so it counts none
+    public void WaitForQuota(DateTime resetsAt)
+    {
+        if (!WaitsForLesson)
+        {
+            throw new InvalidOperationException($"Document {Id} is {Status}, only a waiting learning text waits for the quota.");
+        }
+
+        ClearOutages();
+        NextAttemptAt = resetsAt;
+    }
+
     // The topics are reported. Knowledge gives them their ids, then the questions follow. Only once per document.
     public void ReportTopics(DateTime analyzedAt)
     {
@@ -401,7 +455,7 @@ public sealed class Document : IOwnedByUser
     // Returns false if it failed.
     public bool Postpone(DateTime now, IReadOnlyList<TimeSpan> delays, TimeSpan? retryAfter)
     {
-        if (Status != DocumentStatus.Analyzing)
+        if (Status != DocumentStatus.Analyzing && !WaitsForLesson)
         {
             throw new InvalidOperationException($"Document {Id} is {Status}, only a document in analysis can wait for the AI.");
         }

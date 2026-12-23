@@ -9,7 +9,13 @@ namespace Edvaniq.Services.Content.Infrastructure;
 
 // The owner filter of ServiceDbContext limits every query to the caller's outlines.
 internal sealed class TopicOutlines(
-    ContentDbContext db, ICurrentUser currentUser, ITestDoubleCaller testDouble, IEventOutbox outbox, TimeProvider time) : ITopicOutlines
+    ContentDbContext db,
+    ICurrentUser currentUser,
+    ITestDoubleCaller testDouble,
+    IEventOutbox outbox,
+    IAiSwitch aiSwitch,
+    IAiBudget budget,
+    TimeProvider time) : ITopicOutlines
 {
     private const int MaxConfirmAttempts = 2;
 
@@ -123,12 +129,34 @@ internal sealed class TopicOutlines(
             ? [new(topic.Name, null, [sections[0].SectionId])]
             : [new(topic.Name, null, []), .. sections.Select(section => new TopicSuggestion(section.Name, 0, [section.SectionId]))];
 
-    private async Task<OutlineView?> ViewAsync(TopicOutline? outline, CancellationToken cancellationToken) =>
-        outline is null ? null
-        : outline.ConfirmedAt is null ? new OutlineView(outline, [])
-        : new OutlineView(outline, await db.Lessons.AsNoTracking()
+    private async Task<OutlineView?> ViewAsync(TopicOutline? outline, CancellationToken cancellationToken)
+    {
+        if (outline is null || outline.ConfirmedAt is null)
+        {
+            return outline is null ? null : new OutlineView(outline, []);
+        }
+
+        var lessons = await db.Lessons.AsNoTracking()
             .Where(lesson => lesson.OutlineId == outline.Id)
-            .Join(db.Documents.AsNoTracking(), lesson => lesson.DocumentId, document => document.Id,
-                (lesson, document) => new LessonState(lesson.Position, document.Id, document.Status, document.FailureCode, document.FailureReason))
-            .ToListAsync(cancellationToken));
+            .Join(db.Documents.AsNoTracking(), lesson => lesson.DocumentId, document => document.Id, (lesson, document) => new
+            {
+                lesson.Position, lesson.StartedAt, document.Id, document.Status, document.FailureCode, document.FailureReason,
+                document.NextAttemptAt, document.AiOutages,
+            })
+            .ToListAsync(cancellationToken);
+
+        // The test double goes on while the real AI stands still
+        var stopped = !outline.UsesTestDouble
+            && lessons.Any(lesson => lesson.Status == DocumentStatus.Uploaded)
+            && (await aiSwitch.IsPausedAsync(cancellationToken) || (await budget.StateAsync(cancellationToken)).Exhausted);
+        var now = time.GetUtcNow().UtcDateTime;
+        return new OutlineView(outline, [.. lessons.Select(lesson =>
+        {
+            var waits = lesson.Status == DocumentStatus.Uploaded;
+            var writing = waits && lesson.StartedAt is not null;
+            return new LessonState(
+                lesson.Position, lesson.Id, lesson.Status, lesson.FailureCode, lesson.FailureReason, writing,
+                waits && !writing ? LessonState.WaitOf(lesson.NextAttemptAt, lesson.AiOutages, stopped, now) : null);
+        })]);
+    }
 }

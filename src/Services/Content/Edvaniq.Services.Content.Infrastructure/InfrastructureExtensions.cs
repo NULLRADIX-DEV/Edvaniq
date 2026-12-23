@@ -98,6 +98,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<QuestionTopUps>();
         builder.Services.AddHostedService<SummaryWriter>();
         builder.Services.AddHostedService<OutlineWriter>();
+        builder.Services.AddHostedService<LessonWriter>();
         AnalysisOptions.AddTo(builder.Services);
         builder.Services.AddHostedService<StuckAnalysisSweep>();
         builder.Services.AddSingleton<AiUsageRollup>();
@@ -134,6 +135,7 @@ public static class InfrastructureExtensions
         services.AddOptions<GenerationQuotaOptions>()
             .BindConfiguration(PageQuotaOptions.Section)
             .Validate(options => options.GenerationsPerDay > 0, "Content:GenerationsPerDay must be above 0.")
+            .Validate(options => options.LessonGenerationsPerDay > 0, "Content:LessonGenerationsPerDay must be above 0.")
             .ValidateOnStart();
         services.AddScoped<IGenerationQuota, GenerationQuotas>();
     }

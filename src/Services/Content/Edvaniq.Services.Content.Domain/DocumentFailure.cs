@@ -103,6 +103,12 @@ public static class DocumentFailures
     // #561: the topics the AI wrote are not fit for learning, they are not kept
     public static readonly DocumentFailure OutlineInappropriate = new(FailureCode.Inappropriate, TopicOutline.TopicsInappropriate);
 
+    // #563: the AI answered, but no learning text held up in the check
+    public static readonly DocumentFailure LessonUnusable = new(FailureCode.Unknown, Document.LessonUnusable);
+
+    // #563: the topic or the text is not fit for learning, nothing of it is kept
+    public static readonly DocumentFailure LessonInappropriate = new(FailureCode.Inappropriate, Document.LessonInappropriate);
+
     public static readonly DocumentFailure Unknown = new(
         FailureCode.Unknown, "Etwas ist schiefgegangen. Starte die Analyse neu, und wenn es wieder scheitert, lade das Material noch einmal hoch.");
 
@@ -112,7 +118,7 @@ public static class DocumentFailures
         FileTextTooLong, TooManyPages, AiBudgetReached, AiUnavailable, AiPaused, RejectedForHarm, RejectedForSex, RejectedForHate,
         RejectedForInsults, AiOutputRejected, SplitFailed, AnalysisFailed,
         QuestionsFailed, TopicsMissing, GoalUnavailable, GoalGone, AnalysisTimedOut, SummaryNoMaterial, SummaryUnusable, SummaryInappropriate,
-        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, Unknown,
+        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, LessonUnusable, LessonInappropriate, Unknown,
     ];
 
     // The daily quotas name numbers and a time, so their texts are built from a template.
