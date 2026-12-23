@@ -70,6 +70,8 @@ public static partial class ModerationCheck
             : [.. codes.Where(Blocked.Contains).Distinct()];
     }
 
+    public static bool IsSafe(string answer) => answer.Trim().StartsWith("safe", StringComparison.OrdinalIgnoreCase);
+
     // The texts in packages of at most maxCharacters, in their order. A text longer than that is a package of its own.
     public static IReadOnlyList<string> Packages(IReadOnlyList<string> texts, int maxCharacters)
     {

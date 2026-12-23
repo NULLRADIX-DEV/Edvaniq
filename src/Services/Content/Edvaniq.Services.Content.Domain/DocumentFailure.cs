@@ -139,6 +139,9 @@ public static class DocumentFailures
             .FirstOrDefault()
         ?? FailureCode.Unknown;
 
+    // The client shows where to find help next to these (#1286)
+    public static bool OffersHelp(string? reason) => reason == RejectedForHarm.Text;
+
     private static DocumentFailure Rejected(string rule) =>
         new(FailureCode.Inappropriate, $"Ein Programm hat dieses Material abgelehnt, weil es darin {rule} erkannt hat. {HumanReview}");
 

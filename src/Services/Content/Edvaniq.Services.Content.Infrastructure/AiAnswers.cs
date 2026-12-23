@@ -28,7 +28,8 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
         IReadOnlyList<ChatMessage> messages,
         Func<string, T?> read,
         StructuredRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, bool>? storable = null)
         where T : class
     {
         // The demo answers from what ships with it, there is nothing to keep or reuse (#411).
@@ -53,7 +54,7 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
             time,
             cancellationToken);
         await usage.RecordAsync(document, purpose, promptVersion, reference, answer.Tries, model, cancellationToken);
-        if (answer.Value is not null && usable is not null)
+        if (answer.Value is not null && usable is not null && storable?.Invoke(usable) != false)
         {
             await StoreAsync(AiAnswer.Of(
                 document, key, purpose, promptVersion, ContentAi.ModelOf(chat, answer.ModelId), usable, time.GetUtcNow().UtcDateTime), cancellationToken);

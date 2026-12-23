@@ -10,6 +10,7 @@ using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
+using Edvaniq.Services.Content.Infrastructure.Migrations;
 using Edvaniq.Services.Content.UnitTests;
 using Edvaniq.Testing;
 
@@ -64,6 +65,8 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Equal(ModerationCheck.FailureOf([code]).Text, reason);
         Assert.Contains(rule, reason, StringComparison.Ordinal);
         Assert.DoesNotContain(code, found.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(code == "S11", found.GetProperty("offersHelp").GetBoolean());
+        Assert.Empty(Query(db => db.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).ToList()));
         Assert.Empty(await ReportedAsync(id));
         Assert.Equal([ModerationCheck.Task], asked);
         Assert.Contains(service.Logs.Entries, entry => entry.EventName == "ModerationFlagged" && entry.Message.EndsWith(code, StringComparison.Ordinal));
@@ -106,6 +109,62 @@ public sealed partial class ModerationTests(ServiceFactory service) : IClassFixt
         Assert.Single(await ReportedAsync(id));
         // The material, the topics, then the check of the topics.
         Assert.Equal([ModerationCheck.Task, ContentAi.TopicsTask, ModerationCheck.Task], asked);
+    }
+
+    // #1277: nothing stored says what the material was flagged for, so a retry asks again
+    [Fact]
+    public async Task FlaggedMaterial_Retried_IsCheckedAgain_AndTheCodeIsNeverStored()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson + $"\n\nNoch ein Absatz {SimulatedModeration.Marker("S11")} am Ende.");
+        await AnalyzeAsync(id);
+        using var retried = await client.PostAsync($"/documents/{id}/retry", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, retried.StatusCode);
+
+        await AnalyzeAsync(id);
+
+        Assert.Equal([ModerationCheck.Task, ModerationCheck.Task], asked);
+        Assert.Equal(DocumentFailures.RejectedForHarm.Text, Stored(id).FailureReason);
+        Assert.Empty(Query(db => db.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).ToList()));
+    }
+
+    [Fact]
+    public async Task Migration_DeletesOnlyFlaggedAnswers()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
+        var document = Stored(id);
+        foreach (var (purpose, text) in new[]
+        {
+            (AiAttempt.Moderation, "\n\nsafe"), (AiAttempt.Moderation, "safe"), (AiAttempt.Moderation, "\n\nunsafe\nS11"),
+            (AiAttempt.Topics, "unsafe"),
+        })
+        {
+            db.AiAnswers.Add(AiAnswer.Of(document, $"{Guid.NewGuid():N}{Guid.NewGuid():N}", purpose, "test-1", "test", text, DateTime.UnixEpoch));
+        }
+
+        await db.SaveChangesAsync(Cancel);
+
+        await db.Database.ExecuteSqlRawAsync(FlaggedAnswers.DeleteFlagged, Cancel);
+
+        var left = Query(context => context.AiAnswers.IgnoreQueryFilters().Where(answer => answer.DocumentId == id).Select(answer => answer.Answer).ToList());
+        Assert.Equal(["\n\nsafe", "safe", "unsafe"], left.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task SafeMaterial_KeepsTheAnswerOfTheCheck()
+    {
+        using var client = ClientFor(NewUser());
+        var id = await PasteAsync(client, Lesson);
+
+        await AnalyzeAsync(id);
+
+        var kept = Query(db => db.AiAnswers.IgnoreQueryFilters()
+            .Where(answer => answer.DocumentId == id && answer.Purpose == AiAttempt.Moderation).Select(answer => answer.Answer).ToList());
+        Assert.NotEmpty(kept);
+        Assert.All(kept, answer => Assert.Equal("safe", answer));
     }
 
     // The local list catches a plain insult before any AI is asked.

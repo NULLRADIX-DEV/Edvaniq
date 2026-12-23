@@ -54,6 +54,15 @@ public sealed class ModerationCheckTests
     public void FailureOf_SeveralCodes_NamesOneRule_WhateverTheirOrder() =>
         Assert.Equal(ModerationCheck.FailureOf(["S1", "S10", "S12"]), ModerationCheck.FailureOf(["S12", "S10", "S1"]));
 
+    [Theory]
+    [InlineData("safe", true)]
+    [InlineData("\n\nsafe", true)]
+    [InlineData("\n Safe \n", true)]
+    [InlineData("unsafe\nS11", false)]
+    [InlineData("unsafe\nS6", false)]
+    public void IsSafe_OnlyWithoutAnyCode(string answer, bool safe) =>
+        Assert.Equal(safe, ModerationCheck.IsSafe(answer));
+
     // Anything else is asked again and never taken as safe.
     [Theory]
     [InlineData("")]
