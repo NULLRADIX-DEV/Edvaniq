@@ -17,8 +17,8 @@ public sealed class HttpWeekPlanTests
     {
         var requests = new List<HttpRequestMessage>();
         var plans = Plans(requests, Answer(HttpStatusCode.OK, $$"""
-            {"learningGoalId":"00000000-0000-0000-0000-000000000000",
-             "days":[{"studyDay":"2026-11-11","blocks":[{"topicId":"{{Learn}}","minutes":20,"kind":"learn","id":"{{Learn}}","done":false}]},
+            {"learningGoals":[{"id":"{{Shortened}}","name":"Bio-Klausur","examDate":"2027-03-01","daysToExam":110}],
+             "days":[{"studyDay":"2026-11-11","blocks":[{"topicId":"{{Learn}}","minutes":20,"kind":"learn","id":"{{Learn}}","done":false,"learningGoalId":"{{Shortened}}"}]},
                      {"studyDay":"2026-11-12","blocks":[]}],
              "emptyReason":null,"masteryAvailable":false,"shortenedTopicIds":["{{Shortened}}"],"questionPoolsAvailable":true,
              "notReadyTopicIds":[]}
@@ -32,7 +32,8 @@ public sealed class HttpWeekPlanTests
         Assert.Equal(CallResult.Ok, outcome.Result);
         var week = outcome.Value!;
         Assert.Equal([new DateOnly(2026, 11, 11), new DateOnly(2026, 11, 12)], week.Days.Select(day => day.StudyDay));
-        Assert.Equal([new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn, Id: Guid.Parse(Learn))], week.Days[0].Blocks);
+        Assert.Equal([new PlanBlock(Guid.Parse(Learn), 20, BlockKind.Learn, Id: Guid.Parse(Learn), LearningGoalId: Guid.Parse(Shortened))], week.Days[0].Blocks);
+        Assert.Equal([new PlanGoal(Guid.Parse(Shortened), "Bio-Klausur", new DateOnly(2027, 3, 1), 110)], week.Goals);
         Assert.Empty(week.Days[1].Blocks);
         Assert.Null(week.Empty);
         Assert.False(week.MasteryAvailable);

@@ -6,13 +6,15 @@ public interface IWeekPlan
     Task<CallOutcome<WeekPlan>> GetAsync(CancellationToken cancellationToken = default);
 }
 
-// Days: 7 without an exam, with one only those before the exam day, at least today. A day without blocks has an empty
-// list. Empty is set only while no day has blocks, the rest as in TodayPlan.
+// Days end with the last one that has blocks. Empty is set only while none has any.
 public sealed record WeekPlan(
     IReadOnlyList<PlanDay> Days,
     PlanEmpty? Empty,
     bool MasteryAvailable,
     IReadOnlyList<Guid> ShortenedTopicIds,
-    IReadOnlyList<Guid> NotReadyTopicIds);
+    IReadOnlyList<Guid> NotReadyTopicIds)
+{
+    public IReadOnlyList<PlanGoal> Goals { get; init; } = [];
+}
 
 public sealed record PlanDay(DateOnly StudyDay, IReadOnlyList<PlanBlock> Blocks);
