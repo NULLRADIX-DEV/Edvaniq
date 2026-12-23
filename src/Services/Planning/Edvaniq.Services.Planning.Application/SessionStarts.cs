@@ -147,14 +147,24 @@ public sealed class SessionStarts(
         var previous = await sessions.LastAbortedAsync(block.Id, cancellationToken);
         var session = Session.Start(
             Guid.CreateVersion7(now), currentUser.Id, block.LearningGoalId, today.Plan.StudyDay, block, now.UtcDateTime, today.IsNew(block.Block.TopicId), previous);
-        session.Attach(previous?.Review?.For(session.Id)
-            ?? await reviews.ComposeAsync(session, ReviewMinutes(today, block), today, cancellationToken));
+        session.Attach(await ReviewAsync(session, block, previous, today, cancellationToken));
         if (await sessions.TryAddAsync(session, cancellationToken))
         {
             return new SessionStart(SessionStartResult.Started, session);
         }
 
         return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
+    }
+
+    // Goes on with the review broken off, unless other blocks used up the time since
+    private async Task<Review> ReviewAsync(
+        Session session, DayBlock block, Session? previous, TodayPlanResult today, CancellationToken cancellationToken)
+    {
+        var minutes = ReviewTime.Left(
+            ReviewMinutes(today, block), await sessions.ReviewedOnAsync(session.StudyDay, session.LearningGoalId, cancellationToken));
+        return previous?.Review is { } kept && (previous.CurrentStep > 0 || minutes > 0)
+            ? kept.For(session.Id)
+            : await reviews.ComposeAsync(session, minutes, today, cancellationToken);
     }
 
     // a learn block takes the minutes of its goal's review while that one is still open

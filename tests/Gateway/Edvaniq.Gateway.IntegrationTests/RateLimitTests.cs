@@ -51,6 +51,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/complete", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/advance", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/activity", "sessions" },
+        { "planning", "POST", $"/planning/sessions/{Guid.Empty}/review", "sessions" },
 
         // The guest ping of the smoke test has no user and is limited at the web host.
         { "planning", "POST", "/planning/ping", "changes" },
