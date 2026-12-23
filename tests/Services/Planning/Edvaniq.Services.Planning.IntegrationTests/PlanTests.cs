@@ -473,6 +473,37 @@ public sealed class PlanTests(ServiceFactory service) : IClassFixture<ServiceFac
         Assert.InRange(after, 1, 20);
     }
 
+    // A91, two users with the same topics, only the first one has time for all of them
+    [Fact]
+    public async Task Day_HasDueReviewThenWeaknessThenNewTopic_UntilTheBudgetIsFull()
+    {
+        var (alice, aliceToken) = NewUser("alice");
+        var (bob, bobToken) = NewUser("bob");
+        async Task<(Guid Weak, Guid Fresh)> PrepareAsync(string user, string token, int minutes)
+        {
+            var (fresh, weak) = (Guid.NewGuid(), Guid.NewGuid());
+            Seed(KnownTopic.Create(user, fresh, LearningGoal.DefaultIdFor(user), hidden: false));
+            Seed(KnownTopic.Create(user, weak, LearningGoal.DefaultIdFor(user), hidden: false));
+            service.LearningEngine.Set(token, fresh, 50, "new");
+            service.LearningEngine.Set(token, weak, 20, "weakness");
+            service.Flashcards.Set(token, weak, 3);
+            await SetBudgetAsync(token, minutes);
+            return (weak, fresh);
+        }
+
+        var alices = await PrepareAsync(alice, aliceToken, 35);
+        var bobs = await PrepareAsync(bob, bobToken, 20);
+
+        var alicePlan = await PlanAsync(aliceToken);
+        var bobPlan = await PlanAsync(bobToken);
+
+        Assert.Equal(
+            [(alices.Weak, 5, "review"), (alices.Weak, 15, "learn"), (alices.Fresh, 15, "learn")],
+            alicePlan.Blocks.Select(block => (block.TopicId, block.Minutes, block.Kind)));
+        Assert.Equal([(bobs.Weak, 5, "review"), (bobs.Weak, 15, "learn")], bobPlan.Blocks.Select(block => (block.TopicId, block.Minutes, block.Kind)));
+        Assert.Equal(bobPlan.Blocks, (await PlanAsync(bobToken)).Blocks);
+    }
+
     private async Task SetBudgetAsync(string token, int minutes)
     {
         using var client = service.CreateClient();

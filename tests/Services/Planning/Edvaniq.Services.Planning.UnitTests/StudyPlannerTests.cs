@@ -331,13 +331,13 @@ public class StudyPlannerTests
 
         string[] expected =
         [
-            "L4:15 L3:15",
-            "R4:5 L2:15 L1:10",
-            "R3:5 L4:15 L3:10",
-            "R2:5 L4:15 L2:10",
-            "R1:5 L3:15 L1:10",
+            "L1:15 L2:15",
+            "R2:5 L4:15 L3:10",
+            "R4:5 L3:15 L4:10",
+            "R3:5 L4:15 L2:10",
+            "R1:5 L3:15 L4:10",
             "R4:5 L4:15 L2:10",
-            "R3:5 L3:15 L4:10",
+            "R3:5 L3:15 L1:5 L4:5",
             "R2:5 L4:15 L2:5 L3:5",
             "R1:5 L4:15 L3:10",
             "R4:5 L2:10 L1:5 L3:5 L4:5",
@@ -729,7 +729,7 @@ public class StudyPlannerTests
             }
         }
 
-        // #370: all topics as weaknesses never shortens anything, so it is the plan without the rule.
+        // #370: weaknesses are never shortened, today they only come in another order (#462)
         var unshortened = StudyPlanner.Plan(AllWeaknesses(topics), budget, today, exam);
         Assert.True(unshortened.Shortened.Count == 0, $"{input}: a weakness was shortened");
         Assert.True(plan.Shortened.All(id => !isWeakness[id]), $"{input}: a weakness was shortened");
@@ -746,7 +746,11 @@ public class StudyPlannerTests
         }
         if (plan.Shortened.Count == 0)
         {
-            Assert.True(Flat(plan).SequenceEqual(Flat(unshortened)), $"{input}: not shortened, but not the plan without the rule");
+            var without = MinutesPerTopic(unshortened, BlockKind.Learn);
+            Assert.True(
+                topics.All(topic => Math.Abs(learnPerTopic.GetValueOrDefault(topic.TopicId) - without.GetValueOrDefault(topic.TopicId)) <= StudyPlanner.Step),
+                $"{input}: not shortened, but not the minutes of the plan without the rule");
+            Assert.True(MinutesPerDay(plan).SequenceEqual(MinutesPerDay(unshortened)), $"{input}: not shortened, but other minutes on a day");
         }
         else
         {
@@ -773,6 +777,12 @@ public class StudyPlannerTests
         random.NextBytes(bytes);
         return new Guid(bytes);
     }
+
+    private static IEnumerable<(DateOnly Day, int Review, int Learn)> MinutesPerDay(StudyPlan plan) =>
+        plan.Days.Select(day => (
+            day.StudyDay,
+            day.Blocks.Where(block => block.Kind == BlockKind.Review).Sum(block => block.Minutes),
+            day.Blocks.Where(block => block.Kind == BlockKind.Learn).Sum(block => block.Minutes)));
 
     private static Dictionary<Guid, int> MinutesPerTopic(StudyPlan plan, BlockKind? kind = null) =>
         plan.Days.SelectMany(day => day.Blocks)
