@@ -45,6 +45,10 @@ public static class InfrastructureExtensions
         return builder;
     }
 
+    // Only for the operator's command.
+    public static IServiceCollection AddTopicAnnouncement(this IServiceCollection services) =>
+        services.AddScoped<ITopicAnnouncement, TopicAnnouncement>();
+
     // Brings the database to the latest migration and returns the exit code.
     public static int RunMigrations(this IHost host) => host.RunMigrations<KnowledgeDbContext>();
 }

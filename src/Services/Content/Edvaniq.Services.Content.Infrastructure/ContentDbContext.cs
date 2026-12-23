@@ -194,7 +194,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
 
-        // #340: the cards wait for Flashcards and go with their document.
+        // #340: the cards go with their document.
         var card = modelBuilder.Entity<Card>();
         card.Property(item => item.Id).ValueGeneratedNever();
         card.HasOne<Document>().WithMany().HasForeignKey(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
@@ -203,6 +203,9 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         card.Property(item => item.Front).HasMaxLength(QuestionGeneration.FrontMaxLength);
         card.Property(item => item.Back).HasMaxLength(QuestionGeneration.BackMaxLength);
         card.HasIndex(item => item.TopicId);
+
+        // Two runs of cards resend at once: the later one updates no row and sends nothing.
+        card.Property(item => item.SentAt).IsConcurrencyToken();
 
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();

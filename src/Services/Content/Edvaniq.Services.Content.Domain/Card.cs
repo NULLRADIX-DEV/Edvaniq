@@ -2,9 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Content.Domain;
 
-// A card Content made with a topic's pool and sent with ItemsGenerated (#340). Flashcards takes the cards over from M4 on,
-// until then nobody reads the event, so Content keeps them to send again once Flashcards is there (#498). Id is the
-// itemId of the event, so a second sending is the same card. It goes with its document and with its user.
+// A card Content made with a topic's pool and sent with ItemsGenerated (#340). Id is the event's itemId.
 public sealed class Card : IOwnedByUser
 {
     private Card(
@@ -45,7 +43,15 @@ public sealed class Card : IOwnedByUser
     // UTC.
     public DateTime CreatedAt { get; private set; }
 
+    // UTC. Null for a card from before Flashcards was there, cards resend sends it once.
+    public DateTime? SentAt { get; private set; }
+
     public static Card Of(
         QuestionPool pool, Guid id, Guid sectionId, string modelId, string promptVersion, string front, string back, DateTime createdAt) =>
-        new(id, pool.OwnerId, pool.DocumentId, pool.TopicId, sectionId, modelId, promptVersion, front, back, createdAt);
+        new(id, pool.OwnerId, pool.DocumentId, pool.TopicId, sectionId, modelId, promptVersion, front, back, createdAt)
+        {
+            SentAt = createdAt,
+        };
+
+    public void MarkSent(DateTime sentAt) => SentAt ??= sentAt;
 }

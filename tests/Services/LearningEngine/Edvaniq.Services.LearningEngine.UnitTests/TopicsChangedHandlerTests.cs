@@ -72,6 +72,21 @@ public class TopicsChangedHandlerTests
         Assert.Equal(First, Assert.Single(store.Snapshots).ChangedAt);
     }
 
+    // Knowledge can announce a state again for a service that came later (#498).
+    [Fact]
+    public async Task SameStateWithANewerTime_ChangesNoTopic()
+    {
+        var store = new FakeKnownTopics();
+        var (shown, hidden) = (Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(store, Changed(First, [shown], [hidden]));
+        var before = store.Topics.ToList();
+
+        await HandleAsync(store, Changed(First.AddDays(1), [shown], [hidden]));
+
+        Assert.Equal(before, store.Topics);
+        Assert.Equal([(shown, false), (hidden, true)], store.Topics.Select(topic => (topic.TopicId, topic.Hidden)));
+    }
+
     // The column keeps microseconds, so the redelivered event must not count as newer than what was stored.
     [Fact]
     public async Task StateWithinTheSameMicrosecond_IsNoNewerState()

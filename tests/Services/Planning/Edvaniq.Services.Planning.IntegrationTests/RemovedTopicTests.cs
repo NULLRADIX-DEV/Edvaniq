@@ -119,6 +119,34 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
         Assert.Empty(EventsOf(running));
     }
 
+    // #498: Knowledge announces every state again for a service that came later. Nothing of the day may move.
+    [Fact]
+    public async Task SameStateAnnouncedAgain_KeepsTopicsBlocksAndTheRunningSession()
+    {
+        var (alice, token) = NewUser("alice");
+        var goal = LearningGoal.DefaultIdFor(alice);
+        var (parent, child, hidden) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Answer(token, (parent, 10), (child, 40), (hidden, 40));
+        var state = new TopicsChanged(
+            alice, goal, First, [parent, child], [hidden], [new(child, parent)], [new(parent, 0, 3), new(child, 1, 2), new(hidden, 2, 1)]);
+        await DeliverAsync(state);
+        var plan = await PlanAsync(token);
+        await PostAsync(token, $"/sessions/{await StartAsync(token, plan.Blocks[0].Id)}/complete");
+        var running = await StartAsync(token, (await PlanAsync(token)).NextBlockId!.Value);
+        var (topics, day) = (TopicsOf(alice), await PlanAsync(token));
+
+        await DeliverAsync(state with { ChangedAt = First.AddDays(1) });
+
+        Assert.Equal(topics, TopicsOf(alice));
+        Assert.Equal([(parent, true, 0, 3), (child, false, 1, 2), (hidden, false, 2, 1)], topics.Select(topic => (topic.Id, topic.IsFoundation, topic.Rank!.Value, topic.Size)));
+        var after = await PlanAsync(token);
+        Assert.Equal(day.Blocks, after.Blocks);
+        Assert.Equal((day.NextBlockId, day.DailyGoal), (after.NextBlockId, after.DailyGoal));
+        Assert.Contains(after.Blocks, block => block.Done);
+        Assert.True(SessionOf(running).IsActive);
+        Assert.Empty(EventsOf(running));
+    }
+
     // #402: goals can't be deleted before #519, one losing all its topics stands in for it
     [Fact]
     public async Task GoalWithoutTopics_EndsTheSession_AndSaysWhy_ToItsOwnerOnly()
@@ -208,6 +236,10 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
             service.LearningEngine.Set(token, topic, mastery);
         }
     }
+
+    private List<(Guid Id, bool Hidden, bool IsFoundation, int? Rank, int Size)> TopicsOf(string user) =>
+        [.. Query(db => db.KnownTopics.IgnoreQueryFilters().AsNoTracking().Where(topic => topic.OwnerId == user).OrderBy(topic => topic.Rank).ToList())
+            .Select(topic => (topic.TopicId, topic.Hidden, topic.IsFoundation, topic.Rank, topic.Size))];
 
     private Session SessionOf(Guid id) =>
         Query(db => db.Sessions.IgnoreQueryFilters().AsNoTracking().Single(session => session.Id == id));

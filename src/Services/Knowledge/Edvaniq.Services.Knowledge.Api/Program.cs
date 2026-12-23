@@ -10,12 +10,27 @@ builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
 builder.AddInfrastructure();
 
+if (TopicCommand.Matches(args))
+{
+    TopicCommand.Register(builder.Services);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
 if (args is ["migrate"])
 {
     return app.RunMigrations();
+}
+
+// Announces every topic again for the operator on the server. Never starts the web server.
+if (TopicCommand.Matches(args))
+{
+    // Disposed at the end like the migrate step, so the last log lines get out.
+    await using (app)
+    {
+        return await TopicCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
 }
 
 // Errors become problems that name the trace. First, so they wrap health and the token check too.
