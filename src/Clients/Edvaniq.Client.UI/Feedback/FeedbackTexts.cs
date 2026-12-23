@@ -151,6 +151,92 @@ public static class FeedbackTexts
         }
     }
 
+    // #435: what the user can do with an open card
+    public static class CardEditing
+    {
+        public const string Edit = "Bearbeiten";
+
+        public const string EditCard = "Karte bearbeiten";
+
+        public const string Suspend = "Aussetzen";
+
+        public const string SuspendCard = "Karte aussetzen";
+
+        public const string Resume = "Wieder aufnehmen";
+
+        public const string ResumeCard = "Karte wieder aufnehmen";
+
+        public const string Delete = "Löschen";
+
+        public const string DeleteCard = "Karte löschen";
+
+        public const string Front = "Frage";
+
+        public const string Back = "Antwort";
+
+        public const string Explanation = "Erklärung";
+
+        public const string ExplanationHint = "Lässt du das Feld leer, verschwindet die Erklärung.";
+
+        public const string StartsAnew =
+            "Änderst du Frage oder Antwort, beginnt der Lernverlauf dieser Karte neu. Die Erklärung zählt nicht dazu.";
+
+        public const string PairStays = "Die Gegenrichtung bleibt, wie sie ist.";
+
+        public const string Save = "Speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Saved = "Die Karte ist gespeichert.";
+
+        public const string NotSaved = "Die Karte wurde nicht gespeichert.";
+
+        public const string SuspendedNow = "Die Karte ist ausgesetzt. Sie kommt erst wieder dran, wenn du sie wieder aufnimmst.";
+
+        public const string ResumedNow = "Die Karte ist wieder dabei.";
+
+        public const string NotChanged = "Das hat nicht geklappt.";
+
+        public const string AskDelete = "Diese Karte löschen?";
+
+        public const string DeleteConsequence = "Ihr Lernverlauf geht mit. Das lässt sich nicht rückgängig machen.";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Deleted = "Karte gelöscht.";
+
+        public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
+    }
+
+    // #435: a card the user writes
+    public static class NewCard
+    {
+        public const string Heading = "Neue Karte";
+
+        public const string Topic = "Thema";
+
+        public const string Both = "In beide Richtungen lernen";
+
+        public const string BothHint = "Dann fragt dich eine zweite Karte nach der Frage. Die Antwort darf dafür höchstens 500 Zeichen lang sein.";
+
+        public const string Create = "Karte anlegen";
+
+        public const string OneSaved = "Die Karte ist gespeichert.";
+
+        public const string BothSaved = "Beide Karten sind gespeichert.";
+
+        // The answer got lost, a second try could make a second card
+        public const string Unsure = "Wir wissen nicht, ob die Karte angelegt wurde. Sieh zuerst in deinen Karten nach.";
+
+        public const string ToCards = "Zu den Karten";
+
+        public const string NoTopic = "Eine Karte braucht ein Thema, und du hast noch keins.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
+    }
+
     // #1218: the user's own cards whose topic was deleted
     public static class LooseCards
     {

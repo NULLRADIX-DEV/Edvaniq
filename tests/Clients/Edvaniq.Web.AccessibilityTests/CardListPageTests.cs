@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using Microsoft.Playwright;
 
@@ -131,6 +132,112 @@ public sealed class CardListPageTests(WebShell shell)
         await Assertions.Expect(open.Page.Locator(".card-list-status")).ToContainTextAsync("Du hast noch keine Karten.");
         await Assertions.Expect(open.Page.Locator(".state-actions a")).ToHaveTextAsync("Zu den Themen");
         await CheckAsync(open.Page, "no cards", SmallestPhone);
+    }
+
+    // #435: from the topic to a card of one's own, the text stays when its answer got lost
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task NewCard_IsWrittenFromItsTopic(int width)
+    {
+        var lost = true;
+        await using var open = await shell.OpenSignedInAsync(Target, width, prepare: async browser =>
+        {
+            await AnswerAsync(browser);
+            await browser.RouteAsync(url => new Uri(url).AbsolutePath == "/api/flashcards/cards", route =>
+                route.Request.Method != "POST" ? route.FallbackAsync()
+                : lost ? route.AbortAsync()
+                : route.FulfillAsync(new RouteFulfillOptions
+                {
+                    Status = 201,
+                    ContentType = "application/json",
+                    Body = JsonSerializer.Serialize(new { cards = new[] { Card("Frage", "Antwort", "own") } }, JsonSerializerOptions.Web),
+                }));
+        });
+        var page = open.Page;
+        var link = page.Locator(".card-group-panel .new-card-link").First;
+        await AssertLargeEnoughAsync(link);
+        await link.PressAsync("Enter");
+
+        await Assertions.Expect(page.Locator("#new-card-topic")).ToHaveValueAsync(Material.TopicId.ToString());
+        await CheckAsync(page, "a new card", width);
+        await AssertLargeEnoughAsync(page.Locator(".new-card-both"));
+        await page.Locator("#new-card-front").FillAsync("Was ist " + Material.LongWord + "?");
+        await page.Locator("#new-card-back").FillAsync("Ein langes Wort");
+        var save = page.Locator(".new-card [type=submit]");
+        await AssertLargeEnoughAsync(save);
+        await save.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".new-card-unsure")).ToContainTextAsync("Wir wissen nicht, ob die Karte angelegt wurde.");
+        await Assertions.Expect(page.Locator("#new-card-back")).ToHaveValueAsync("Ein langes Wort");
+        await CheckAsync(page, "a new card without an answer", width);
+
+        lost = false;
+        await save.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".new-card-saved")).ToContainTextAsync("Die Karte ist gespeichert.");
+        await Assertions.Expect(page.Locator("#new-card-front")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("#new-card-front")).ToHaveValueAsync("");
+        await CheckAsync(page, "a saved new card", width);
+    }
+
+    // #435: every step keeps the focus where the user goes on
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task OpenCard_IsEditedSuspendedAndDeleted(int width)
+    {
+        var card = JsonSerializer.SerializeToNode(Card("Was ist ATP?", "Ein Energieträger", "generated"), JsonSerializerOptions.Web)!;
+        await using var open = await shell.OpenSignedInAsync(Target, width, prepare: async browser =>
+        {
+            await AnswerAsync(browser);
+            await browser.RouteAsync(url => new Uri(url).AbsolutePath == "/api/flashcards/cards", route => FulfillAsync(route, new { cards = new[] { card }, nextCursor = (string?)null }));
+            await browser.RouteAsync($"**/api/flashcards/cards/{card["id"]}/suspended", route =>
+            {
+                card["suspended"] = route.Request.Method == "PUT";
+                return FulfillAsync(route, card);
+            });
+            await browser.RouteAsync($"**/api/flashcards/cards/{card["id"]}", route =>
+            {
+                if (route.Request.Method == "DELETE")
+                {
+                    return route.FulfillAsync(new RouteFulfillOptions { Status = 204 });
+                }
+
+                card["front"] = JsonNode.Parse(route.Request.PostData!)!["front"]!.GetValue<string>();
+                card["textChanged"] = true;
+                return FulfillAsync(route, card);
+            });
+        });
+        var page = open.Page;
+        var front = page.Locator(".card-front button");
+        await front.PressAsync("Enter");
+        foreach (var button in await page.Locator(".card-action").AllAsync())
+        {
+            await AssertLargeEnoughAsync(button);
+        }
+
+        await page.Locator(".card-edit").PressAsync("Enter");
+        var field = page.Locator("textarea").First;
+        await Assertions.Expect(field).ToBeFocusedAsync();
+        await CheckAsync(page, "a card being edited", width);
+        await field.FillAsync("Was leistet ATP?");
+        await page.Locator(".card-edit-ways [type=submit]").PressAsync("Enter");
+        await Assertions.Expect(front).ToContainTextAsync("Was leistet ATP?");
+        await Assertions.Expect(front).ToBeFocusedAsync();
+
+        var suspend = page.Locator(".card-suspend");
+        await suspend.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".card-facts")).ToContainTextAsync("Ausgesetzt");
+        await Assertions.Expect(suspend).ToBeFocusedAsync();
+        await CheckAsync(page, "a suspended card", width);
+
+        await page.Locator(".card-delete-open").PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".card-delete-heading")).ToBeFocusedAsync();
+        await CheckAsync(page, "the question before deleting", width);
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".card-gone span")).ToHaveTextAsync("Karte gelöscht.");
+        await Assertions.Expect(page.Locator(".card-gone span")).ToBeFocusedAsync();
+        await CheckAsync(page, "a deleted card", width);
     }
 
     // #1218: the group above the topics, from the first card to an empty group, with the keyboard only

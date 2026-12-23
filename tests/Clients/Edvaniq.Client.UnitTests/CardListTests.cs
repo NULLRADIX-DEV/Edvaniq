@@ -441,7 +441,7 @@ public sealed class CardListTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void HiddenTopicWithoutCards_OffersNoPractice(bool withItsTopic)
+    public void HiddenTopicWithoutCards_OffersNoPracticeAndNoCardForIt(bool withItsTopic)
     {
         directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
         [
@@ -455,6 +455,7 @@ public sealed class CardListTests : BunitContext
         Assert.Equal("Zu „Lichtreaktion“ gibt es noch keine Karten.", EmptyTitle(page));
         Assert.Contains(FeedbackTexts.TopicDirectory.HiddenPauses, page.Find(".card-list-status").TextContent);
         Assert.Empty(page.FindAll(".state-actions"));
+        Assert.Equal("karten/neu", page.Find(".new-card-link").GetAttribute("href"));
     }
 
     private IRenderedComponent<CardList> Open(string query = "")
