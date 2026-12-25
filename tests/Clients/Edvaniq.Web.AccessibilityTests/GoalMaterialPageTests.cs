@@ -20,8 +20,7 @@ public sealed class GoalMaterialPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".material-item-title")).ToHaveTextAsync("Skript Biologie");
         await CheckAsync(page.Page, "/themen with the first goal");
 
-        await goal.FocusAsync();
-        await keys.PressAsync("ArrowDown");
+        await ChooseNextAsync(goal);
 
         await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/themen?lernziel={Material.OtherGoalId}");
         await Assertions.Expect(goal).ToBeFocusedAsync();
@@ -97,16 +96,27 @@ public sealed class GoalMaterialPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".directory-list").First).ToContainTextAsync("Photosynthese");
         await CheckAsync(page.Page, "/themen/verzeichnis with all goals");
 
-        await goal.FocusAsync();
-        await page.Page.Keyboard.PressAsync("ArrowDown");
+        await ChooseNextAsync(goal);
         await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/themen/verzeichnis?lernziel={Material.GoalId}");
         await Assertions.Expect(page.Page.Locator(".directory-list").First).ToContainTextAsync("Photosynthese");
-        await page.Page.Keyboard.PressAsync("ArrowDown");
+        await ChooseNextAsync(goal);
 
         await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/themen/verzeichnis?lernziel={Material.OtherGoalId}");
         await Assertions.Expect(goal).ToBeFocusedAsync();
         await Assertions.Expect(page.Page.Locator(".directory-status")).ToContainTextAsync("noch kein Material");
         await CheckAsync(page.Page, "/themen/verzeichnis with a goal without topics");
+    }
+
+    // The first arrow opens the list, nothing changes before Enter.
+    private static async Task ChooseNextAsync(ILocator select)
+    {
+        var before = await select.InputValueAsync();
+        await select.FocusAsync();
+        await select.Page.Keyboard.PressAsync("ArrowDown");
+        await Assertions.Expect(select.Locator("option:checked")).ToBeFocusedAsync();
+        await select.Page.Keyboard.PressAsync("ArrowDown");
+        await Assertions.Expect(select).ToHaveValueAsync(before);
+        await select.Page.Keyboard.PressAsync("Enter");
     }
 
     // The first goal has the script, a pasted text comes back in the goal it was sent to.

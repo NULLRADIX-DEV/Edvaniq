@@ -45,9 +45,9 @@
 }
 
 .shell-menu-button {
+    position: relative;
     min-height: 2.75rem;
-    margin-right: calc(-1 * var(--space-3));
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) 1.875rem var(--space-2) var(--space-3);
     border: 0;
     background: none;
     color: var(--color-ink-muted);
@@ -59,19 +59,83 @@
     color: var(--color-ink);
 }
 
+/* Two lines that turn into a cross. */
+.shell-menu-button::before,
+.shell-menu-button::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    right: 0;
+    width: 1.125rem;
+    border-top: 2px solid currentColor;
+    border-radius: 1px;
+    transition: transform 0.45s var(--ease-spring);
+}
+
+.shell-menu-button::before {
+    transform: translateY(-0.1875rem);
+}
+
+.shell-menu-button::after {
+    transform: translateY(0.1875rem);
+}
+
+.shell-menu-button[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+}
+
+.shell-menu-button[aria-expanded="true"]::after {
+    transform: rotate(-45deg);
+}
+
 .shell-nav {
-    display: none;
-    border-bottom: 1px solid var(--color-line);
+    display: grid;
+    grid-template-rows: 0fr;
+    border-bottom: 1px solid transparent;
+    visibility: hidden;
 }
 
 .shell-nav.open {
-    display: block;
+    grid-template-rows: 1fr;
+    border-bottom-color: var(--color-line);
+    visibility: visible;
+}
+
+.shell-nav.used {
+    transition: grid-template-rows 0.45s var(--ease-out), border-color 0.45s, visibility 0.45s;
 }
 
 .shell-nav ul {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     list-style: none;
     margin: 0;
-    padding: 0 var(--page-gap) var(--space-4);
+    padding: 0 var(--page-gap);
+}
+
+.shell-nav li:last-child {
+    padding-bottom: var(--space-4);
+}
+
+.shell-nav.used.open ::deep li {
+    animation: menu-entry 0.55s var(--ease-out) backwards;
+}
+
+.shell-nav ::deep li:nth-child(2) { animation-delay: 0.04s; }
+.shell-nav ::deep li:nth-child(3) { animation-delay: 0.08s; }
+.shell-nav ::deep li:nth-child(4) { animation-delay: 0.12s; }
+.shell-nav ::deep li:nth-child(5) { animation-delay: 0.16s; }
+.shell-nav ::deep li:nth-child(6) { animation-delay: 0.2s; }
+.shell-nav ::deep li:nth-child(7) { animation-delay: 0.24s; }
+.shell-nav ::deep li:nth-child(8) { animation-delay: 0.28s; }
+.shell-nav ::deep li:nth-child(9) { animation-delay: 0.32s; }
+
+@keyframes menu-entry {
+    from {
+        opacity: 0;
+        transform: translateY(-0.75rem);
+    }
 }
 
 .shell-nav ::deep a,
@@ -168,15 +232,49 @@
         justify-content: flex-end;
         border-bottom: 0;
         padding-right: 4rem;
+        visibility: visible;
     }
 
     .shell-nav ul {
+        position: relative;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: flex-end;
         gap: 0 1.625rem;
+        overflow: visible;
         padding: 0;
+    }
+
+    .shell-nav li:last-child {
+        padding-bottom: 0;
+    }
+
+    .shell-nav.used.open ::deep li {
+        animation: none;
+    }
+
+    /* One line that glides to the open page. */
+    @supports (anchor-name: --page) {
+        .shell-nav ::deep a.active {
+            anchor-name: --open-page;
+        }
+
+        .shell-nav ul::after {
+            content: "";
+            position: absolute;
+            position-anchor: --open-page;
+            top: calc(anchor(bottom, 0px) - 0.375rem);
+            left: anchor(left, 0px);
+            width: anchor-size(width, 0px);
+            border-top: 2px solid var(--color-ink);
+            border-radius: 1px;
+            transition: left 0.55s var(--ease-out), width 0.55s var(--ease-out), top 0.55s var(--ease-out);
+        }
+
+        .shell-nav:not(:has(a.active)) ul::after {
+            display: none;
+        }
     }
 
     .shell-nav ::deep a,

@@ -19,7 +19,7 @@
         }
     </header>
 
-    <nav id="shell-nav" class="shell-nav @(NavigationOpen ? "open" : null)" aria-label="Hauptnavigation">
+    <nav id="shell-nav" class="shell-nav @(NavigationOpen ? "open" : null) @(menuUsed ? "used" : null)" aria-label="Hauptnavigation">
         <ul>
             <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
             <li><NavLink href="lernziele"><span>Lernziele</span></NavLink></li>
@@ -45,6 +45,7 @@
     </nav>
 
     <ThreadStage Board="thread" />
+    <PageChange Main="main" />
 
     <main id="main" class="shell-main" tabindex="-1" @ref="main">
         @* Only the browser can tell whether the backend answers. While the page is prerendered on the server, nothing is
@@ -73,6 +74,9 @@
 @code {
     private readonly ThreadBoard thread = new();
     private bool menuOpen;
+
+    // The menu moves only for the user, not when the page has just loaded.
+    private bool menuUsed;
     private ElementReference menuButton;
     private ElementReference main;
 
@@ -83,7 +87,11 @@
 
     protected override void OnInitialized() => Navigation.LocationChanged += CloseMenuOnNavigation;
 
-    private void ToggleMenu() => menuOpen = !menuOpen;
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+        menuUsed = true;
+    }
 
     private async Task CloseMenuOnEscapeAsync(KeyboardEventArgs args)
     {
