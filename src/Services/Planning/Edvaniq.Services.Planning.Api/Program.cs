@@ -24,12 +24,49 @@ builder.Services.AddHttpClient<IMasteryChanges, LearningEngineMasteryChanges>(cl
 builder.Services.AddHttpClient<ISessionAnswers, AssessmentAnswers>(client => client.BaseAddress = AssessmentAnswers.Address)
     .AddHttpMessageHandler<ForwardUserToken>();
 
+// The review of a session goes on without a source that takes too long.
+builder.Services.AddQuickQuery<ICardSource, FlashcardsDueCards>(FlashcardsDueCards.Address);
+builder.Services.AddQuickQuery<IMistakeSource, AssessmentMistakes>(AssessmentQuestionPools.Address);
+builder.Services.AddQuickQuery<IDecayedTopicSource, LearningEngineDecayedTopics>(LearningEngineMastery.Address);
+
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
 if (args is ["migrate"])
 {
     return app.RunMigrations();
+}
+
+// Shows the operator who has confirmed which deletion. Never starts the web server.
+if (DeletionCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
+    }
 }
 
 // Errors become problems that name the trace. First, so they wrap health and the token check too.
@@ -49,6 +86,7 @@ app.MapLearningGoalEndpoints();
 app.MapDailyBudgetEndpoints();
 app.MapPlanEndpoints();
 app.MapSessionEndpoints();
+app.MapActiveTimeEndpoints();
 app.MapExampleEndpoints();
 
 app.Run();

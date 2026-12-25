@@ -27,6 +27,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
         builder.Services.AddScoped<IFlaggedItems, FlaggedItems>();
         builder.Services.AddScoped<IMasteries, Masteries>();
+        builder.Services.AddScoped<ISelfAssessments, SelfAssessments>();
         builder.Services.AddScoped<ITopicIntroductions, TopicIntroductions>();
         builder.Services.AddScoped<IDeletedTopics, DeletedTopics>();
         builder.Services.AddHostedService<DeletedTopicSweep>();
@@ -52,6 +53,10 @@ public static class InfrastructureExtensions
         // Every IOwnedByUser entity, learning records included.
         builder.Services.AddUserDeletion<LearningEngineDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal", "document");
+        builder.Services.AddUserDataExport<LearningEngineDbContext, LearningEngineExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

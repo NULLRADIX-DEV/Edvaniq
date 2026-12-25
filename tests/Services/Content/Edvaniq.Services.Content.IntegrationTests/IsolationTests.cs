@@ -29,7 +29,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
             nameof(LearningGoalTests.PastedTextAndUpload_IntoAForeignOrUnknownGoal_GetTheSameAnswer))
         .Exempt("GET", "/quota", "Only the caller's own count.", nameof(OtherUser_HasTheirOwnQuota))
         .Exempt("GET", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.SecondRequest_GivesTheSameDemo_AndGetFindsIt))
-        .Exempt("POST", "/demo", "A goal id in the body, a foreign goal is Planning's.", nameof(DemoTests.OnlyAllowedAccounts_InTheirOwnGoal_GetADemo))
+        .Exempt("POST", "/demo", "A goal id in the body, a foreign goal is Planning's.", nameof(DemoTests.EveryAccount_MakesAndDeletesADemo_OnlyTheResetNeedsTheRight))
         .Exempt("DELETE", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.Delete_TakesTheDemoDocuments_OthersStay))
         .Exempt("POST", "/demo/reset", "Only the caller's own demo, no id in the request.",
             nameof(DemoTests.Reset_PutsFreshDemoDocuments_IntoTheSameGoal_OthersStay))
@@ -42,7 +42,11 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/outlines", "A goal id in the body, a foreign goal is Planning's.",
             nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo))
         .Exempt("GET", "/outlines/{id:guid}", "Needs a written outline, its own test reads a foreign one.",
-            nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo));
+            nameof(OutlineTests.ForeignOrUnknownGoal_IsNotFound_AndForeignOutlineToo))
+        .Exempt("GET", "/outlines", "The goal is in the query, not the path.",
+            nameof(OutlineConfirmationTests.NewestOutlineOfAGoal_IsFoundWithoutItsId))
+        .Exempt("PUT", "/outlines/{id:guid}/confirmation", "Needs a written outline, its own test confirms a foreign one.",
+            nameof(OutlineConfirmationTests.ForeignUnknownOrDeletedGoal_IsNotFound));
 
     [Fact]
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);

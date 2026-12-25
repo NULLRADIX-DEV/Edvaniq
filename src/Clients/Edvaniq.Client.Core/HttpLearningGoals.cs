@@ -78,8 +78,6 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
             cancellationToken);
 }
 
-internal sealed record FieldProblem(Dictionary<string, string[]?>? Errors = null, string? TraceId = null);
-
 // Source-generated for the trimmed browser app. A goal without its id, kind or name fails.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(IReadOnlyList<LearningGoalInfo>))]

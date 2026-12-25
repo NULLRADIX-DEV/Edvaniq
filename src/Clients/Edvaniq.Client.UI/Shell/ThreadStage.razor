@@ -1,0 +1,97 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The canvas stays while the pages change, so one shape can turn into the next. *@
+<div class="thread @(Board.Shape is null ? null : "thread-shown")" aria-hidden="true">
+    <canvas @ref="canvas"></canvas>
+</div>
+
+@code {
+    public const string Module = "./_content/Edvaniq.Client.UI/thread.js";
+
+    [Parameter, EditorRequired]
+    public ThreadBoard Board { get; set; } = default!;
+
+    private ElementReference canvas;
+    private IJSObjectReference? module;
+    private IJSObjectReference? drawing;
+    private ThreadShape? drawn;
+    private bool loading;
+    private bool disposed;
+
+    protected override void OnInitialized() => Board.Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // The script loads with the first shape, most pages have none.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed || loading || drawn == Board.Shape)
+        {
+            return;
+        }
+
+        try
+        {
+            if (drawing is null)
+            {
+                loading = true;
+                module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+                drawing = await module.InvokeAsync<IJSObjectReference>("attach", canvas);
+                loading = false;
+            }
+
+            drawn = Board.Shape;
+            await drawing.InvokeVoidAsync(
+                "show",
+                drawn is null ? null : NameOf(drawn.Kind),
+                drawn?.Steps.Select(step => NameOf(step)).ToArray() ?? [],
+                drawn?.Percent ?? 0,
+                drawn?.Picked ?? false);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        {
+            // no drawing then, the page says it all as text
+        }
+
+        if (disposed)
+        {
+            await StopAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        Board.Changed -= OnChanged;
+        await StopAsync();
+    }
+
+    private async ValueTask StopAsync()
+    {
+        try
+        {
+            if (drawing is not null)
+            {
+                await drawing.InvokeVoidAsync("stop");
+                await drawing.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone, and the drawing with it.
+        }
+
+        drawing = null;
+        module = null;
+    }
+
+    private static string NameOf<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
+}

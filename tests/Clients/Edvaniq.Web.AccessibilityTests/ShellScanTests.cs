@@ -104,9 +104,14 @@ public sealed class ShellScanTests(WebShell shell)
             await Assertions.Expect(page.Locator(".goal-card")).ToHaveCountAsync(2);
         }
 
-        if (path == "/lernziele/neu")
+        if (path is "/lernziele/neu" or "/karten/neu")
         {
             await Assertions.Expect(page.Locator("main form")).ToBeVisibleAsync();
+        }
+
+        if (path == "/karten")
+        {
+            await Assertions.Expect(page.Locator("main .loading")).ToHaveCountAsync(0);
         }
 
         if (path == "/einstellungen")

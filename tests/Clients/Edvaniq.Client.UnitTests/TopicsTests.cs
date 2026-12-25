@@ -47,6 +47,9 @@ public sealed class TopicsTests : BunitContext
         Assert.Equal("Ersten Text einfügen", page.Find("#paste-heading").TextContent);
         Assert.NotNull(page.Find("textarea#paste-text"));
         Assert.Empty(page.FindAll(".topic-list"));
+        Assert.Equal(
+            [("#paste-text", FeedbackTexts.Material.ToPaste), ("#upload-file", FeedbackTexts.Material.ToUpload)],
+            page.FindAll(".state-actions a").Select(link => (link.GetAttribute("href")!, link.TextContent)));
     }
 
     // AC2 and AC3: while the text is analyzed the page says so, and the topics come without a click.

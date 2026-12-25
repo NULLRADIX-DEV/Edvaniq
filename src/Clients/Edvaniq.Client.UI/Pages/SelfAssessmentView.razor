@@ -1,0 +1,564 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ISelfAssessments Assessments
+@inject ITopicDirectory Directory
+@inject ILearningGoals Goals
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+@* #548: rate each topic from 1 to 5, or leave it out. *@
+<LeaveQuestion Unsaved="() => Unsaved.Any()" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.SelfAssessment.LeaveHint" OnStay="Stay" />
+
+<div class="assessment-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.SelfAssessment.LoadFailed" Problem="@trace" />
+            break;
+        case ViewState.Gone:
+            <EmptyState Title="@FeedbackTexts.GoalEdit.Gone" Hint="" />
+            break;
+        case ViewState.Shown when topics.Count == 0 && following:
+            <EmptyState Title="@FeedbackTexts.SelfAssessment.Waiting" Hint="@FeedbackTexts.SelfAssessment.WaitingHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0 && analyzing:
+            <EmptyState Title="@FeedbackTexts.SelfAssessment.Slow" Hint="@FeedbackTexts.SelfAssessment.SlowHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0:
+            <EmptyState Title="@FeedbackTexts.SelfAssessment.Empty" Hint="@FeedbackTexts.SelfAssessment.EmptyHint" />
+            break;
+        case ViewState.Shown:
+            @if (draftBack)
+            {
+                <Notice Kind="NoticeKind.Info" class="assessment-draft"><p>@FeedbackTexts.SelfAssessment.DraftBack</p></Notice>
+            }
+            @if (following || added)
+            {
+                <Notice Kind="NoticeKind.Info" class="assessment-more">
+                    @if (added)
+                    {
+                        <p>@FeedbackTexts.SelfAssessment.Added</p>
+                    }
+                    @if (following)
+                    {
+                        <p>@FeedbackTexts.SelfAssessment.Analyzing</p>
+                    }
+                </Notice>
+            }
+            break;
+    }
+</div>
+
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryLoadAsync" />
+}
+
+@switch (state)
+{
+    case ViewState.Gone:
+        <StateActions Href="lernziele" LinkText="@FeedbackTexts.GoalEdit.ToGoals" />
+        break;
+    case ViewState.Shown when topics.Count == 0 && analyzing && !following:
+        <StateActions ActionText="@FeedbackTexts.Progress.Check" OnAction="RetryLoadAsync" Href="@Next" LinkText="@SkipText" />
+        break;
+    case ViewState.Shown when topics.Count == 0 && following:
+        <StateActions Href="@Next" LinkText="@SkipText" />
+        break;
+    case ViewState.Shown when topics.Count == 0:
+        <StateActions Href="@Topics.LinkTo(Id)" LinkText="@FeedbackTexts.TopicDirectory.AddMaterial" />
+        break;
+}
+
+@if (state == ViewState.Shown && topics.Count > 0)
+{
+    <p class="assessment-goal">@FeedbackTexts.Material.GoalLabel: @goalName</p>
+    @if (AllLocked)
+    {
+        @LockedTopics
+        <StateActions Href="@Next" LinkText="@(FromDirectory ? SkipText : FeedbackTexts.SelfAssessment.Next)" />
+    }
+    else
+    {
+        <p>@FeedbackTexts.SelfAssessment.Intro</p>
+        <p>@FeedbackTexts.SelfAssessment.Voluntary</p>
+        <p><a class="assessment-skip" href="@Next">@SkipText</a></p>
+
+        <h2>@FeedbackTexts.SelfAssessment.ScaleHeading</h2>
+        <ol class="assessment-scale">
+            @foreach (var level in FeedbackTexts.SelfAssessment.Levels)
+            {
+                <li>@level</li>
+            }
+        </ol>
+
+        <form class="assessment-form" @onsubmit="SaveAsync" novalidate>
+            @Fields(topics.Any(topic => topic.Part == Part.Rated) ? FeedbackTexts.SelfAssessment.OpenHeading : FeedbackTexts.SelfAssessment.TopicsHeading, Part.Open)
+            @Fields(FeedbackTexts.SelfAssessment.RatedHeading, Part.Rated)
+            @Fields(FeedbackTexts.SelfAssessment.AddedHeading, Part.Added)
+
+            <div class="assessment-save-status" role="status">
+                @if (waiting)
+                {
+                    <Notice Kind="NoticeKind.Info" class="assessment-waiting"><p>@FeedbackTexts.SelfAssessment.StillNew</p></Notice>
+                }
+                else if (early)
+                {
+                    <Notice Kind="NoticeKind.Warning" class="assessment-early"><p>@FeedbackTexts.SelfAssessment.NotYet</p></Notice>
+                }
+                @NamedNotice(FeedbackTexts.SelfAssessment.NowLocked, nowLocked, "assessment-now-locked")
+                @NamedNotice(FeedbackTexts.SelfAssessment.TopicsGone, gone, "assessment-gone")
+                @switch (problem)
+                {
+                    case { Result: CallResult.SignedOut }:
+                        @* The shell says that the login ran out and leads to it. *@
+                        <Notice Kind="NoticeKind.Info" class="assessment-kept"><p>@FeedbackTexts.SelfAssessment.Kept</p></Notice>
+                        break;
+                    case { Result: CallResult.Limited }:
+                        <Notice Kind="NoticeKind.Warning" class="assessment-limited">
+                            @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                            {
+                                <p>@sentence</p>
+                            }
+                        </Notice>
+                        break;
+                    case not null:
+                        <ConnectionProblem Title="@FeedbackTexts.SelfAssessment.SaveFailed" Problem="@problem.Problem" />
+                        break;
+                }
+            </div>
+
+            @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+            <div class="assessment-way">
+                <button type="submit" class="button">@SaveText</button>
+                <a class="assessment-skip" href="@Next">@SkipText</a>
+            </div>
+        </form>
+
+        @LockedTopics
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private RetryTiming timing = RetryTiming.Default;
+    private ViewState state = ViewState.Loading;
+    private CallProblem? trace;
+    private bool retrying;
+    private string goalName = "";
+
+    // Upper topics with their subtopics, in the order of Knowledge. New ones go to the end.
+    private readonly List<RatedTopic> topics = [];
+
+    private bool analyzing;
+    private bool following;
+    private bool added;
+    private bool draftBack;
+    private bool rescue;
+
+    private bool saving;
+
+    // Some topics are too new for LearningEngine. The page tries once more, then the user does.
+    private bool waiting;
+    private bool early;
+    private readonly List<string> nowLocked = [];
+    private readonly List<string> gone = [];
+    private CallOutcome<SavedRatings>? problem;
+
+    // Chosen before the login ran out.
+    private Dictionary<Guid, int>? kept;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    [Parameter]
+    public bool FromDirectory { get; set; }
+
+    private string Next => SelfAssessment.NextOf(Id, FromDirectory);
+
+    private string SkipText => FromDirectory ? FeedbackTexts.GoalEdit.ToTopics : FeedbackTexts.SelfAssessment.Skip;
+
+    private string SaveText => saving ? FeedbackTexts.SelfAssessment.Saving
+        : FromDirectory ? FeedbackTexts.SelfAssessment.Save
+        : FeedbackTexts.SelfAssessment.SaveAndNext;
+
+    private IEnumerable<RatedTopic> Unsaved => topics.Where(topic => !topic.Locked && topic.Chosen is not null && topic.Chosen != topic.Saved);
+
+    private bool AllLocked => topics.All(topic => topic.Locked);
+
+    private bool LoginEnded => problem?.Result == CallResult.SignedOut || Services.GetService<SessionWatch>()?.Ended == true;
+
+    private string DraftKey => $"{nameof(SelfAssessmentView)}:{Id}";
+
+    private RenderFragment Fields(string heading, Part part) =>
+        @<text>
+            @if (topics.Any(topic => topic.Part == part && !topic.Locked))
+            {
+                <section class="assessment-part" aria-labelledby="@($"assessment-{part}")">
+                    <h2 id="@($"assessment-{part}")">@heading</h2>
+                    @foreach (var topic in topics.Where(topic => topic.Part == part && !topic.Locked))
+                    {
+                        <RatingField @key="topic.Id" Id="@($"rating-{topic.Id:N}")" Name="@topic.Name" Parent="@topic.Parent"
+                                     Value="topic.Chosen" ValueChanged="rating => topic.Chosen = rating" />
+                    }
+                </section>
+            }
+        </text>;
+
+    private RenderFragment LockedTopics =>
+        @<text>
+            @if (topics.Any(topic => topic.Locked))
+            {
+                <section class="assessment-locked" aria-labelledby="assessment-locked">
+                    <h2 id="assessment-locked" tabindex="-1" data-focus-rescue="@(AllLocked ? "" : null)">@FeedbackTexts.SelfAssessment.LockedHeading</h2>
+                    <ul>
+                        @foreach (var topic in topics.Where(topic => topic.Locked))
+                        {
+                            <li @key="topic.Id">
+                                @topic.Name
+                                <span class="assessment-locked-rating">@(topic.Saved is { } rating ? FeedbackTexts.SelfAssessment.RatedAs(rating) : FeedbackTexts.SelfAssessment.NotRated)</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </text>;
+
+    private static RenderFragment NamedNotice(string title, IReadOnlyList<string> names, string css) =>
+        @<text>
+            @if (names.Count > 0)
+            {
+                <Notice Kind="NoticeKind.Info" class="@css">
+                    <p>@title</p>
+                    <ul>
+                        @foreach (var name in names)
+                        {
+                            <li>@name</li>
+                        }
+                    </ul>
+                </Notice>
+            }
+        </text>;
+
+    protected override Task OnInitializedAsync()
+    {
+        timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
+        kept = Services.GetService<Drafts>()?.Take<Dictionary<Guid, int>>(DraftKey);
+        return LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (rescue)
+        {
+            rescue = false;
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryLoadAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        state = ViewState.Loading;
+        CallOutcome<LearningGoalInfo> goal;
+        CallOutcome<IReadOnlyList<TopicRating>> ratings;
+        CallOutcome<IReadOnlyList<DocumentInfo>> documents;
+        CallOutcome<IReadOnlyList<TopicInfo>> list;
+        try
+        {
+            var goalCall = Goals.GetAsync(Id, life.Token);
+            var ratingCall = Assessments.ListAsync(Id, life.Token);
+
+            // topics second, a finished document has them all
+            documents = await Directory.ListDocumentsAsync(life.Token);
+            list = await Directory.ListTopicsAsync(life.Token);
+            goal = await goalCall;
+            ratings = await ratingCall;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (new[] { goal.Result, ratings.Result, documents.Result, list.Result }.Contains(CallResult.SignedOut))
+        {
+            // The shell says the login ran out.
+            state = ViewState.SignedOut;
+            return;
+        }
+
+        if (goal.Result == CallResult.NotFound)
+        {
+            state = ViewState.Gone;
+            return;
+        }
+
+        if (goal.Result != CallResult.Ok || ratings.Result != CallResult.Ok || documents.Result != CallResult.Ok || list.Result != CallResult.Ok)
+        {
+            trace = goal.Problem ?? ratings.Problem ?? documents.Problem ?? list.Problem;
+            state = ViewState.LoadFailed;
+            return;
+        }
+
+        goalName = goal.Value!.Name;
+        var known = ratings.Value!.ToDictionary(rating => rating.TopicId);
+        topics.Clear();
+        foreach (var topic in Visible(list.Value!))
+        {
+            var rating = known.GetValueOrDefault(topic.Id);
+            topic.Locked = rating?.Locked == true;
+            topic.Saved = topic.Chosen = rating?.Rating;
+            topic.Part = topic.Saved is null ? Part.Open : Part.Rated;
+            topics.Add(topic);
+        }
+
+        TakeDraft();
+        analyzing = documents.Value!.Any(Running);
+        state = ViewState.Shown;
+        if (analyzing && !following)
+        {
+            _ = FollowAsync();
+        }
+    }
+
+    private void TakeDraft()
+    {
+        foreach (var topic in topics.Where(topic => !topic.Locked && kept?.ContainsKey(topic.Id) == true))
+        {
+            topic.Chosen = kept![topic.Id];
+        }
+
+        draftBack = kept is not null && Unsaved.Any();
+        kept = null;
+    }
+
+    private bool Running(DocumentInfo document) =>
+        document.LearningGoalId == Id && document.Status is DocumentStatus.Uploaded or DocumentStatus.Analyzing;
+
+    private IEnumerable<RatedTopic> Visible(IReadOnlyList<TopicInfo> all) =>
+        all.Where(topic => topic.LearningGoalId == Id && !topic.Hidden)
+            .SelectMany(topic => topic.Subtopics.Where(subtopic => !subtopic.Hidden)
+                .Select(subtopic => new RatedTopic(subtopic.Id, subtopic.Name, topic.Name))
+                .Prepend(new RatedTopic(topic.Id, topic.Name, null)));
+
+    // Only adds topics while the analysis runs, nothing moves under the user's fingers.
+    private async Task FollowAsync()
+    {
+        following = true;
+        var waited = TimeSpan.Zero;
+        var failed = TimeSpan.Zero;
+        try
+        {
+            while (analyzing && waited < timing.AnalysisLimit)
+            {
+                var pause = failed > TimeSpan.Zero ? failed : timing.Wait(waited);
+                await Task.Delay(pause, life.Token);
+                waited += pause;
+                var documents = await Directory.ListDocumentsAsync(life.Token);
+                var list = documents.Result == CallResult.Ok ? await Directory.ListTopicsAsync(life.Token) : null;
+                life.Token.ThrowIfCancellationRequested();
+                if (documents.Result == CallResult.SignedOut || list?.Result == CallResult.SignedOut)
+                {
+                    break;
+                }
+
+                if (list?.Result != CallResult.Ok)
+                {
+                    failed = documents.RetryAfter ?? list?.RetryAfter ?? timing.Retry(failed);
+                    continue;
+                }
+
+                failed = TimeSpan.Zero;
+                analyzing = documents.Value!.Any(Running);
+                Add(list.Value!);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        following = false;
+        StateHasChanged();
+    }
+
+    private void Add(IReadOnlyList<TopicInfo> all)
+    {
+        var first = topics.Count == 0;
+        var had = topics.Select(topic => topic.Id).ToHashSet();
+        foreach (var topic in Visible(all).Where(topic => !had.Contains(topic.Id)))
+        {
+            topic.Part = first ? Part.Open : Part.Added;
+            topics.Add(topic);
+            added |= !first;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        saving = true;
+        (early, problem) = (false, null);
+        nowLocked.Clear();
+        gone.Clear();
+        try
+        {
+            // A choice made meanwhile goes along.
+            HashSet<Guid> unheard = [];
+            var again = false;
+            while (true)
+            {
+                var ratings = Unsaved.Where(topic => !unheard.Contains(topic.Id))
+                    .Take(SelfAssessmentValues.MaxTopics)
+                    .ToDictionary(topic => topic.Id, topic => topic.Chosen!.Value);
+                if (ratings.Count > 0)
+                {
+                    var outcome = await Assessments.SaveAsync(ratings, life.Token);
+                    life.Token.ThrowIfCancellationRequested();
+                    if (outcome is not { Result: CallResult.Ok, Value: { } saved })
+                    {
+                        problem = outcome;
+                        return;
+                    }
+
+                    unheard.UnionWith(await TakeAsync(ratings, saved));
+                    continue;
+                }
+
+                if (unheard.Count == 0 || again)
+                {
+                    early = unheard.Count > 0;
+                    break;
+                }
+
+                again = waiting = true;
+                StateHasChanged();
+                await Task.Delay(timing.Interval, life.Token);
+                unheard.Clear();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            saving = waiting = false;
+        }
+
+        // What it has to say comes first, the next press goes on.
+        if (!early && nowLocked.Count == 0 && gone.Count == 0)
+        {
+            Navigation.NavigateTo(Next);
+        }
+        else if (AllLocked)
+        {
+            rescue = true;
+        }
+    }
+
+    // Returns the topics LearningEngine still has to hear of.
+    private async Task<IReadOnlyCollection<Guid>> TakeAsync(Dictionary<Guid, int> sent, SavedRatings saved)
+    {
+        var answers = saved.Topics.ToDictionary(topic => topic.TopicId);
+        foreach (var topic in topics.Where(topic => sent.ContainsKey(topic.Id) && answers.ContainsKey(topic.Id)))
+        {
+            var answer = answers[topic.Id];
+            topic.Locked = answer.Locked;
+            topic.Saved = answer.Locked ? answer.Rating : sent[topic.Id];
+            if (answer.Locked)
+            {
+                nowLocked.Add(topic.Name);
+            }
+        }
+
+        var unknown = sent.Keys.Where(id => !answers.ContainsKey(id)).ToHashSet();
+        if (unknown.Count == 0)
+        {
+            return unknown;
+        }
+
+        // Knowledge decides: still there means too new, else it's gone.
+        var list = await Directory.ListTopicsAsync(life.Token);
+        life.Token.ThrowIfCancellationRequested();
+        if (list.Result == CallResult.Ok)
+        {
+            var there = Visible(list.Value!).Select(topic => topic.Id).ToHashSet();
+            gone.AddRange(topics.Where(topic => unknown.Contains(topic.Id) && !there.Contains(topic.Id)).Select(topic => topic.Name));
+            topics.RemoveAll(topic => unknown.Contains(topic.Id) && !there.Contains(topic.Id));
+            unknown.IntersectWith(there);
+        }
+
+        return unknown;
+    }
+
+    private void Stay() => rescue = true;
+
+    // Leaving for the login keeps what was chosen, for this account and this goal only.
+    public void Dispose()
+    {
+        if (LoginEnded && Unsaved.Any())
+        {
+            kept = Unsaved.ToDictionary(topic => topic.Id, topic => topic.Chosen!.Value);
+        }
+
+        if (kept is not null)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, kept);
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Gone,
+        Shown,
+    }
+
+    // Where a topic stands on the page, it stays there for the whole visit.
+    private enum Part
+    {
+        Open,
+        Rated,
+        Added,
+    }
+
+    private sealed class RatedTopic(Guid id, string name, string? parent)
+    {
+        public Guid Id => id;
+
+        public string Name => name;
+
+        public string? Parent => parent;
+
+        public int? Saved { get; set; }
+
+        public int? Chosen { get; set; }
+
+        public bool Locked { get; set; }
+
+        public Part Part { get; set; }
+    }
+}

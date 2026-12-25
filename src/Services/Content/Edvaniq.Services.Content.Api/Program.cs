@@ -58,9 +58,9 @@ if (ReportCommand.Matches(args))
     ReportCommand.Register(builder.Services);
 }
 
-if (CardCommand.Matches(args))
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
 {
-    CardCommand.Register(builder.Services);
+    ExportCommand.Register(builder);
 }
 
 var app = builder.Build();
@@ -81,15 +81,6 @@ if (DocumentCommand.Matches(args))
     }
 }
 
-// Sends the cards Flashcards never got. Never starts the web server.
-if (CardCommand.Matches(args))
-{
-    await using (app)
-    {
-        return await CardCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
-    }
-}
-
 // Pauses or resumes every AI call of Content for the operator on the server. Never starts the web server.
 if (AiCommand.Matches(args))
 {
@@ -105,6 +96,24 @@ if (ReportCommand.Matches(args))
     await using (app)
     {
         return await ReportCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    }
+}
+
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
     }
 }
 

@@ -13,74 +13,106 @@ public sealed record StartedBlock(Guid Id, Guid LearningGoalId, Block Block);
 // A pure function, the same input always gives the same blocks with the same ids.
 public static class DayBlocks
 {
-    // one goal with the whole budget
-    public static IReadOnlyList<DayBlock> WithDone(
-        string ownerId, Guid learningGoalId, DateOnly studyDay, IReadOnlyList<Block> fresh, IReadOnlyList<DoneBlock> done, int budgetMinutes) =>
-        Of(ownerId, new GoalsDay(studyDay, [new GoalDay(learningGoalId, fresh, budgetMinutes)]), done, [], budgetMinutes);
-
-    // done and started blocks stay, the others fill what is left of the goal's share and the day
-    public static IReadOnlyList<DayBlock> Of(
-        string ownerId, GoalsDay day, IReadOnlyList<DoneBlock> done, IReadOnlyList<StartedBlock> started, int budgetMinutes)
+    // a later day, nothing is done or started there
+    public static IReadOnlyList<DayBlock> Of(string ownerId, GoalsDay day)
     {
         ArgumentNullException.ThrowIfNull(day);
+        return [.. day.Goals.SelectMany(goal => WithIds(ownerId, goal.LearningGoalId, day.StudyDay, goal.Fresh)).OrderBy(block => PlaceOf(block.Block))];
+    }
+
+    // one goal with the whole budget
+    public static IReadOnlyList<DayBlock> WithDone(
+        string ownerId,
+        Guid learningGoalId,
+        DateOnly today,
+        IReadOnlyList<Block> fresh,
+        IReadOnlyList<DoneBlock> done,
+        int budgetMinutes,
+        IReadOnlyDictionary<Guid, TopicStanding>? standings = null) =>
+        Today(
+            ownerId,
+            today,
+            [new GoalCandidates(new GoalDay(learningGoalId, fresh, budgetMinutes), ExamDay: null)],
+            standings ?? new Dictionary<Guid, TopicStanding>(),
+            done,
+            [],
+            budgetMinutes);
+
+    // done and started blocks stay, the rule fills what is left of each share and the day
+    public static IReadOnlyList<DayBlock> Today(
+        string ownerId,
+        DateOnly today,
+        IReadOnlyCollection<GoalCandidates> goals,
+        IReadOnlyDictionary<Guid, TopicStanding> standings,
+        IReadOnlyList<DoneBlock> done,
+        IReadOnlyList<StartedBlock> started,
+        int budgetMinutes)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
         ArgumentNullException.ThrowIfNull(done);
         ArgumentNullException.ThrowIfNull(started);
 
-        var finished = done.Where(block => block.StudyDay == day.StudyDay).OrderBy(block => block.DoneAt).ThenBy(block => block.Id).ToList();
+        var finished = done.Where(block => block.StudyDay == today).OrderBy(block => block.DoneAt).ThenBy(block => block.Id).ToList();
         var running = started.Where(block => finished.All(entry => entry.Id != block.Id)).DistinctBy(block => block.Id).ToList();
         var runningIds = running.Select(block => block.Id).ToHashSet();
-        var open = day.Goals.SelectMany(goal => WithIds(ownerId, goal.LearningGoalId, day.StudyDay, goal.Fresh)).ToList();
+        var open = goals.SelectMany(goal => WithIds(ownerId, goal.Day.LearningGoalId, today, goal.Day.Fresh)).ToList();
 
-        foreach (var block in finished)
+        // a started block keeps the minutes of its session
+        List<DayBlock> result =
+        [
+            .. finished.Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: true)),
+            .. running.OrderBy(block => PlaceOf(block.Block)).Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: false)),
+        ];
+        foreach (var block in result)
         {
-            Replace(open, block.Id, block.LearningGoalId, block.Block, runningIds);
+            Replace(open, block, runningIds);
         }
 
-        var kept = new List<DayBlock>();
-        foreach (var block in running.Where(block => open.All(entry => entry.Id != block.Id)))
-        {
-            Replace(open, block.Id, block.LearningGoalId, block.Block, runningIds);
-            kept.Add(new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: false));
-        }
-
-        List<DayBlock> result = [.. finished.Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: true))];
-        List<DayBlock> ordered = [.. kept.Concat(open).OrderBy(block => PlaceOf(block.Block))];
-        var left = day.Goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.Minutes);
-        foreach (var block in result.Concat(ordered.Where(block => runningIds.Contains(block.Id))))
-        {
-            budgetMinutes -= block.Block.Minutes;
-            left[block.LearningGoalId] = left.GetValueOrDefault(block.LearningGoalId) - block.Block.Minutes;
-        }
-
-        foreach (var block in ordered)
-        {
-            if (runningIds.Contains(block.Id))
+        var used = result.ToLookup(block => block.LearningGoalId, block => block.Block.Minutes);
+        List<GoalCandidates> rest =
+        [
+            .. goals.Select(goal => goal with
             {
-                result.Add(block);
-            }
-            else if (block.Block.Minutes <= budgetMinutes && block.Block.Minutes <= left[block.LearningGoalId])
-            {
-                result.Add(block);
-                budgetMinutes -= block.Block.Minutes;
-                left[block.LearningGoalId] -= block.Block.Minutes;
-            }
+                Day = goal.Day with
+                {
+                    Fresh = [.. open.Where(block => block.LearningGoalId == goal.Day.LearningGoalId).Select(block => block.Block)],
+                    Minutes = goal.Day.Minutes - used[goal.Day.LearningGoalId].Sum(),
+                },
+            }),
+        ];
+        foreach (var picked in TodayPick.Of(rest, standings, budgetMinutes - result.Sum(block => block.Block.Minutes), today))
+        {
+            // back to its id, a block below one step was never cut
+            var planned = open.First(block => block.LearningGoalId == picked.LearningGoalId
+                && block.Block.TopicId == picked.Block.TopicId
+                && block.Block.Kind == picked.Block.Kind
+                && (block.Block.Minutes == picked.Block.Minutes || (block.Block.Minutes > picked.Block.Minutes && picked.Block.Minutes >= StudyPlanner.Step)));
+            open.Remove(planned);
+            result.Add(planned with { Block = picked.Block });
         }
 
         return result;
+    }
+
+    // a goal has a review from its second day on, one without any only learned new topics
+    public static IReadOnlySet<Guid> IntroducedToday(Guid learningGoalId, DateOnly today, IEnumerable<DoneBlock> done)
+    {
+        var own = done.Where(block => block.LearningGoalId == learningGoalId && block.StudyDay == today).ToList();
+        return own.Any(block => block.Kind == BlockKind.Review) ? new HashSet<Guid>() : own.Select(block => block.TopicId).ToHashSet();
     }
 
     // reviews of all goals come before the first learn block
     public static int PlaceOf(Block block) => block.Kind == BlockKind.Review ? 0 : 1;
 
     // takes the block out by its id, or else one like it, but never one with a session of its own
-    private static void Replace(List<DayBlock> open, Guid id, Guid learningGoalId, Block block, HashSet<Guid> runningIds)
+    private static void Replace(List<DayBlock> open, DayBlock taken, HashSet<Guid> runningIds)
     {
-        var match = open.FindIndex(entry => entry.Id == id);
+        var match = open.FindIndex(entry => entry.Id == taken.Id);
         if (match < 0)
         {
             // a goal has one review a day, on whatever topic the fresh plan picks by now
-            match = open.FindIndex(entry => entry.LearningGoalId == learningGoalId && entry.Block.Kind == block.Kind
-                && (block.Kind == BlockKind.Review || entry.Block.TopicId == block.TopicId) && !runningIds.Contains(entry.Id));
+            match = open.FindIndex(entry => entry.LearningGoalId == taken.LearningGoalId && entry.Block.Kind == taken.Block.Kind
+                && (taken.Block.Kind == BlockKind.Review || entry.Block.TopicId == taken.Block.TopicId) && !runningIds.Contains(entry.Id));
         }
 
         if (match >= 0)

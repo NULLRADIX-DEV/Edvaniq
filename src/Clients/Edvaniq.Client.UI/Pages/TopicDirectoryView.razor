@@ -28,11 +28,17 @@
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && Analyzing:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.Analyzing" Hint="@FeedbackTexts.TopicDirectory.AnalyzingHint" />
             break;
+        case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && HasMaterial:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.NoTopicsYet" Hint="@(FailedMaterial is null ? FeedbackTexts.TopicDirectory.MoreMaterialHint : FeedbackTexts.TopicDirectory.AnalysisFailedHint)" />
+            break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && goalId is not null:
             <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.NoMaterial" Hint="@FeedbackTexts.TopicDirectory.NoMaterialHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.AllHidden" Hint="@FeedbackTexts.TopicDirectory.AllHiddenHint" />
             break;
     }
 </div>
@@ -45,7 +51,10 @@
 @switch (state)
 {
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
-        <StateActions Href="@(goalId is { } id ? Topics.LinkTo(id) : Topics.Path)" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        <StateActions Href="@MaterialHref" LinkText="@(Analyzing || FailedMaterial is not null ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        break;
+    case ViewState.Shown when topics.Count == 0:
+        <StateActions ActionText="@FeedbackTexts.TopicDirectory.ShowHidden" OnAction="OpenHidden" />
         break;
 }
 
@@ -71,6 +80,11 @@
                 <a href="@GoalOutline.PathOf(outlineGoal)">@FeedbackTexts.Outline.EntryLink</a>
             }
         </div>
+    }
+
+    @if (AssessedGoal is { } assessed && topics.Count > 0)
+    {
+        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
     }
 
     <section class="directory-add" aria-labelledby="topic-add-heading">
@@ -188,7 +202,7 @@
     {
         <section class="directory-hidden">
             <h2>
-                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics"
+                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics" @ref="hiddenToggle"
                         @onclick="() => showHidden = !showHidden">
                     <span class="disclosure-mark" aria-hidden="true"></span>@string.Format(FeedbackTexts.TopicDirectory.Hidden, hidden.Count)
                 </button>
@@ -199,7 +213,7 @@
                     @foreach (var entry in hidden)
                     {
                         <li @key="entry.Id">
-                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Loader="loader" Life="life.Token">
+                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Hidden="true" Loader="loader" Life="life.Token">
                                 <Tools>
                                     <TopicTools TopicId="entry.Id" Name="@entry.Name" OnShow="() => ShowAsync(entry.Id, entry.Name)"
                                                 OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -212,7 +226,7 @@
                                             {
                                                 @* Comes back only with its topic, so it can be renamed but not shown on its own. *@
                                                 <li @key="subtopic.Id">
-                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Loader="loader" Life="life.Token">
+                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Hidden="true" Loader="loader" Life="life.Token">
                                                         <Tools>
                                                             <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                         OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -284,6 +298,7 @@
     private bool editing;
     private ElementReference undoButton;
     private ElementReference retryButton;
+    private ElementReference hiddenToggle;
 
     // The topic a link leads to, null once the page went there.
     private Guid? target;
@@ -294,6 +309,16 @@
 
     private bool Analyzing => documents.Any(document =>
         InGoal(document.LearningGoalId) && document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded);
+
+    private bool HasMaterial => documents.Any(document => InGoal(document.LearningGoalId));
+
+    private DocumentInfo? FailedMaterial => documents
+        .Where(document => InGoal(document.LearningGoalId) && document.Status == DocumentStatus.Failed)
+        .MaxBy(document => document.CreatedAt);
+
+    // The material page shows one goal at a time, the failed text may belong to another than its first.
+    private string MaterialHref =>
+        (goalId ?? (Analyzing ? null : FailedMaterial?.LearningGoalId)) is { } id ? Topics.LinkTo(id) : Topics.Path;
 
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
@@ -306,6 +331,9 @@
 
     private bool HasLessons(Guid id) =>
         documents.Any(document => document.LearningGoalId == id && DocumentOrigins.IsSynthetic(document.Origin));
+
+    // The chosen goal, or the only one.
+    private Guid? AssessedGoal => goalId ?? (goals is [var only] ? only.Id : null);
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
@@ -414,6 +442,12 @@
             awaited.Clear();
             catchingUp = false;
         }
+    }
+
+    private void OpenHidden()
+    {
+        showHidden = true;
+        focusNext = Focus.Hidden;
     }
 
     // The button has the focus and stays while it runs.
@@ -704,6 +738,9 @@
                 case Focus.AddGoal when goalField is not null:
                     await goalField.FocusAsync();
                     break;
+                case Focus.Hidden when hidden.Count > 0:
+                    await hiddenToggle.FocusAsync();
+                    break;
             }
         }
         catch (JSException)
@@ -730,6 +767,7 @@
         Topic,
         AddName,
         AddGoal,
+        Hidden,
     }
 
     public void Dispose()

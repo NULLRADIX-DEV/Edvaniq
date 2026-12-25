@@ -11,6 +11,7 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
     private const string Path = "/themen/verzeichnis";
     private const string Mastery = "**/api/learningengine/mastery";
     private const float SmallestTarget = 44;
+    private const int SmallestPhone = 320;
 
     private static readonly Guid Subtopic = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 
@@ -50,6 +51,30 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} open at {WebShell.PhoneWidth} px");
+    }
+
+    [Fact]
+    public async Task OpenTopic_LeadsToPractice_ByKeyboard_OnASmallPhone()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, SmallestPhone, prepare: AnswerAsync);
+        var topic = Toggle(page.Page, "Photosynthese");
+        await topic.FocusAsync();
+        await page.Page.Keyboard.PressAsync("Enter");
+        var panel = page.Page.Locator($"#{await topic.GetAttributeAsync("aria-controls")}");
+        await Assertions.Expect(panel.Locator("dt").First).ToHaveTextAsync("Chlorophyll");
+
+        var links = panel.Locator(":scope > .topic-links a");
+        foreach (var link in await links.AllAsync())
+        {
+            await AssertLargeEnoughAsync(link);
+        }
+
+        await ReflowTests.AssertFitsAsync(page.Page, $"an open topic at {SmallestPhone} px");
+        await ReflowTests.AssertTabWalkAsync(page.Page, $"{Path} with an open topic");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with an open topic at {SmallestPhone} px");
+
+        await page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Üben zu „Photosynthese“" }).PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/themen/{Material.TopicId}/ueben");
     }
 
     // #295: rename, hide with undo and add on a phone with the keyboard only. The focus follows each step, and each state
@@ -233,6 +258,8 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
     [Theory]
     [InlineData("Analyzing", "Die Analyse läuft noch.")]
+    [InlineData("Failed", "Schau beim Material nach, woran es liegt.")]
+    [InlineData("Ready", "Aus deinem Material sind noch keine Themen entstanden.")]
     [InlineData(null, "Du hast noch kein Material.")]
     public async Task EmptyStates_OnAPhone_HaveNoViolations(string? status, string says)
     {
@@ -244,6 +271,25 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
 
         await Assertions.Expect(page.Page.Locator(".directory-status")).ToContainTextAsync(says);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} empty ({status ?? "no material"}) at {WebShell.PhoneWidth} px");
+    }
+
+    [Fact]
+    public async Task AllHidden_OpensThem_ByKeyboard_OnASmallPhone()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, 320, prepare: browser =>
+            Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [new[] { Topic(HiddenId, "Zellatmung", hidden: true) }]));
+        await Assertions.Expect(page.Page.Locator(".directory-status")).ToContainTextAsync("Alle Themen sind ausgeblendet.");
+        var show = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Ausgeblendete Themen zeigen" });
+        await AssertLargeEnoughAsync(show);
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with all topics hidden at 320 px");
+
+        await show.PressAsync("Enter");
+
+        var hidden = page.Page.Locator(".directory-hidden > h2 button");
+        await Assertions.Expect(hidden).ToBeFocusedAsync();
+        await Assertions.Expect(hidden).ToHaveAttributeAsync("aria-expanded", "true");
+        await Assertions.Expect(Toggle(page.Page, "Zellatmung")).ToBeVisibleAsync();
     }
 
     private static ILocator Toggle(IPage page, string name) =>

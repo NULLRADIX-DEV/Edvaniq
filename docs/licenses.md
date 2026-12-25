@@ -1,6 +1,6 @@
 # Lizenzen
 
-Edvaniq nutzt nur Drittkomponenten mit geprüfter freier Lizenz. Drittkomponente ist alles, was nicht in diesem Repo entsteht: NuGet-Pakete, .NET-Tools, übernommener Code, Container-Images, GitHub Actions und Programme in der CI, später auch Schriften, Icons, KI-Modelle und Demo-Material. Hier stehen die Prüfregel, die Liste aller Komponenten und der Weg, auf dem eine neue dazukommt.
+Edvaniq nutzt nur Drittkomponenten mit geprüfter freier Lizenz. Drittkomponente ist alles, was nicht in diesem Repo entsteht: NuGet-Pakete, .NET-Tools, übernommener Code, Container-Images, Schriften, GitHub Actions und Programme in der CI, später auch Icons, KI-Modelle und Demo-Material. Hier stehen die Prüfregel, die Liste aller Komponenten und der Weg, auf dem eine neue dazukommt.
 
 Die Web-Shell zeigt die Liste unter `/open-source` mit Komponente und Lizenz, ohne Login. Diese Datei ist dafür in `Edvaniq.Client.UI` eingebettet, die Seite zeigt also immer den Stand des Commits, aus dem gebaut wurde. Wer Überschriften oder Spalten der Liste umbenennt, ändert damit auch die Seite.
 
@@ -55,6 +55,7 @@ Indirekte NuGet-Pakete, also Abhängigkeiten der gelisteten Pakete, stehen nicht
 | `Microsoft.Extensions.AI.Abstractions` | MIT | KI-Zugang (`IChatClient`), simulierter und echter Anbieter |
 | `Microsoft.Extensions.Diagnostics.HealthChecks` | MIT | DB-Prüfung für Health |
 | `Microsoft.Extensions.Hosting` | MIT | Worker |
+| `Microsoft.Extensions.Http` | MIT | Eigenes Token eines Service für interne Abfragen in `BuildingBlocks.Infrastructure` |
 | `Microsoft.Extensions.Http.Resilience` | MIT | ServiceDefaults, KI-Zugang (ohne Wiederholungen), Tests |
 | `Microsoft.Extensions.Logging.Abstractions` | MIT | Logzeilen in der Application-Schicht eines Service |
 | `Microsoft.Extensions.Logging.Debug` | MIT | MAUI-App |
@@ -113,6 +114,13 @@ Diese Pakete kommen über ein gelistetes Paket dazu und haben keine erlaubte SPD
 | Komponente | Lizenz | Einsatz |
 |---|---|---|
 | `py-fsrs` | MIT | Verfahren FSRS-6 für Karteikarten, nach C# portiert (`Fsrs` in `Edvaniq.Services.Flashcards.Domain`, Lizenztext daneben) |
+
+### Schriften
+
+| Komponente | Lizenz | Einsatz |
+|---|---|---|
+| Hanken Grotesk | OFL-1.1 | Fließtext und Bedienelemente in Web und App, unverändert von Google Fonts, Lizenztext daneben (`fonts` in `Edvaniq.Client.DesignSystem`) |
+| Newsreader | OFL-1.1 | Überschriften in Web und App, unverändert von Google Fonts, Lizenztext daneben (`fonts` in `Edvaniq.Client.DesignSystem`) |
 
 ### GitHub Actions
 

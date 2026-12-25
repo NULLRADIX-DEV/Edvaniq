@@ -2,14 +2,19 @@ using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Planning.Application;
 using Edvaniq.Services.Planning.Domain;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Edvaniq.Services.Planning.UnitTests;
 
 // everything TodayPlans asks for, in memory
-internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, IQuestionPoolSource, IDailyBudgets, IDoneBlocks, IStartedBlocks, ICurrentUser
+internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, IQuestionPoolSource, IDailyBudgets, IDoneBlocks, IStartedBlocks, ICurrentUser,
+    ICardSource, IMistakeSource, IDecayedTopicSource
 {
     public const string Owner = "alice";
 
     public static readonly Guid DefaultGoal = LearningGoal.DefaultIdFor(Owner);
+
+    public Guid DefaultId { get; set; } = DefaultGoal;
 
     public DateTime Now { get; set; } = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
 
@@ -28,6 +33,17 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public DailyBudget Default { get; set; } = DailyBudget.Uniform(30);
 
+    public DueCards? Due { get; set; } = DueCards.None;
+
+    public Dictionary<Guid, IReadOnlyList<Mistake>?> Mistakes { get; } = [];
+
+    public Dictionary<Guid, IReadOnlyList<Guid>?> Decayed { get; } = [];
+
+    public int CardCalls { get; private set; }
+
+    // the goals mistakes and decayed topics were asked for
+    public List<Guid> ReviewCalls { get; } = [];
+
     public int MasteryCalls { get; private set; }
 
     public int PoolCalls { get; private set; }
@@ -38,7 +54,9 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public TimeProvider Time => new FixedTime(Now);
 
-    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, Time);
+    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, this, Time);
+
+    public SessionReviews Reviews() => new(this, this, NullLogger<SessionReviews>.Instance);
 
     public Guid AddGoal(string name, DateOnly? exam = null)
     {
@@ -89,6 +107,24 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
         return Task.FromResult<IReadOnlySet<Guid>?>(Ready);
     }
 
+    public Task<DueCards?> DueAsync(CancellationToken cancellationToken)
+    {
+        CardCalls++;
+        return Task.FromResult(Due);
+    }
+
+    Task<IReadOnlyList<Mistake>?> IMistakeSource.OfGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        ReviewCalls.Add(learningGoalId);
+        return Task.FromResult(Mistakes.GetValueOrDefault(learningGoalId, []));
+    }
+
+    Task<IReadOnlyList<Guid>?> IDecayedTopicSource.OfGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        ReviewCalls.Add(learningGoalId);
+        return Task.FromResult(Decayed.GetValueOrDefault(learningGoalId, []));
+    }
+
     public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken) => Task.FromResult(Default);
 
     Task<IReadOnlyList<DoneBlock>> IDoneBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
@@ -105,7 +141,9 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<Guid> DefaultIdAsync(CancellationToken cancellationToken) => Task.FromResult(DefaultId);
 
     public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -118,6 +156,8 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
     public void Add(KnownTopic topic) => throw new NotSupportedException();
 
     public void Remove(KnownTopic topic) => throw new NotSupportedException();
+
+    public void Remove(TopicsSnapshot snapshot) => throw new NotSupportedException();
 
     public void Add(DoneBlock block) => throw new NotSupportedException();
 

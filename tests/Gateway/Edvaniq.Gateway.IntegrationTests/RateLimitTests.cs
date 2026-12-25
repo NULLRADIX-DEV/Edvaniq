@@ -28,17 +28,21 @@ public sealed partial class RateLimitTests
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short/flag", "ai" },
         { "content", "POST", "/content/outlines", "ai" },
+        { "content", "PUT", $"/content/outlines/{Guid.Empty}/confirmation", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
 
-        // The demo asks no AI, not even a reset.
-        { "content", "POST", "/content/demo", "changes" },
-        { "content", "DELETE", "/content/demo", "changes" },
-        { "content", "POST", "/content/demo/reset", "changes" },
+        // The demo asks no AI, but each new one is three documents to analyze.
+        { "content", "POST", "/content/demo", "demo" },
+        { "content", "DELETE", "/content/demo", "demo" },
+        { "content", "POST", "/content/demo/reset", "demo" },
         { "assessment", "POST", "/assessment/attempts", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/answer", "answers" },
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/card", "answers" },
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement/questions/1/answer", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement/finish", "answers" },
         { "assessment", "POST", "/assessment/quizzes/review", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
 
@@ -50,6 +54,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/complete", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/advance", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/activity", "sessions" },
+        { "planning", "POST", $"/planning/sessions/{Guid.Empty}/review", "sessions" },
 
         // The guest ping of the smoke test has no user and is limited at the web host.
         { "planning", "POST", "/planning/ping", "changes" },
@@ -58,6 +63,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", "/planning/learning-goals/default", "changes" },
         { "planning", "POST", "/planning/learning-goals", "changes" },
         { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", "changes" },
+        { "planning", "DELETE", $"/planning/learning-goals/{Guid.Empty}", "changes" },
         { "planning", "PUT", "/planning/daily-budget", "changes" },
         { "planning", "POST", "/planning/examples", "changes" },
 
@@ -75,6 +81,7 @@ public sealed partial class RateLimitTests
         { "flashcards", "DELETE", $"/flashcards/cards/{Guid.Empty}/suspended", "changes" },
         { "flashcards", "POST", $"/flashcards/cards/{Guid.Empty}/reviews", "answers" },
         { "flashcards", "POST", $"/flashcards/cards/{Guid.Empty}/flag", "changes" },
+        { "learningengine", "PUT", "/learningengine/self-assessments", "changes" },
 
         // Both check the current password.
         { "identity", "POST", "/identity/accounts/password", "password" },
@@ -194,6 +201,28 @@ public sealed partial class RateLimitTests
         Assert.Equal(11, identity.Requests);
     }
 
+    // #557: create, delete and reset share five a minute, reading does not count
+    [Fact]
+    public async Task Demo_IsLimitedPerAccount_ByAppsettings()
+    {
+        await using var stub = await StubService.StartAsync("content-stub");
+        await using var gateway = Gateway(stub, permits: null);
+        using var alice = ClientFor(gateway, $"alice-{Guid.NewGuid():N}");
+        using var bob = ClientFor(gateway, $"bob-{Guid.NewGuid():N}");
+        foreach (var (method, path) in new[] { ("POST", ""), ("DELETE", ""), ("POST", ""), ("POST", "/reset"), ("DELETE", "") })
+        {
+            using var allowed = await SendAsync(alice, method, $"/content/demo{path}");
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var refused = await SendAsync(alice, "POST", "/content/demo");
+        using var reading = await SendAsync(alice, "GET", "/content/demo");
+        using var other = await SendAsync(bob, "POST", "/content/demo");
+
+        Assert.Equal(
+            (HttpStatusCode.TooManyRequests, HttpStatusCode.OK, HttpStatusCode.OK), (refused.StatusCode, reading.StatusCode, other.StatusCode));
+    }
+
     // #534: one count for both ways to try the current password.
     [Fact]
     public async Task PasswordChangeAndDeletion_ShareTheirLimit()
@@ -226,6 +255,7 @@ public sealed partial class RateLimitTests
     [InlineData("planning", "/planning/plan/today")]
     [InlineData("planning", "/planning/sessions/active")]
     [InlineData("content", "/content/documents")]
+    [InlineData("content", "/content/demo")]
     [InlineData("content", "/content/topics/1/summaries/short")]
     [InlineData("knowledge", "/knowledge/topics")]
     [InlineData("assessment", "/assessment/question-pools")]
@@ -355,6 +385,7 @@ public sealed partial class RateLimitTests
         return directory.FullName;
     }
 
-    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\(")]
+    // Internal paths end at the gateway, RoutingTests holds that
+    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\((?!""/internal/)")]
     private static partial Regex WriteMapping();
 }

@@ -347,7 +347,9 @@ public sealed class GoalEditTests : BunitContext
 
         Assert.Single(goals.Changed);
         Assert.Equal("C# 3", Value(page, "#goal-name"));
-        Navigation.NavigateTo("themen");
+
+        // The page may still be finishing the save on another thread, this waits for it
+        await page.InvokeAsync(() => Navigation.NavigateTo("themen"));
         Assert.NotNull(page.Find(".leave-question"));
     }
 

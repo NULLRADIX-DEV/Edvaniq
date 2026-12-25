@@ -32,6 +32,8 @@ public enum FailureCode
 // Every reason a document can fail with. A new one goes here, with its code.
 public static class DocumentFailures
 {
+    private const string HumanReview = "Stimmt das nicht? Schreib den Titel an tristan@nullradix.de, dann prüft es ein Mensch.";
+
     public static readonly DocumentFailure NothingToLearn = new(FailureCode.NoText, Document.NothingToLearn);
 
     public static readonly DocumentFailure NoTextInFile = new(FailureCode.NoText, Document.NoTextInFile);
@@ -56,8 +58,18 @@ public static class DocumentFailures
 
     public static readonly DocumentFailure AiPaused = new(FailureCode.AiUnavailable, Document.AiPaused);
 
-    public static readonly DocumentFailure Inappropriate = new(
-        FailureCode.Inappropriate, "Der Inhalt eignet sich hier nicht zum Lernen. Lade anderes Material hoch.");
+    // #1277: only the rule in plain words, where it hit would help to get around the check
+    public static readonly DocumentFailure RejectedForHarm = Rejected("Inhalte zu Gewalt oder Selbstverletzung");
+
+    public static readonly DocumentFailure RejectedForSex = Rejected("sexuelle Inhalte");
+
+    public static readonly DocumentFailure RejectedForHate = Rejected("Hass gegen Menschen");
+
+    public static readonly DocumentFailure RejectedForInsults = Rejected("grobe Beleidigungen");
+
+    // The user didn't write what the AI made, so no rule here
+    public static readonly DocumentFailure AiOutputRejected = new(
+        FailureCode.Inappropriate, $"Ein Programm hat abgelehnt, was die KI aus diesem Material gemacht hat. {HumanReview}");
 
     public static readonly DocumentFailure SplitFailed = new(FailureCode.Unknown, Document.SplitFailed);
 
@@ -91,15 +103,22 @@ public static class DocumentFailures
     // #561: the topics the AI wrote are not fit for learning, they are not kept
     public static readonly DocumentFailure OutlineInappropriate = new(FailureCode.Inappropriate, TopicOutline.TopicsInappropriate);
 
+    // #563: the AI answered, but no learning text held up in the check
+    public static readonly DocumentFailure LessonUnusable = new(FailureCode.Unknown, Document.LessonUnusable);
+
+    // #563: the topic or the text is not fit for learning, nothing of it is kept
+    public static readonly DocumentFailure LessonInappropriate = new(FailureCode.Inappropriate, Document.LessonInappropriate);
+
     public static readonly DocumentFailure Unknown = new(
         FailureCode.Unknown, "Etwas ist schiefgegangen. Starte die Analyse neu, und wenn es wieder scheitert, lade das Material noch einmal hoch.");
 
     public static IReadOnlyList<DocumentFailure> All { get; } =
     [
         NothingToLearn, NoTextInFile, FileUnreadable, FileNotProcessable, PdfProtected, PackedTooTightly, TakesTooLong,
-        FileTextTooLong, TooManyPages, AiBudgetReached, AiUnavailable, AiPaused, Inappropriate, SplitFailed, AnalysisFailed,
+        FileTextTooLong, TooManyPages, AiBudgetReached, AiUnavailable, AiPaused, RejectedForHarm, RejectedForSex, RejectedForHate,
+        RejectedForInsults, AiOutputRejected, SplitFailed, AnalysisFailed,
         QuestionsFailed, TopicsMissing, GoalUnavailable, GoalGone, AnalysisTimedOut, SummaryNoMaterial, SummaryUnusable, SummaryInappropriate,
-        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, Unknown,
+        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, LessonUnusable, LessonInappropriate, Unknown,
     ];
 
     // The daily quotas name numbers and a time, so their texts are built from a template.
@@ -125,6 +144,12 @@ public static class DocumentFailures
             .Select(template => (FailureCode?)template.Code)
             .FirstOrDefault()
         ?? FailureCode.Unknown;
+
+    // The client shows where to find help next to these (#1286)
+    public static bool OffersHelp(string? reason) => reason == RejectedForHarm.Text;
+
+    private static DocumentFailure Rejected(string rule) =>
+        new(FailureCode.Inappropriate, $"Ein Programm hat dieses Material abgelehnt, weil es darin {rule} erkannt hat. {HumanReview}");
 
     // The part of a template before its first placeholder.
     public static string FixedStartOf(string template) => template[..template.IndexOf('{', StringComparison.Ordinal)];

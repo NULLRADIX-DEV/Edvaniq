@@ -91,6 +91,13 @@ internal sealed class Cards(
         return new(done.Count, done.Count(answer => answer.NewCard));
     }
 
+    public async Task<IReadOnlySet<Guid>> FindRatedInAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
+        (await db.Answers
+            .Where(answer => answer.SessionId != null && sessionIds.Contains(answer.SessionId.Value))
+            .Select(answer => answer.CardId)
+            .Distinct()
+            .ToListAsync(cancellationToken)).ToHashSet();
+
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -115,6 +122,13 @@ internal sealed class Cards(
         if (existing is not null)
         {
             return existing.FlaggedAt is null ? new SavedMistake(MistakeOutcome.AlreadySaved, existing) : new(MistakeOutcome.Flagged);
+        }
+
+        // The team deleted this card, the same text must not come back.
+        if (await db.ReportDecisions.AnyAsync(
+            decision => decision.QuestionId == question.QuestionId && decision.Verdict == ReportVerdict.Deleted, cancellationToken))
+        {
+            return new(MistakeOutcome.Removed);
         }
 
         var (front, back) = (question.Text.Trim(), string.Join('\n', question.Answers.Select(answer => answer.Trim())));

@@ -67,7 +67,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
 
         Assert.Equal(before, Rows(alice, other, kept));
         Assert.True(File.Exists(PathOf(kept.File)));
-        Assert.Equal(3, Rows(bob, goal, ofBob)[0]);
+        Assert.Equal(4, Rows(bob, goal, ofBob)[0]);
         Assert.True(File.Exists(PathOf(ofBob.File)));
     }
 
@@ -208,7 +208,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             Assert.True(Assert.Single(await OutboxAsync(document)).DeleteOwnCards);
         }
 
-        Assert.Equal(3, Rows(alice, young, waiting)[0]);
+        Assert.Equal(4, Rows(alice, young, waiting)[0]);
         Assert.Equal((true, false), (MarkerOf(alice, goal)!.Swept, MarkerOf(alice, young)!.Swept));
     }
 
@@ -254,13 +254,16 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             db.QuestionPools.Add(pool);
             db.PoolMaterials.Add(PoolMaterial.Added(pool, others[0].Id, [QuestionGeneration.KeyOf("Was entsteht dabei?")]));
             db.PoolQuestions.Add(PoolQuestion.Of(pool, QuestionGeneration.KeyOf("Was spaltet Licht?"), sections[0].Id, "Was spaltet Licht?"));
-            db.Cards.Add(Card.Of(pool, Guid.NewGuid(), sections[0].Id, "Simulated", QuestionGeneration.PromptVersion, "Was spaltet Licht?", "Wasser.", now));
             db.AiAnswers.Add(AiAnswer.Of(first, $"{Guid.NewGuid():N}{Guid.NewGuid():N}", AiAttempt.Topics, "topics-5", "Simulated", "{}", now));
             db.TopicSummaries.Add(TopicSummary.Request(user, topic, goal, SummaryLength.Short, [(first.Id, sections[0].Id)], now));
 
             // Asked for while its document went
             db.TopicSummaries.Add(TopicSummary.Request(user, topic, goal, SummaryLength.Standard, [(Guid.NewGuid(), Guid.NewGuid())], now));
-            db.TopicOutlines.Add(TopicOutline.Request(user, goal, "Chemie", "Abitur", 4, false, now));
+            var outline = TopicOutline.Request(user, goal, "Chemie", "Abitur", 4, false, now);
+            var learningText = Document.Paste(user, goal, "Zelle", "", now, origin: DocumentOrigin.Synthetic);
+            db.TopicOutlines.Add(outline);
+            db.Documents.Add(learningText);
+            db.Lessons.Add(Lesson.For(outline, 0, new OutlineTopic("Zelle", []), learningText));
             db.PageCharges.Add(PageCharge.For(first, 1, now));
             db.GenerationCharges.Add(GenerationCharge.For(first, topic, now));
             db.AiAttempts.Add(AiAttempt.Of(
@@ -287,11 +290,11 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             db.Sections.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.QuestionPools.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.PoolMaterials.IgnoreQueryFilters().Count(item => db.QuestionPools.Any(pool => pool.TopicId == item.TopicId && documents.Contains(pool.DocumentId))),
-            db.Cards.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.AiAnswers.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.TopicSummaries.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.TopicOutlines.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.DemoGoals.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
+            db.Lessons.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
         });
     }
 

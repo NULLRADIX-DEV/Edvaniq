@@ -33,8 +33,25 @@ public sealed class BlockQuiz : IOwnedByUser
     // questions than asked for. Null for quizzes from before.
     public bool? PoolTooSmall { get; private set; }
 
+    // UTC, only for a short test: the user ended it and gets no second one
+    public DateTime? FinishedAt { get; private set; }
+
     public static BlockQuiz CreateReview(string ownerId, Guid blockId, DateTime createdAt) =>
         new(Guid.CreateVersion7(createdAt), ownerId, blockId, Guid.Empty, createdAt) { Kind = BlockQuizKind.Review };
+
+    // The short test of a learning goal, the goal takes the place of the block
+    public static BlockQuiz CreatePlacement(string ownerId, Guid learningGoalId, DateTime createdAt) =>
+        new(Guid.CreateVersion7(createdAt), ownerId, learningGoalId, Guid.Empty, createdAt) { Kind = BlockQuizKind.Placement };
+
+    public void Finish(DateTime finishedAt)
+    {
+        if (Kind != BlockQuizKind.Placement || FinishedAt is not null)
+        {
+            throw new InvalidOperationException("Only an open short test can be finished.");
+        }
+
+        FinishedAt = finishedAt;
+    }
 
     public static BlockQuiz Create(string ownerId, Guid blockId, Guid topicId, DateTime createdAt, bool poolTooSmall = false)
     {
@@ -48,4 +65,5 @@ public enum BlockQuizKind
 {
     Topic,
     Review,
+    Placement,
 }

@@ -46,7 +46,7 @@ public sealed class ReflowTests(WebShell shell)
     private static readonly string[] Public =
         ["/", "/registrieren", "/konto/bestaetigen", "/login", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source"];
 
-    private static readonly string[] SignedIn = ["/lernziele/neu", "/lernziele", "/themen", "/themen/verzeichnis", "/einstellungen", "/einstellungen/konto-loeschen"];
+    private static readonly string[] SignedIn = ["/lernziele/neu", "/lernziele", "/themen", "/themen/verzeichnis", "/karten", "/karten/neu", "/einstellungen", "/einstellungen/konto-loeschen"];
 
     public static TheoryData<string> Pages { get; } = [.. Public, .. SignedIn];
 
@@ -151,8 +151,12 @@ public sealed class ReflowTests(WebShell shell)
             return open;
         }
 
-        var page = await shell.OpenSignedInAsync(path, width, prepare: browser =>
-            path == "/themen/verzeichnis" ? TopicDirectoryPageTests.AnswerAsync(browser) : Task.CompletedTask);
+        var page = await shell.OpenSignedInAsync(path, width, prepare: browser => path switch
+        {
+            "/themen/verzeichnis" => TopicDirectoryPageTests.AnswerAsync(browser),
+            "/karten" or "/karten/neu" => CardListPageTests.AnswerAsync(browser),
+            _ => Task.CompletedTask,
+        });
         await ShellScanTests.WaitForContentAsync(page.Page, path);
         return page;
     }

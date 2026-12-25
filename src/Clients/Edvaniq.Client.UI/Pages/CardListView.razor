@@ -1,0 +1,423 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject ITopicDirectory Directory
+@inject ILearningGoals Goals
+@inject ILearningMaterial Material
+@inject NavigationManager Navigation
+
+@* The topics that have cards, each opens to its cards. Hidden ones stand at the end. *@
+@if (state == ViewState.Shown && counts.Count > 0)
+{
+    @if (goals.Count > 0 && (goals.Count > 1 || HasLoose))
+    {
+        <SelectField Id="cards-goal" Label="@FeedbackTexts.Material.GoalLabel" EmptyText="@FeedbackTexts.TopicDirectory.AllGoals"
+                     Options="GoalOptions" Value="@goalId?.ToString()" ValueChanged="ChooseGoal" />
+    }
+    <SelectField Id="cards-origin" Label="@FeedbackTexts.CardList.OriginLabel" EmptyText="@FeedbackTexts.CardList.AllOrigins"
+                 Options="OriginOptions" Value="@(OnlyFromQuestions ? CardList.FromQuestions : null)" ValueChanged="ChooseOrigin" />
+}
+
+<div class="card-list-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.CardList.LoadFailed" Problem="@problem" />
+            break;
+        case ViewState.Shown when missing is not null:
+            <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing.Name)"
+                        Hint="@(missing.Hidden ? FeedbackTexts.TopicDirectory.HiddenPauses : FeedbackTexts.CardList.TopicEmptyHint)" />
+            break;
+        case ViewState.Shown when !(ShowsLoose && Nothing == Missing.CardsInTopics):
+            @switch (Nothing)
+            {
+                case Missing.Cards:
+                    <EmptyState Title="@FeedbackTexts.CardList.Empty" Hint="@FeedbackTexts.CardList.EmptyHint" />
+                    break;
+                case Missing.CardsInTopics:
+                    <EmptyState Title="@FeedbackTexts.CardList.NoneInTopics" />
+                    break;
+                case Missing.CardsOfGoal:
+                    <EmptyState Title="@FeedbackTexts.CardList.GoalEmpty" Hint="@FeedbackTexts.CardList.GoalEmptyHint" />
+                    break;
+                case Missing.CardsFromQuestions:
+                    <EmptyState Title="@FeedbackTexts.CardList.NoneFromQuestions" />
+                    break;
+            }
+            break;
+    }
+</div>
+
+<LooseCards Cards="loose" Hidden="@(state != ViewState.Shown || Filtered)" Failed="looseFailed" Problem="@looseProblem" Topics="TopicChoice.Of(topics, goals)"
+            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" OnChanged="ChangeLoose" />
+
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+else if (state == ViewState.Shown)
+{
+    @if (missing is { Hidden: false })
+    {
+        <StateActions Href="@($"themen/{missing.Id:D}/ueben")" LinkText="@FeedbackTexts.LearnCards.Practice" />
+    }
+
+    <p><NewCardLink TopicId="missingTopic?.Id" Name="@missingTopic?.Name" /></p>
+    @switch (Nothing)
+    {
+        case Missing.CardsInTopics when ShowsLoose:
+            break;
+        case Missing.Cards or Missing.CardsInTopics:
+            <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
+            break;
+        case Missing.CardsOfGoal:
+            <StateActions Href="@Topics.LinkTo(goalId!.Value)" LinkText="@FeedbackTexts.CardList.AddMaterial" />
+            break;
+        case Missing.CardsFromQuestions:
+            <StateActions ActionText="@FeedbackTexts.CardList.ShowAll" OnAction="ShowAll" />
+            break;
+    }
+
+    @if (groups.Count > 0)
+    {
+        <ul class="card-groups">
+            @foreach (var group in groups)
+            {
+                <li @key="(group.Id, OnlyFromQuestions)">
+                    <CardGroup @key="(group.Id, arrivals.GetValueOrDefault(group.Id))" @ref="shown[group.Id]" TopicId="group.Id" Name="@group.Name" Note="@group.Note" Cards="group.Cards" Suspended="group.Suspended"
+                               CanAdd="@(!group.Hidden)" Origin="@Origin" StartOpen="@(startOpen == group.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
+                    @if (group.Subtopics.Count > 0)
+                    {
+                        <ul class="card-groups card-subgroups">
+                            @foreach (var subtopic in group.Subtopics)
+                            {
+                                <li @key="(subtopic.Id, OnlyFromQuestions)">
+                                    <CardGroup @key="(subtopic.Id, arrivals.GetValueOrDefault(subtopic.Id))" @ref="shown[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3" Cards="subtopic.Cards" Suspended="subtopic.Suspended"
+                                               CanAdd="@(!subtopic.Hidden)" Origin="@Origin" StartOpen="@(startOpen == subtopic.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
+                                </li>
+                            }
+                        </ul>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private static readonly IReadOnlyList<ChoiceOption> OriginOptions = [new(CardList.FromQuestions, FeedbackTexts.CardList.OnlyFromQuestions)];
+
+    private readonly CancellationTokenSource life = new();
+    private readonly Dictionary<Guid, CardGroup> shown = [];
+    private DocumentLookup documents = default!;
+    private SectionLookup sections = default!;
+    private ViewState state = ViewState.Loading;
+    private CallProblem? problem;
+    private bool retrying;
+
+    private IReadOnlyList<TopicInfo> topics = [];
+    private IReadOnlyList<LearningGoalInfo> goals = [];
+    private Dictionary<Guid, TopicCardCount> counts = [];
+    private IReadOnlyList<Group> groups = [];
+    private Guid? goalId;
+    private bool fromQuestions;
+
+    // Topics whose last card was just reported, the note stands there
+    private readonly HashSet<Guid> keep = [];
+
+    // Counts up when cards move to a topic, its group starts anew and loads them
+    private readonly Dictionary<Guid, int> arrivals = [];
+
+    private CardsWithoutTopic loose = new(0, []);
+    private bool looseFailed;
+    private CallProblem? looseProblem;
+
+    // Only the latest answer counts, an older one would bring moved cards back
+    private int looseCalls;
+    private int countCalls;
+
+    // Null once the page went there
+    private Guid? target;
+    private Guid? startOpen;
+    private Guid? focusNext;
+
+    // The topic the link asked for has no cards
+    private EmptyTopic? missing;
+
+    // Null too when it is hidden
+    private TopicChoice? missingTopic;
+
+    [Parameter]
+    public string? Goal { get; set; }
+
+    // Opens this topic and puts the focus on it, once
+    [Parameter]
+    public Guid? Target { get; set; }
+
+    [Parameter]
+    public bool OnlyFromQuestions { get; set; }
+
+    private string? Origin => OnlyFromQuestions ? CardOrigins.Mistake : null;
+
+    private Guid? ChosenGoal => Guid.TryParse(Goal, out var id) && goals.Any(goal => goal.Id == id) ? id : null;
+
+    private bool Filtered => goalId is not null || fromQuestions;
+
+    private bool ShowsLoose => !Filtered && loose.Count > 0;
+
+    private bool HasLoose => topics.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
+
+    private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
+
+    private Missing Nothing =>
+        groups.Count > 0 ? Missing.None
+        : counts.Count == 0 ? Missing.Cards
+        : GroupsOf(null, fromQuestions: false).Count == 0 ? Missing.CardsInTopics
+        : goalId is not null && GroupsOf(goalId, fromQuestions: false).Count == 0 ? Missing.CardsOfGoal
+        : Missing.CardsFromQuestions;
+
+    protected override Task OnInitializedAsync()
+    {
+        documents = new DocumentLookup(Material);
+        sections = new SectionLookup(Directory);
+        target = Target;
+        return LoadAsync();
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Dropping the topic from the address is no other choice, the note about it stays
+        if (state == ViewState.Shown && (ChosenGoal != goalId || OnlyFromQuestions != fromQuestions))
+        {
+            missing = null;
+            missingTopic = null;
+            keep.Clear();
+            Sort();
+        }
+    }
+
+    private void ChooseGoal(string? chosen) =>
+        Navigation.NavigateTo(CardList.LinkTo(Guid.TryParse(chosen, out var id) ? id : null, OnlyFromQuestions));
+
+    private void ChooseOrigin(string? chosen) =>
+        Navigation.NavigateTo(CardList.LinkTo(goalId, chosen == CardList.FromQuestions));
+
+    private void ShowAll() => Navigation.NavigateTo(CardList.LinkTo(goalId, onlyFromQuestions: false));
+
+    // The button has the focus and stays while it runs
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        state = ViewState.Loading;
+        CallOutcome<IReadOnlyList<TopicInfo>> topicList;
+        CallOutcome<IReadOnlyList<TopicCardCount>> countList;
+        CallOutcome<IReadOnlyList<LearningGoalInfo>> goalList;
+        try
+        {
+            var topicCall = Directory.ListTopicsAsync(life.Token);
+            var countCall = Cards.CountAsync(life.Token);
+            var goalCall = Goals.ListAsync(life.Token);
+            var looseCall = LoadLooseAsync();
+            topicList = await topicCall;
+            countList = await countCall;
+            goalList = await goalCall;
+            await looseCall;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (topicList.Result == CallResult.SignedOut || countList.Result == CallResult.SignedOut || goalList.Result == CallResult.SignedOut)
+        {
+            // The shell says the login ran out
+            state = ViewState.SignedOut;
+            return;
+        }
+
+        if (topicList.Result != CallResult.Ok || countList.Result != CallResult.Ok || goalList.Result != CallResult.Ok)
+        {
+            problem = topicList.Problem ?? countList.Problem ?? goalList.Problem;
+            state = ViewState.LoadFailed;
+            return;
+        }
+
+        topics = topicList.Value!;
+        goals = goalList.Value!;
+        Take(countList.Value!);
+        Sort();
+        state = ViewState.Shown;
+        GoToTarget();
+    }
+
+    // The topics stay usable without them, so a failure stands on its own
+    private async Task LoadLooseAsync()
+    {
+        var call = ++looseCalls;
+        try
+        {
+            var outcome = await Cards.WithoutTopicAsync(life.Token);
+            if (call != looseCalls)
+            {
+                return;
+            }
+
+            looseFailed = outcome.Result is not (CallResult.Ok or CallResult.SignedOut);
+            looseProblem = outcome.Problem;
+            loose = outcome.Value ?? loose;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // The card goes at once, the answers may take a while or fail
+    private async Task LeftAsync((CardInfo? Card, Guid? TopicId) left)
+    {
+        loose = left.Card is { } card ? new(loose.Count - 1, [.. loose.Cards.Where(other => other.Id != card.Id)]) : new(0, []);
+        if (left.TopicId is { } topicId)
+        {
+            arrivals[topicId] = arrivals.GetValueOrDefault(topicId) + 1;
+        }
+
+        await Task.WhenAll(LoadLooseAsync(), CountAgainAsync());
+    }
+
+    private void ChangeLoose(CardInfo changed) =>
+        loose = loose with { Cards = [.. loose.Cards.Select(card => card.Id == changed.Id ? changed : card)] };
+
+    private Task RecountAsync(Guid topicId)
+    {
+        keep.Add(topicId);
+        return CountAgainAsync();
+    }
+
+    // Without an answer the old numbers stay until the next visit
+    private async Task CountAgainAsync()
+    {
+        var call = ++countCalls;
+        try
+        {
+            if (await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } list } && call == countCalls)
+            {
+                Take(list);
+                Sort();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Take(IReadOnlyList<TopicCardCount> list) =>
+        counts = list.Where(count => count.Cards > 0).ToDictionary(count => count.TopicId);
+
+    private void Sort()
+    {
+        goalId = ChosenGoal;
+        fromQuestions = OnlyFromQuestions;
+        groups = GroupsOf(goalId, OnlyFromQuestions);
+    }
+
+    // Built from the topics, cards of a topic that's gone don't belong here
+    private List<Group> GroupsOf(Guid? goal, bool fromQuestions)
+    {
+        var mine = topics.Where(topic => goal is null || topic.LearningGoalId == goal).ToList();
+        Group ToGroup(Guid id, string name, bool hidden, string? note, IEnumerable<SubtopicInfo> subtopics)
+        {
+            var count = counts.GetValueOrDefault(id);
+            return new Group(
+                id, name, hidden, note,
+                (fromQuestions ? count?.Mistakes : count?.Cards) ?? 0,
+                fromQuestions ? 0 : count?.Suspended ?? 0,
+                [.. subtopics.Select(subtopic => ToGroup(subtopic.Id, subtopic.Name, hidden, null, [])).Where(subtopic => subtopic.Cards > 0 || keep.Contains(subtopic.Id))]);
+        }
+
+        IEnumerable<Group> all =
+        [
+            .. mine.Where(topic => !topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, false, null, topic.Subtopics.Where(subtopic => !subtopic.Hidden))),
+            .. mine.Where(topic => topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, true, FeedbackTexts.CardList.TopicHidden, topic.Subtopics)),
+            .. mine.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics.Where(subtopic => subtopic.Hidden).Select(subtopic => ToGroup(
+                subtopic.Id, subtopic.Name, true,
+                $"{string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name)}. {FeedbackTexts.CardList.TopicHidden}", []))),
+        ];
+        return [.. all.Where(group => group.Cards > 0 || group.Subtopics.Count > 0 || keep.Contains(group.Id))];
+    }
+
+    // The address loses the topic, or the way back would jump there again
+    private void GoToTarget()
+    {
+        if (target is not { } id)
+        {
+            return;
+        }
+
+        target = null;
+        if (groups.Any(group => group.Id == id || group.Subtopics.Any(subtopic => subtopic.Id == id)))
+        {
+            startOpen = focusNext = id;
+        }
+
+        var asked = topics.Select(topic => new EmptyTopic(topic.Id, topic.Name, topic.Hidden))
+            .Concat(topics.SelectMany(topic => topic.Subtopics.Select(subtopic => new EmptyTopic(subtopic.Id, subtopic.Name, topic.Hidden || subtopic.Hidden))))
+            .FirstOrDefault(topic => topic.Id == id);
+        Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions), replace: true);
+        missing = startOpen is null && groups.Count > 0 ? asked : null;
+        missingTopic = startOpen is null ? TopicChoice.Of(topics, goals).FirstOrDefault(choice => choice.Id == id) : null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusNext is not { } id || !shown.TryGetValue(id, out var group))
+        {
+            return;
+        }
+
+        focusNext = startOpen = null;
+        try
+        {
+            await group.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+
+    private sealed record Group(Guid Id, string Name, bool Hidden, string? Note, int Cards, int Suspended, IReadOnlyList<Group> Subtopics);
+
+    private sealed record EmptyTopic(Guid Id, string Name, bool Hidden);
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Shown,
+    }
+
+    private enum Missing
+    {
+        None,
+        Cards,
+        CardsInTopics,
+        CardsOfGoal,
+        CardsFromQuestions,
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

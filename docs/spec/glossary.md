@@ -182,6 +182,8 @@ Nicht: Lernsession, Tagesplan-Eintrag
 
 Die Zeit, die ein Nutzer in einer Session wirklich lernt. Sie zählt nur zwischen Start und Ende der Session und nur zwischen zwei Aktivitätssignalen, die höchstens die Leerlaufgrenze auseinanderliegen. Eine längere Lücke zählt gar nicht, auch nicht bis zur Grenze. Signale sind der Start, jeder Schritt weiter, der Abbruch und die Aktivität, die der Client während eines Schritts meldet. Den Zeitpunkt eines Signals setzt der Server.
 
+Für heute und diese Woche zählt Planning die Zeit aller Sessions zusammen, auch laufender und abgebrochener. Maßgeblich ist der [Lerntag](#lerntag), an dem gelernt wurde. Geht eine Session über mehrere Tage, zählt jeder Teil an seinem Tag. Die Woche beginnt am Montag um 04:00 Uhr. Wird ein Lernziel gelöscht, verschwinden seine Sessions, und ihre Zeit zählt nicht mehr mit.
+
 Im Code: `ActiveTime`, je Session `ActiveSeconds`
 
 Nicht: Lerndauer, Bildschirmzeit, Konzentrationszeit
@@ -218,7 +220,7 @@ Nicht: Smart Review
 
 ### Einstufung
 
-Das Feststellen des Vorwissens zu Beginn eines Lernziels, bei dem der Nutzer jedes Thema selbst von 1 (noch nie gehört) bis 5 (sicher beherrscht) bewertet und danach einen Kurztest mit ein bis zwei festen Fragen je Thema der oberen Ebene machen kann. Beides lässt sich überspringen und setzt nur den Startwert der Mastery.
+Das Feststellen des Vorwissens zu Beginn eines Lernziels, bei dem der Nutzer jedes Thema selbst von 1 (noch nie gehört) bis 5 (sicher beherrscht) bewertet und danach einen Kurztest mit ein bis zwei festen Fragen je Thema der oberen Ebene machen kann. Beides lässt sich überspringen und setzt nur den Startwert der Mastery. Die eigene Bewertung eines Themas lässt sich bis zur ersten Antwort darin ändern.
 
 Im Code: `Placement`
 
@@ -238,7 +240,7 @@ Der Fortschritt eines Nutzers hängt am Thema.
 
 ### Mastery
 
-Ein Wert von 0 bis 100 % je Nutzer und Thema, der sagt, wie gut er das Thema beherrscht. Er entsteht aus den Lern-Nachweisen, bei denen neuere und schwerere Antworten stärker und Kartenbewertungen schwächer als jede Frage zählen und ohne Wiederholung ein einfacher Zeitverfall wirkt, und lässt sich daraus innerhalb der Aufbewahrungsfrist der Lern-Nachweise neu berechnen.
+Ein Wert von 0 bis 100 % je Nutzer und Thema, der sagt, wie gut er das Thema beherrscht. Er entsteht aus den Lern-Nachweisen, bei denen neuere und schwerere Antworten stärker und Kartenbewertungen schwächer als jede Frage zählen und ohne Wiederholung ein einfacher Zeitverfall wirkt, und lässt sich daraus innerhalb der Aufbewahrungsfrist der Lern-Nachweise neu berechnen. Vor der ersten Antwort steht er auf einem Startwert, den die [Einstufung](#einstufung) setzt, ohne sie auf einem Standardwert.
 
 Im Code: `Mastery`
 

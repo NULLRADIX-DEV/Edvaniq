@@ -35,8 +35,21 @@ public sealed class CoreViewTests(WebShell shell)
             await SeeAsync(page, ".source-window");
         }
         ),
+        ["cards with an open one"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, async page =>
+        {
+            await page.Locator(".card-front button").First.PressAsync("Enter");
+            await SeeAsync(page, ".card-answer .source");
+        }
+        ),
         ["question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => SeeAsync(page, "legend")),
         ["answered question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => AnswerAsync(page, 0)),
+        ["card"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), page => SeeAsync(page, ".card-reveal")),
+        ["turned card"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), async page =>
+        {
+            await page.Locator(".card-reveal").PressAsync("Enter");
+            await SeeAsync(page, ".card-rating");
+        }
+        ),
         ["runner with the summary"] = (Runner, AnswerSessionAsync, page => SeeAsync(page, ".summary-text p")),
         ["runner with a question"] = (Runner, AnswerSessionAsync, ToQuestionAsync),
         ["runner with an answered question"] = (Runner, AnswerSessionAsync, async page =>
@@ -93,6 +106,7 @@ public sealed class CoreViewTests(WebShell shell)
         { "source", "**/api/content/documents", "main h1" },
         { "passage", "**/api/content/sections/*/original", "main h1" },
         { "question", "**/api/assessment/attempts", "legend" },
+        { "cards", "**/api/flashcards/cards/today*", "#card-front-heading" },
         { "runner start", "**/api/planning/sessions", "#runner-heading" },
         { "runner summary", "**/api/content/topics/*/summaries/*", "#runner-heading" },
         { "runner checks", "**/api/assessment/check-questions", "legend" },
@@ -111,6 +125,7 @@ public sealed class CoreViewTests(WebShell shell)
         {
             "summary" or "source" or "passage" => (Summary, (Func<IPage, Task>)AnswerSourcesAsync),
             "question" => (Quiz, browser => Material.AnswerQuizAsync(browser)),
+            "cards" => (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser)),
             "runner quiz" => ($"/lernen/{Material.ReviewBlockId}", AnswerSessionAsync),
             _ => (Runner, AnswerSessionAsync),
         };

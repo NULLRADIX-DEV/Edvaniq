@@ -96,6 +96,22 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.False(await DueAsync(topic));
     }
 
+    // #563: Knowledge can merge a topic with one whose learning text is not written yet
+    [Fact]
+    public async Task SectionWithoutText_DoesNotDisturbATopUp()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        script.Answers.Enqueue(Questions("Neue", 2));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client);
+        var known = Assert.Single(await service.Knowledge.OfDocumentAsync(document, Cancel));
+        service.Knowledge.Give(document, [known with { SectionIds = [Guid.NewGuid(), .. known.SectionIds] }]);
+
+        Assert.True(await TopUpAsync(topic));
+
+        Assert.Equal([5, 2], (await GeneratedAsync(document)).Select(generated => generated.Items.Count));
+    }
+
     // #1106: a top-up names the known questions, only those of the pool's owner.
     [Fact]
     public async Task TopUp_NamesTheKnownQuestions_OfItsOwnerOnly()
@@ -254,9 +270,9 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
     }
 
-    // #531: deleted during a top-up, nothing goes out, nothing is charged and the pool is gone.
+    // #1255: the AI has answered, so the round stays charged
     [Fact]
-    public async Task DocumentDeletedDuringATopUp_SendsNothing_AndChargesNothing()
+    public async Task DocumentDeletedDuringATopUp_SendsNothing_AndStaysCharged()
     {
         script.Answers.Enqueue(Questions("Erste", 5));
         using var client = ClientFor(NewUser());
@@ -273,10 +289,31 @@ public sealed class QuestionTopUpTests(QuestionTopUpFactory service) : IClassFix
         Assert.Single(await GeneratedAsync(document));
         Assert.Equal(0, Query(db => db.QuestionPools.IgnoreQueryFilters().Count(pool => pool.TopicId == topic)));
         Assert.Equal(0, Query(db => db.PoolQuestions.IgnoreQueryFilters().Count(question => question.TopicId == topic)));
-        Assert.Equal([0], Query(db => db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.TopicId == topic).Select(charge => charge.Round).ToList()));
+        Assert.Equal([0, 1], ChargesOf(topic));
         Assert.Contains(service.Logs.Entries, entry => entry.Level == LogLevel.Information
             && entry.Message == $"Document {document} was deleted during its top-up, nothing of it was saved");
     }
+
+    // The unique round stops the second worker
+    [Fact]
+    public async Task TwoTopUpsAtTheSameTime_AreChargedOnce()
+    {
+        script.Answers.Enqueue(Questions("Erste", 5));
+        script.Answers.Enqueue(Questions("Zweite", 5));
+        script.Answers.Enqueue(Questions("Dritte", 5));
+        using var client = ClientFor(NewUser());
+        var (document, topic) = await PooledAsync(client);
+        script.DuringTopUp = async () => Assert.True(await TopUpAsync(topic));
+
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => TopUpAsync(topic));
+
+        Assert.Equal([0, 1], ChargesOf(topic));
+        Assert.Equal(2, (await GeneratedAsync(document)).Count);
+        Assert.Equal(10, Pool(topic).Questions);
+    }
+
+    private List<int> ChargesOf(Guid topicId) =>
+        [.. Query(db => db.GenerationCharges.IgnoreQueryFilters().Where(charge => charge.TopicId == topicId).Select(charge => charge.Round).ToList()).Order()];
 
     // A pool from before #339 doesn't know how many it has and is left as it is.
     [Fact]

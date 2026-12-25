@@ -20,6 +20,9 @@ internal sealed class FakeLearningGoals : ILearningGoals
     // Set, a change waits for it.
     public TaskCompletionSource? HoldChange { get; set; }
 
+    // Set, the list comes from it.
+    public Task<CallOutcome<IReadOnlyList<LearningGoalInfo>>>? HoldList { get; set; }
+
     public int ListCalls { get; private set; }
 
     public bool HasLists => lists.Count > 0;
@@ -45,7 +48,7 @@ internal sealed class FakeLearningGoals : ILearningGoals
     public Task<CallOutcome<IReadOnlyList<LearningGoalInfo>>> ListAsync(CancellationToken cancellationToken = default)
     {
         ListCalls++;
-        return Task.FromResult(Next(lists, CallOutcome<IReadOnlyList<LearningGoalInfo>>.Ok([])));
+        return HoldList ?? Task.FromResult(Next(lists, CallOutcome<IReadOnlyList<LearningGoalInfo>>.Ok([])));
     }
 
     // A goal made of what was sent, unless the test queued an answer.

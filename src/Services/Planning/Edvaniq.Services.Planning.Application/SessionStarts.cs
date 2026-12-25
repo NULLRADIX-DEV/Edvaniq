@@ -13,6 +13,7 @@ public sealed class SessionStarts(
     SessionChanges changes,
     IKnownTopics knownTopics,
     TodayPlans plans,
+    SessionReviews reviews,
     ILearningGoals goals,
     ICurrentUser currentUser,
     TimeProvider time,
@@ -93,7 +94,7 @@ public sealed class SessionStarts(
 
         // Without LearningEngine no topic is known to be introduced, so none would fit: that's no reason to send the user
         // away. Without Assessment every pool counts as ready, as in the plan.
-        var today = await plans.TodayAsync(cancellationToken);
+        var today = await plans.TodayWithCardsAsync(cancellationToken);
         if (!today.MasteryAvailable)
         {
             return new SessionStart(SessionStartResult.MasteryUnavailable);
@@ -108,6 +109,7 @@ public sealed class SessionStarts(
         var now = time.GetUtcNow();
         var session = Session.StartBonus(
             Guid.CreateVersion7(now), currentUser.Id, bonus.LearningGoalId, Guid.CreateVersion7(now), today.Plan.StudyDay, bonus.TopicId, now.UtcDateTime);
+        session.Attach(await reviews.ComposeAsync(session, session.Minutes, today, cancellationToken));
         if (await sessions.TryAddAsync(session, cancellationToken))
         {
             return new SessionStart(SessionStartResult.Started, session);
@@ -125,7 +127,7 @@ public sealed class SessionStarts(
 
         // The block's id comes from the plan as it is worked out now. If the mastery or the question pools changed since
         // the plan was shown, an id may be gone: the caller loads the plan again (404), nothing is guessed.
-        var today = await plans.TodayAsync(cancellationToken);
+        var today = await plans.TodayWithCardsAsync(cancellationToken);
         if (today.Blocks.FirstOrDefault(block => block.Id == blockId) is not { } block)
         {
             return new SessionStart(SessionStartResult.BlockNotFound);
@@ -145,6 +147,7 @@ public sealed class SessionStarts(
         var previous = await sessions.LastAbortedAsync(block.Id, cancellationToken);
         var session = Session.Start(
             Guid.CreateVersion7(now), currentUser.Id, block.LearningGoalId, today.Plan.StudyDay, block, now.UtcDateTime, today.IsNew(block.Block.TopicId), previous);
+        session.Attach(await ReviewAsync(session, block, previous, today, cancellationToken));
         if (await sessions.TryAddAsync(session, cancellationToken))
         {
             return new SessionStart(SessionStartResult.Started, session);
@@ -153,10 +156,29 @@ public sealed class SessionStarts(
         return await RunningAsync(cancellationToken) is { } winner ? new SessionStart(SessionStartResult.Existing, winner) : null;
     }
 
+    // Goes on with the review broken off, unless other blocks used up the time since
+    private async Task<Review> ReviewAsync(
+        Session session, DayBlock block, Session? previous, TodayPlanResult today, CancellationToken cancellationToken)
+    {
+        var minutes = ReviewTime.Left(
+            ReviewMinutes(today, block), await sessions.ReviewedOnAsync(session.StudyDay, session.LearningGoalId, cancellationToken));
+        return previous?.Review is { } kept && (previous.CurrentStep > 0 || minutes > 0)
+            ? kept.For(session.Id)
+            : await reviews.ComposeAsync(session, minutes, today, cancellationToken);
+    }
+
+    // a learn block takes the minutes of its goal's review while that one is still open
+    private static int ReviewMinutes(TodayPlanResult today, DayBlock block) =>
+        block.Block.Kind == BlockKind.Review
+            ? block.Block.Minutes
+            : today.Blocks
+                .Where(entry => !entry.Done && entry.LearningGoalId == block.LearningGoalId && entry.Block.Kind == BlockKind.Review)
+                .Sum(entry => entry.Block.Minutes);
+
     // a session needs its goal in the database, only the default goal may not be there yet
     private async Task StoreDefaultGoalAsync(Guid learningGoalId, CancellationToken cancellationToken)
     {
-        if (learningGoalId == LearningGoal.DefaultIdFor(currentUser.Id))
+        if (learningGoalId == await goals.DefaultIdAsync(cancellationToken))
         {
             await goals.DefaultAsync(cancellationToken);
         }

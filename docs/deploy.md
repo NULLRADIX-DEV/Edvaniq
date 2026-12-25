@@ -11,7 +11,7 @@ Wer Server-Zugang hat, findet Benutzer, Verzeichnis und Port von Edvaniq im priv
 ## Einen Commit ausrollen
 
 1. Den Pull Request auf `main` mergen.
-2. Auf die CI warten. Nach dem Merge läuft „CI“ auf `main` noch einmal, etwa 5 Minuten, und erst ihr letzter Schritt lädt die Images hoch. Der Lauf für den Merge-Commit muss grün sein, in seiner Zusammenfassung steht dann „Pushed 15 images“.
+2. Auf die CI warten. Nach dem Merge läuft „CI“ auf `main` noch einmal, etwa 5 Minuten, und erst ihr letzter Schritt lädt die Images hoch. Der Lauf für den Merge-Commit muss grün sein, in seiner Zusammenfassung steht dann „Pushed 10 images“.
 3. Actions → „Deploy“ → „Run workflow“. „environment“ bleibt `production`. „commit“ bleibt leer für den aktuellen Stand von `main`, für einen älteren Commit von `main` trägst du 7 bis 40 Zeichen seines Hashs ein. „rollback“ bleibt aus.
 
 Ein Lauf dauert 2 bis 3 Minuten. Es läuft immer nur ein Deploy, ein zweiter wartet auf den ersten.
@@ -103,7 +103,7 @@ Scheitert eine Migration, wird nicht umgeschaltet, und die Datenbank kann halb m
 
 Jeder Prozess braucht einen Eintrag in `AppHost.cs` und einen Dienst in `deploy/compose.yml`. Stimmen die beiden Listen nicht überein, schlägt der CI-Job „Container images“ fehl.
 
-Über den Anker `*app` erbt der Dienst die Härtung: ein schreibgeschütztes Dateisystem bis auf `/tmp`, keine Capabilities, keinen Rechtegewinn und eigene Grenzen für Prozesse, Speicher und CPU. Fehlen die Grenzen, `cap_drop: [ALL]` oder `no-new-privileges`, lehnt der Server die Datei ab. Solange ein Prozess im MVP nur Skelett ist, nimmt er `*skeleton`. Ein Worker ohne HTTP bekommt dazu `healthcheck: disable: true`.
+Über den Anker `*app` erbt der Dienst die Härtung: ein schreibgeschütztes Dateisystem bis auf `/tmp`, keine Capabilities, keinen Rechtegewinn und eigene Grenzen für Prozesse, Speicher und CPU. Fehlen die Grenzen, `cap_drop: [ALL]` oder `no-new-privileges`, lehnt der Server die Datei ab. Ein Gerüst-Service ohne Aufgabe bekommt keinen Prozess, weder im AppHost noch hier. `SkeletonServicesTests` nennt die vier, die es heute gibt, und wird rot, sobald einer davon deployt wird.
 
 Alle Services teilen sich den MySQL-Dienst `db`, jeder mit eigener Datenbank und eigenem Benutzer. Ein Service mit Datenbank bekommt deshalb einen eigenen Anker wie `x-planning`, nur er erreicht die Datenbank. Wie das aussieht, zeigt Schritt 7 von [Einen neuen Service anlegen](service-template.md#schritte).
 
@@ -119,7 +119,7 @@ Hinter dem Proxy übernimmt der Web-Host Schema und Client-Adresse aus `X-Forwar
 
 ## Speicher
 
-Jeder Container hat eine feste Speichergrenze ohne Swap (`mem_limit` und `memswap_limit`), die CI prüft das für jeden Dienst. Produktive Prozesse und der Broker haben 256 MB, die Skelett-Prozesse 128 MB und MySQL 1536 MB, davon 1 GB InnoDB-Cache. Zusammen sind das 4992 MB, und das liegt unter der Obergrenze von 6 GB für die ganze App. Den Rest brauchen Docker selbst und ein laufender Migrationsschritt.
+Jeder Container hat eine feste Speichergrenze ohne Swap (`mem_limit` und `memswap_limit`), die CI prüft das für jeden Dienst. Die Prozesse und der Broker haben je 256 MB und MySQL 1536 MB, davon 1 GB InnoDB-Cache. Zusammen sind das 4352 MB, und das liegt unter der Obergrenze von 6 GB für die ganze App. Den Rest brauchen Docker selbst und ein laufender Migrationsschritt.
 
 Braucht ein Container mehr als seine Grenze, beendet der Kernel nur ihn, und Docker startet ihn neu. .NET kennt die Grenze und hält seinen Heap bei 75 % davon. Jeder Prozess schreibt beim Start `GC memory limit: <n> MiB` ins Log, bei 256 MB sind das 192 MiB. Braucht ein Prozess dauerhaft mehr, überschreibst du seine Grenze im Dienst. Die Summe muss dann weiter unter 6 GB bleiben.
 
@@ -153,7 +153,7 @@ Der Server zeigt für die ganze App mehr, am selben Tag 3,4 GB, weil er Docker s
 
 ### Hochrechnung auf 10 Prozesse
 
-Im MVP laufen 10 Prozesse: die sieben Services Identity, Planning, Content, Knowledge, Assessment, Flashcards und LearningEngine, der Content-Worker, das Gateway und der Web-Host. Dazu kommen MySQL und der Broker. Tutor, Gamification, Analytics und Notifications laufen heute als Gerüst mit, gehören aber nicht zum MVP und fehlen deshalb in der Rechnung.
+Im MVP laufen 10 Prozesse: die sieben Services Identity, Planning, Content, Knowledge, Assessment, Flashcards und LearningEngine, der Content-Worker, das Gateway und der Web-Host. Dazu kommen MySQL und der Broker. Tutor, Gamification, Analytics und Notifications gehören nicht zum MVP und fehlen deshalb in der Rechnung. Bis #595 liefen sie als Gerüst mit und stehen darum noch in den Messungen.
 
 Gateway, Web-Host und MySQL zählen mit ihrem Messwert. Die sieben Services und der Content-Worker zählen je mit dem Wert von Planning, weil erst Planning mit seiner Datenbank arbeitet. Der Broker läuft seit #198 mit einer Grenze von 256 MB und brauchte kurz nach seinem ersten Deploy am 09.11.2026 mit fünf leeren Streams 7 MB.
 
@@ -201,7 +201,7 @@ Was sich seit dem 26.10. geändert hat: Ein Service mit Fachcode, Datenbank und 
 | Broker | 10 MB | 256 MB |
 | Summe | 1771 MB | 4352 MB |
 
-Auf einem Server mit 4 GB blieben neben den 10 MVP-Prozessen etwa 2,3 GB für Betriebssystem, Docker und Dateicache, ohne dass Swap gebraucht wird. Die Grenzen zusammen liegen mit 4352 MB über 4 GB. Sie sind Deckel, keine Reservierung, und kein Prozess kommt im Betrieb auch nur in die Nähe. Die vier Gerüste ohne MVP-Aufgabe würden dort nicht mitlaufen. Ein neuer Service bekommt die Grenze von 256 MB, bis eine Messung mehr verlangt.
+Auf einem Server mit 4 GB blieben neben den 10 MVP-Prozessen etwa 2,3 GB für Betriebssystem, Docker und Dateicache, ohne dass Swap gebraucht wird. Die Grenzen zusammen liegen mit 4352 MB über 4 GB. Sie sind Deckel, keine Reservierung, und kein Prozess kommt im Betrieb auch nur in die Nähe. Ein neuer Service bekommt die Grenze von 256 MB, bis eine Messung mehr verlangt.
 
 ### Verbrauch unter Last mit großen Dateien und mehreren Sessions
 

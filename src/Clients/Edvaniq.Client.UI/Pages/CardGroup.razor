@@ -1,0 +1,231 @@
+@using Microsoft.JSInterop
+@inject ICards CardStore
+
+@* One topic, its cards load once opened. Without own cards it is only the heading of its subtopics. *@
+<div class="card-group">
+    @if (HasCards)
+    {
+        @CardParts.Heading(Level, "card-group-heading",
+            @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@countId" @onclick="ToggleAsync" @ref="toggle">
+                <span class="disclosure-mark" aria-hidden="true"></span>@Name
+            </button>)
+        <p id="@countId" class="card-group-count">@FeedbackTexts.CardList.Count(Cards, Suspended)</p>
+    }
+    else
+    {
+        @CardParts.Heading(Level, "card-group-heading", @<span class="card-group-name" tabindex="-1" @ref="toggle">@Name</span>)
+    }
+    @if (Note is not null)
+    {
+        <p class="card-group-note">@Note</p>
+    }
+
+    @if (HasCards)
+    {
+        <div id="@panelId" class="card-group-panel" hidden="@(!open)">
+            @if (cards.Count > 0)
+            {
+                <ul class="card-entries">
+                    @foreach (var card in cards)
+                    {
+                        <li @key="card.Id">
+                            <CardEntry @ref="entries[card.Id]" Card="card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" Life="Life" OnChanged="ChangedAsync" OnGone="GoneAsync" />
+                        </li>
+                    }
+                </ul>
+            }
+
+            <div role="status">
+                @if (loading && cards.Count == 0)
+                {
+                    <Loading />
+                }
+                else if (failed)
+                {
+                    <ConnectionProblem Title="@FeedbackTexts.CardList.TopicLoadFailed" Problem="@problem" />
+                }
+            </div>
+            @if (CanAdd)
+            {
+                <p><NewCardLink TopicId="TopicId" Name="@Name" /></p>
+            }
+            @if (failed || next is not null || pressed)
+            {
+                <StateActions ActionText="@(failed ? FeedbackTexts.Connection.Retry : FeedbackTexts.CardList.More)" OnAction="MoreAsync" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly string panelId = $"cards-{Guid.NewGuid():N}";
+    private readonly string countId = $"card-count-{Guid.NewGuid():N}";
+    private readonly List<CardInfo> cards = [];
+    private readonly Dictionary<Guid, CardEntry> entries = [];
+    private ElementReference toggle;
+    private bool open;
+    private bool asked;
+    private bool loading;
+    private bool pressed;
+    private bool failed;
+    private CallProblem? problem;
+    private string? next;
+    private Guid? focusNext;
+
+    [Parameter, EditorRequired]
+    public Guid TopicId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    // 2 for a topic, 3 for a subtopic, its cards are one deeper
+    [Parameter]
+    public int Level { get; set; } = 2;
+
+    [Parameter]
+    public string? Note { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Cards { get; set; }
+
+    [Parameter]
+    public int Suspended { get; set; }
+
+    // Not to a hidden topic
+    [Parameter]
+    public bool CanAdd { get; set; }
+
+    // Null for cards of every origin
+    [Parameter]
+    public string? Origin { get; set; }
+
+    // Open from the first render on
+    [Parameter]
+    public bool StartOpen { get; set; }
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    // The counts of the topic changed
+    [Parameter]
+    public EventCallback<Guid> OnCountChanged { get; set; }
+
+    // The last card may be reported, its note still needs the panel
+    private bool HasCards => Cards > 0 || cards.Count > 0;
+
+    public ValueTask FocusAsync() => toggle.FocusAsync();
+
+    protected override Task OnInitializedAsync()
+    {
+        open = StartOpen && Cards > 0;
+        return open ? LoadAsync() : Task.CompletedTask;
+    }
+
+    private Task ToggleAsync()
+    {
+        open = !open;
+        return open && !asked ? LoadAsync() : Task.CompletedTask;
+    }
+
+    private Task ChangedAsync(CardInfo changed)
+    {
+        var index = cards.FindIndex(card => card.Id == changed.Id);
+        if (index < 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var recount = cards[index].Suspended != changed.Suspended;
+        cards[index] = changed;
+        return recount ? OnCountChanged.InvokeAsync(TopicId) : Task.CompletedTask;
+    }
+
+    // A report takes both directions out, deleting leaves the other one alone
+    private Task GoneAsync((CardInfo Card, CardExit Exit) left)
+    {
+        bool IsPair(CardInfo other) => other.Id != left.Card.Id && other.PairId is not null && other.PairId == left.Card.PairId;
+        if (left.Exit == CardExit.Reported)
+        {
+            cards.RemoveAll(IsPair);
+        }
+        else if (cards.FindIndex(IsPair) is >= 0 and var index)
+        {
+            cards[index] = cards[index] with { PairId = null };
+        }
+
+        return OnCountChanged.InvokeAsync(TopicId);
+    }
+
+    // The button may go with the last page, the first new card takes the focus
+    private async Task MoreAsync()
+    {
+        pressed = true;
+        var before = cards.Select(card => card.Id).ToHashSet();
+        try
+        {
+            await LoadAsync();
+        }
+        finally
+        {
+            pressed = false;
+        }
+
+        focusNext = cards.FirstOrDefault(card => !before.Contains(card.Id))?.Id;
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            return;
+        }
+
+        asked = loading = true;
+        try
+        {
+            var outcome = await CardStore.PageAsync(TopicId, Origin, next, Life);
+            failed = outcome.Result is not (CallResult.Ok or CallResult.SignedOut);
+            problem = outcome.Problem;
+            if (outcome.Value is { } page)
+            {
+                cards.AddRange(page.Cards.Where(card => cards.All(known => known.Id != card.Id)));
+                next = page.NextCursor;
+            }
+            else if (cards.Count == 0)
+            {
+                asked = false;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusNext is not { } id || !entries.TryGetValue(id, out var entry))
+        {
+            return;
+        }
+
+        focusNext = null;
+        try
+        {
+            await entry.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}

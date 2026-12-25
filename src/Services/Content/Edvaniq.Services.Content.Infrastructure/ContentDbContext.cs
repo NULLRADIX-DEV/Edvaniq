@@ -42,6 +42,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicOutline> TopicOutlines => Set<TopicOutline>();
 
+    public DbSet<Lesson> Lessons => Set<Lesson>();
+
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
     public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
@@ -49,8 +51,6 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
     public DbSet<TopicSummarySection> TopicSummarySections => Set<TopicSummarySection>();
 
     public DbSet<ReportDecision> ReportDecisions => Set<ReportDecision>();
-
-    public DbSet<Card> Cards => Set<Card>();
 
     public const string DuplicateIndex = "IX_Documents_Material";
 
@@ -141,6 +141,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         // One charge per topic and round, a retry takes nothing twice. The default keeps the code before #339 writing.
         var generation = modelBuilder.Entity<GenerationCharge>();
         generation.Property(item => item.Round).HasDefaultValue(0);
+        generation.Property(item => item.ForLesson).HasDefaultValue(false);
         generation.HasIndex(item => new { item.TopicId, item.Round }).IsUnique();
         generation.HasIndex(item => new { item.OwnerId, item.StudyDay });
 
@@ -209,18 +210,16 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
         outline.HasIndex(item => new { item.OwnerId, item.InputHash });
 
-        // #340: the cards go with their document.
-        var card = modelBuilder.Entity<Card>();
-        card.Property(item => item.Id).ValueGeneratedNever();
-        card.HasOne<Document>().WithMany().HasForeignKey(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
-        card.Property(item => item.ModelId).HasMaxLength(AiAttempt.ModelMaxLength);
-        card.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
-        card.Property(item => item.Front).HasMaxLength(QuestionGeneration.FrontMaxLength);
-        card.Property(item => item.Back).HasMaxLength(QuestionGeneration.BackMaxLength);
-        card.HasIndex(item => item.TopicId);
-
-        // Two runs of cards resend at once: the later one updates no row and sends nothing.
-        card.Property(item => item.SentAt).IsConcurrencyToken();
+        // One confirmed outline per goal, two at once collide on the places
+        var lesson = modelBuilder.Entity<Lesson>();
+        lesson.HasKey(item => item.DocumentId);
+        lesson.Property(item => item.DocumentId).ValueGeneratedNever();
+        lesson.HasOne<Document>().WithOne().HasForeignKey<Lesson>(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        lesson.HasIndex(item => new { item.OwnerId, item.LearningGoalId, item.Position }).IsUnique();
+        lesson.HasIndex(item => item.OutlineId);
+        lesson.Property(item => item.Generations).HasDefaultValue(Lesson.MinGenerations);
+        lesson.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
+        lesson.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
 
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();

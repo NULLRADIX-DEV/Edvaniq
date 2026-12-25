@@ -26,11 +26,6 @@ x-app: &app
     start_period: 30s
     start_interval: 2s
 
-x-skeleton: &skeleton
-  <<: *app
-  mem_limit: 128m
-  memswap_limit: 128m
-
 x-messaging-environment: &messaging-environment
   <<: *app-environment
   ConnectionStrings__nats: nats://nats:4222
@@ -124,7 +119,7 @@ x-learningengine: &learningengine
 
 services:
   db:
-    image: mysql:9.7@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
     command: ["--innodb-buffer-pool-size=1G", "--binlog-expire-logs-seconds=86400"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is missing in .env}
@@ -233,6 +228,7 @@ services:
       <<: *messaging-environment
       services__learningengine-api__http__0: http://learningengine-api:8080
       services__assessment-api__http__0: http://assessment-api:8080
+      services__flashcards-api__http__0: http://flashcards-api:8080
   planning-migrate:
     <<: *planning
     image: ghcr.io/nullradix-dev/edvaniq/planning-api:sha-${APP_COMMIT:?}
@@ -245,10 +241,18 @@ services:
   content-api:
     <<: *content
     image: ghcr.io/nullradix-dev/edvaniq/content-api:sha-${APP_COMMIT:?}
+    env_file:
+      - path: app.env
+        required: true
+      - path: content.env
+        required: true
+      - path: content-token.env
+        required: true
     volumes:
       - ./data/content-files:/files
     environment:
       <<: *messaging-environment
+      services__identity-api__http__0: http://identity-api:8080
       services__planning-api__http__0: http://planning-api:8080
       services__knowledge-api__http__0: http://knowledge-api:8080
       FileStorage__Directory: /files
@@ -264,6 +268,17 @@ services:
   knowledge-api:
     <<: *knowledge
     image: ghcr.io/nullradix-dev/edvaniq/knowledge-api:sha-${APP_COMMIT:?}
+    env_file:
+      - path: app.env
+        required: true
+      - path: knowledge.env
+        required: true
+      - path: knowledge-token.env
+        required: true
+    environment:
+      <<: *messaging-environment
+      services__identity-api__http__0: http://identity-api:8080
+      services__planning-api__http__0: http://planning-api:8080
   knowledge-migrate:
     <<: *knowledge
     image: ghcr.io/nullradix-dev/edvaniq/knowledge-api:sha-${APP_COMMIT:?}
@@ -318,18 +333,6 @@ services:
     restart: "no"
     healthcheck:
       disable: true
-  tutor-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/tutor-api:sha-${APP_COMMIT:?}
-  gamification-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/gamification-api:sha-${APP_COMMIT:?}
-  analytics-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/analytics-api:sha-${APP_COMMIT:?}
-  notifications-api:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/notifications-api:sha-${APP_COMMIT:?}
   content-worker:
     <<: *content
     image: ghcr.io/nullradix-dev/edvaniq/content-worker:sha-${APP_COMMIT:?}
@@ -356,11 +359,6 @@ services:
       retries: 3
       start_period: 60s
       start_interval: 2s
-  notifications-worker:
-    <<: *skeleton
-    image: ghcr.io/nullradix-dev/edvaniq/notifications-worker:sha-${APP_COMMIT:?}
-    healthcheck:
-      disable: true
   gateway:
     <<: *app
     image: ghcr.io/nullradix-dev/edvaniq/gateway:sha-${APP_COMMIT:?}

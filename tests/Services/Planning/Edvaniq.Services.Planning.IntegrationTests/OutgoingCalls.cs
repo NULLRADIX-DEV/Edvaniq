@@ -2,23 +2,31 @@ using System.Collections.Concurrent;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// Counts the calls the service makes to other services, per token, and how many were open at once. With
-// WaitForEachOther a call only answers once a second one with the same token is open (or after a while), so a plan
-// that asks one after the other shows 1 at once and takes long, one that asks side by side shows 2.
+// counts the service's calls to other services per token, and how many were open at once
 public sealed class OutgoingCalls
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Moment = TimeSpan.FromMilliseconds(150);
 
     private readonly ConcurrentDictionary<string, Gauge> gauges = new();
-    private readonly ConcurrentDictionary<string, bool> waiting = new();
+    private readonly ConcurrentDictionary<string, bool> lingering = new();
+    private readonly ConcurrentDictionary<(string Token, string Path), bool> refused = new();
+    private readonly ConcurrentDictionary<(string Token, string Path), bool> hanging = new();
 
-    public void WaitForEachOther(string token) => waiting[token] = true;
+    // every call stays open for a moment, long enough for all that run side by side to meet
+    public void Linger(string token) => lingering[token] = true;
+
+    // one query can't connect, the others of that service still can
+    public void Refuse(string token, string path) => refused[(token, path)] = true;
+
+    public void Allow(string token, string path) => refused.TryRemove((token, path), out _);
+
+    public void Hang(string token, string path) => hanging[(token, path)] = true;
 
     public int Total(string token) => gauges.TryGetValue(token, out var gauge) ? gauge.Total : 0;
 
     public int MostAtOnce(string token) => gauges.TryGetValue(token, out var gauge) ? gauge.MostAtOnce : 0;
 
-    public async Task<IDisposable> EnterAsync(string? token, CancellationToken cancellationToken)
+    public async Task<IDisposable> EnterAsync(string? token, string path, CancellationToken cancellationToken)
     {
         if (token is null)
         {
@@ -26,21 +34,32 @@ public sealed class OutgoingCalls
         }
 
         var gauge = gauges.GetOrAdd(token, _ => new Gauge());
-        var open = gauge.Enter();
-        if (waiting.ContainsKey(token) && open < 2)
+        gauge.Enter();
+        var leave = new Leave(gauge);
+        try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(Patience);
-            try
+            if (hanging.ContainsKey((token, path)))
             {
-                await gauge.Second.Task.WaitAsync(timeout.Token);
+                await Task.Delay(Timeout.Infinite, cancellationToken);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-            }
-        }
 
-        return new Leave(gauge);
+            if (refused.ContainsKey((token, path)))
+            {
+                throw new HttpRequestException("Connection refused");
+            }
+
+            if (lingering.ContainsKey(token))
+            {
+                await Task.Delay(Moment, cancellationToken);
+            }
+
+            return leave;
+        }
+        catch
+        {
+            leave.Dispose();
+            throw;
+        }
     }
 
     private sealed class Gauge
@@ -49,13 +68,11 @@ public sealed class OutgoingCalls
         private int total;
         private int mostAtOnce;
 
-        public TaskCompletionSource Second { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
         public int Total => Volatile.Read(ref total);
 
         public int MostAtOnce => Volatile.Read(ref mostAtOnce);
 
-        public int Enter()
+        public void Enter()
         {
             Interlocked.Increment(ref total);
             var now = Interlocked.Increment(ref open);
@@ -63,13 +80,6 @@ public sealed class OutgoingCalls
             while (now > (seen = Volatile.Read(ref mostAtOnce)) && Interlocked.CompareExchange(ref mostAtOnce, now, seen) != seen)
             {
             }
-
-            if (now >= 2)
-            {
-                Second.TrySetResult();
-            }
-
-            return now;
         }
 
         public void Exit() => Interlocked.Decrement(ref open);

@@ -315,6 +315,26 @@ public sealed class GoalMaterialTests : BunitContext
         Assert.Equal(Csharp.Id.ToString(), page.Find("#material-goal").GetAttribute("value"));
     }
 
+    // #548: as soon as there are topics, also while the next text is analysed.
+    [Fact]
+    public void SelfAssessment_IsLinkedWithTheFirstTopics()
+    {
+        var page = Open($"themen?lernziel={Bio.Id}", new FakeLearningMaterial()
+            .Documents(BioScript with { Status = DocumentStatus.Analyzing })
+            .Topics(Topic("Mitose", Bio.Id)));
+
+        Assert.Contains("wird analysiert", page.Find(".material-status").TextContent);
+        Assert.Equal($"lernziele/{Bio.Id}/einschaetzung", page.Find(".assessment-link").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void SelfAssessment_IsNotLinkedWithoutTopics()
+    {
+        var page = Open($"themen?lernziel={Bio.Id}", new FakeLearningMaterial().Documents(BioScript).Topics(Topic("For", Csharp.Id)));
+
+        Assert.Empty(page.FindAll(".assessment-link"));
+    }
+
     private IRenderedComponent<Topics> Open(string address, FakeLearningMaterial? own = null)
     {
         if (!goals.HasLists)

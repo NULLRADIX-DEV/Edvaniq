@@ -1,0 +1,21 @@
+.card-list-status {
+    overflow-wrap: anywhere;
+}
+
+.card-groups {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.card-groups > li {
+    border-bottom: 1px solid var(--color-line);
+}
+
+.card-subgroups {
+    padding-left: var(--space-4);
+}
+
+.card-subgroups > li:last-child {
+    border-bottom: 0;
+}

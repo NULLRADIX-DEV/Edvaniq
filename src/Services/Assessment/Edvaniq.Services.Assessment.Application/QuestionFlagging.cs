@@ -18,7 +18,8 @@ public sealed partial class QuestionFlagging(
             return false;
         }
 
-        if (question.Flag(time.GetUtcNow().UtcDateTime, reason))
+        var releasedAt = await questions.LastReleaseAsync(questionId, cancellationToken);
+        if (question.Flag(time.GetUtcNow().UtcDateTime, reason, releasedAt))
         {
             outbox.Add(new ItemFlagged(question.OwnerId, question.Id, topicId, question.FlaggedAt!.Value));
 

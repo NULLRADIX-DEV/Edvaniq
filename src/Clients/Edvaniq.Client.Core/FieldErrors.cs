@@ -4,12 +4,11 @@ using System.Text.Json.Serialization;
 
 namespace Edvaniq.Client.Core;
 
-// What a 400 says per field.
+// The first message per field of a 400, under the name the client knows
 internal static class FieldErrors
 {
-    // The first message per known field, whatever the case of its name. The body can be read only once.
     public static async Task<(IReadOnlyDictionary<string, string> Fields, string? TraceId)> ReadAsync(
-        HttpResponseMessage response, IReadOnlyList<string> known, CancellationToken cancellationToken)
+        HttpResponseMessage response, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
     {
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase))
         {
@@ -18,11 +17,11 @@ internal static class FieldErrors
 
         try
         {
-            var problem = await response.Content.ReadFromJsonAsync(FieldErrorsJson.Default.FieldProblem, cancellationToken);
+            var problem = await response.Content.ReadFromJsonAsync(FieldJson.Default.FieldProblem, cancellationToken);
             var fields = new Dictionary<string, string>();
             foreach (var (key, texts) in problem?.Errors ?? [])
             {
-                var name = known.FirstOrDefault(field => string.Equals(field, key, StringComparison.OrdinalIgnoreCase));
+                var name = names.FirstOrDefault(known => string.Equals(known, key, StringComparison.OrdinalIgnoreCase));
                 if (name is not null && texts?.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)) is { } text)
                 {
                     fields[name] = text;
@@ -38,6 +37,8 @@ internal static class FieldErrors
     }
 }
 
+internal sealed record FieldProblem(Dictionary<string, string[]?>? Errors = null, string? TraceId = null);
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(FieldProblem))]
-internal sealed partial class FieldErrorsJson : JsonSerializerContext;
+internal sealed partial class FieldJson : JsonSerializerContext;

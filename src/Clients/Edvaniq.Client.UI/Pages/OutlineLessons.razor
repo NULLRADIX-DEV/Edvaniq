@@ -65,6 +65,10 @@
 {
     <StateActions ActionText="@FeedbackTexts.Outline.CheckAgain" OnAction="LookAsync" />
 }
+@if (Statuses.Count > 0)
+{
+    <p><SelfAssessmentLink GoalId="outline.LearningGoalId" Topics="Statuses.Count" FromDirectory="true" /></p>
+}
 <StateActions Href="@TopicDirectory.LinkToGoal(outline.LearningGoalId)" LinkText="@FeedbackTexts.GoalEdit.ToTopics" />
 
 @code {

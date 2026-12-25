@@ -266,7 +266,8 @@ public class DocumentAnalyzedHandlerTests
         public Task<bool> IsDeletedAsync(string ownerId, Guid documentId, CancellationToken cancellationToken) =>
             Task.FromResult(Documents.Contains((ownerId, documentId)));
 
-        public Task<IReadOnlyList<Topic>> RemoveAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<Topic>> RemoveAsync(
+            string ownerId, Guid documentId, bool? deleteOwnCards, DateTime deletedAt, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never removes.");
 
         public Task<IReadOnlyList<RemovedTopic>> PreviewAsync(string ownerId, Guid documentId, CancellationToken cancellationToken) =>
@@ -279,6 +280,9 @@ public class DocumentAnalyzedHandlerTests
 
         public Task<bool> DeleteAsync(string ownerId, Guid learningGoalId, bool deleteOwnCards, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never deletes.");
+
+        public Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException("The handler never confirms.");
 
         public Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("The handler never sweeps.");

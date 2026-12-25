@@ -9,12 +9,18 @@ namespace Edvaniq.Services.Flashcards.Infrastructure;
 // No current user here, the owner filter would throw.
 internal sealed class GeneratedCards(FlashcardsDbContext db) : IGeneratedCards
 {
-    public async Task<IReadOnlySet<Guid>> KnownAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
-        (await db.Cards.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+    public async Task<IReadOnlySet<Guid>> KnownAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var stored = await db.Cards.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(card => ids.Contains(card.Id))
             .Select(card => card.Id)
-            .ToListAsync(cancellationToken))
-        .ToHashSet();
+            .ToListAsync(cancellationToken);
+        var deleted = await db.ReportDecisions.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(decision => ids.Contains(decision.ItemId) && decision.Verdict == ReportVerdict.Deleted)
+            .Select(decision => decision.ItemId)
+            .ToListAsync(cancellationToken);
+        return stored.Concat(deleted).ToHashSet();
+    }
 
     public void Add(Card card) => db.Cards.Add(card);
 
@@ -37,6 +43,12 @@ internal sealed class GeneratedCards(FlashcardsDbContext db) : IGeneratedCards
         db.DeletedDocuments.Add(DeletedDocument.Of(ownerId, documentId, deletedAt));
         db.Cards.RemoveRange(await db.Cards
             .FromSql($"SELECT * FROM Cards WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
+            .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .ToListAsync(cancellationToken));
+
+        // After the cards, their lock makes a decision at the same time come first
+        db.ReportDecisions.RemoveRange(await db.ReportDecisions
+            .FromSql($"SELECT * FROM ReportDecisions WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .ToListAsync(cancellationToken));
     }

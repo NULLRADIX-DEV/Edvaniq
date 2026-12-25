@@ -124,6 +124,10 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<bool?>("Correct")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("Finished")
+                        .IsConcurrencyToken()
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int?>("Option")
                         .HasColumnType("int");
 
@@ -135,6 +139,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<bool>("Placement")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("char(36)");
@@ -178,6 +185,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Kind")
@@ -235,6 +245,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<bool>("Hidden")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool?>("IsTopLevel")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<Guid>("LearningGoalId")
@@ -340,6 +353,44 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.HasIndex("OwnerId", "DocumentId", "TopicPosition");
 
                     b.ToTable("Questions");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Assessment.Domain.ReportDecision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("FlaggedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Verdict")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("ReportDecisions");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Assessment.Domain.TopicsSnapshot", b =>

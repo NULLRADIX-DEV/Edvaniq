@@ -13,11 +13,15 @@ internal static class CardEndpoints
     public static readonly string MinutesInvalid = $"Gib zwischen 1 und {DailyCards.MaxMinutes} Minuten an.";
     public static readonly string LimitInvalid = $"Gib zwischen 1 und {DailyCards.MaxLimit} Karten an.";
     public static readonly string TooManyTopics = $"Gib höchstens {DailyCards.MaxTopics} Themen an.";
+
+    public static readonly string TooManySessions = $"Gib höchstens {DailyCards.MaxSessions} Sessions an.";
     public const string KnowledgeUnavailable = "Die Themen sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
     public const string AnswerMissing = "Es fehlt die Antwort, aus der die Karte entstehen soll.";
     public const string AnswerNotWrong = "Als Karte speichern geht nur bei falsch beantworteten Fragen.";
     public const string QuestionFlagged = "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.";
+    public const string CardFlagged = "Du hast diese Karte gemeldet. Wir prüfen sie noch.";
+    public const string CardRemoved = "Diese Karte wurde nach deiner Meldung entfernt. Sie lässt sich nicht neu anlegen.";
     public const string QuestionTooLong = "Diese Frage ist zu lang für eine Karte.";
     public const string AssessmentUnavailable = "Die Frage ist gerade nicht erreichbar. Versuch es gleich noch einmal.";
     public const string ExplanationTooLong = "Die Erklärung ist zu lang. Erlaubt sind höchstens 4000 Zeichen.";
@@ -78,7 +82,12 @@ internal static class CardEndpoints
 
     // Planning gives the minutes of its block, the learning view the topics and a limit.
     private static async Task<IResult> TodayAsync(
-        int? minutes, int? limit, [FromQuery(Name = "topicId")] Guid[] topicIds, CardsForToday today, CancellationToken cancellationToken)
+        int? minutes,
+        int? limit,
+        [FromQuery(Name = "topicId")] Guid[] topicIds,
+        [FromQuery(Name = "sessionId")] Guid[] sessionIds,
+        CardsForToday today,
+        CancellationToken cancellationToken)
     {
         var errors = new Dictionary<string, string[]>();
         if (minutes is < 1 or > DailyCards.MaxMinutes)
@@ -96,12 +105,17 @@ internal static class CardEndpoints
             errors["topicId"] = [TooManyTopics];
         }
 
+        if (sessionIds.Length > DailyCards.MaxSessions)
+        {
+            errors["sessionId"] = [TooManySessions];
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
         }
 
-        var picked = await today.PickAsync(new CardsWanted(topicIds, minutes, limit), cancellationToken);
+        var picked = await today.PickAsync(new CardsWanted(topicIds, minutes, limit) { SessionIds = sessionIds }, cancellationToken);
         return Results.Ok(new TodaysCardsResponse(
             [.. picked.Cards.Select(CardResponse.From)], picked.RemainingDue, picked.NewCardLimitReached, picked.MasteryAvailable));
     }
@@ -178,7 +192,8 @@ internal static class CardEndpoints
         {
             MistakeOutcome.Saved => Results.Created($"/cards/{saved.Card!.Id}", new SavedCardResponse(CardResponse.From(saved.Card), false)),
             MistakeOutcome.AlreadySaved => Results.Ok(new SavedCardResponse(CardResponse.From(saved.Card!), true)),
-            MistakeOutcome.Flagged => Conflict("flagged", QuestionFlagged),
+            MistakeOutcome.Flagged => Conflict("flagged", CardFlagged),
+            MistakeOutcome.Removed => Conflict("removed", CardRemoved),
             MistakeOutcome.TooLong => Conflict("tooLong", QuestionTooLong),
             _ => Results.NotFound(),
         };

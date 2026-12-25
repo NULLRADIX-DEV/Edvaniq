@@ -82,9 +82,28 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     {
         await ActivatorUtilities.CreateInstance<DocumentSplitter>(services.Content.Services).SplitAsync(documentId, cancellationToken);
         await ActivatorUtilities.CreateInstance<DocumentAnalyzer>(services.Content.Services, Chat).AnalyzeAsync(documentId, cancellationToken);
+        await AskForQuestionsAsync(documentId, cancellationToken);
+    }
+
+    public Task WriteOutlinesAsync(CancellationToken cancellationToken) =>
+        ActivatorUtilities.CreateInstance<OutlineWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
+
+    // A learning text and what follows from it
+    public async Task WriteLessonAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        await ActivatorUtilities.CreateInstance<LessonWriter>(services.Content.Services, Chat).WriteAsync(documentId, cancellationToken);
+        await AskForQuestionsAsync(documentId, cancellationToken);
+    }
+
+    private async Task AskForQuestionsAsync(Guid documentId, CancellationToken cancellationToken)
+    {
         var pools = ActivatorUtilities.CreateInstance<QuestionPools>(services.Content.Services, Chat);
         await WaitForAsync(async () => await pools.FinishAsync(documentId, cancellationToken), "The worker never got the topics from Knowledge.");
     }
+
+    // One round of the worker for every summary asked for
+    public Task WriteSummariesAsync(CancellationToken cancellationToken) =>
+        ActivatorUtilities.CreateInstance<SummaryWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
 
     // Asks a question of the topic and answers it right, with the solution read from Assessment's database.
     public async Task<Guid> AnswerRightAsync(string token, Guid topicId, CancellationToken cancellationToken)
@@ -216,16 +235,18 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         }
 
         var done = services.QueryPlanning(db => db.DoneBlocks.IgnoreQueryFilters().Where(entry => entry.OwnerId == user).ToList());
+        planned = planned with { IntroducedToday = PlanningDomain.DayBlocks.IntroducedToday(goal, before.StudyDay, done) };
         var withOld = new Dictionary<Guid, PlanningDomain.TopicStanding>(standingsAfter) { [topic] = standingsBefore[topic] };
         var ready = planned.TopicIds.Except(after.NotReadyTopicIds ?? []).ToHashSet();
-        IReadOnlyList<PlanningDomain.Block> Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
-            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready).Plan.Today.Blocks;
+        PlanningDomain.GoalsWeek Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
+            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready);
         var fresh = Fresh(standingsAfter);
-        var expected = PlanningDomain.DayBlocks.WithDone(user, goal, before.StudyDay, fresh, done, budget.MinutesOn(before.StudyDay))
+        var expected = PlanningDomain.DayBlocks
+            .Today(user, before.StudyDay, fresh.Today, standingsAfter, done, [], budget.MinutesOn(before.StudyDay))
             .Select(entry => (entry.Id, entry.Block.TopicId, entry.Block.Minutes, Kind: entry.Block.Kind.ToString().ToLowerInvariant(), entry.Done))
             .ToList();
-        int LearnOf(IReadOnlyList<PlanningDomain.Block> blocks) =>
-            blocks.Where(entry => entry.TopicId == topic && entry.Kind == PlanningDomain.BlockKind.Learn).Sum(entry => entry.Minutes);
+        int LearnOf(PlanningDomain.GoalsWeek week) =>
+            week.Plan.Today.Blocks.Where(entry => entry.TopicId == topic && entry.Kind == PlanningDomain.BlockKind.Learn).Sum(entry => entry.Minutes);
         return new ReplanCheck(expected, LearnOf(Fresh(withOld)), LearnOf(fresh));
     }
 

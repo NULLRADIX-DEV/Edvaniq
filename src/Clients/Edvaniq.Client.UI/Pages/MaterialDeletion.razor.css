@@ -11,6 +11,11 @@
     margin-top: var(--space-2);
 }
 
+.material-delete-choice,
+.material-delete ::deep .choice-field {
+    margin-top: var(--space-4);
+}
+
 .material-delete-buttons {
     display: flex;
     flex-wrap: wrap;

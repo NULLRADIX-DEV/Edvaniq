@@ -57,6 +57,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         var record = await service.AddRecordAsync(user);
@@ -68,6 +86,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.MasteryCarries.Add(MasteryCarry.Fold(null, user, record.TopicId, [record], null));
         db.FlaggedItems.Add(FlaggedItem.Create(user, record.ItemId, record.TopicId, Seed.Now));
         db.DeletedTopics.Add(DeletedTopic.Of(user, Guid.NewGuid(), DateTime.UtcNow));
+        db.SelfAssessments.Add(SelfAssessment.Create(user, record.TopicId, 4, Seed.Now));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 

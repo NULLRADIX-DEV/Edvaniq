@@ -27,6 +27,10 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDeletedDocuments, DeletedDocuments>();
         builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
         builder.Services.AddHostedService<DeletedLearningGoalSweep>();
+        builder.Services.AddInternalToken(ServiceKey);
+        builder.Services.AddHttpClient<PlanningDeletedGoals>(client => client.BaseAddress = PlanningDeletedGoals.Address)
+            .WithInternalToken();
+        builder.Services.AddHostedService<DeletedLearningGoalPoll>();
         builder.Services.AddScoped<TopicsChangedEvents>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 
@@ -37,6 +41,11 @@ public static class InfrastructureExtensions
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<DocumentAnalyzed, DocumentAnalyzedHandler>();
         builder.Services.AddIntegrationEventHandler<DocumentDeleted, DocumentDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionsElsewhere("topic");
+        builder.Services.AddUserDataExport<KnowledgeDbContext, KnowledgeExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

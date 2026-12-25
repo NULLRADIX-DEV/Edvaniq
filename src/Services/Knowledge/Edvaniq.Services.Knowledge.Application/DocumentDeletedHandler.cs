@@ -13,7 +13,7 @@ public sealed class DocumentDeletedHandler(IDeletedDocuments documents, TopicsCh
     public async Task HandleAsync(DocumentDeleted integrationEvent, CancellationToken cancellationToken)
     {
         var removed = await documents.RemoveAsync(
-            integrationEvent.UserId, integrationEvent.DocumentId, time.GetUtcNow().UtcDateTime, cancellationToken);
+            integrationEvent.UserId, integrationEvent.DocumentId, integrationEvent.DeleteOwnCards, time.GetUtcNow().UtcDateTime, cancellationToken);
         foreach (var goal in removed.GroupBy(topic => topic.LearningGoalId))
         {
             var deleted = goal.Select(topic => new DeletedTopic(topic.Id, integrationEvent.DeleteOwnCards ?? false)).ToList();

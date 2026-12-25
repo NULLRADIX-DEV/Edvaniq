@@ -41,6 +41,7 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/knowledge/topics", Material.Topics);
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
         gateway.Answer("GET", "/learningengine/mastery", new { ruleVersion = 2, topics = Array.Empty<object>() });
+        gateway.Answer("GET", "/learningengine/self-assessments", new { topics = Array.Empty<object>() });
         gateway.Answer("GET", "/planning/plan/week", Material.Week());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
         gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });
@@ -175,6 +176,9 @@ public sealed class WebShell : IAsyncLifetime
         {
             ViewportSize = new ViewportSize { Width = width, Height = 800 },
             Locale = locale,
+
+            // a scan must not catch a color halfway, tests of motion turn it on
+            ReducedMotion = ReducedMotion.Reduce,
 
             // the proxy's header, the web host trusts it from loopback and sees HTTPS like on the server
             ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },

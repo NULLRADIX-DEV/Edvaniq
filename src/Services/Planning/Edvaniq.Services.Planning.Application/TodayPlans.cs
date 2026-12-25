@@ -3,12 +3,13 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.Application;
 
-// one plan for all learning goals, with a single query each to LearningEngine and Assessment
+// one plan for all learning goals, with a single query to each other service
 public sealed class TodayPlans(
     ILearningGoals learningGoals,
     IKnownTopics knownTopics,
     IMasterySource masteries,
     IQuestionPoolSource questionPools,
+    ICardSource cards,
     IDailyBudgets budgets,
     IDoneBlocks doneBlocks,
     IStartedBlocks startedBlocks,
@@ -18,43 +19,54 @@ public sealed class TodayPlans(
     public async Task<TodayPlanResult> TodayAsync(CancellationToken cancellationToken) =>
         (await WeekAsync(cancellationToken)).Today;
 
+    // asks Flashcards too, that makes three calls at once and a request may not have more
+    public async Task<TodayPlanResult> TodayWithCardsAsync(CancellationToken cancellationToken) =>
+        (await WeekAsync(withCards: true, cancellationToken)).Today;
+
     // The rolling week (#379). Today is exactly TodayAsync, the later days are the fresh plan with ids, nothing is done
     // there yet.
-    public async Task<WeekPlanResult> WeekAsync(CancellationToken cancellationToken)
+    public Task<WeekPlanResult> WeekAsync(CancellationToken cancellationToken) => WeekAsync(withCards: false, cancellationToken);
+
+    private async Task<WeekPlanResult> WeekAsync(bool withCards, CancellationToken cancellationToken)
     {
         var owner = currentUser.Id;
         var stored = await learningGoals.ListAsync(cancellationToken);
         var topics = await knownTopics.ActiveAsync(owner, cancellationToken);
-        var goals = GoalsOf(owner, stored, topics);
+        var goals = GoalsOf(await learningGoals.DefaultIdAsync(cancellationToken), stored, topics);
 
         IReadOnlyDictionary<Guid, TopicStanding>? mastery = null;
         IReadOnlySet<Guid>? ready = null;
+        DueCards? due = null;
         var anyTopic = goals.Any(goal => goal.TopicIds.Count > 0);
         if (anyTopic)
         {
             // No shared cancellation: one failing never stops the other.
             var masteryCall = OrNullAsync(() => masteries.OfAllTopicsAsync(cancellationToken), cancellationToken);
             var poolsCall = OrNullAsync(() => questionPools.ReadyTopicsAsync(cancellationToken), cancellationToken);
-            await Task.WhenAll(masteryCall, poolsCall);
-            (mastery, ready) = (await masteryCall, await poolsCall);
+            var cardsCall = withCards ? OrNullAsync(() => cards.DueAsync(cancellationToken), cancellationToken) : Task.FromResult<DueCards?>(null);
+            await Task.WhenAll(masteryCall, poolsCall, cardsCall);
+            (mastery, ready, due) = (await masteryCall, await poolsCall, await cardsCall);
         }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        var studyDay = TodayPlanner.TodayOf(now);
+        var done = await doneBlocks.OnAsync(studyDay, cancellationToken);
+        goals = [.. goals.Select(goal => goal with { IntroducedToday = DayBlocks.IntroducedToday(goal.LearningGoalId, studyDay, done) })];
 
         var budget = await budgets.ForUserAsync(owner, cancellationToken);
         var standings = mastery ?? new Dictionary<Guid, TopicStanding>();
-        var week = GoalsPlanner.Week(goals, standings, budget, time.GetUtcNow().UtcDateTime, ready);
-        var studyDay = week.Plan.StudyDay;
+        var week = GoalsPlanner.Week(goals, standings, budget, now, ready);
 
         // topics that can be learned today, a started block on any other one is dropped
         var usable = TopicsOf(goals.Where(goal => !(goal.ExamDay <= studyDay)), ready);
-        var done = await doneBlocks.OnAsync(studyDay, cancellationToken);
         var started = (await startedBlocks.OnAsync(studyDay, cancellationToken))
             .Where(block => usable.GetValueOrDefault(block.Block.TopicId) == block.LearningGoalId)
             .ToList();
 
         List<WeekDayBlocks> days =
         [
-            .. week.Days.Select((day, index) => new WeekDayBlocks(
-                day.StudyDay, DayBlocks.Of(owner, day, index == 0 ? done : [], index == 0 ? started : [], budget.MinutesOn(day.StudyDay)))),
+            new WeekDayBlocks(studyDay, DayBlocks.Today(owner, studyDay, week.Today, standings, done, started, budget.MinutesOn(studyDay))),
+            .. week.Days.Skip(1).Select(day => new WeekDayBlocks(day.StudyDay, DayBlocks.Of(owner, day))),
         ];
 
         // the bonus is voluntary and stays possible on the exam day
@@ -69,16 +81,20 @@ public sealed class TodayPlans(
         {
             Standings = standings,
             Goals = stored,
+            GoalOfTopic = topics.ToDictionary(topic => topic.TopicId, topic => topic.LearningGoalId),
+            Cards = anyTopic ? due : DueCards.None,
+            CardsToReview = ReviewCards.Of(
+                due ?? DueCards.None, goals.Where(goal => !(goal.ExamDay <= studyDay)).SelectMany(goal => goal.TopicIds), mastery).Count,
             Bonus = bonus is { } topic ? new BonusTopic(topic, forBonus[topic]) : null,
         };
         return new WeekPlanResult(today, week.Plan, days);
     }
 
     // the default goal is planned too while nobody has taken it over
-    private static List<GoalToPlan> GoalsOf(string owner, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
+    private static List<GoalToPlan> GoalsOf(Guid defaultGoal, IReadOnlyList<LearningGoal> stored, IReadOnlyList<KnownTopic> topics)
     {
         var examDays = stored.ToDictionary(goal => goal.Id, goal => goal.ExamDate);
-        examDays.TryAdd(LearningGoal.DefaultIdFor(owner), null);
+        examDays.TryAdd(defaultGoal, null);
         var topicsOf = topics.ToLookup(topic => topic.LearningGoalId);
         return
         [
@@ -132,6 +148,15 @@ public sealed record TodayPlanResult(
 
     // the goals the user created, a default goal nobody took over is not among them
     public IReadOnlyList<LearningGoal> Goals { get; init; } = [];
+
+    // active topics only, with or without questions
+    public IReadOnlyDictionary<Guid, Guid> GoalOfTopic { get; init; } = new Dictionary<Guid, Guid>();
+
+    // null: not asked for or no answer
+    public DueCards? Cards { get; init; }
+
+    // what the reviews may take today, none of a goal from its exam day on
+    public int CardsToReview { get; init; }
 
     // null while no exam lies ahead
     public DateOnly? NextExam => Goals.Where(goal => goal.ExamDate >= Plan.StudyDay).Min(goal => goal.ExamDate);

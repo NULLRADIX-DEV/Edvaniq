@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Edvaniq.Client.Core;
 
 namespace Edvaniq.Client.UnitTests;
@@ -11,7 +13,9 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
     private readonly Queue<CallOutcome<DocumentInfo>> pastes = new();
     private readonly Queue<CallOutcome<DocumentInfo>> retries = new();
 
-    public int DocumentCalls { get; private set; }
+    public int DocumentCalls => DocumentCallTimes.Count;
+
+    public List<long> DocumentCallTimes { get; } = [];
 
     public int TopicCalls { get; private set; }
 
@@ -52,22 +56,37 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
     // While set, every list of documents waits until the test opens it.
     public TaskCompletionSource? ListGate { get; set; }
 
+    // Calls before this one pass the gate.
+    public int GatedFrom { get; set; } = 1;
+
+    public TaskCompletionSource GateReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public async Task<CallOutcome<IReadOnlyList<DocumentInfo>>> ListDocumentsAsync(CancellationToken cancellationToken = default)
     {
-        DocumentCalls++;
+        DocumentCallTimes.Add(Stopwatch.GetTimestamp());
         var next = Next(documents, CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([]));
-        if (ListGate is not null)
+        if (ListGate is not null && DocumentCalls >= GatedFrom)
         {
+            GateReached.TrySetResult();
             await ListGate.Task.WaitAsync(cancellationToken);
         }
 
         return next;
     }
 
-    public Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
+    // While set, every list of topics waits until the test opens it.
+    public TaskCompletionSource? TopicGate { get; set; }
+
+    public async Task<CallOutcome<IReadOnlyList<TopicInfo>>> ListTopicsAsync(CancellationToken cancellationToken = default)
     {
         TopicCalls++;
-        return Task.FromResult(Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([])));
+        var next = Next(topics, CallOutcome<IReadOnlyList<TopicInfo>>.Ok([]));
+        if (TopicGate is not null)
+        {
+            await TopicGate.Task.WaitAsync(cancellationToken);
+        }
+
+        return next;
     }
 
     public async Task<CallOutcome<DocumentInfo>> PasteAsync(string? title, string text, Guid? learningGoalId = null, CancellationToken cancellationToken = default)
@@ -129,6 +148,14 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
 
     public List<Guid> Deleted { get; } = [];
 
+    // What each deletion said about the user's own cards.
+    public List<bool?> Choices { get; } = [];
+
+    public CallOutcome<IReadOnlyList<Guid>> RemovedTopics { get; set; } = CallOutcome<IReadOnlyList<Guid>>.Ok([]);
+
+    public Task<CallOutcome<IReadOnlyList<Guid>>> RemovedTopicsAsync(Guid documentId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(RemovedTopics);
+
     public TaskCompletionSource? DeleteGate { get; set; }
 
     public FakeLearningMaterial Delete(CallOutcome<bool> outcome)
@@ -137,9 +164,10 @@ internal sealed class FakeLearningMaterial : ILearningMaterial
         return this;
     }
 
-    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid documentId, bool? deleteOwnCards = null, CancellationToken cancellationToken = default)
     {
         Deleted.Add(documentId);
+        Choices.Add(deleteOwnCards);
         if (DeleteGate is not null)
         {
             await DeleteGate.Task;

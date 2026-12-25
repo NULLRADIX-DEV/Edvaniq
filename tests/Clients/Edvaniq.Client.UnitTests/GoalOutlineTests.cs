@@ -526,6 +526,7 @@ public sealed class GoalOutlineTests : BunitContext
             page.FindAll(".lesson-state").Select(state => state.LastChild!.TextContent));
         Assert.Equal("Fertige Lerntexte: 1 von 2", page.Find(".lessons-done").TextContent);
         Assert.Equal($"themen/verzeichnis?lernziel={Bio.Id}", page.Find(".state-actions a").GetAttribute("href"));
+        Assert.Equal($"lernziele/{Bio.Id}/einschaetzung?von=verzeichnis", page.Find(".assessment-link").GetAttribute("href"));
         Assert.Empty(page.FindAll(".outline-confirmed"));
 
         // back in the tab the next day

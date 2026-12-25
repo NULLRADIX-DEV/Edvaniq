@@ -1,0 +1,178 @@
+@using Edvaniq.Client.UI.Shell
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@inject ICards Cards
+@inject IServiceProvider Services
+
+@* One card of the list, the answer only once opened. One that is gone leaves a note in its place. *@
+<div class="card-entry">
+    @if (gone is { } exit)
+    {
+        @CardParts.Heading(Level, "card-gone", @<span tabindex="-1" @ref="goneHeading">@NoteOf(exit)</span>)
+        @if (exit == CardExit.Reported)
+        {
+            <p>@FeedbackTexts.Report.CardDoneHint</p>
+        }
+    }
+    else
+    {
+        @CardParts.Heading(Level, "card-front",
+            @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@factsId" @onclick="Toggle" @ref="toggle">
+                <span class="disclosure-mark" aria-hidden="true"></span><span class="card-front-text"><CardTextView Text="Card.Front" Inline /></span>
+            </button>)
+        <p id="@factsId" class="card-facts">@string.Join(", ", Facts)</p>
+        <CardAiNote Card="Card" Documents="Documents" />
+
+        <div id="@panelId" class="card-panel" hidden="@(!open)">
+            @if (open && editing)
+            {
+                <CardEditForm Card="Card" Life="Life" OnDone="EditedAsync" OnGone="GoneAsync" />
+            }
+            else if (open)
+            {
+                <CardAnswer Card="Card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" />
+                @if (Card.CanReport)
+                {
+                    <ReportButton Kind="ReportKind.Card" BothDirections="@(Card.PairId is not null)"
+                                  Send="reason => Cards.FlagAsync(Card.Id, reason, Life)" OnReported="ReportedAsync" />
+                }
+                <CardActions Card="Card" CanSuspend="CanSuspend" Message="@message" Life="Life" OnEdit="Edit" OnSuspended="SuspendedAsync" OnGone="GoneAsync" />
+                @ChildContent
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly string panelId = $"card-{Guid.NewGuid():N}";
+    private readonly string factsId = $"card-facts-{Guid.NewGuid():N}";
+    private ElementReference toggle;
+    private bool open;
+    private ElementReference goneHeading;
+    private bool focusGone;
+
+    private bool editing;
+    private bool focusToggle;
+    private string? message;
+
+    private CardExit? gone;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    [Parameter]
+    public int Level { get; set; } = 3;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    // What else can be done with the open card
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    // Not for a card that pauses without a topic
+    [Parameter]
+    public bool CanSuspend { get; set; } = true;
+
+    // The card as it is now, the caller's list needs it too
+    [Parameter]
+    public EventCallback<CardInfo> OnChanged { get; set; }
+
+    // The note stays until the list is built anew
+    [Parameter]
+    public EventCallback<(CardInfo Card, CardExit Exit)> OnGone { get; set; }
+
+    private IEnumerable<string> Facts
+    {
+        get
+        {
+            yield return Card.Suspended ? FeedbackTexts.CardList.Suspended : FeedbackTexts.CardList.Active;
+            if (Card.IsOwn)
+            {
+                yield return FeedbackTexts.CardList.Own;
+                yield break;
+            }
+
+            if (Card.Origin == CardOrigins.Mistake)
+            {
+                yield return FeedbackTexts.CardList.FromQuestion;
+            }
+
+            if (Card.TextChanged)
+            {
+                yield return FeedbackTexts.CardList.Changed;
+            }
+        }
+    }
+
+    public ValueTask FocusAsync() => toggle.FocusAsync();
+
+    internal static string NoteOf(CardExit exit) => exit switch
+    {
+        CardExit.Reported => FeedbackTexts.Report.CardDone,
+        CardExit.Deleted => FeedbackTexts.CardEditing.Deleted,
+        _ => FeedbackTexts.Report.CardGone,
+    };
+
+    // A text the login interrupted goes on where it was
+    private void Toggle()
+    {
+        open = !open;
+        message = null;
+        editing |= open && Services.GetService<Drafts>()?.Find<EditedCard>(CardEditForm.DraftKey(Card.Id)) is not null;
+    }
+
+    private void Edit()
+    {
+        editing = true;
+        message = null;
+    }
+
+    private Task EditedAsync(CardInfo? changed)
+    {
+        editing = false;
+        focusToggle = true;
+        message = changed is null ? null : FeedbackTexts.CardEditing.Saved;
+        return changed is null ? Task.CompletedTask : OnChanged.InvokeAsync(changed);
+    }
+
+    private Task SuspendedAsync(CardInfo changed)
+    {
+        message = changed.Suspended ? FeedbackTexts.CardEditing.SuspendedNow : FeedbackTexts.CardEditing.ResumedNow;
+        return OnChanged.InvokeAsync(changed);
+    }
+
+    private Task ReportedAsync(CallResult result) => GoneAsync(result == CallResult.Ok ? CardExit.Reported : CardExit.Missing);
+
+    private Task GoneAsync(CardExit exit)
+    {
+        gone = exit;
+        focusGone = true;
+        return OnGone.InvokeAsync((Card, exit));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusGone ? goneHeading : focusToggle ? toggle : (ElementReference?)null;
+        focusGone = focusToggle = false;
+        if (target is not { } element)
+        {
+            return;
+        }
+
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}

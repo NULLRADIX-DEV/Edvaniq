@@ -127,6 +127,8 @@ public sealed class QuestionPools(
         var started = time.GetTimestamp();
         var topics = await TopicsAsync(scope.ServiceProvider.GetRequiredService<IKnowledgeTopics>(), documentId, cancellationToken);
         var ids = topics.Select(topic => topic.Id).ToList();
+        var quota = scope.ServiceProvider.GetRequiredService<IGenerationQuota>();
+        var charged = await quota.LastRoundsAsync(ids, cancellationToken);
         var pools = await db.QuestionPools.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(pool => ids.Contains(pool.TopicId))
             .ToDictionaryAsync(pool => pool.TopicId, cancellationToken);
@@ -202,7 +204,6 @@ public sealed class QuestionPools(
 
         // The daily quota before the first AI call: every topic that gets a pool or new material is one generation, all
         // or none. The demo costs none (#411).
-        var quota = scope.ServiceProvider.GetRequiredService<IGenerationQuota>();
         if (needed.Count > 0 && document.Origin != DocumentOrigin.Demo && await quota.StateOfAsync(document.OwnerId, cancellationToken) is var state && !state.Allows(needed.Count))
         {
             ContentLog.GenerationQuotaExceeded(logger, documentId, needed.Count, state.Left);
@@ -217,6 +218,12 @@ public sealed class QuestionPools(
         LearnerProfile? profile = null;
         foreach (var job in needed)
         {
+            // Deleted meanwhile, the save below then charges only what was asked
+            if (!await db.Documents.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).AnyAsync(item => item.Id == documentId, cancellationToken))
+            {
+                break;
+            }
+
             // Asked once per round, only when a topic really needs the AI.
             profile ??= await GoalContext.ProfileOfAsync(document, scope.ServiceProvider.GetRequiredService<IGoalProfiles>(), logger, cancellationToken);
             if (profile is null)
@@ -236,9 +243,9 @@ public sealed class QuestionPools(
                 {
                     AiOutage.Handle(document, AiAttempt.Questions, failure, time.GetUtcNow().UtcDateTime, OutageDelays, logger);
                 }
-                else if (flagged)
+                else if (flagged is not null)
                 {
-                    document.Fail(DocumentFailures.Inappropriate);
+                    document.Reject(DocumentFailures.AiOutputRejected, flagged.HumanReviewPossible);
                 }
                 else
                 {
@@ -272,12 +279,10 @@ public sealed class QuestionPools(
                 db.PoolQuestions.AddRange(QuestionRequests.TextsOf(pool, items));
                 if (document.Origin != DocumentOrigin.Demo)
                 {
-                    quota.Charge(document, topic.Id);
+                    quota.Charge(document, topic.Id, charged.TryGetValue(topic.Id, out var last) ? pool.NextRound(last) : 0);
                 }
 
-                // The cards go out with the questions (#340).
-                db.Cards.AddRange(cards.Select(card => Card.Of(
-                    pool, card.ItemId, card.SectionId, card.ModelId, card.PromptVersion, card.Card!.Front, card.Card.Back, now)));
+                // The cards go out with the questions, only Flashcards keeps them
                 outbox.Add(new ItemsGenerated(document.OwnerId, document.Id, topic.Position, [.. items, .. cards], topic.Id));
                 continue;
             }
@@ -287,7 +292,7 @@ public sealed class QuestionPools(
             db.PoolMaterials.AddRange(job.Material.Select(section => PoolMaterial.Added(
                 pool, section, QuestionRequests.KeysOf(fresh.Where(item => item.SectionId == section)))));
             db.PoolQuestions.AddRange(QuestionRequests.TextsOf(pool, fresh));
-            var round = pool.NextRound();
+            var round = pool.NextRound(charged.GetValueOrDefault(topic.Id));
             if (document.Origin != DocumentOrigin.Demo)
             {
                 quota.Charge(document, topic.Id, round);

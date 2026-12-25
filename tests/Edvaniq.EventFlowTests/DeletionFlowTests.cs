@@ -8,6 +8,7 @@ using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Content.Infrastructure.Ai;
+using Edvaniq.Services.Planning.Contracts;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ namespace Edvaniq.EventFlowTests;
 // topics and announces the new state, Assessment drops its questions, and every receiver of TopicsChanged forgets the
 // topics. The user's other document keeps everything.
 [Collection(FlowCollection.Name)]
-public sealed class DeletionFlowTests(FlowServices services) : IDisposable
+public sealed class DeletionFlowTests(FlowServices services, BrowserServices browsers) : IClassFixture<BrowserServices>, IDisposable
 {
     private const string Deleted = """
         # Photosynthese
@@ -40,6 +41,24 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         # Evolution
         Arten wandeln sich über viele Generationen.
         """;
+
+    private const string Next = """
+        # Zellkern
+        Der Zellkern enthält die Erbinformation und steuert alle Vorgänge der Zelle.
+        """;
+
+    private const string Goals = "/api/planning/learning-goals";
+
+    // Markers, the time of the last state and the counted usage outlive a goal
+    private static readonly string[] Remaining =
+    [
+        "DeletedLearningGoal", "DeletedDocument", "DeletedTopic", "TopicsSnapshot", "PageCharge", "GenerationCharge", "AiAttempt",
+
+        // Makes a running analysis lose, Knowledge's sweep removes it with the marker
+        "TopicSet",
+    ];
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
@@ -103,6 +122,77 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         Assert.Equal(1, RecordsOf(alice, keptTopics));
     }
 
+    // #519: one call at the web host, every other service cleans up on its own
+    [Theory(Timeout = 300_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeletedLearningGoal_LeavesNothing_OtherGoalsAndUsersKeepTheirs(bool deleteOwnCards)
+    {
+        using var browser = await browsers.SignedInAsync(Cancel);
+        var (goal, otherGoal) = (await CreateGoalAsync(browser, "Biologie"), await CreateGoalAsync(browser, "Genetik"));
+        var alice = services.QueryPlanning(db => db.LearningGoals.IgnoreQueryFilters().Single(item => item.Id == goal).OwnerId);
+        var bob = $"bob-{Guid.NewGuid():N}";
+        var deleted = await LearnAsync(alice, Deleted, goal);
+        var kept = await LearnAsync(alice, Kept, otherGoal);
+        var ofBob = await LearnAsync(bob, Deleted, goal: null);
+        await CreateDemoAsync(alice, goal);
+        var session = await PassUnitAsync(alice, goal);
+
+        using (var response = await browser.DeleteAsync($"{Goals}/{goal}?deleteOwnCards={deleteOwnCards}", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        // Gone for the user at once, the other services follow
+        Assert.Equal([otherGoal], (await browser.GetFromJsonAsync<List<JsonElement>>(Goals, Cancel))!.Select(item => item.GetProperty("id").GetGuid()));
+        var blocks = (await browser.GetFromJsonAsync<JsonElement>("/api/planning/plan/today", Cancel)).GetProperty("blocks").EnumerateArray().ToList();
+        Assert.NotEmpty(blocks);
+        Assert.All(blocks, block => Assert.Equal(otherGoal, block.GetProperty("learningGoalId").GetGuid()));
+
+        List<Guid> ids = [goal, deleted.Document, .. deleted.Topics];
+        string[] mayStay = deleteOwnCards ? Remaining : [.. Remaining, "Card"];
+        await FlowServices.WaitForAsync(
+            () => Task.FromResult(LeftOf(alice, ids, mayStay).Count == 0),
+            () => $"Something of the deleted learning goal is left:{Environment.NewLine}{string.Join(Environment.NewLine, LeftOf(alice, ids, mayStay))}",
+            TimeSpan.FromSeconds(90));
+        Assert.Equal(deleteOwnCards ? 0 : 1, OwnCards(alice, deleted.Topics));
+        Assert.Equal(HttpStatusCode.NotFound, await DemoStatusAsync(alice));
+
+        // SessionCompleted once more, now certainly after the topics are gone
+        await RepeatSessionCompletedAsync(session);
+        Assert.Empty(LeftOf(alice, ids, mayStay));
+
+        AssertComplete(alice, kept);
+        AssertComplete(bob, ofBob);
+        await ConfirmedAsync(goal);
+
+        using var again = await browser.DeleteAsync($"{Goals}/{goal}?deleteOwnCards={!deleteOwnCards}", Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+
+        // The deleted goal had the default id, the next one must not get it again
+        var next = await CreateGoalAsync(browser, "Zellbiologie");
+        Assert.NotEqual(goal, next);
+        await LearnAsync(alice, Next, next);
+    }
+
+    // #1243: both services look a second time, then their next question brings the confirmation
+    private async Task ConfirmedAsync(Guid goal)
+    {
+        // The topics also go with their documents, maybe before Knowledge knows of the goal
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryContent(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))
+                && services.QueryKnowledge(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))),
+            "Content or Knowledge did not hear of the deleted learning goal.");
+        var later = new TestTime();
+        later.Advance(TimeSpan.FromMinutes(3));
+        await ActivatorUtilities.CreateInstance<Edvaniq.Services.Content.Infrastructure.DeletedLearningGoalSweep>(services.Content.Services, later).RunOnceAsync(Cancel);
+        await ActivatorUtilities.CreateInstance<Edvaniq.Services.Knowledge.Infrastructure.DeletedLearningGoalSweep>(services.Knowledge.Services, later).RunOnceAsync(Cancel);
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryPlanning(db => db.DeletedLearningGoals.IgnoreQueryFilters().Single(marker => marker.LearningGoalId == goal))
+                is { ContentConfirmedAt: not null, KnowledgeConfirmedAt: not null }),
+            "Content or Knowledge did not confirm the deleted learning goal.");
+    }
+
     public void Dispose() => ai.Dispose();
 
     private IChatClient Chat => ai.Services.GetRequiredService<IChatClient>();
@@ -117,12 +207,12 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
     }
 
     // Pastes the text and runs the worker's steps until the document is ready.
-    private async Task<Guid> ReadyAsync(string token, string text)
+    private async Task<Guid> ReadyAsync(string token, string text, Guid? goal = null)
     {
         Guid documentId;
         using (var client = ContentClient(token))
         {
-            using var response = await client.PostAsJsonAsync("/documents", new { text, confirmation = "material-1" }, TestContext.Current.CancellationToken);
+            using var response = await client.PostAsJsonAsync("/documents", new { text, learningGoalId = goal, confirmation = "material-1" }, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             documentId = (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("id").GetGuid();
         }
@@ -193,8 +283,14 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
         services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters()
             .Where(card => card.OwnerId == user && card.DocumentId == documentId).Select(card => card.Id).ToList());
 
-    private int GeneratedCards(Guid documentId) =>
-        services.QueryContent(db => db.Cards.IgnoreQueryFilters().Count(card => card.DocumentId == documentId));
+    private int GeneratedCards(Guid documentId)
+    {
+        var subject = EventRoute.For(typeof(ItemsGenerated)).Subject;
+        return services.QueryContent(db => db.Set<OutboxMessage>().AsNoTracking().Where(message => message.Subject == subject).ToList())
+            .Select(message => JsonSerializer.Deserialize<ItemsGenerated>(message.Payload, JsonSerializerOptions.Web)!)
+            .Where(generated => generated.DocumentId == documentId)
+            .Sum(generated => generated.Items.Count(item => item.Card is not null));
+    }
 
     private int RecordsOf(string user, List<Guid> topics) =>
         services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters()
@@ -218,6 +314,127 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
             .Distinct()
             .ToList());
 
+    private static async Task<Guid> CreateGoalAsync(HttpClient browser, string name)
+    {
+        using var response = await browser.PostAsJsonAsync(Goals, new { kind = "FreeLearning", name }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
+    }
+
+    // A document with topics, questions and cards, one answer and one card of the user's own
+    private async Task<Learned> LearnAsync(string user, string text, Guid? goal)
+    {
+        var token = TestTokens.Create(user);
+        var document = await ReadyAsync(token, text, goal);
+        var learned = new Learned(document, TopicsOf(document));
+        await FlowServices.WaitForAsync(
+            () => Task.FromResult(QuestionTopics(user, learned.Topics) == learned.Topics.Count),
+            () => $"Assessment did not take the questions over. {services.QuestionsOf(document, user)}",
+            Timeout);
+        await WaitForAsync(
+            () => Task.FromResult(CardsOf(user, document).Count is > 0 and var count && count == GeneratedCards(document)),
+            "Flashcards did not take the cards over.");
+        foreach (var receiver in services.Receivers)
+        {
+            await WaitForAsync(() => Task.FromResult(!learned.Topics.Except(receiver.KnownTopics(user)).Any()), $"{receiver} did not take the topics over.");
+        }
+
+        await AnswerAsync(token, user, learned.Topics);
+        using var client = Client(services.Flashcards.CreateClient(), token);
+        using var card = await client.PostAsJsonAsync("/cards", new { topicId = learned.Topics[0], front = "Eigene Frage", back = "Eigene Antwort" }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, card.StatusCode);
+        return learned;
+    }
+
+    private void AssertComplete(string user, Learned learned)
+    {
+        Assert.Equal(learned.Topics.Order(), TopicsOf(learned.Document).Order());
+        Assert.Equal(learned.Topics.Count, QuestionTopics(user, learned.Topics));
+        Assert.Equal(GeneratedCards(learned.Document), CardsOf(user, learned.Document).Count);
+        Assert.NotEmpty(CardsOf(user, learned.Document));
+        Assert.Equal(1, OwnCards(user, learned.Topics));
+        Assert.Equal(1, RecordsOf(user, learned.Topics));
+        Assert.All(services.Receivers, receiver => Assert.Empty(learned.Topics.Except(receiver.KnownTopics(user))));
+    }
+
+    // The unit of a new topic is finished and the session still runs, so its end introduces the topic
+    private async Task<Guid> PassUnitAsync(string user, Guid goal)
+    {
+        using var client = Client(services.Planning.CreateClient(), TestTokens.Create(user));
+
+        // The default budget only has room for the topic already answered
+        using var budget = await client.PutAsJsonAsync("/daily-budget", Enum.GetNames<DayOfWeek>().ToDictionary(day => day, _ => 120), Cancel);
+        Assert.Equal(HttpStatusCode.OK, budget.StatusCode);
+        var plan = await client.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
+        var block = plan.GetProperty("blocks").EnumerateArray()
+            .First(item => item.GetProperty("learningGoalId").GetGuid() == goal && item.GetProperty("kind").GetString() == "learn"
+                && RecordsOf(user, [item.GetProperty("topicId").GetGuid()]) == 0);
+        using var started = await client.PostAsJsonAsync("/sessions", new { blockId = block.GetProperty("id").GetGuid() }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+        var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        var id = session.GetProperty("id").GetGuid();
+        var unit = session.GetProperty("steps").EnumerateArray().ToList().FindIndex(step => step.GetProperty("kind").GetString() == "introductionUnit");
+        Assert.NotEqual(-1, unit);
+        for (var step = 1; step <= unit + 1; step++)
+        {
+            using var advanced = await client.PostAsJsonAsync($"/sessions/{id}/advance", new { step }, Cancel);
+            Assert.Equal(HttpStatusCode.OK, advanced.StatusCode);
+        }
+
+        return id;
+    }
+
+    private async Task RepeatSessionCompletedAsync(Guid session)
+    {
+        var subject = EventRoute.For(typeof(SessionCompleted)).Subject;
+        var sent = services.QueryPlanning(db => db.Set<OutboxMessage>().AsNoTracking()
+            .Where(message => message.Subject == subject).ToList()).Single(message => message.Payload.Contains($"{session}", StringComparison.Ordinal));
+        Assert.NotEmpty(JsonSerializer.Deserialize<SessionCompleted>(sent.Payload, JsonSerializerOptions.Web)!.IntroducedTopicIds);
+        var id = Guid.NewGuid();
+        await services.Broker.PublishAsync(new OutgoingMessage(subject, id, sent.Payload), Cancel);
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryLearningEngine(db => db.Set<InboxMessage>().Any(entry => entry.MessageId == id))),
+            "LearningEngine did not handle the repeated end of the session.");
+    }
+
+    private async Task CreateDemoAsync(string user, Guid goal)
+    {
+        using var client = ContentClient(TestTokens.Create(user));
+        using var response = await client.PostAsJsonAsync("/demo", new { learningGoalId = goal }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await DemoStatusAsync(user));
+    }
+
+    private async Task<HttpStatusCode> DemoStatusAsync(string user)
+    {
+        using var client = ContentClient(TestTokens.Create(user));
+        using var response = await client.GetAsync("/demo", Cancel);
+        return response.StatusCode;
+    }
+
+    // Rows of the user in all services that name one of the ids, without the types that may stay
+    private List<string> LeftOf(string user, List<Guid> ids, string[] mayStay) =>
+        [.. OwnedData.Of(services, user).SelectMany(service => service.Value.Select(row => $"{service.Key} {row}"))
+            .Where(row => ids.Any(id => row.Contains($"{id}", StringComparison.OrdinalIgnoreCase)))
+            .Where(row => !mayStay.Contains(row.Split(' ', ':')[1]))];
+
+    private int OwnCards(string user, List<Guid> topics) =>
+        services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters()
+            .Where(card => card.OwnerId == user && card.DocumentId == null).AsEnumerable().Count(card => topics.Contains(card.TopicId)));
+
+    private int QuestionTopics(string user, List<Guid> topics) =>
+        services.QueryAssessment(db => db.Questions.IgnoreQueryFilters()
+            .Where(question => question.OwnerId == user && question.TopicId != null && topics.Contains(question.TopicId.Value))
+            .Select(question => question.TopicId)
+            .Distinct()
+            .Count());
+
+    private static HttpClient Client(HttpClient client, string token)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
     // Consumers, dispatchers and the worker run in the background.
     private static async Task WaitForAsync(Func<Task<bool>> condition, string because)
     {
@@ -228,4 +445,6 @@ public sealed class DeletionFlowTests(FlowServices services) : IDisposable
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
+
+    private sealed record Learned(Guid Document, List<Guid> Topics);
 }
