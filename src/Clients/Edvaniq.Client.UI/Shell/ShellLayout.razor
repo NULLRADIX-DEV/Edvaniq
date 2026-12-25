@@ -24,7 +24,8 @@
             <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
             <li><NavLink href="lernziele"><span>Lernziele</span></NavLink></li>
             <li><NavLink href="plan"><span>Plan</span></NavLink></li>
-            <li><NavLink href="themen"><span>Themen</span></NavLink></li>
+            <li><SectionLink href="@Pages.Topics.Path" Except="@Pages.TopicDirectory.Path"><span>Themen</span></SectionLink></li>
+            <li><NavLink href="@Pages.TopicDirectory.Path"><span>@FeedbackTexts.TopicDirectory.Link</span></NavLink></li>
             <li><NavLink href="karten"><span>Karten</span></NavLink></li>
             <li><NavLink href="einstellungen"><span>Einstellungen</span></NavLink></li>
             <li><NavLink href="systemstatus"><span>Systemstatus</span></NavLink></li>

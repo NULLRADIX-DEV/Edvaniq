@@ -1,0 +1,20 @@
+/* Room for the tallest state, so nothing below moves once the answer is there. */
+.due-cards-body {
+    display: flow-root;
+    min-height: 14.25rem;
+    overflow-wrap: anywhere;
+}
+
+.due-cards-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    max-width: 100%;
+    min-height: 2.75rem;
+}
+
+@media (min-width: 48rem) {
+    .due-cards-body {
+        min-height: 9.5rem;
+    }
+}

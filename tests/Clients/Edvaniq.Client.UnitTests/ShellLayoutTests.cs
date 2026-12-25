@@ -221,6 +221,37 @@ public sealed class ShellLayoutTests : BunitContext
         Assert.Equal(links.IndexOf("") + 1, links.IndexOf("lernziele"));
     }
 
+    // #471
+    [Fact]
+    public void Navigation_LeadsToTheTopicDirectory_RightAfterTheTopics()
+    {
+        var shell = RenderShell();
+
+        var links = shell.FindAll("nav#shell-nav a").Select(link => link.GetAttribute("href")).ToList();
+        Assert.Equal("Themenverzeichnis", shell.Find("nav#shell-nav a[href='themen/verzeichnis']").TextContent);
+        Assert.Equal(links.IndexOf("themen") + 1, links.IndexOf("themen/verzeichnis"));
+    }
+
+    // The directory lies below the topics, only one of them is the current page
+    [Theory]
+    [InlineData("themen", "themen")]
+    [InlineData("themen?ziel=1", "themen")]
+    [InlineData("themen/5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50/ueben", "themen")]
+    [InlineData("themen/verzeichnis", "themen/verzeichnis")]
+    [InlineData("themen/verzeichnis/", "themen/verzeichnis")]
+    [InlineData("Themen/Verzeichnis?thema=1#liste", "themen/verzeichnis")]
+    [InlineData("karten", "karten")]
+    [InlineData("karten/lernen", "karten")]
+    public void OnlyOneEntry_IsTheCurrentPage(string path, string entry)
+    {
+        var shell = RenderShell();
+
+        Services.GetRequiredService<NavigationManager>().NavigateTo(path);
+
+        shell.WaitForAssertion(() => Assert.Equal([entry], shell.FindAll("nav#shell-nav [aria-current=page]").Select(link => link.GetAttribute("href"))));
+        Assert.Equal([entry], shell.FindAll("nav#shell-nav a.active").Select(link => link.GetAttribute("href")));
+    }
+
     // Imprint, privacy notice and open source notices are one click away from every page, before the runtime has
     // loaded too.
     [Fact]

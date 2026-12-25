@@ -1,0 +1,153 @@
+@using System.Globalization
+@implements IDisposable
+@inject ICards Cards
+
+@* The due cards on Home (#460). Loads on its own, the plan never waits for it. *@
+<RefreshOnReturn OnReturn="ReturnAsync" />
+
+@if (view != View.Nothing)
+{
+    <section class="due-cards" aria-labelledby="due-cards-heading">
+        <h2 id="due-cards-heading">@FeedbackTexts.DueCards.Heading</h2>
+
+        <div class="due-cards-body">
+            @* The plan above already says that Home loads *@
+            @if (loading)
+            {
+                <Loading Text="@FeedbackTexts.LearnCards.Loading" />
+            }
+
+            <div class="due-cards-status" role="status">
+                @if (view == View.Failed && !loading)
+                {
+                    <p>@FeedbackTexts.DueCards.LoadFailed</p>
+                    <RequestId Value="@trace" />
+                }
+            </div>
+
+            @if (view == View.Failed)
+            {
+                <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadAsync" />
+            }
+            else if (view != View.Loading)
+            {
+                <p class="due-cards-count">@Title</p>
+                @if (Hint is { } hint)
+                {
+                    <p class="due-cards-hint">@hint</p>
+                }
+                <a class="due-cards-link @(view == View.Round ? "button" : null)" href="@Step.Href">@Step.Text</a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private View view = View.Loading;
+    private bool loading;
+    private bool asking;
+    private int today;
+    private int due;
+    private string? trace;
+
+    private string Title => view switch
+    {
+        View.Round when today == 1 => FeedbackTexts.DueCards.One,
+        View.Round => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.DueCards.Several, today),
+        View.Enough => FeedbackTexts.LearnCards.Enough,
+        View.NoCards => FeedbackTexts.CardList.Empty,
+        _ => FeedbackTexts.DueCards.NothingDue,
+    };
+
+    private string? Hint => view switch
+    {
+        View.Round when due > today => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.DueCards.MoreDue, due),
+        View.Enough => FeedbackTexts.DueCards.EnoughHint,
+        View.NoCards => FeedbackTexts.DueCards.NoCardsHint,
+        _ => null,
+    };
+
+    private (string Href, string Text) Step => view switch
+    {
+        View.Round or View.Enough => (LearnCards.Path, FeedbackTexts.LearnCards.Heading),
+        View.NoCards => (Topics.Path, FeedbackTexts.CardList.ToTopics),
+        _ => (CardList.Path, FeedbackTexts.DueCards.ToCards),
+    };
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    // A failure on screen has its own button
+    private Task ReturnAsync() => view is View.Loading or View.Failed ? Task.CompletedTask : AskAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        await AskAsync();
+        loading = false;
+    }
+
+    private async Task AskAsync()
+    {
+        if (asking)
+        {
+            return;
+        }
+
+        asking = true;
+        try
+        {
+            // Asked like on the learn page, the number has to match its round
+            var outcome = await Cards.ListTodayAsync(cancellationToken: life.Token);
+            if (outcome.Value is { } cards)
+            {
+                var next = cards.Cards.Count > 0 ? View.Round
+                    : cards.RemainingDue > 0 ? View.Enough
+                    : await HasNoCardsAsync() ? View.NoCards
+                    : View.NothingDue;
+                (view, today, due) = (next, cards.Cards.Count, cards.Cards.Count + cards.RemainingDue);
+            }
+            else if (view is View.Loading or View.Failed)
+            {
+                // The shell says the login ran out
+                view = outcome.Result == CallResult.SignedOut ? View.Nothing : View.Failed;
+                trace = outcome.Problem?.TraceId;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is gone.
+        }
+        finally
+        {
+            asking = false;
+        }
+    }
+
+    // False as well when nobody can tell
+    private async Task<bool> HasNoCardsAsync() =>
+        await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } counts } && !counts.Any(count => count.Cards > 0);
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private enum View
+    {
+        Loading,
+        Failed,
+
+        // Signed out
+        Nothing,
+
+        Round,
+
+        // More are due than today holds
+        Enough,
+
+        NothingDue,
+        NoCards,
+    }
+}

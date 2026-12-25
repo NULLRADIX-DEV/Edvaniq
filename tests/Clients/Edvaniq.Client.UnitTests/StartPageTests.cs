@@ -112,6 +112,7 @@ public sealed class StartPageTests : BunitContext
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
+        Services.AddSingleton<ICards>(new FakeCards());
         Services.AddSingleton<IReturnSignal>(new FakeReturnSignal());
         Services.AddQuietAnswerSync();
 
@@ -119,6 +120,7 @@ public sealed class StartPageTests : BunitContext
 
         AssertHome(page);
         Assert.Equal(FeedbackTexts.Plan.WeekLink, page.Find("a[href=plan]").TextContent);
+        Assert.Equal("Themenverzeichnis", page.Find("a[href='themen/verzeichnis']").TextContent);
     }
 
     private static void AssertHome(IRenderedComponent<Home> page)

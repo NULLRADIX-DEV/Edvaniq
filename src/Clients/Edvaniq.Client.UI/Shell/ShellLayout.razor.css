@@ -130,6 +130,7 @@
 .shell-nav ::deep li:nth-child(7) { animation-delay: 0.24s; }
 .shell-nav ::deep li:nth-child(8) { animation-delay: 0.28s; }
 .shell-nav ::deep li:nth-child(9) { animation-delay: 0.32s; }
+.shell-nav ::deep li:nth-child(10) { animation-delay: 0.36s; }
 
 @keyframes menu-entry {
     from {
@@ -150,6 +151,7 @@
     text-align: left;
     text-decoration: none;
     border-radius: 0.25rem;
+    overflow-wrap: anywhere;
     transition: color 0.3s;
 }
 

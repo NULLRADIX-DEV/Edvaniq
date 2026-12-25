@@ -263,6 +263,7 @@ public sealed class WeaknessListTests : BunitContext
         Services.AddSingleton<ITodayPlan>(new FakeTodayPlan().Answer(new TodayPlan(
             new DateOnly(2026, 11, 11), [new PlanBlock(Third, 15, BlockKind.Learn, Id: block)], null, true, [], [], DailyGoal: DailyGoal.Open, NextBlockId: block)));
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        Services.AddSingleton<ICards>(new FakeCards());
         AddServices(null);
         AddAuthorization().SetAuthorized("Lernfuchs");
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));

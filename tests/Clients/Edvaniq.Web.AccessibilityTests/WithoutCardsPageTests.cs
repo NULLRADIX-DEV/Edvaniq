@@ -4,7 +4,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #384: Home and runner get by without cards. Home only links to them since #443.
+// #384: Home and runner get by without Flashcards
 public sealed class WithoutCardsPageTests(WebShell shell)
 {
     [Theory]
@@ -26,11 +26,20 @@ public sealed class WithoutCardsPageTests(WebShell shell)
             };
             await Material.AnswerPlanAsync(browser, Material.Plan(done: done));
             await Material.AnswerSessionAsync(browser, [], []);
+            await DueCardsPageTests.AnswerWeaknessAsync(browser);
+            await DueCardsPageTests.FailAsync(browser);
         });
         var page = shown.Page;
         var learn = page.Locator(".learn-now-button");
         await Assertions.Expect(learn).ToBeVisibleAsync();
-        await AssertNoCardsAsync(page, "Karten lernen");
+        await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Deine Karten ließen sich gerade nicht laden.");
+        await Assertions.Expect(page.Locator(".plan-block")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Locator(".weakness-link")).ToHaveTextAsync("Photosynthese");
+        await Assertions.Expect(page.Locator(".notice-error")).ToHaveCountAsync(0);
+        Assert.Contains(asked, url => url.EndsWith("/api/planning/plan/today", StringComparison.Ordinal));
+        Assert.All(failed, call => Assert.Contains("/api/flashcards/", call, StringComparison.Ordinal));
+        asked.Clear();
+        failed.Clear();
 
         await learn.ClickAsync();
         await Assertions.Expect(page.Locator("#runner-heading")).ToHaveTextAsync(firstStep);
@@ -52,7 +61,6 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         await AssertNoCardsAsync(page);
 
         var calls = asked.Select(url => new Uri(url).PathAndQuery).Where(path => path.StartsWith("/api/", StringComparison.Ordinal)).ToList();
-        Assert.Contains("/api/planning/plan/today", calls);
         Assert.Contains($"/api/planning/sessions/{Material.SessionId}/complete", calls);
         Assert.DoesNotContain(calls, path => path.Contains("card", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(failed);
@@ -65,10 +73,10 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         await page.Locator(".quiz-feedback ~ .quiz-actions button").ClickAsync();
     }
 
-    private static async Task AssertNoCardsAsync(IPage page, params string[] links)
+    private static async Task AssertNoCardsAsync(IPage page)
     {
         var lines = (await page.Locator("main").InnerTextAsync()).Split('\n', StringSplitOptions.TrimEntries);
-        Assert.Equal(links, lines.Where(line => line.Contains("karte", StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(lines, line => line.Contains("karte", StringComparison.OrdinalIgnoreCase));
         await Assertions.Expect(page.Locator(".notice-error")).ToHaveCountAsync(0);
     }
 }

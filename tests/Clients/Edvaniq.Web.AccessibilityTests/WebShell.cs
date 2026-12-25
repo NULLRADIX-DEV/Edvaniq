@@ -42,6 +42,8 @@ public sealed class WebShell : IAsyncLifetime
         gateway.Answer("GET", "/planning/plan/today", Material.Plan());
         gateway.Answer("GET", "/learningengine/mastery", new { ruleVersion = 2, topics = Array.Empty<object>() });
         gateway.Answer("GET", "/learningengine/self-assessments", new { topics = Array.Empty<object>() });
+        gateway.Answer("GET", "/flashcards/cards/today", DueCardsPageTests.Today(cards: 1, remaining: 3));
+        gateway.Answer("GET", "/flashcards/cards/counts", new { topics = Array.Empty<object>() });
         gateway.Answer("GET", "/planning/plan/week", Material.Week());
         gateway.Answer("GET", "/planning/learning-goals", Material.Goals);
         gateway.Answer("GET", "/identity/legal-versions", new { termsVersion = "t1", privacyVersion = "p1" });

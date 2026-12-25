@@ -40,7 +40,7 @@ public sealed partial class StartPageTests
 
         var html = await PageAsync(browser, cookie);
 
-        Assert.Contains("<h1>Start</h1>", html);
+        Assert.Matches("<h1[^>]*>Start</h1>", html);
         Assert.Contains("<title>Start – Edvaniq</title>", html);
         Assert.DoesNotContain(Heading, html);
         Assert.DoesNotContain("Einladungscode", html);
