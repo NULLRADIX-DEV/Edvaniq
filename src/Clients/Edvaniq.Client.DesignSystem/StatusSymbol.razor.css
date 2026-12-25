@@ -36,7 +36,7 @@ svg {
     stroke: var(--color-surface);
 }
 
-/* The yellow alone would vanish on white, the dark outline carries the shape. */
+/* On light the dark outline carries the shape, on dark the fill does. */
 .status-symbol-warning .shape {
     fill: var(--color-highlight);
     stroke: var(--color-on-highlight);

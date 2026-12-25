@@ -7,6 +7,9 @@ namespace Edvaniq.Client.UnitTests;
 // The colors come straight from the tokens in edvaniq.css, so a new shade cannot slip in below the line.
 public sealed partial class ContrastTests
 {
+    private const string Dark = ":root {";
+    private const string Light = ":root[data-theme=\"light\"] {";
+
     public static TheoryData<string, string, double> Pairs => new()
     {
         { "--color-ink", "--color-paper", 4.5 },
@@ -25,14 +28,11 @@ public sealed partial class ContrastTests
         { "--color-on-right-surface", "--color-right-surface", 4.5 },
         { "--color-right", "--color-right-surface", 3.0 },
         { "--color-right", "--color-surface", 4.5 },
-        // Building blocks (Client.DesignSystem): the error text and the frame of an invalid field, on the page and on a
-        // field, and the glyph of each symbol on its shape. The other pairs of the blocks are already above: the shapes
-        // and frames of the messages on their background, the outline of the warning, the field frame and the hints.
+        // building blocks: an invalid field on page and field, the glyph of each symbol on its shape
         { "--color-alert", "--color-paper", 4.5 },
         { "--color-alert", "--color-surface", 4.5 },
         { "--color-surface", "--color-right", 3.0 },
         { "--color-surface", "--color-alert", 3.0 },
-        { "--color-on-highlight", "--color-surface", 3.0 },
         // code blocks
         { "--color-code-keyword", "--color-paper", 4.5 },
         { "--color-code-text", "--color-paper", 4.5 },
@@ -44,11 +44,42 @@ public sealed partial class ContrastTests
     [MemberData(nameof(Pairs))]
     public void Pair_HasEnoughContrast(string foreground, string background, double minimum)
     {
-        var colors = Tokens();
+        foreach (var theme in (string[])[Dark, Light])
+        {
+            var colors = Tokens(theme);
 
-        var ratio = Contrast(colors[foreground], colors[background]);
+            var ratio = Contrast(colors[foreground], colors[background]);
 
-        Assert.True(ratio >= minimum, $"{foreground} on {background}: {ratio:F2}:1, needs {minimum}:1");
+            Assert.True(ratio >= minimum, $"{foreground} on {background} in {theme} {ratio:F2}:1, needs {minimum}:1");
+        }
+    }
+
+    // The outline carries the shape on light, the fill on dark. One of the two has to stand out.
+    [Theory]
+    [InlineData(Dark)]
+    [InlineData(Light)]
+    public void Warning_StandsOutByFillOrOutline(string theme)
+    {
+        var colors = Tokens(theme);
+
+        var ratio = Math.Max(
+            Contrast(colors["--color-highlight"], colors["--color-surface"]),
+            Contrast(colors["--color-on-highlight"], colors["--color-surface"]));
+
+        Assert.True(ratio >= 3.0, $"Warning in {theme} {ratio:F2}:1, needs 3:1");
+    }
+
+    [Fact]
+    public void BothThemes_SetTheSameColors() => Assert.Equal(Tokens(Dark).Keys.Order(), Tokens(Light).Keys.Order());
+
+    // A wrong path would only show as the fallback font.
+    [Fact]
+    public void Fonts_AreShipped()
+    {
+        var files = FontFile().Matches(Css()).Select(match => match.Groups["file"].Value).ToList();
+
+        Assert.NotEmpty(files);
+        Assert.All(files, file => Assert.True(File.Exists(Path.Combine(Folder, file)), $"{file} is missing"));
     }
 
     // Two known values from the WCAG examples, so the formula itself is checked too.
@@ -77,12 +108,22 @@ public sealed partial class ContrastTests
         return 0.2126 * Channel(0) + 0.7152 * Channel(2) + 0.0722 * Channel(4);
     }
 
-    private static Dictionary<string, string> Tokens()
+    private static string Folder => Path.Combine(Repository.Root, "src", "Clients", "Edvaniq.Client.DesignSystem", "wwwroot");
+
+    private static string Css() => File.ReadAllText(Path.Combine(Folder, "edvaniq.css"));
+
+    // The colors of the first block with this selector.
+    private static Dictionary<string, string> Tokens(string selector)
     {
-        var css = File.ReadAllText(Path.Combine(
-            Repository.Root, "src", "Clients", "Edvaniq.Client.DesignSystem", "wwwroot", "edvaniq.css"));
-        return ColorToken().Matches(css).ToDictionary(match => match.Groups["name"].Value, match => match.Groups["hex"].Value);
+        var css = Css();
+        var start = css.IndexOf(selector, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"edvaniq.css has no block {selector}");
+        return ColorToken().Matches(css[start..css.IndexOf('}', start)])
+            .ToDictionary(match => match.Groups["name"].Value, match => match.Groups["hex"].Value);
     }
+
+    [GeneratedRegex(@"url\(""(?<file>fonts/[^""]+)""\)")]
+    private static partial Regex FontFile();
 
     [GeneratedRegex(@"(?<name>--[\w-]+):\s*#(?<hex>[0-9a-fA-F]{6})\s*;")]
     private static partial Regex ColorToken();
