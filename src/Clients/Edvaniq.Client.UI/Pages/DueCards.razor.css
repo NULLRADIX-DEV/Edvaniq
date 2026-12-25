@@ -1,7 +1,7 @@
 /* Room for the tallest state, so nothing below moves once the answer is there. */
 .due-cards-body {
     display: flow-root;
-    min-height: 12.5rem;
+    min-height: 14.25rem;
     overflow-wrap: anywhere;
 }
 

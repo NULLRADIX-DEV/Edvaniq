@@ -52,19 +52,19 @@ public sealed class DueCardsPageTests(WebShell shell)
     [InlineData(WebShell.DesktopWidth, true)]
     public async Task Weaknesses_StandStill_WhileTheCardsLoad(int width, bool fails)
     {
-        var held = new TaskCompletionSource();
-        await using var open = await OpenHomeAsync(width, browser => browser.RouteAsync("**/api/flashcards/cards/today", async route =>
-        {
-            await held.Task;
-            await (fails ? FailAsync(route) : FulfillAsync(route, Today(cards: 12, remaining: 28)));
-        }));
+        // Opening a page waits for its calls, so the held one starts on the way from another page
+        var held = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var open = await OpenHomeAsync(
+            width, browser => browser.RouteAsync("**/api/flashcards/cards/today", held.SetResult), from: "/datenschutz");
         var page = open.Page;
+        await page.Locator(".shell-brand").ClickAsync();
         await Assertions.Expect(page.Locator(".plan-block")).ToHaveCountAsync(3);
         await Assertions.Expect(page.Locator(".weakness-link")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator(".due-cards .loading")).ToBeVisibleAsync();
         var before = await TopOfWeaknessesAsync(page);
 
-        held.SetResult();
+        var route = await held.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        await (fails ? FailAsync(route) : FulfillAsync(route, Today(cards: 12, remaining: 28)));
 
         await Assertions.Expect(page.Locator(fails ? ".due-cards button" : ".due-cards a")).ToBeVisibleAsync();
         Assert.Equal(before, await TopOfWeaknessesAsync(page), 0.5);
@@ -113,7 +113,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         Body = """{"status":503,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736"}""",
     });
 
-    private Task<ShellPage> OpenHomeAsync(int width, Func<IPage, Task> prepare) => shell.OpenSignedInAsync("/", width, prepare: async browser =>
+    private Task<ShellPage> OpenHomeAsync(int width, Func<IPage, Task> prepare, string from = "/") => shell.OpenSignedInAsync(from, width, prepare: async browser =>
     {
         await Material.AnswerPlanAsync(browser, Material.Plan());
         await AnswerWeaknessAsync(browser);
