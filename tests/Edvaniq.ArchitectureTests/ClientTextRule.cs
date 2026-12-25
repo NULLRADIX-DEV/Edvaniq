@@ -18,11 +18,15 @@ internal static class ClientTextRule
         "KeyTermInfo.Term",
         "LearningGoalInfo.Goal",
         "LearningGoalInfo.Name",
+        "OutlineTopic.Name",
+        "OutlineTopic.Subtopics",
         "PlanGoal.Name",
         "SectionSource.Title",
         "SubtopicInfo.Name",
         "SummarySource.DocumentTitle",
         "TopicInfo.Name",
+        "TopicOutline.Goal",
+        "TopicOutline.Subject",
 
         // the user's own document shows as its source
         "SectionSource.Text",
@@ -35,9 +39,12 @@ internal static class ClientTextRule
         "ConfirmOutcome.Title",
         "DocumentInfo.FailureReason",
         "MailSent.Note",
+        "OutlineLesson.FailureReason",
+        "OutlineNameError.Text",
         "ResendOutcome.Note",
         "ResetOutcome.Title",
         "SignInOutcome.Title",
+        "TopicOutline.FailureReason",
         "TopicSummary.FailureReason",
 
         // fixed values, versions and trace ids
@@ -89,6 +96,8 @@ internal static class ClientTextRule
         "NewLearningGoal.Level",
         "NewLearningGoal.Name",
         "NewLearningGoal.OutputLanguage",
+        "OutlineRequest.Goal",
+        "OutlineRequest.Subject",
     ];
 
     public static IEnumerable<string> Violations(Assembly core) => Check(core.GetExportedTypes(), PlainText);

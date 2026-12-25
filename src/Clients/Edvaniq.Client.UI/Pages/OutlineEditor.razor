@@ -1,0 +1,420 @@
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ITopicOutlines Outlines
+
+@* The proposal before it is taken: rename, add, remove. Nothing is sent before the last button. *@
+<div class="outline-edit-status" role="status">
+    @if (message is not null)
+    {
+        <Notice Kind="NoticeKind.Success" class="outline-edit-done"><p>@message</p></Notice>
+    }
+    @if (hint is not null)
+    {
+        <Notice Kind="NoticeKind.Info" class="outline-edit-hint"><p>@hint</p></Notice>
+    }
+    @if (Draft.Topics.Count == 0)
+    {
+        <EmptyState Title="@FeedbackTexts.Outline.Empty" />
+    }
+</div>
+@if (Draft.CanUndo)
+{
+    <button type="button" class="button outline-undo" @ref="undoButton" @onclick="UndoAsync">@FeedbackTexts.TopicEditing.Undo</button>
+}
+
+@if (Draft.Topics.Count > 0)
+{
+    <ol class="outline-topics">
+        @foreach (var topic in Draft.Topics)
+        {
+            <li @key="topic.Key">
+                <OutlineEntry @ref="entries[topic.Key]" Key="topic.Key" Name="@topic.Name" Full="topic.Full" Error="@errors.GetValueOrDefault(topic.Key)"
+                              Check="Draft.CheckName" OnRename="name => RenameAsync(topic.Key, name)"
+                              OnAddSubtopic="name => AddSubtopicAsync(topic.Key, name)" OnFull="SubtopicsFull"
+                              OnRemove="() => RemoveAsync(topic.Key, topic.Name, topic.Subtopics.Count)" />
+                @if (topic.Subtopics.Count > 0)
+                {
+                    <ol class="outline-subtopics">
+                        @foreach (var subtopic in topic.Subtopics)
+                        {
+                            <li @key="subtopic.Key">
+                                <OutlineEntry @ref="entries[subtopic.Key]" Key="subtopic.Key" Name="@subtopic.Name" Subtopic="true"
+                                              Error="@errors.GetValueOrDefault(subtopic.Key)" Check="Draft.CheckName"
+                                              OnRename="name => RenameAsync(subtopic.Key, name)"
+                                              OnRemove="() => RemoveAsync(subtopic.Key, subtopic.Name, 0)" />
+                            </li>
+                        }
+                    </ol>
+                }
+            </li>
+        }
+    </ol>
+}
+
+<section class="outline-add" aria-labelledby="outline-add-heading">
+    <h3 id="outline-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h3>
+    <form class="outline-add-form" @onsubmit="AddAsync" novalidate>
+        <TextField @ref="addField" Id="outline-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
+                   Value="@newName" ValueChanged="value => newName = value" Error="@addError" AlsoDescribedBy="outline-add-note"
+                   autocomplete="off" />
+        <FieldNote Id="outline-add-note" Text="@FeedbackTexts.PersonalData.Note" />
+        <button type="submit" class="button-secondary">@FeedbackTexts.TopicEditing.Add</button>
+    </form>
+</section>
+
+@if (Draft.Topics.Count > 0)
+{
+    <p class="outline-follow">@FeedbackTexts.Outline.LessonsFollow</p>
+}
+<div class="outline-ways">
+    @if (Draft.Topics.Count > 0)
+    {
+        @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+        <button type="button" class="button outline-confirm" @onclick="ConfirmAsync">@(confirming ? FeedbackTexts.Outline.Confirming : FeedbackTexts.Outline.Confirm)</button>
+    }
+    <button type="button" class="button-secondary outline-change-input" @onclick="ChangeInputAsync">@FeedbackTexts.Outline.ChangeInput</button>
+</div>
+
+@* What taking them said stands next to the button, always there for screen readers. *@
+<div class="outline-confirm-status" role="status">
+    @switch (ending)
+    {
+        case Ending.OpenName:
+            <Notice Kind="NoticeKind.Info"><p>@FeedbackTexts.Outline.OpenName</p></Notice>
+            break;
+        case Ending.OpenTopic:
+            <Notice Kind="NoticeKind.Info"><p>@FeedbackTexts.Outline.OpenTopic</p></Notice>
+            break;
+        case Ending.SignedOut:
+            @* SessionEndedNotice leads to the login. *@
+            <Notice Kind="NoticeKind.Info" class="outline-kept"><p>@FeedbackTexts.Outline.SignedOut</p></Notice>
+            break;
+        case Ending.HasLessons:
+            <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.Outline.GoalHasLessons" class="outline-has-lessons">
+                <p>@FeedbackTexts.Outline.GoalHasLessonsHint</p>
+            </Notice>
+            break;
+        case Ending.TooManyTopics:
+            <Notice Kind="NoticeKind.Info"><p>@FeedbackTexts.Outline.TopicsFull</p></Notice>
+            break;
+        case Ending.TooManySubtopics:
+            <Notice Kind="NoticeKind.Info"><p>@FeedbackTexts.Outline.SubtopicsFull</p></Notice>
+            break;
+        case Ending.Limited:
+            <Notice Kind="NoticeKind.Warning" class="outline-limited">
+                @foreach (var sentence in FeedbackTexts.Limit.Or(problem?.Messages))
+                {
+                    <p>@sentence</p>
+                }
+            </Notice>
+            break;
+        case Ending.Failed:
+            <ConnectionProblem Title="@FeedbackTexts.Outline.ConfirmFailed" Problem="@problem?.Problem">
+                <p>@FeedbackTexts.Outline.ConfirmFailedHint</p>
+            </ConnectionProblem>
+            break;
+    }
+</div>
+@if (ending == Ending.HasLessons)
+{
+    <StateActions Href="@TopicDirectory.LinkToGoal(LearningGoalId)" LinkText="@FeedbackTexts.GoalEdit.ToTopics" />
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private readonly Dictionary<int, OutlineEntry> entries = [];
+
+    // What Content said, by the key of the topic.
+    private readonly Dictionary<int, string> errors = [];
+    private string? message;
+    private string? hint;
+    private string newName = "";
+    private string? addError;
+    private (int Key, string Name) removed;
+    private bool confirming;
+    private Ending ending;
+    private CallOutcome<OutlineConfirmation>? problem;
+    private Focus focusNext;
+    private int focusKey;
+    private TextField? addField;
+    private ElementReference undoButton;
+
+    [Parameter, EditorRequired]
+    public Guid OutlineId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid LearningGoalId { get; set; }
+
+    [Parameter, EditorRequired]
+    public OutlineDraft Draft { get; set; } = default!;
+
+    // The draft changed, the page asks before it is left.
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<TopicOutline> OnConfirmed { get; set; }
+
+    // Content has another state than this page.
+    [Parameter]
+    public EventCallback<OutlineRefusal> OnOutdated { get; set; }
+
+    [Parameter]
+    public EventCallback OnChangeInput { get; set; }
+
+    // Something typed but not taken yet.
+    public bool Unsent => !string.IsNullOrWhiteSpace(newName) || OpenEntry() is not null;
+
+    public bool SignedOut => ending == Ending.SignedOut;
+
+    public ValueTask FocusAsync() => addField?.FocusAsync() ?? ValueTask.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var next = focusNext;
+        focusNext = Focus.None;
+        try
+        {
+            switch (next)
+            {
+                case Focus.Add when addField is not null:
+                    await addField.FocusAsync();
+                    break;
+                case Focus.Undo when Draft.CanUndo:
+                    await undoButton.FocusAsync();
+                    break;
+                case Focus.Entry when entries.TryGetValue(focusKey, out var entry):
+                    await entry.FocusAsync();
+                    break;
+                case Focus.EntryField when entries.TryGetValue(focusKey, out var open):
+                    await open.FocusFieldAsync();
+                    break;
+            }
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private int? OpenEntry() =>
+        Draft.Topics.SelectMany(topic => topic.Subtopics.Select(subtopic => subtopic.Key).Prepend(topic.Key))
+            .Where(key => entries.GetValueOrDefault(key)?.Unsent == true)
+            .Select(key => (int?)key)
+            .FirstOrDefault();
+
+    private Task AddAsync()
+    {
+        if (confirming)
+        {
+            return Task.CompletedTask;
+        }
+
+        ClearNotes();
+        focusNext = Focus.Add;
+        if (Draft.Full)
+        {
+            hint = FeedbackTexts.Outline.TopicsFull;
+            return Task.CompletedTask;
+        }
+
+        addError = Draft.CheckName(newName);
+        if (addError is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var name = newName.Trim();
+        Draft.Add(name);
+        newName = "";
+        message = TopicEditTexts.With(FeedbackTexts.TopicEditing.Added, name);
+        return OnChanged.InvokeAsync();
+    }
+
+    private Task AddSubtopicAsync(int topic, string name) =>
+        ChangeAsync(() => Draft.AddSubtopic(topic, name), TopicEditTexts.With(FeedbackTexts.TopicEditing.Added, name));
+
+    private Task RenameAsync(int key, string name) =>
+        ChangeAsync(
+            () =>
+            {
+                Draft.Rename(key, name);
+                errors.Remove(key);
+            },
+            TopicEditTexts.With(FeedbackTexts.TopicEditing.Renamed, name));
+
+    private Task RemoveAsync(int key, string name, int subtopics) =>
+        ChangeAsync(
+            () =>
+            {
+                Draft.Remove(key);
+                focusNext = Focus.Undo;
+                removed = (key, name);
+            },
+            subtopics switch
+            {
+                0 => TopicEditTexts.With(FeedbackTexts.Outline.Removed, name),
+                1 => TopicEditTexts.With(FeedbackTexts.Outline.RemovedWithOneSubtopic, name),
+                _ => string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.RemovedWithSubtopics, name, subtopics),
+            });
+
+    private Task UndoAsync() =>
+        ChangeAsync(
+            () =>
+            {
+                Draft.Undo();
+                (focusKey, focusNext) = (removed.Key, Focus.Entry);
+            },
+            TopicEditTexts.With(FeedbackTexts.Outline.Back, removed.Name));
+
+    // What is on its way to Content stays as it is until the answer comes.
+    private Task ChangeAsync(Action change, string done)
+    {
+        if (confirming)
+        {
+            return Task.CompletedTask;
+        }
+
+        ClearNotes();
+        change();
+        message = done;
+        return OnChanged.InvokeAsync();
+    }
+
+    private void SubtopicsFull()
+    {
+        ClearNotes();
+        hint = FeedbackTexts.Outline.SubtopicsFull;
+    }
+
+    private void ClearNotes()
+    {
+        (message, hint, addError, problem) = (null, null, null, null);
+        ending = Ending.None;
+    }
+
+    private Task ChangeInputAsync() => confirming ? Task.CompletedTask : OnChangeInput.InvokeAsync();
+
+    private async Task ConfirmAsync()
+    {
+        if (confirming)
+        {
+            return;
+        }
+
+        ClearNotes();
+        if (OpenEntry() is { } open)
+        {
+            ending = Ending.OpenName;
+            (focusKey, focusNext) = (open, Focus.EntryField);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(newName))
+        {
+            ending = Ending.OpenTopic;
+            focusNext = Focus.Add;
+            return;
+        }
+
+        errors.Clear();
+        confirming = true;
+        CallOutcome<OutlineConfirmation> outcome;
+        try
+        {
+            outcome = await Outlines.ConfirmAsync(OutlineId, Draft.ToTopics(), life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            confirming = false;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value.Outline: { } outline }:
+                await OnConfirmed.InvokeAsync(outline);
+                break;
+            case { Result: CallResult.SignedOut }:
+                ending = Ending.SignedOut;
+                break;
+            case { Result: CallResult.NotFound }:
+                await OnOutdated.InvokeAsync(OutlineRefusal.Other);
+                break;
+            case { Value.Refusal: (OutlineRefusal.AlreadyConfirmed or OutlineRefusal.NotReady) and var refusal }:
+                await OnOutdated.InvokeAsync(refusal);
+                break;
+            case { Value.Refusal: OutlineRefusal.GoalHasLessons }:
+                ending = Ending.HasLessons;
+                break;
+            case { Result: CallResult.Rejected, Value.NameErrors: { Count: > 0 } names } when TakeErrors(names):
+                break;
+            case { Value.Refusal: OutlineRefusal.TooManyTopics }:
+                ending = Ending.TooManyTopics;
+                break;
+            case { Value.Refusal: OutlineRefusal.TooManySubtopics }:
+                ending = Ending.TooManySubtopics;
+                break;
+            case { Result: CallResult.Limited }:
+                problem = outcome;
+                ending = Ending.Limited;
+                break;
+            default:
+                problem = outcome;
+                ending = Ending.Failed;
+                break;
+        }
+    }
+
+    // Each at its topic, the first one gets the focus.
+    private bool TakeErrors(IReadOnlyList<OutlineNameError> names)
+    {
+        foreach (var name in names)
+        {
+            if (Draft.KeyAt(name.Topic, name.Subtopic) is { } key)
+            {
+                errors[key] = name.Text;
+            }
+        }
+
+        if (errors.Count == 0)
+        {
+            return false;
+        }
+
+        focusKey = Draft.Topics.SelectMany(topic => topic.Subtopics.Select(subtopic => subtopic.Key).Prepend(topic.Key)).First(errors.ContainsKey);
+        focusNext = Focus.Entry;
+        return true;
+    }
+
+    private enum Ending
+    {
+        None,
+        OpenName,
+        OpenTopic,
+        SignedOut,
+        HasLessons,
+        TooManyTopics,
+        TooManySubtopics,
+        Limited,
+        Failed,
+    }
+
+    private enum Focus
+    {
+        None,
+        Add,
+        Undo,
+        Entry,
+        EntryField,
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

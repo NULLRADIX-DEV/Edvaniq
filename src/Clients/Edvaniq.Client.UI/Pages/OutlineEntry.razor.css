@@ -1,0 +1,59 @@
+.outline-entry {
+    display: grid;
+    padding: var(--space-2) 0;
+    overflow-wrap: anywhere;
+}
+
+.outline-name {
+    margin: 0;
+    padding: var(--space-2) 0;
+    font-size: 1.125rem;
+}
+
+h4.outline-name {
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+/* Starts at the edge of the name, the padding is only for the finger. */
+.outline-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 calc(-1 * var(--space-2));
+}
+
+/* Quiet, or a long outline is nothing but buttons. */
+.outline-buttons .button-secondary {
+    padding: var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-ink-muted);
+}
+
+.outline-buttons .button-secondary:hover {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+@media (min-width: 48rem) {
+    .outline-entry {
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: var(--space-4);
+        align-items: center;
+    }
+
+    .outline-entry ::deep > * {
+        grid-column: 1 / -1;
+    }
+
+    .outline-entry > .outline-name:has(~ .outline-buttons) {
+        grid-column: 1;
+    }
+
+    .outline-entry > .outline-buttons {
+        grid-column: 2;
+        grid-row: 1;
+    }
+}

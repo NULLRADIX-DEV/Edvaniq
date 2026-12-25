@@ -63,6 +63,21 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
     }
 
+    // #562: released word for word
+    [Fact]
+    public void Notice_SaysWhatAnOutlineKeeps_AndWhatTheAiServiceGets()
+    {
+        var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains(
+            "Lässt du dir ein Themengerüst vorschlagen, speichert Edvaniq dein Fach, dein Ziel, deine Zeit in Wochen und die Themen in deinem Konto, bis du dein Konto löschst. "
+            + "An den KI-Dienst übermittelt Edvaniq dafür Fach, Ziel und Wochen und die Stufe und Sprache deines Lernziels. "
+            + "Übernimmst du die Themen, übermittelt Edvaniq ihm auch die Namen der Themen, auch die von dir geänderten, zusammen mit Fach, Stufe und Sprache. "
+            + "Daraus entstehen Lerntexte, die Edvaniq wie einen eingefügten Text speichert und auswertet. "
+            + "Schreib deshalb nichts Persönliches in Fach, Ziel und Themen.",
+            text);
+    }
+
     // #443: released word for word
     [Fact]
     public void Notice_SaysWhatACardRatingKeeps()

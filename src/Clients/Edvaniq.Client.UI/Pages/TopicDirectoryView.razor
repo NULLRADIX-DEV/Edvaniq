@@ -67,6 +67,21 @@
         </Notice>
     }
 
+    @if (OutlineGoal is { } outlineGoal)
+    {
+        <div class="directory-outline">
+            @if (HasLessons(outlineGoal))
+            {
+                <a href="@GoalOutline.PathOf(outlineGoal)">@FeedbackTexts.Outline.LessonsLink</a>
+            }
+            else
+            {
+                <p>@FeedbackTexts.Outline.EntryHint</p>
+                <a href="@GoalOutline.PathOf(outlineGoal)">@FeedbackTexts.Outline.EntryLink</a>
+            }
+        </div>
+    }
+
     @if (AssessedGoal is { } assessed && topics.Count > 0)
     {
         <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
@@ -307,6 +322,16 @@
 
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
+    // The goal chosen or the only one, while it has no material of the user.
+    private Guid? OutlineGoal =>
+        goals.FirstOrDefault(goal => goalId is null ? goals.Count == 1 : goal.Id == goalId) is { Kind: LearningGoalValues.FreeLearning } goal
+        && (HasLessons(goal.Id) || documents.All(document => document.LearningGoalId != goal.Id))
+            ? goal.Id
+            : null;
+
+    private bool HasLessons(Guid id) =>
+        documents.Any(document => document.LearningGoalId == id && DocumentOrigins.IsSynthetic(document.Origin));
+
     // The chosen goal, or the only one.
     private Guid? AssessedGoal => goalId ?? (goals is [var only] ? only.Id : null);
 
@@ -469,7 +494,7 @@
 
         if (topicList.Result == CallResult.SignedOut || documentList.Result == CallResult.SignedOut || goalList.Result == CallResult.SignedOut)
         {
-            // The shell says the login ran out (SessionEndedNotice).
+            // The shell says the login ran out.
             state = ViewState.SignedOut;
             return;
         }
@@ -654,7 +679,7 @@
         switch (outcome.Result)
         {
             case CallResult.SignedOut:
-                // The shell says the login ran out (SessionEndedNotice).
+                // The shell says the login ran out.
                 return;
             case CallResult.NotFound:
                 editProblem = CallResult.NotFound;

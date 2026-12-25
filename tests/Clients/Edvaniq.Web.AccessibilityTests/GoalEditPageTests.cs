@@ -24,7 +24,7 @@ public sealed class GoalEditPageTests(WebShell shell)
         // The question as well.
         await page.Page.Locator("#goal-goal").FillAsync("eine 1");
         await page.Page.GoBackAsync();
-        await Assertions.Expect(page.Page.Locator("#goal-leave-heading")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator("#leave-heading")).ToBeFocusedAsync();
         await CheckAsync(page.Page, $"the question at {width} px");
     }
 
@@ -76,7 +76,7 @@ public sealed class GoalEditPageTests(WebShell shell)
         await using var page = await OpenAsync([], WebShell.PhoneWidth);
         var keys = page.Page.Keyboard;
         var name = page.Page.Locator("#goal-name");
-        var question = page.Page.Locator("#goal-leave-heading");
+        var question = page.Page.Locator("#leave-heading");
         await name.FillAsync("Bio 2");
 
         await page.Page.GoBackAsync();

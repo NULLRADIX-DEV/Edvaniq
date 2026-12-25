@@ -1,0 +1,514 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ILearningGoals Goals
+@inject ITopicOutlines Outlines
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* #562: ask for a topic outline, wait, edit it, take it, then see its texts come. *@
+<LeaveQuestion @ref="leave" Unsaved="() => Unsaved" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.Outline.LeaveHint" OnStay="StayAsync" />
+
+<div class="outline-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.Outline.LoadFailed" Problem="@trace" />
+            break;
+        case ViewState.Gone:
+            <EmptyState Title="@FeedbackTexts.GoalEdit.Gone" />
+            break;
+        case ViewState.Waiting:
+            <Loading Text="@FeedbackTexts.Outline.Writing" />
+            <p class="outline-hint">@FeedbackTexts.Outline.WritingHint</p>
+            break;
+        case ViewState.Slow:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Outline.Slow" class="outline-slow">
+                <p>@FeedbackTexts.Outline.SlowHint</p>
+            </Notice>
+            break;
+        case ViewState.Failed:
+            <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Outline.Failed" class="outline-failed">
+                @if (current?.FailureReason is { } reason)
+                {
+                    <p>@reason</p>
+                }
+            </Notice>
+            break;
+        case ViewState.Proposal:
+            <span class="visually-hidden">@FeedbackTexts.Outline.Ready</span>
+            break;
+        case ViewState.Lessons when justConfirmed:
+            <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Outline.Confirmed" class="outline-confirmed">
+                <p>@FeedbackTexts.Outline.ConfirmedHint</p>
+            </Notice>
+            break;
+        case ViewState.Lessons when alreadyConfirmed:
+            <Notice Kind="NoticeKind.Info" class="outline-already"><p>@FeedbackTexts.Outline.AlreadyConfirmed</p></Notice>
+            break;
+    }
+</div>
+
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryLoadAsync" />
+}
+
+@switch (state)
+{
+    case ViewState.Gone:
+        <StateActions Href="lernziele" LinkText="@FeedbackTexts.GoalEdit.ToGoals" />
+        break;
+    case ViewState.Slow:
+        <StateActions ActionText="@FeedbackTexts.Outline.CheckAgain" OnAction="CheckAgainAsync" />
+        break;
+    case ViewState.Failed:
+        <div class="outline-failed-ways">
+            @if (!current!.Inappropriate)
+            {
+                <button type="button" class="button outline-again" @onclick="RequestAsync">@(requesting ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Outline.TryAgain)</button>
+            }
+            <button type="button" class="button-secondary outline-change-input" @onclick="ChangeInputAsync">@FeedbackTexts.Outline.ChangeInput</button>
+        </div>
+        break;
+    case ViewState.Form:
+        <p>@FeedbackTexts.Outline.Intro</p>
+        @if (draft is not null)
+        {
+            <button type="button" class="button-secondary outline-back" @onclick="BackAsync">@FeedbackTexts.Outline.BackToOutline</button>
+            @if (Unsaved)
+            {
+                <p class="outline-replaces">@FeedbackTexts.Outline.ReplacesChanges</p>
+            }
+        }
+        <OutlineInputForm Input="input" InputChanged="value => input = value" Refused="refused" Sending="requesting" OnSubmit="RequestAsync" />
+        break;
+    case ViewState.Proposal:
+        <h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Outline.Ready</h2>
+        <p>@FeedbackTexts.Outline.ReadyHint</p>
+        <AiNote WithoutMaterial="true" />
+        <OutlineEditor @key="current!.Id" @ref="editor" OutlineId="current!.Id" LearningGoalId="Id" Draft="draft!" OnChanged="StateHasChanged"
+                       OnConfirmed="ConfirmedAsync" OnOutdated="OutdatedAsync" OnChangeInput="ChangeInputAsync" />
+        break;
+    case ViewState.Lessons:
+        <OutlineLessons @key="current!.Id" Outline="current" />
+        break;
+}
+
+@* What asking said stands below the button, always there for screen readers. *@
+<div class="outline-request-status" role="status">
+    @if (state == ViewState.Form)
+    {
+        @if (otherGoal)
+        {
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Outline.OtherGoal" class="outline-other-goal">
+                <p>@FeedbackTexts.Outline.OtherGoalHint</p>
+            </Notice>
+        }
+        else if (problem is { Result: CallResult.Limited })
+        {
+            <Notice Kind="NoticeKind.Warning" class="outline-limited">
+                @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                {
+                    <p>@sentence</p>
+                }
+            </Notice>
+        }
+        else if (problem is not null)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.Outline.Failed" Problem="@problem.Problem" />
+        }
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private SummaryPolling polling = SummaryPolling.Default;
+    private CancellationTokenSource? poll;
+    private ViewState state = ViewState.Loading;
+    private CallProblem? trace;
+    private bool retrying;
+
+    // The newest one of the goal, as Content had it last.
+    private TopicOutline? current;
+
+    // Its topics as the user edits them, set only for a proposal not taken yet.
+    private OutlineDraft? draft;
+    private OutlineInput input = new();
+    private OutlineInput? untouched;
+    private IReadOnlyDictionary<string, string>? refused;
+    private CallOutcome<TopicOutline>? problem;
+    private bool otherGoal;
+    private bool requesting;
+    private bool justConfirmed;
+    private bool alreadyConfirmed;
+    private bool rescue;
+
+    // Of this goal and this account, from before the login ran out.
+    private Kept? kept;
+    private LeaveQuestion? leave;
+    private OutlineEditor? editor;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    private bool Unsaved => draft?.Changed == true || (state == ViewState.Proposal && editor?.Unsent == true);
+
+    // Any call of the app may have noticed it, not only one from here.
+    private bool LoginEnded => editor?.SignedOut == true || Services.GetService<SessionWatch>()?.Ended == true;
+
+    private string DraftKey => $"{nameof(GoalOutlineView)}:{Id}";
+
+    protected override Task OnInitializedAsync()
+    {
+        polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
+        kept = Services.GetService<Drafts>()?.Take<Kept>(DraftKey);
+        return LoadAsync();
+    }
+
+    // The part with the focus goes away with each step, but nothing takes it on the first load.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (rescue)
+        {
+            rescue = false;
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    private void Show(ViewState next)
+    {
+        rescue |= next != state && state != ViewState.Loading;
+        state = next;
+        if (next != ViewState.Proposal)
+        {
+            editor = null;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        state = ViewState.Loading;
+        CallOutcome<LearningGoalInfo> goal;
+        CallOutcome<TopicOutline> outline;
+        try
+        {
+            var goalCall = Goals.GetAsync(Id, life.Token);
+            var outlineCall = Outlines.LatestAsync(Id, life.Token);
+            goal = await goalCall;
+            outline = await outlineCall;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (goal.Result == CallResult.SignedOut || outline.Result == CallResult.SignedOut)
+        {
+            // The shell says the login ran out.
+            state = ViewState.SignedOut;
+            return;
+        }
+
+        if (goal.Result == CallResult.NotFound)
+        {
+            Show(ViewState.Gone);
+            return;
+        }
+
+        if (goal is not { Result: CallResult.Ok, Value: { } info } || outline.Result is not (CallResult.Ok or CallResult.NotFound))
+        {
+            trace = goal.Problem ?? outline.Problem;
+            state = ViewState.LoadFailed;
+            return;
+        }
+
+        if (outline.Value is { } latest)
+        {
+            untouched = OutlineInput.Of(latest);
+            await TakeAsync(latest);
+        }
+        else
+        {
+            untouched = OutlineInput.Of(info);
+            (current, draft) = (null, null);
+            Show(ViewState.Form);
+        }
+
+        // Filled in only once, typing goes on from there.
+        input = kept?.Input ?? untouched;
+        if (kept?.Input is not null && state == ViewState.Proposal && !Unsaved)
+        {
+            Show(ViewState.Form);
+        }
+
+        kept = null;
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryLoadAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
+
+    // Shows what Content has. The same proposal keeps the changes of the user.
+    private Task TakeAsync(TopicOutline outline)
+    {
+        var same = current?.Id == outline.Id;
+        current = outline;
+        problem = null;
+        switch (outline)
+        {
+            // Without its texts the goal is free for a new outline.
+            case { Confirmed: true } when outline.Topics.All(topic => topic.Lesson is null):
+                draft = null;
+                Show(ViewState.Form);
+                break;
+            case { Confirmed: true }:
+                draft = null;
+                Show(ViewState.Lessons);
+                break;
+            case { Status: OutlineStatus.Ready }:
+                if (!same || draft is null)
+                {
+                    draft = new OutlineDraft(outline.Topics, kept?.OutlineId == outline.Id ? kept.Topics : null);
+                }
+
+                Show(ViewState.Proposal);
+                break;
+            case { Status: OutlineStatus.Failed }:
+                draft = null;
+                Show(ViewState.Failed);
+                break;
+            default:
+                draft = null;
+                Show(ViewState.Waiting);
+                _ = FollowAsync();
+                break;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task RequestAsync()
+    {
+        if (requesting)
+        {
+            return;
+        }
+
+        requesting = true;
+        (problem, otherGoal, refused) = (null, false, null);
+        CallOutcome<TopicOutline> outcome;
+        try
+        {
+            outcome = await Outlines.RequestAsync(input.ToRequest(Id), life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            requesting = false;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { } outline } when outline.LearningGoalId == Id:
+                untouched = input;
+                draft = null;
+                await TakeAsync(outline);
+                break;
+            case { Result: CallResult.Ok }:
+                otherGoal = true;
+                Show(ViewState.Form);
+                break;
+            case { Result: CallResult.NotFound }:
+                draft = null;
+                Show(ViewState.Gone);
+                break;
+            case { Result: CallResult.SignedOut }:
+                // The shell says the login ran out, the input stays.
+                break;
+            case { Result: CallResult.Rejected, FieldErrors: { Count: > 0 } fields }:
+                refused = fields;
+                Show(ViewState.Form);
+                break;
+            default:
+                problem = outcome;
+                Show(ViewState.Form);
+                break;
+        }
+    }
+
+    private async Task CheckAgainAsync()
+    {
+        if (await FetchAsync(life.Token) is not null)
+        {
+            return;
+        }
+
+        if (state == ViewState.Slow && current?.Status == OutlineStatus.Pending)
+        {
+            Show(ViewState.Waiting);
+            _ = FollowAsync();
+        }
+    }
+
+    // Asks every Interval until it is no longer pending, up to Limit.
+    private async Task FollowAsync()
+    {
+        StopPolling();
+        poll = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        var token = poll.Token;
+        var waited = TimeSpan.Zero;
+        try
+        {
+            while (state == ViewState.Waiting)
+            {
+                if (waited >= polling.Limit)
+                {
+                    Show(ViewState.Slow);
+                    break;
+                }
+
+                await Task.Delay(polling.Interval, token);
+                waited += polling.Interval;
+                if (await FetchAsync(token) is { } pause)
+                {
+                    await Task.Delay(pause, token);
+                    waited += pause;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        StateHasChanged();
+    }
+
+    // Returns how long to wait after a limit.
+    private async Task<TimeSpan?> FetchAsync(CancellationToken token)
+    {
+        CallOutcome<TopicOutline> outcome;
+        try
+        {
+            outcome = await Outlines.LatestAsync(Id, token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+
+        token.ThrowIfCancellationRequested();
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value.Status: OutlineStatus.Pending }:
+                break;
+            case { Result: CallResult.Ok, Value: { } outline }:
+                await TakeAsync(outline);
+                break;
+            case { Result: CallResult.Limited, RetryAfter: { } pause }:
+                return pause;
+            case { Result: CallResult.NotFound }:
+                Show(ViewState.Gone);
+                break;
+            case { Result: CallResult.SignedOut }:
+                Show(ViewState.SignedOut);
+                break;
+            default:
+                trace = outcome.Problem;
+                Show(ViewState.LoadFailed);
+                break;
+        }
+
+        return null;
+    }
+
+    private Task ChangeInputAsync()
+    {
+        (problem, otherGoal, refused) = (null, false, null);
+        Show(ViewState.Form);
+        return Task.CompletedTask;
+    }
+
+    private Task BackAsync()
+    {
+        Show(ViewState.Proposal);
+        return Task.CompletedTask;
+    }
+
+    private async Task ConfirmedAsync(TopicOutline outline)
+    {
+        leave?.Close();
+        justConfirmed = true;
+        await TakeAsync(outline);
+    }
+
+    private async Task OutdatedAsync(OutlineRefusal refusal)
+    {
+        alreadyConfirmed = refusal == OutlineRefusal.AlreadyConfirmed;
+        await LoadAsync();
+        rescue = true;
+    }
+
+    private Task StayAsync()
+    {
+        rescue = true;
+        return Task.CompletedTask;
+    }
+
+    private void StopPolling()
+    {
+        poll?.Cancel();
+        poll?.Dispose();
+        poll = null;
+    }
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Gone,
+        Form,
+        Waiting,
+        Slow,
+        Failed,
+        Proposal,
+        Lessons,
+    }
+
+    private sealed record Kept(Guid? OutlineId, IReadOnlyList<OutlineTopic>? Topics, OutlineInput? Input);
+
+    // Leaving for the login keeps the changes, for this account and this goal only.
+    public void Dispose()
+    {
+        if (LoginEnded && (draft?.Changed == true || (untouched is not null && input != untouched)))
+        {
+            kept = new Kept(
+                draft?.Changed == true ? current?.Id : null,
+                draft?.Changed == true ? draft.ToTopics() : null,
+                input != untouched ? input : null);
+        }
+
+        if (kept is not null)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, kept);
+        }
+
+        StopPolling();
+        life.Cancel();
+        life.Dispose();
+    }
+}

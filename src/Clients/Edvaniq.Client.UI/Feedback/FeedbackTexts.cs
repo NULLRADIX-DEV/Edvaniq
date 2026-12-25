@@ -2062,6 +2062,144 @@ public static class FeedbackTexts
         public const string Note =
             "Schreib hier nichts Persönliches hinein, etwa Namen, Adressen oder etwas über deine Gesundheit. Eine KI liest den Text.";
     }
+
+    // #562: a topic outline for a goal without material
+    public static class Outline
+    {
+        public const string Heading = "Themengerüst";
+
+        public const string Intro = "Die KI schlägt dir Themen vor. Du kannst sie ändern, bevor du sie übernimmst.";
+
+        public const string EntryHint = "Du hast noch kein Material? Lass dir ein Themengerüst vorschlagen.";
+
+        public const string EntryLink = "Themengerüst vorschlagen lassen";
+
+        public const string LessonsLink = "Zu deinen Lerntexten";
+
+        public const string SubjectLabel = "Fach oder Thema";
+
+        public const string GoalLabel = "Dein Ziel";
+
+        public const string GoalHint = "Freiwillig. Was willst du am Ende können?";
+
+        public const string WeeksLabel = "Wie viele Wochen hast du Zeit?";
+
+        public const string Create = "Vorschlag erstellen";
+
+        public const string SubjectMissing = "Gib ein Fach oder Thema an.";
+
+        public const string TooLong = "Der Text ist zu lang. Fass dich etwas kürzer.";
+
+        public const string WeeksInvalid = "Gib die Wochen als ganze Zahl an, höchstens ein Jahr.";
+
+        public const string Writing = "Dein Themengerüst wird erstellt …";
+
+        public const string WritingHint = "Das dauert meist nicht länger als eine Minute.";
+
+        public const string Slow = "Dein Themengerüst braucht gerade länger.";
+
+        public const string SlowHint = "Es wird weiter erstellt. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string OtherGoal = "Für ein anderes Lernziel wird gerade ein Themengerüst erstellt.";
+
+        public const string OtherGoalHint = "Versuch es noch einmal, wenn es fertig ist.";
+
+        public const string Failed = "Das Themengerüst ließ sich nicht erstellen.";
+
+        public const string TryAgain = "Noch einmal";
+
+        public const string ChangeInput = "Eingaben ändern";
+
+        public const string LoadFailed = "Dein Themengerüst ließ sich gerade nicht laden.";
+
+        public const string BackToOutline = "Zurück zu deinem Themengerüst";
+
+        public const string ReplacesChanges = "Ein neuer Vorschlag ersetzt deine Änderungen.";
+
+        public const string Ready = "Dein Themengerüst ist da.";
+
+        public const string ReadyHint =
+            "Prüf die Themen und ändere, was nicht passt. Erst wenn du sie übernimmst, gehören sie zu deinem Lernziel.";
+
+        public const string Remove = "Entfernen";
+
+        // {0} is the topic, {1} the number of its subtopics.
+        public const string Removed = "„{0}“ ist entfernt.";
+
+        public const string RemovedWithOneSubtopic = "„{0}“ ist samt 1 Unterthema entfernt.";
+
+        public const string RemovedWithSubtopics = "„{0}“ ist samt {1} Unterthemen entfernt.";
+
+        public const string Back = "„{0}“ ist wieder da.";
+
+        public const string NameTaken = "Diesen Namen gibt es in deinem Themengerüst schon. Wähl einen anderen.";
+
+        public const string TopicsFull = "Mehr Themen passen nicht in dein Themengerüst. Entferne eins, dann kannst du ein neues hinzufügen.";
+
+        public const string SubtopicsFull =
+            "Mehr Unterthemen passen nicht zu diesem Thema. Entferne eins, dann kannst du ein neues hinzufügen.";
+
+        public const string Empty = "Dein Themengerüst hat keine Themen mehr. Füg eins hinzu oder hol das letzte zurück.";
+
+        public const string LessonsFollow =
+            "Edvaniq schreibt danach zu jedem Thema einen Lerntext. Bei vielen Themen dauert das ein paar Tage.";
+
+        public const string Confirm = "Themen übernehmen";
+
+        public const string Confirming = "Wird übernommen …";
+
+        public const string OpenName = "Speichere den Namen oder brich ab, dann kannst du die Themen übernehmen.";
+
+        public const string OpenTopic = "Füg das Thema hinzu oder leer das Feld, dann kannst du die Themen übernehmen.";
+
+        public const string ConfirmFailed = "Die Themen ließen sich gerade nicht übernehmen.";
+
+        public const string ConfirmFailedHint =
+            "Deine Änderungen sind noch da. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string SignedOut = "Die Themen sind noch nicht übernommen, weil deine Anmeldung abgelaufen ist.";
+
+        public const string AlreadyConfirmed = "Dieses Themengerüst hast du schon übernommen.";
+
+        public const string GoalHasLessons = "Zu diesem Lernziel gibt es schon Lerntexte aus einem anderen Themengerüst.";
+
+        public const string GoalHasLessonsHint = "Weitere Themen kannst du im Themenverzeichnis hinzufügen.";
+
+        public const string LeaveHint = "Deine Änderungen am Themengerüst sind noch nicht übernommen.";
+
+        public const string Confirmed = "Deine Themen sind übernommen.";
+
+        public const string ConfirmedHint =
+            "Sie stehen jetzt im Themenverzeichnis. Fragen und Zusammenfassungen kommen dazu, sobald der Lerntext zu einem Thema fertig ist.";
+
+        public const string GoesOn = "Du kannst die Seite verlassen, es geht von selbst weiter.";
+
+        public const string LessonsHeading = "Deine Lerntexte";
+
+        // {0} counts the finished ones, {1} all of them.
+        public const string LessonsDone = "Fertige Lerntexte: {0} von {1}";
+
+        public const string AllLessonsDone = "Alle Lerntexte sind fertig.";
+
+        public const string LessonDeleted = "Lerntext gelöscht";
+
+        public const string AllLessonsDeleted = "Du hast die Lerntexte zu diesem Themengerüst gelöscht.";
+
+        public const string RetryFailed = "Der Lerntext ließ sich gerade nicht neu starten.";
+
+        public static readonly IReadOnlyDictionary<LessonStatus, string> Lessons = new Dictionary<LessonStatus, string>
+        {
+            [LessonStatus.Waiting] = "Kommt noch dran",
+            [LessonStatus.WaitingForQuota] = "Wartet auf dein nächstes Tageskontingent",
+            [LessonStatus.WaitingForAi] = "Wartet, die KI ist gerade nicht verfügbar",
+            [LessonStatus.Writing] = "Lerntext wird geschrieben …",
+            [LessonStatus.Questions] = "Fragen werden erstellt …",
+            [LessonStatus.Ready] = "Fertig",
+            [LessonStatus.Failed] = "Hat nicht geklappt",
+        };
+    }
 }
 
 public sealed record FeedbackText(string Title, string Body);
