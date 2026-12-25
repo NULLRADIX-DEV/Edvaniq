@@ -109,6 +109,11 @@ public sealed class ShellScanTests(WebShell shell)
             await Assertions.Expect(page.Locator("main form")).ToBeVisibleAsync();
         }
 
+        if (path == "/karten")
+        {
+            await Assertions.Expect(page.Locator("main .loading")).ToHaveCountAsync(0);
+        }
+
         if (path == "/einstellungen")
         {
             await Assertions.Expect(page.Locator("#budget-minutes")).ToHaveValueAsync("60");
