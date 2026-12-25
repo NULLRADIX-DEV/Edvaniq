@@ -119,7 +119,7 @@ x-learningengine: &learningengine
 
 services:
   db:
-    image: mysql:9.7@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: mysql:9.7@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96
     command: ["--innodb-buffer-pool-size=1G", "--binlog-expire-logs-seconds=86400"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is missing in .env}
