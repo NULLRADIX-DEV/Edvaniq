@@ -79,6 +79,8 @@
 }
 
 .quiz-feedback.quiz-right {
+    /* muted text is too faint on green */
+    --color-ink-muted: var(--color-on-right-surface);
     background: var(--color-right-surface);
     color: var(--color-on-right-surface);
     border-left-color: var(--color-right);
