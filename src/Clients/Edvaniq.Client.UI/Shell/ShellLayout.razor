@@ -44,6 +44,8 @@
         </ul>
     </nav>
 
+    <ThreadStage Board="thread" />
+
     <main id="main" class="shell-main" tabindex="-1" @ref="main">
         @* Only the browser can tell whether the backend answers. While the page is prerendered on the server, nothing is
            checked yet. *@
@@ -52,7 +54,9 @@
             <BackendStatusBanner OnReconnected="FocusMainAsync" />
             <SessionEndedNotice />
         }
-        @Body
+        <CascadingValue Value="thread" IsFixed="true">
+            @Body
+        </CascadingValue>
     </main>
 
     @* Imprint and privacy notice are one click away from every page, without a login. *@
@@ -67,6 +71,7 @@
 </div>
 
 @code {
+    private readonly ThreadBoard thread = new();
     private bool menuOpen;
     private ElementReference menuButton;
     private ElementReference main;

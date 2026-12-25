@@ -6,6 +6,15 @@
 
 <p>Die Grundbausteine aus der gemeinsamen UI-Bibliothek, jeder in jedem Zustand. Web und App zeigen sie gleich.</p>
 
+<ThreadScene Shape="Shapes[shape]" />
+
+<section class="block-section" aria-labelledby="thread-heading">
+    <h2 id="thread-heading">Faden</h2>
+
+    <SelectField Id="sample-shape" Label="Form" Hint="Die Zeichnung neben der Seite nimmt sie an." EmptyText="" Options="ShapeOptions"
+                 @bind-Value="shape" />
+</section>
+
 <section class="block-section" aria-labelledby="fields-heading">
     <h2 id="fields-heading">Eingabefelder</h2>
 
@@ -64,6 +73,27 @@
 </section>
 
 @code {
+    private static readonly Dictionary<string, ThreadShape> Shapes = new()
+    {
+        ["path"] = new(ThreadKind.Path) { Steps = [ThreadStep.Done, ThreadStep.Next, ThreadStep.Open] },
+        ["question"] = new(ThreadKind.Question),
+        ["picked"] = new(ThreadKind.Question) { Picked = true },
+        ["right"] = new(ThreadKind.Right),
+        ["wrong"] = new(ThreadKind.Wrong),
+        ["ring"] = new(ThreadKind.Ring) { Percent = 62 },
+    };
+
+    private static readonly ChoiceOption[] ShapeOptions =
+    [
+        new("path", "Weg durch den Tag"),
+        new("question", "Offene Frage"),
+        new("picked", "Antwort gewählt"),
+        new("right", "Richtig"),
+        new("wrong", "Nicht richtig"),
+        new("ring", "Lernstand"),
+    ];
+
+    private string shape = "path";
     private string plain = "";
     private string required = "";
     private string hinted = "";
