@@ -29,6 +29,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<ILearningGoals, LearningGoals>();
         builder.Services.AddScoped<IGoalProfiles, GoalProfiles>();
         builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddScoped<ILearningGoalDeletion, LearningGoalDeletion>();
         builder.Services.AddHostedService<DeletedLearningGoalRetention>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 
@@ -52,13 +53,20 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<SessionReviews>();
         builder.Services.AddScoped<SessionStarts>();
         builder.Services.AddScoped<SessionChanges>();
+        builder.Services.AddScoped<ReviewRenewals>();
         builder.Services.AddScoped<SessionResults>();
+        builder.Services.AddScoped<IActiveTimeShares, ActiveTimeShares>();
+        builder.Services.AddScoped<ActiveTimes>();
         builder.Services.AddScoped<ITopicCleanup, TopicCleanup>();
         builder.Services.AddIntegrationEventHandler<TopicsChanged, TopicsChangedHandler>();
 
         // Stays when the example goes.
         builder.Services.AddUserDeletion<PlanningDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionsElsewhere("document", "topic");
+        builder.Services.AddUserDataExport<PlanningDbContext, PlanningExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

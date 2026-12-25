@@ -253,6 +253,62 @@ Ein Handler, der kurz vor der Löschung nachgesehen hat, kann danach noch speich
 
 Gespeichert wird nur ein SHA-256-Hash der `UserId` mit festem Präfix, nie die `UserId` selbst. Weil die `UserId` eine zufällige GUID ist, lässt sich der Hash nicht zurückrechnen, nur mit derselben Id aus einer anderen Quelle vergleichen. Nach 30 Tagen (`Messaging:DeletedUserRetention`) löscht die Aufräumrunde des Messaging den Eintrag. Das ist länger, als ein Ereignis unterwegs sein kann.
 
+## Daten eines Nutzers exportieren
+
+Ein Nutzer hat ein Recht darauf zu erfahren, was über ihn gespeichert ist, und seine Daten mitzunehmen. Weil kein Service die Datenbank eines anderen liest, gibt jeder Service mit Datenbank seinen Teil selbst heraus, mit einem Befehl im Prozess seiner Api:
+
+```bash
+dotnet Edvaniq.Services.Flashcards.Api.dll export <konto-id> > flashcards.zip
+```
+
+Die Konto-ID ist das `sub` der Tokens, Identity nennt sie mit `account id` ([Konto-ID nachschlagen](tokens.md#konto-id-nachschlagen)). Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Das ZIP enthält dieselben Daten zweimal, als `<service>.json` für Programme und als `<service>.html` zum Lesen. Content legt die hochgeladenen Dateien im Original unter `files/` dazu.
+
+Das ZIP geht auf die Standardausgabe, alle Logs gehen auf die Fehlerausgabe. Dort stehen nur Anzahlen, keine Inhalte und keine Konto-ID. Hat ein Service nichts über das Konto, ist der Export leer und der Befehl endet trotzdem mit 0. Ist die ID keine GUID, endet er mit 2, bei einem anderen Fehler mit 1. Bricht er mittendrin ab, fehlt dem ZIP das Inhaltsverzeichnis, und kein Programm öffnet es. Prüfe deshalb immer den Exit-Code, bevor du die Datei weitergibst.
+
+Was exportiert wird, legt jeder Service in seinem `ExportPlan` fest, etwa `FlashcardsExport`:
+
+```csharp
+Table<Card>("Karteikarten");
+Table<OutgoingMail>("E-Mails", userId => mail => mail.AccountId == Guid.Parse(userId));
+LeaveOut<AiUsageDay>("sums per day, no user");
+LeaveOutColumn<Account>(nameof(Account.PasswordHash), "opens the account");
+```
+
+Eine Entity mit `IOwnedByUser` braucht nur ihre Überschrift. Eine ohne `OwnerId` braucht zusätzlich die Bedingung, die ihre Zeilen einem Nutzer zuordnet. `UserDataExportTests` in `Edvaniq.ArchitectureTests` wird rot, wenn eine Tabelle weder im Plan steht noch mit Grund ausgelassen ist, und auch, wenn eine Spalte nach einem Geheimnis aussieht. Wer eine Tabelle anlegt, entscheidet das also im selben PR.
+
+Nicht im Export sind Passwort-Hash, Bestätigungs- und Reset-Links, Ereignisse auf dem Weg zu anderen Services, Logs und Sicherungen.
+
+## Löschungen nachholen
+
+Eine Sicherung kennt nur, was bis zu ihrem Zeitpunkt passiert ist. Spielst du sie ein, ist alles wieder da, was Nutzer danach gelöscht haben. Deshalb merkt sich jeder Service, was er gelöscht hat, und kann diese Liste herausgeben und später noch einmal anwenden:
+
+```bash
+dotnet Edvaniq.Services.Knowledge.Api.dll deletions export > knowledge.jsonl
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat --dry-run
+cat *.jsonl | dotnet Edvaniq.Services.Knowledge.Api.dll deletions repeat
+```
+
+Exportiert wird vor dem Restore und aus allen Services, denn nicht jeder merkt sich alles: Content kennt seine gelöschten Dokumente nicht mehr, Knowledge schon. Nach dem Restore bekommt jeder Service dieselbe zusammengefügte Liste. Mit `--dry-run` zeigt er nur, wie viel er löschen würde.
+
+Eine Zeile nennt die Art, einen Schlüssel, den Zeitpunkt und, wenn es sie gibt, die Wahl des Nutzers zu seinen eigenen Karten. Der Schlüssel ist bei einem Konto der Hash, sonst die zufällige ID des Lernziels, Dokuments oder Themas. Wem es gehörte, steht nicht in der Liste, das liest der Service aus den Zeilen, die wieder da sind.
+
+```json
+{"kind":"document","key":"0197a000-0000-7000-8000-000000000001","deletedAt":"2026-12-01T08:00:00Z","choice":true}
+{"kind":"end","count":1}
+```
+
+`repeat` liest zuerst die ganze Liste. Ist eine Zeile kaputt, fehlt die Endzeile eines Exports oder kennt der Service eine Art nicht, endet der Befehl mit 2 und hat nichts gelöscht. Bricht er mittendrin ab, endet er mit 1, und du startest ihn einfach noch einmal. Die Ausgabe enthält nur Anzahlen:
+
+```text
+document: 3 listed, 1 deleted, 1 without a choice
+```
+
+„without a choice“ sind Löschungen, bei denen die Wahl zu eigenen Karten unbekannt ist. Diese Karten bleiben dann stehen.
+
+Die Merker halten 30 Tage, eine ältere Sicherung lässt sich damit nicht mehr bereinigen. Welche Arten ein Service selbst löscht, trägt er mit `AddDeletionReplay` ein. Eine Art, von der bei ihm nichts liegt, nennt er mit `AddDeletionsElsewhere`. Fehlt eine, wird `DeletionKindsTests` rot. Konten sind über `AddUserDeletion` schon dabei.
+
+In Planning kann ein gelöschtes Lernziel jünger sein als die Sicherung. Dann ist dort keine Zeile mehr, die sagt, wem es gehörte. Planning merkt sich in diesem Fall nur die ID, den Zeitpunkt und die Wahl zu den Karten, ebenfalls 30 Tage. Würde ein Nutzer in dieser Zeit genau diese ID als Standard-Lernziel bekommen, trägt Planning die Löschung bei ihm nach und vergibt die nächste.
+
 ## Dokument löschen (Betreiber)
 
 Ein Nutzer löscht sein Dokument mit `DELETE /documents/{id}`. Das Team kann ein Dokument auch ohne Token des Nutzers löschen, etwa Testdaten, mit einem Befehl im Prozess der Content-Api:
@@ -272,6 +328,24 @@ dotnet Edvaniq.Services.Content.Api.dll document reopen <id>
 ```
 
 Das Dokument wartet danach wieder auf seine Fragen, und der Worker nimmt es in der nächsten Runde wie jedes wartende. Themen mit Fragenpool bleiben, wie sie sind: kein KI-Aufruf, kein zweites Kontingent. Nur Themen mit Material und ohne Pool bekommen ihre Fragen, danach ist das Dokument wieder fertig. Die Themen selbst bleiben bei Knowledge unverändert, `DocumentAnalyzed` geht nicht noch einmal raus. Das gilt auch für ein Dokument, das schon vor den Fragenpools fertig war und deshalb keinen Zeitpunkt der Analyse hat: Den bekommt es beim Öffnen, damit der Worker es nicht für eines hält, dessen Themen noch fehlen. Ein vollständiges Dokument wieder zu öffnen ist also harmlos. Der Befehl schreibt nur `reopened <id>` und endet mit 0. Ein unbekanntes Dokument (`no document <id>`) und eines, das nicht fertig ist (`not ready <id>`), lehnt er ab, ändert nichts und endet mit 3. Fehlt die ID oder ist sie keine GUID, endet er mit 2, bei einem anderen Fehler mit 1.
+
+## Abgelehntes Material prüfen (Betreiber)
+
+Bittet ein Nutzer um eine Prüfung, nennt er den Titel seines Dokuments. Das Team sucht es damit, liest es und gibt es frei, mit drei Befehlen im Prozess der Content-Api:
+
+```bash
+dotnet Edvaniq.Services.Content.Api.dll document rejected "<Titel>"
+dotnet Edvaniq.Services.Content.Api.dll document rejected <id>
+dotnet Edvaniq.Services.Content.Api.dll document release <id>
+```
+
+Der erste listet nur abgelehnte Dokumente mit genau diesem Titel: ID, Zeitpunkt des Hochladens und den Grund, den auch der Nutzer liest. Der zweite zeigt dazu den Text dieses einen Dokuments. Wem es gehört, sagt keiner der Befehle. Andere Dokumente zeigen sie nicht, auch nicht über ihre ID (`not rejected <id>`).
+
+`document release` startet die Analyse neu und schreibt `released <id>`. Derselbe Treffer hält dieses Material dann nicht mehr auf. Das gilt nur für dieses Dokument, und was die KI daraus macht, wird weiter geprüft. Lag die Ablehnung an einem Ergebnis der KI, antwortet sie neu.
+
+Manche Ablehnungen gibt kein Mensch frei. Solche Dokumente sind gesperrt: Die Befehle zeigen nur ID, Zeitpunkt und `locked`, nie Grund oder Text, und `document release` ändert nichts (`locked <id>`). Fehlt an einem Dokument die Angabe, ob eine Prüfung möglich ist, gilt es als gesperrt. Das betrifft auch alles, was vor #1285 abgelehnt wurde.
+
+Die Suche endet mit 0, auch ohne Treffer. Ein gesperrtes oder nicht abgelehntes Dokument ergibt bei den anderen beiden 3, falsche Argumente ergeben 2, ein anderer Fehler 1.
 
 ## Themen nachsenden (Betreiber)
 
@@ -327,7 +401,7 @@ Schalter und Budget sitzen vor dem `IChatClient` des Content-Workers (`AiGate`),
 
 ## Logzeilen des Workers
 
-Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Innerhalb eines Service ist jede feste Event-ID ab 1000 nur einmal vergeben, ein Architekturtest wird sonst rot (`EventIdTests`). Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
+Die Zeilen zu Fragenpools, Nachfüllen und Zusammenfassungen haben feste Event-IDs, so findet man den Weg eines Dokuments, Themas oder einer Zusammenfassung im Log über seine ID. Innerhalb eines Service ist jede feste Event-ID ab 1000 nur einmal vergeben, ein Architekturtest wird sonst rot (`EventIdTests`). Content nutzt 33900 bis 33999: 33900 bis 33908 das Nachfüllen, 33910 bis 33921 die Zeilen jedes KI-Aufrufs (Ausfall, Pause, Budget, Ablehnung, Kosten), 33930 bis 33937 und 33960 die Fragenpools, 33940 bis 33949 und 33974 bis 33976 die Themengerüste, 33950 bis 33959 die Zusammenfassungen, 33961 bis 33966 die Lerntexte, 33970 bis 33973 die Prüfung von Material und Ausgaben, 33980 bis 33982 das Verdichten der KI-Kosten zu Tagessummen und 33990 die Karten (ein Pool ohne Karten). Fertige Pools (`PoolsMade`) und fertige Zusammenfassungen (`LogReady`) nennen ihre Dauer.
 
 Jeder KI-Aufruf schreibt eine Zeile `AiUsage` mit Zweck (`topics`, `questions`, `topup`, `summary`), Aufruf-ID, Versuchen, Tokens, Kosten, Dauer, Prompt und Modell, dazu das Thema oder die Zusammenfassung, um die es ging. Ein Themengerüst hat kein Dokument: Seine Zeile heißt `AiUsageOfOutline`, in `AiAttempts` steht der Zweck `outline`, bei seiner Prüfung `moderation`, mit `Guid.Empty` als Dokument. `null` ginge auch, aber der Stand vor dem Gerüst könnte solche Zeilen nach einem Rollback nicht mehr lesen. Dieselben Werte stehen je Versuch in `AiAttempts`, die Aufruf-ID führt vom Log zu den Zeilen. Nach 14 UTC-Tagen gehen die Zeilen in Tagessummen ohne Nutzer und Dokument auf (`AiUsageRollup`, [Kosten](architecture.md#kosten)). Material, Prompts und Antworten der KI stehen nie im Log, auch nicht in einer Fehlermeldung: Bricht eine Runde ab, nennt die Zeile nur Art und Ort des Fehlers. `LogPrivacyTests` prüft das mit einem Wort, das nur im Material und in den Antworten vorkommt.
 
@@ -365,6 +439,8 @@ Die Runden eines Themas zählen über seinen Pool hinaus weiter. Der erste Pool 
 
 Ein Themengerüst bucht mit seiner eigenen ID statt der eines Themas und `Guid.Empty` als Dokument, im selben Speichern wie sein Ergebnis. Anders als ein Pool bucht es auch, wenn die Moderation es beanstandet oder die Antwort unbrauchbar ist: Jede neue Anforderung fragt dann wieder die KI. Nur ein Ausfall bucht nichts. Löscht der Nutzer das Lernziel, während die KI schreibt, geht das Gerüst weg, die Generierung bleibt gebucht.
 
+Ein Lerntext ohne Material (#563) bucht eine Generierung mit seiner eigenen ID, sobald die KI geantwortet hat, auch wenn der Text unbrauchbar ist oder beanstandet wird. Seine Fragen buchen wie bei jedem Dokument. Lerntexte und ihre Fragen dürfen zusammen nur einen Teil des Tages verbrauchen, Standard 15 (`Content:LessonGenerationsPerDay`), damit für eigenes Material etwas übrig bleibt. Welche Buchung dazu zählt, steht in `ForLesson`. Der Worker beginnt einen Lerntext nur, wenn der Rest des Tages und der Rest dieses Anteils für Text und Fragen reichen. Was schon geschriebene Texte für ihre Fragen noch brauchen, zieht er vorher ab. Reicht es nicht, wartet der Text bis zur Rücksetzung und scheitert nicht.
+
 Ein Dokument kann bis zu 30 Themen haben, mehr als ein ganzer Tag erlaubt. Damit es nicht für immer scheitert, darf ein Dokument mit mehr Themen als dem Tageskontingent an einem Tag starten, an dem noch nichts verbraucht ist. Es bucht dann alle seine Themen, und der Tag ist aufgebraucht. `generationsLeftToday` zeigt dann 0, nie weniger.
 
 Einfügen, Upload, Neustart und ein neues Themengerüst lehnt die Content-Api mit 429 ab, wenn heute keine Generierung mehr frei ist, in derselben Form wie beim Seitenkontingent.
@@ -381,7 +457,7 @@ Der Worker analysiert die Demo-Dokumente wie alle anderen, beantwortet ihre KI-A
 
 ## Aufbewahrung gestellter Fragen in Assessment
 
-Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
+Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Nur ein abgeschlossener Kurztest bleibt ohne seine Versuche stehen, weil es ihn je Lernziel nur einmal gibt. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
 
 ## Aufbewahrung der Bewertungen in Flashcards
 

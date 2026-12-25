@@ -141,6 +141,24 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("DailyBudgets");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.DefaultGoalDeletions", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Count")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DefaultGoalDeletions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.DeletedLearningGoal", b =>
                 {
                     b.Property<string>("OwnerId")
@@ -151,10 +169,16 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.Property<Guid>("LearningGoalId")
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("ContentConfirmedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<bool>("DeleteOwnCards")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("KnowledgeConfirmedAt")
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("OwnerId", "LearningGoalId");
@@ -318,6 +342,24 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("LearningGoals");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.OwnerlessGoalDeletion", b =>
+                {
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("DeletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("LearningGoalId");
+
+                    b.HasIndex("DeletedAt");
+
+                    b.ToTable("OwnerlessGoalDeletions");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.PingRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -337,10 +379,17 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.Property<Guid>("SessionId")
                         .HasColumnType("char(36)");
 
+                    b.Property<int>("BudgetMinutes")
+                        .HasColumnType("int");
+
                     b.Property<int>("CardLimit")
                         .HasColumnType("int");
 
                     b.Property<string>("CardTopicIds")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("EarlierSessionIds")
                         .IsRequired()
                         .HasColumnType("json");
 
@@ -376,6 +425,9 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
 
+                    b.Property<long>("ActiveDayMilliseconds")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ActiveMilliseconds")
                         .HasColumnType("bigint");
 
@@ -383,6 +435,9 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("varchar(128)")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<long>("ActiveWeekMilliseconds")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("BlockId")
                         .HasColumnType("char(36)");

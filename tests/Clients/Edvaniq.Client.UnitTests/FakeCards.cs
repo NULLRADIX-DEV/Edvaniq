@@ -115,6 +115,21 @@ internal sealed class FakeCards : ICards
             : counts.Count == 1 ? counts.Peek()
             : CallOutcome<IReadOnlyList<TopicCardCount>>.Ok([]));
 
+    public CallOutcome<IReadOnlyList<OwnCardsOfTopic>> Own { get; set; } = CallOutcome<IReadOnlyList<OwnCardsOfTopic>>.Ok([]);
+
+    // While set, the count of own cards waits until the test opens it
+    public TaskCompletionSource? OwnGate { get; set; }
+
+    public async Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default)
+    {
+        if (OwnGate is not null)
+        {
+            await OwnGate.Task.WaitAsync(cancellationToken);
+        }
+
+        return Own;
+    }
+
     public Task<CallOutcome<CardPage>> PageAsync(
         Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default)
     {
@@ -163,6 +178,63 @@ internal sealed class FakeCards : ICards
     {
         Moved.Add((card, topicId));
         return Task.FromResult(moves.Count > 0 ? moves.Dequeue() : CallOutcome<MovedCards>.Ok(new MovedCards(1)));
+    }
+
+    private readonly Queue<CallOutcome<CreatedCards>> creations = new();
+
+    public List<NewCard> Created { get; } = [];
+
+    // Every card after these is saved
+    public FakeCards Creation(CallOutcome<CreatedCards> outcome)
+    {
+        creations.Enqueue(outcome);
+        return this;
+    }
+
+    public Task<CallOutcome<CreatedCards>> CreateAsync(NewCard card, CancellationToken cancellationToken = default)
+    {
+        Created.Add(card);
+        return Task.FromResult(creations.Count > 0 ? creations.Dequeue() : CallOutcome<CreatedCards>.Ok(new CreatedCards(card.BothDirections ? 2 : 1)));
+    }
+
+    private readonly Queue<CallOutcome<CardInfo>> changes = new();
+    private readonly Queue<CallResult> deletions = new();
+
+    public List<(Guid CardId, EditedCard Card)> Edited { get; } = [];
+
+    public List<(Guid CardId, bool Suspended)> SuspensionsAsked { get; } = [];
+
+    public List<Guid> Deleted { get; } = [];
+
+    public FakeCards Change(CallOutcome<CardInfo> outcome)
+    {
+        changes.Enqueue(outcome);
+        return this;
+    }
+
+    // Every deletion after these works
+    public FakeCards Deletion(CallResult result)
+    {
+        deletions.Enqueue(result);
+        return this;
+    }
+
+    public Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default)
+    {
+        Edited.Add((cardId, card));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<CardInfo>> SuspendAsync(Guid cardId, bool suspended, CancellationToken cancellationToken = default)
+    {
+        SuspensionsAsked.Add((cardId, suspended));
+        return Task.FromResult(changes.Dequeue());
+    }
+
+    public Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(cardId);
+        return Task.FromResult(new CallOutcome<bool>(deletions.Count > 0 ? deletions.Dequeue() : CallResult.Ok));
     }
 
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)

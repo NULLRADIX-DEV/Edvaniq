@@ -3,7 +3,7 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.UnitTests;
 
-// fixed values from before several goals shared a plan
+// fixed values, today by the priority rule and the later days from before it
 public class OneGoalPlanTests
 {
     private static readonly DateTime Now = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
@@ -23,40 +23,40 @@ public class OneGoalPlanTests
         next d876de
         """)]
     [InlineData("allNew", """
-        Mon L2:15/a9b506 L3:15/3abdae L5:15/ce33bf
-        Tue R2:5 L4:15 L1:10
-        Wed R3:5 L2:5
+        Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
+        Tue R3:5 L2:15 L1:10
+        Wed R2:5 L2:5
         Thu R5:10 L2:15 L3:15 L1:15 L2:5
         Fri R4:7 L2:15 L5:5
         Sat R1:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
         Sun R2:3
         short
         notReady
-        next a9b506
+        next ce33bf
         """)]
     [InlineData("short", """
-        Mon R2:5/d876de L2:15/a9b506 L7:15/74209a L3:10/3abdae
-        Tue R7:5 L12:15 L8:10
-        Wed R3:5 L17:5
-        Thu R12:10 L13:10 L1:10 L4:10 L5:10 L6:10
+        Mon R2:5/d876de L22:5/327056 L1:10/81e7b3 L2:15/a9b506 L3:10/3abdae
+        Tue R7:5 L7:15 L12:10
+        Wed R3:5 L8:5
+        Thu R12:10 L17:15 L13:10 L4:10 L5:10 L6:5
         Fri R8:7 L9:10 L10:10
-        Sat R17:10 L22:5 L17:10 L3:15 L2:15 L7:15 L8:10 L12:5 L2:5
+        Sat R17:10 L8:15 L3:15 L2:15 L7:15 L12:10 L6:5 L2:5
         Sun R13:3
         short 11,14,15,16,18,19,20,21,23,24
         notReady
         next d876de
         """)]
     [InlineData("masteryDown", """
-        Mon L2:15/a9b506 L3:15/3abdae L5:15/ce33bf
-        Tue R2:5 L4:15 L1:10
-        Wed R3:5 L2:5
+        Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
+        Tue R3:5 L2:15 L1:10
+        Wed R2:5 L2:5
         Thu R5:10 L2:15 L3:15 L1:15 L2:5
         Fri R4:7 L2:15 L5:5
         Sat R1:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
         Sun R2:3
         short
         notReady
-        next a9b506
+        next ce33bf
         """)]
     [InlineData("poolsDown", """
         Mon R2:5/d876de L2:15/a9b506 L4:15/1e75f7 L3:10/3abdae

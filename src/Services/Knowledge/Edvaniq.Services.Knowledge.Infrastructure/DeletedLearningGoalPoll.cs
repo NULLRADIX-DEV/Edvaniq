@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Knowledge.Infrastructure;
 
-// Deletes the topics of the learning goals Planning lists as deleted, never those of a missing one
+// Deletes the topics of the learning goals Planning lists as deleted, then confirms it
 public sealed partial class DeletedLearningGoalPoll(IServiceScopeFactory scopes, TimeProvider time, ILogger<DeletedLearningGoalPoll> logger)
     : BackgroundService
 {
@@ -27,8 +27,12 @@ public sealed partial class DeletedLearningGoalPoll(IServiceScopeFactory scopes,
             try
             {
                 using var scope = scopes.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<IDeletedLearningGoals>()
-                    .DeleteAsync(goal.UserId, goal.Id, goal.DeleteOwnCards ?? false, cancellationToken);
+                var goals = scope.ServiceProvider.GetRequiredService<IDeletedLearningGoals>();
+                await goals.DeleteAsync(goal.UserId, goal.Id, goal.DeleteOwnCards ?? false, cancellationToken);
+                if (goal.Confirmed is false && await goals.IsSweptAsync(goal.UserId, goal.Id, cancellationToken))
+                {
+                    await scope.ServiceProvider.GetRequiredService<PlanningDeletedGoals>().ConfirmAsync(goal.Id, cancellationToken);
+                }
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
@@ -77,6 +81,6 @@ public sealed partial class DeletedLearningGoalPoll(IServiceScopeFactory scopes,
     [LoggerMessage(Level = LogLevel.Warning, Message = "Planning could not be asked for deleted learning goals ({Error}), trying again in 30 seconds")]
     private partial void LogNotAsked(string error);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The topics of a deleted learning goal could not be deleted, trying again in 30 seconds")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The topics of a deleted learning goal could not be deleted or their deletion not confirmed, trying again in 30 seconds")]
     private partial void LogGoalFailed(Exception exception);
 }

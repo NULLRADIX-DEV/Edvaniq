@@ -31,8 +31,19 @@
         @if (open)
         {
             @Tools
-            <p class="topic-summary"><SummaryLink TopicId="TopicId" Name="@Name" /></p>
-            <p class="topic-cards"><CardsLink TopicId="TopicId" Name="@Name" /> <LearnCardsLink TopicId="TopicId" Name="@Name" /></p>
+            <ul class="topic-links">
+                <li><SummaryLink TopicId="TopicId" Name="@Name" /></li>
+                @if (!Hidden)
+                {
+                    <li><PracticeLink TopicId="TopicId" Name="@Name" /></li>
+                    <li><LearnCardsLink TopicId="TopicId" Name="@Name" /></li>
+                }
+                <li><CardsLink TopicId="TopicId" Name="@Name" /></li>
+            </ul>
+            @if (Hidden)
+            {
+                <p class="topic-paused">@FeedbackTexts.TopicDirectory.HiddenPauses</p>
+            }
         }
 
         @if (details?.Result == CallResult.Failed)
@@ -100,6 +111,10 @@
     // A line under the name, for a hidden subtopic the topic it belongs to.
     [Parameter]
     public string? Note { get; set; }
+
+    // Assessment knows no hidden topics, its page would say the topic is gone.
+    [Parameter]
+    public bool Hidden { get; set; }
 
     // Null while it loads and for a topic LearningEngine doesn't list.
     [Parameter]

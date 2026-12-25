@@ -102,6 +102,95 @@ public sealed class DeletedLearningGoalPollTests(ServiceFactory service) : IClas
         Assert.Equal([start.AddDays(-30), start.AddHours(2).AddDays(-30)], planning.Asked);
     }
 
+    // #1243: only what is saved counts
+    [Fact]
+    public async Task Confirmation_ComesAfterTheSecondLook_WithTheDataGone()
+    {
+        var (alice, goal) = (NewUser(), Guid.NewGuid());
+        await SeedAsync(alice, goal);
+        service.DeletedGoals.Delete(alice, goal, DateTime.UtcNow, confirmed: false);
+        var left = -1;
+        service.DeletedGoals.Confirming = id => left = id == goal ? Count(alice, goal) : left;
+
+        await RunAsync();
+        await RunAsync();
+        Assert.Equal(0, Count(alice, goal));
+        Assert.DoesNotContain(goal, service.DeletedGoals.Confirmed);
+
+        await SeedAsync(alice, goal);
+        await SweepLaterAsync(TimeSpan.FromMinutes(3));
+        Assert.DoesNotContain(goal, service.DeletedGoals.Confirmed);
+        await RunAsync();
+
+        Assert.Contains(goal, service.DeletedGoals.Confirmed);
+        Assert.Equal(0, left);
+    }
+
+    // Open in Planning for longer than this service remembers
+    [Fact]
+    public async Task ForgottenGoal_IsMarkedAgain_AndTakesNothingElse()
+    {
+        var (alice, bob, goal, newer) = (NewUser(), NewUser(), Guid.NewGuid(), Guid.NewGuid());
+        service.DeletedGoals.Delete(alice, goal, DateTime.UtcNow.AddDays(-40), confirmed: false);
+        await RunAsync();
+        await SweepLaterAsync(TimeSpan.FromDays(31));
+        Assert.False(IsMarked(alice, goal));
+        await SeedAsync(alice, goal);
+        await SeedAsync(alice, newer);
+        await SeedAsync(bob, newer);
+
+        await RunAsync();
+        await SweepLaterAsync(TimeSpan.FromMinutes(3));
+        await RunAsync();
+
+        Assert.True(IsMarked(alice, goal));
+        Assert.Contains(goal, service.DeletedGoals.Confirmed);
+        Assert.Equal((0, 1, 1), (Count(alice, goal), Count(alice, newer), Count(bob, newer)));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task RefusedConfirmation_ComesAgain(HttpStatusCode status)
+    {
+        var time = new TestTime();
+        var (planning, goal) = (new DeletedGoalsStub("test") { ConfirmStatus = status }, Guid.NewGuid());
+        planning.Delete("alice", goal, time.GetUtcNow().UtcDateTime, confirmed: false);
+        var poll = PollOf(planning, new Recorder { Swept = true }, time);
+
+        await poll.RunOnceAsync(Cancel);
+        await poll.RunOnceAsync(Cancel);
+
+        Assert.Equal([goal, goal], planning.Confirmed);
+    }
+
+    // Failed, still waiting for the second look, confirmed before
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, null)]
+    public async Task NothingToConfirm_SendsNothing(bool fails, bool swept, bool? confirmed)
+    {
+        var time = new TestTime();
+        var (planning, goal) = (new DeletedGoalsStub("test"), Guid.NewGuid());
+        planning.Delete("alice", goal, time.GetUtcNow().UtcDateTime, confirmed: confirmed);
+
+        await PollOf(planning, new Recorder { Swept = swept, Failing = fails ? goal : null }, time).RunOnceAsync(Cancel);
+
+        Assert.Empty(planning.Confirmed);
+    }
+
+    private async Task SweepLaterAsync(TimeSpan later)
+    {
+        var time = new TestTime();
+        time.Advance(later);
+        await ActivatorUtilities.CreateInstance<DeletedLearningGoalSweep>(service.Services, time).RunOnceAsync(Cancel);
+    }
+
+    private bool IsMarked(string user, Guid goal) =>
+        Query(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.OwnerId == user && marker.LearningGoalId == goal));
+
     // A restarted service, it asks for the whole thirty days
     private Task RunAsync() =>
         ActivatorUtilities.CreateInstance<DeletedLearningGoalPoll>(service.Services).RunOnceAsync(Cancel);
@@ -151,6 +240,8 @@ public sealed class DeletedLearningGoalPollTests(ServiceFactory service) : IClas
 
         public Guid? Failing { get; set; }
 
+        public bool Swept { get; init; }
+
         public Task DeleteAsync(string ownerId, Guid learningGoalId, bool deleteOwnCards, CancellationToken cancellationToken)
         {
             if (learningGoalId == Failing)
@@ -161,6 +252,8 @@ public sealed class DeletedLearningGoalPollTests(ServiceFactory service) : IClas
             Deleted.Add(learningGoalId);
             return Task.CompletedTask;
         }
+
+        public Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => Task.FromResult(Swept);
 
         public Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

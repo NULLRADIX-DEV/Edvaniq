@@ -305,8 +305,7 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // #349: a document says where it comes from, and so does every source of a summary. Synthetic documents come with M5,
-    // until then only the database can make one.
+    // #349: a document says where it comes from, and so does every source of a summary
     [Fact]
     public async Task Origin_IsNamedAtTheDocument_AndAtEverySourceOfASummary()
     {

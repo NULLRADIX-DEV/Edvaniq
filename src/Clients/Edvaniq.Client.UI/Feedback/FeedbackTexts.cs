@@ -138,6 +138,8 @@ public static class FeedbackTexts
 
         public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
 
+        public const string TopicEmptyHint = "Beantworte Fragen zu diesem Thema. Eine, die nicht richtig war, kannst du danach als Karte speichern.";
+
         public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
 
         public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";
@@ -147,6 +149,92 @@ public static class FeedbackTexts
             var count = cards == 1 ? OneCard : string.Format(CultureInfo.InvariantCulture, Cards, cards);
             return suspended == 0 ? count : $"{count}, {string.Format(CultureInfo.InvariantCulture, SuspendedCount, suspended)}";
         }
+    }
+
+    // #435: what the user can do with an open card
+    public static class CardEditing
+    {
+        public const string Edit = "Bearbeiten";
+
+        public const string EditCard = "Karte bearbeiten";
+
+        public const string Suspend = "Aussetzen";
+
+        public const string SuspendCard = "Karte aussetzen";
+
+        public const string Resume = "Wieder aufnehmen";
+
+        public const string ResumeCard = "Karte wieder aufnehmen";
+
+        public const string Delete = "Löschen";
+
+        public const string DeleteCard = "Karte löschen";
+
+        public const string Front = "Frage";
+
+        public const string Back = "Antwort";
+
+        public const string Explanation = "Erklärung";
+
+        public const string ExplanationHint = "Lässt du das Feld leer, verschwindet die Erklärung.";
+
+        public const string StartsAnew =
+            "Änderst du Frage oder Antwort, beginnt der Lernverlauf dieser Karte neu. Die Erklärung zählt nicht dazu.";
+
+        public const string PairStays = "Die Gegenrichtung bleibt, wie sie ist.";
+
+        public const string Save = "Speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Saved = "Die Karte ist gespeichert.";
+
+        public const string NotSaved = "Die Karte wurde nicht gespeichert.";
+
+        public const string SuspendedNow = "Die Karte ist ausgesetzt. Sie kommt erst wieder dran, wenn du sie wieder aufnimmst.";
+
+        public const string ResumedNow = "Die Karte ist wieder dabei.";
+
+        public const string NotChanged = "Das hat nicht geklappt.";
+
+        public const string AskDelete = "Diese Karte löschen?";
+
+        public const string DeleteConsequence = "Ihr Lernverlauf geht mit. Das lässt sich nicht rückgängig machen.";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Deleted = "Karte gelöscht.";
+
+        public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
+    }
+
+    // #435: a card the user writes
+    public static class NewCard
+    {
+        public const string Heading = "Neue Karte";
+
+        public const string Topic = "Thema";
+
+        public const string Both = "In beide Richtungen lernen";
+
+        public const string BothHint = "Dann fragt dich eine zweite Karte nach der Frage. Die Antwort darf dafür höchstens 500 Zeichen lang sein.";
+
+        public const string Create = "Karte anlegen";
+
+        public const string OneSaved = "Die Karte ist gespeichert.";
+
+        public const string BothSaved = "Beide Karten sind gespeichert.";
+
+        // The answer got lost, a second try could make a second card
+        public const string Unsure = "Wir wissen nicht, ob die Karte angelegt wurde. Sieh zuerst in deinen Karten nach.";
+
+        public const string ToCards = "Zu den Karten";
+
+        public const string NoTopic = "Eine Karte braucht ein Thema, und du hast noch keins.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
     }
 
     // #1218: the user's own cards whose topic was deleted
@@ -825,6 +913,23 @@ public static class FeedbackTexts
             "Fügst du das Material später wieder hinzu, fängst du dort von vorn an.";
 
         public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public static string OwnCards(int count) => count == 1
+            ? "Zu den Themen, die wegfallen, gibt es eine Karte von dir. Was soll mit ihr passieren?"
+            : $"Zu den Themen, die wegfallen, gibt es {count} Karten von dir. Was soll mit ihnen passieren?";
+
+        public const string OwnCardsHint =
+            "Behaltene Karten pausieren, bis du sie einem anderen Thema zuordnest. Dein Lernverlauf dazu bleibt. Beim Mitlöschen geht er verloren.";
+
+        public const string KeepOwnCards = "Behalten";
+
+        public const string DeleteOwnCards = "Mitlöschen";
+
+        public const string LookingForOwnCards = "Wir schauen nach, ob Karten von dir betroffen sind …";
+
+        public const string OwnCardsStay = "Deine Karten bleiben.";
+
+        public const string OwnCardsGo = "Deine Karten werden mitgelöscht.";
 
         public const string ConfirmDelete = "Endgültig löschen";
 
@@ -1818,6 +1923,8 @@ public static class FeedbackTexts
         public const string Hidden = "Ausgeblendete Themen ({0})";
 
         public const string HiddenHint = "Diese Themen hast du ausgeblendet.";
+
+        public const string HiddenPauses = "Üben und Karten lernen kannst du wieder, sobald das Thema eingeblendet ist.";
 
         // {0} is the name of the upper topic.
         public const string SubtopicOf = "Unterthema von {0}";

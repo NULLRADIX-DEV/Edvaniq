@@ -83,7 +83,8 @@ internal sealed class Documents(
             .FirstOrDefaultAsync(cancellationToken);
 
     public Task<int> CountInGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
-        db.Documents.CountAsync(document => document.LearningGoalId == learningGoalId, cancellationToken);
+        db.Documents.CountAsync(
+            document => document.LearningGoalId == learningGoalId && document.Origin != DocumentOrigin.Synthetic, cancellationToken);
 
     // Leaves the text in the database, ten documents could be two megabytes of it.
     public async Task<IReadOnlyList<DocumentSummary>> ListAsync(CancellationToken cancellationToken) =>

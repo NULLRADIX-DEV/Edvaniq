@@ -35,7 +35,7 @@ public sealed class DeletedLearningGoalTests(ServiceFactory service) : IClassFix
 
         var goals = await SinceAsync(client, Recent, alice, bob);
 
-        Assert.All(goals, goal => Assert.Equal(["id", "userId", "deletedAt", "deleteOwnCards"], goal.EnumerateObject().Select(field => field.Name)));
+        Assert.All(goals, goal => Assert.Equal(["id", "userId", "deletedAt", "deleteOwnCards", "confirmed"], goal.EnumerateObject().Select(field => field.Name)));
         Assert.Equal(
             [(alice.LearningGoalId, alice.OwnerId, Recent, true), (bob.LearningGoalId, bob.OwnerId, Recent.AddSeconds(1), false)],
             goals.Select(goal => (
@@ -47,10 +47,12 @@ public sealed class DeletedLearningGoalTests(ServiceFactory service) : IClassFix
     }
 
     [Fact]
-    public async Task Since_IncludesTheMomentItself_AndLeavesOutOlderOnes()
+    public async Task Since_IncludesTheMomentItself_AndLeavesOutOlderConfirmedOnes()
     {
         var older = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), Recent.AddMicroseconds(-1));
         var exact = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), Recent);
+        older.Confirm(GoalDataService.Content, Recent);
+        exact.Confirm(GoalDataService.Content, Recent);
         await AddAsync(older, exact);
 
         var goals = await SinceAsync("content", Recent, older, exact);
@@ -58,17 +60,16 @@ public sealed class DeletedLearningGoalTests(ServiceFactory service) : IClassFix
         Assert.Equal([exact.LearningGoalId], goals.Select(goal => goal.GetProperty("id").GetGuid()));
     }
 
-    // DeletedAt is older than the commit, a poll in between misses the goal
+    // DeletedAt is older than the commit, a poll in between can't see the goal yet
     [Fact]
-    public async Task GoalCommittedAfterAPoll_IsFoundByTheNextOneThatGoesBack()
+    public async Task GoalCommittedAfterAPoll_IsFoundByTheNextOne()
     {
         var late = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), Whole(DateTime.UtcNow));
         var polledAt = late.DeletedAt.AddSeconds(2);
         Assert.Empty(await SinceAsync("knowledge", late.DeletedAt.AddMinutes(-5), late));
         await AddAsync(late);
 
-        Assert.Empty(await SinceAsync("knowledge", polledAt, late));
-        Assert.Single(await SinceAsync("knowledge", polledAt.AddMinutes(-5), late));
+        Assert.Single(await SinceAsync("knowledge", polledAt, late));
     }
 
     // Missing from the list says nothing about a goal, so nobody may delete because of it
@@ -106,6 +107,8 @@ public sealed class DeletedLearningGoalTests(ServiceFactory service) : IClassFix
         var at = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
         var before = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), at.AddMinutes(-1));
         var after = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), at.AddMinutes(1));
+        before.Confirm(GoalDataService.Content, at);
+        after.Confirm(GoalDataService.Content, at);
         await AddAsync(before, after);
 
         var goals = await SinceAsync("content", since, before, after);
@@ -139,20 +142,37 @@ public sealed class DeletedLearningGoalTests(ServiceFactory service) : IClassFix
     }
 
     [Fact]
-    public async Task Retention_ForgetsAGoalAfterThirtyDays()
+    public async Task Retention_ForgetsAGoal_ThirtyDaysAfterTheLastConfirmation()
     {
-        var old = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), Whole(DateTime.UtcNow.AddDays(-30).AddMinutes(-1)));
-        var young = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), Whole(DateTime.UtcNow.AddDays(-30).AddMinutes(5)));
-        await AddAsync(old, young);
+        var (past, within) = (Whole(DateTime.UtcNow.AddDays(-30).AddMinutes(-1)), Whole(DateTime.UtcNow.AddDays(-30).AddMinutes(5)));
+        DeletedLearningGoal Deleted(DateTime? content, DateTime? knowledge)
+        {
+            var goal = DeletedLearningGoal.Of(NewUser("alice"), Guid.NewGuid(), past.AddDays(-1));
+            if (content is { } first)
+            {
+                goal.Confirm(GoalDataService.Content, first);
+            }
+
+            if (knowledge is { } second)
+            {
+                goal.Confirm(GoalDataService.Knowledge, second);
+            }
+
+            return goal;
+        }
+
+        var done = Deleted(past, past);
+        DeletedLearningGoal[] kept = [Deleted(past, within), Deleted(past, null), Deleted(null, past), Deleted(null, null)];
+        await AddAsync([done, .. kept]);
 
         service.Services.GetServices<IHostedService>().OfType<DeletedLearningGoalRetention>().Single().RunOnce();
 
         using var scope = service.Services.CreateScope();
         var left = await scope.ServiceProvider.GetRequiredService<PlanningDbContext>().DeletedLearningGoals.IgnoreQueryFilters()
-            .Where(goal => goal.OwnerId == old.OwnerId || goal.OwnerId == young.OwnerId)
             .Select(goal => goal.LearningGoalId)
             .ToListAsync(Cancel);
-        Assert.Equal([young.LearningGoalId], left);
+        Assert.DoesNotContain(done.LearningGoalId, left);
+        Assert.All(kept, goal => Assert.Contains(goal.LearningGoalId, left));
     }
 
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";

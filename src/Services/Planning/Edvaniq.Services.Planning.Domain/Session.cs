@@ -77,6 +77,12 @@ public sealed class Session : IOwnedByUser
 
     public int ActiveSeconds => (int)(ActiveMilliseconds / 1000);
 
+    // the part of it on the study day of the last signal
+    public long ActiveDayMilliseconds { get; private set; }
+
+    // the part of it in the week of the last signal
+    public long ActiveWeekMilliseconds { get; private set; }
+
     // UTC, the last signal. Also the concurrency token, so of two signals at once only one counts the gap.
     public DateTime LastActivityAt { get; private set; }
 
@@ -135,6 +141,31 @@ public sealed class Session : IOwnedByUser
         }
 
         Review = review;
+    }
+
+    // #459: null when the review can be put together again
+    public ReviewRenewal? RenewalRefused =>
+        !IsActive ? ReviewRenewal.Ended
+        : CurrentStep > 0 ? ReviewRenewal.Passed
+        : Review is { CanBeRenewed: true } ? null
+        : ReviewRenewal.Unchanged;
+
+    // Counts as activity, LastActivityAt guards against a step taken at the same time
+    public ReviewRenewal RenewReview(Review next, DateTime at)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (RenewalRefused is { } refused)
+        {
+            return refused;
+        }
+
+        if (!Review!.TryRenew(next))
+        {
+            return ReviewRenewal.Unchanged;
+        }
+
+        Count(at);
+        return ReviewRenewal.Renewed;
     }
 
     // Ends the session as broken off. False when it ended already, then nothing changes.
@@ -231,6 +262,8 @@ public sealed class Session : IOwnedByUser
         ActiveMilliseconds += (long)ActiveTime.Between(LastActivityAt, stored).TotalMilliseconds;
         if (stored > LastActivityAt)
         {
+            (ActiveDayMilliseconds, ActiveWeekMilliseconds) =
+                new ActivePeriod(ActiveDayMilliseconds, ActiveWeekMilliseconds).Next(LastActivityAt, stored);
             LastActivityAt = stored;
         }
     }
@@ -248,6 +281,18 @@ public enum SessionOutcome
 
     // Finished (#395): the block is done.
     Completed,
+}
+
+public enum ReviewRenewal
+{
+    Renewed,
+
+    // Nothing was missing, or it still is.
+    Unchanged,
+
+    // The user is past the review.
+    Passed,
+    Ended,
 }
 
 public enum SessionAdvance

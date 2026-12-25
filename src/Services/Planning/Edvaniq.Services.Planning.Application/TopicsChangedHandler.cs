@@ -15,13 +15,24 @@ namespace Edvaniq.Services.Planning.Application;
 // All of it goes in the inbox's one save: if the session changed at the same time, nothing is stored and the broker
 // delivers the state again.
 public sealed class TopicsChangedHandler(
-    IKnownTopics topics, ITopicCleanup cleanup, IEventOutbox outbox, TimeProvider time, ILogger<TopicsChangedHandler> logger)
+    IKnownTopics topics,
+    IDeletedLearningGoals deletedGoals,
+    ITopicCleanup cleanup,
+    IEventOutbox outbox,
+    TimeProvider time,
+    ILogger<TopicsChangedHandler> logger)
     : IIntegrationEventHandler<TopicsChanged>
 {
     public async Task HandleAsync(TopicsChanged integrationEvent, CancellationToken cancellationToken)
     {
         var (owner, goal) = (integrationEvent.UserId, integrationEvent.LearningGoalId);
         var snapshot = await topics.SnapshotAsync(owner, goal, cancellationToken);
+        if (await deletedGoals.IsDeletedAsync(owner, goal, cancellationToken))
+        {
+            await ForgetAsync(owner, goal, snapshot, cancellationToken);
+            return;
+        }
+
         if (snapshot is null)
         {
             topics.Add(TopicsSnapshot.Create(owner, goal, integrationEvent.ChangedAt));
@@ -64,6 +75,20 @@ public sealed class TopicsChangedHandler(
         if (removed.Count > 0)
         {
             await ClearUpAsync(owner, goal, removed, cancellationToken);
+        }
+    }
+
+    // However old the state is, nothing of a deleted goal comes back.
+    private async Task ForgetAsync(string owner, Guid goal, TopicsSnapshot? snapshot, CancellationToken cancellationToken)
+    {
+        if (snapshot is not null)
+        {
+            topics.Remove(snapshot);
+        }
+
+        foreach (var topic in await topics.ListAsync(owner, goal, [], cancellationToken))
+        {
+            topics.Remove(topic);
         }
     }
 

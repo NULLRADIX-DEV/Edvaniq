@@ -89,7 +89,7 @@ Teamkonten bleiben neben den Nutzerkonten bestehen und behalten ihre ID, damit g
 
 ## Interne Tokens
 
-Fragt ein Service einen anderen ohne Nutzer, nimmt er das Token eines eigenen Clients. Das sind `content` und `knowledge`. Der Worker von Content fragt Knowledge, welche IDs die Themen einer Analyse bekommen haben ([Fragenpool](architecture.md#fragenpool)), und Planning nach dem Profil eines Lernziels. Die APIs von Content und Knowledge fragen Planning nach gelöschten Lernzielen. Ein Service holt sich das Token mit `AddInternalToken("<client>")` aus `BuildingBlocks.Infrastructure` und hängt es mit `WithInternalToken()` an seinen `HttpClient`. Das Secret steht in `InternalToken:ClientSecret`, ohne startet der Prozess nicht. Ein solcher Client darf nur Client Credentials, keinen Login. Sein Token hat die Audience `edvaniq-internal` statt `edvaniq-api`, deshalb lehnen alle Services und das Gateway es an jedem normalen Endpunkt mit 401 ab. Es gilt nie als Nutzer, auch nicht als einer ohne Daten.
+Fragt ein Service einen anderen ohne Nutzer, nimmt er das Token eines eigenen Clients. Das sind `content` und `knowledge`. Der Worker von Content fragt Knowledge, welche IDs die Themen einer Analyse bekommen haben ([Fragenpool](architecture.md#fragenpool)), und Planning nach dem Profil eines Lernziels. Die APIs von Content und Knowledge fragen Planning nach gelöschten Lernzielen und bestätigen sie dort. Ein Service holt sich das Token mit `AddInternalToken("<client>")` aus `BuildingBlocks.Infrastructure` und hängt es mit `WithInternalToken()` an seinen `HttpClient`. Das Secret steht in `InternalToken:ClientSecret`, ohne startet der Prozess nicht. Ein solcher Client darf nur Client Credentials, keinen Login. Sein Token hat die Audience `edvaniq-internal` statt `edvaniq-api`, deshalb lehnen alle Services und das Gateway es an jedem normalen Endpunkt mit 401 ab. Es gilt nie als Nutzer, auch nicht als einer ohne Daten.
 
 Ein Endpunkt, der ein internes Token annehmen soll, sagt das mit `RequireInternalClient("<client>")` aus `BuildingBlocks.Web`, auch mit mehreren Clients. Er nimmt dann nur ein Token mit der Audience `edvaniq-internal`, bei dem `client_id` und `sub` derselbe genannte Client sind. Das Token eines Nutzers oder eines anderen Clients bekommt dort 401 oder 403. Seine Adresse beginnt mit `/internal/`. Der Web-Host hat dafür keine Route, und das Gateway antwortet auf jeden solchen Pfad mit 404, egal mit welchem Token. Was er herausgibt, legt er selbst fest, ohne Nutzer aus dem Token: Knowledge gibt nur die Themen eines Dokuments heraus, und ein Dokument gehört genau einem Nutzer. Planning nennt `content` und `knowledge` die gelöschten Lernziele aller Nutzer ([Lernziel löschen](decisions/deletion.md#lernziel-löschen)).
 
@@ -168,6 +168,14 @@ dotnet Edvaniq.Services.Identity.Api.dll account set <name> --test-double < pass
 ```
 
 Mit `--test-double` ist das Konto für automatische Tests markiert, die Ausgabe endet dann mit `--test-double`. Seine Tokens tragen `test_double: true`. Content merkt sich das an jedem Dokument, das mit so einem Token eingefügt oder hochgeladen wird, und der Worker analysiert es mit der simulierten KI statt mit dem eingestellten Anbieter. So läuft ein Test gegen das ausgelieferte System ohne Kosten und mit festen Antworten. Setzen kann die Markierung nur dieser Befehl, keine Anfrage und kein Feld im Body. Ein `account set` ohne die Option nimmt sie wieder weg, schon eingefügte Dokumente behalten ihre.
+
+## Konto-ID nachschlagen
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll account id <name oder email>
+```
+
+Alle Services kennen einen Nutzer nur unter der ID seines Kontos, dem `sub` seiner Tokens. Der Befehl schreibt genau diese ID und endet mit 0, etwa für den [Export der Daten eines Nutzers](service-internals.md#daten-eines-nutzers-exportieren). Gibt es das Konto nicht, schreibt er `no account` auf die Fehlerausgabe und endet mit 3, bei einem anderen Fehler mit 1.
 
 ## Konto löschen
 

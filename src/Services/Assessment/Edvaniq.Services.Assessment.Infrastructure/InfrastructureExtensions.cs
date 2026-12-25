@@ -28,6 +28,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<BlockQuizOpener>();
         builder.Services.AddScoped<ReviewQuizOpener>();
         builder.Services.AddScoped<PlacementQuizOpener>();
+        builder.Services.AddScoped<PlacementQuizAnswers>();
         builder.Services.AddScoped<WeaknessQuiz>();
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
@@ -57,6 +58,11 @@ public static class InfrastructureExtensions
         // Every IOwnedByUser entity, questions included.
         builder.Services.AddUserDeletion<AssessmentDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal");
+        builder.Services.AddUserDataExport<AssessmentDbContext, AssessmentExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

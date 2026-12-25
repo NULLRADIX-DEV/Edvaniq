@@ -6,6 +6,7 @@
 @* The plan is worked out anew on every call, so Home asks on every visit and when the user comes back: after an answer
    in another tab or on another device the order may have changed. *@
 <RefreshOnReturn OnReturn="LoadAsync" />
+<ThreadScene Shape="Path" />
 
 <section class="plan" aria-labelledby="plan-heading">
     <h2 id="plan-heading">Dein Plan für heute</h2>
@@ -358,6 +359,11 @@
     };
 
     private LearnNowStep Next => plan is null ? LearnNowStep.None : LearnNowStep.Of(plan, noGoal);
+
+    private ThreadShape Path => new(ThreadKind.Path) { Steps = [.. plan?.Blocks.Select(StepOf) ?? []] };
+
+    private ThreadStep StepOf(PlanBlock block) =>
+        block.Done ? ThreadStep.Done : block.Id is not null && block.Id == Next.BlockId ? ThreadStep.Next : ThreadStep.Open;
 
     private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
 

@@ -179,6 +179,9 @@ public sealed class WebShell : IAsyncLifetime
             ViewportSize = new ViewportSize { Width = width, Height = 800 },
             Locale = locale,
 
+            // a scan must not catch a color halfway, tests of motion turn it on
+            ReducedMotion = ReducedMotion.Reduce,
+
             // the proxy's header, the web host trusts it from loopback and sees HTTPS like on the server
             ExtraHTTPHeaders = new Dictionary<string, string> { ["X-Forwarded-Proto"] = "https" },
         });

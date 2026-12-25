@@ -29,7 +29,8 @@
             <ConnectionProblem Title="@FeedbackTexts.CardList.LoadFailed" Problem="@problem" />
             break;
         case ViewState.Shown when missing is not null:
-            <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing)" />
+            <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing.Name)"
+                        Hint="@(missing.Hidden ? FeedbackTexts.TopicDirectory.HiddenPauses : FeedbackTexts.CardList.TopicEmptyHint)" />
             break;
         case ViewState.Shown when !(ShowsLoose && Nothing == Missing.CardsInTopics):
             @switch (Nothing)
@@ -51,8 +52,8 @@
     }
 </div>
 
-<LooseCards Cards="loose" Hidden="@(state != ViewState.Shown || Filtered)" Failed="looseFailed" Problem="@looseProblem" Topics="TopicChoices"
-            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" />
+<LooseCards Cards="loose" Hidden="@(state != ViewState.Shown || Filtered)" Failed="looseFailed" Problem="@looseProblem" Topics="TopicChoice.Of(topics, goals)"
+            Documents="documents" Sections="sections" Life="life.Token" OnRetry="LoadLooseAsync" OnLeft="LeftAsync" OnChanged="ChangeLoose" />
 
 @if (state == ViewState.LoadFailed || retrying)
 {
@@ -60,6 +61,12 @@
 }
 else if (state == ViewState.Shown)
 {
+    @if (missing is { Hidden: false })
+    {
+        <StateActions Href="@($"themen/{missing.Id:D}/ueben")" LinkText="@FeedbackTexts.LearnCards.Practice" />
+    }
+
+    <p><NewCardLink TopicId="missingTopic?.Id" Name="@missingTopic?.Name" /></p>
     @switch (Nothing)
     {
         case Missing.CardsInTopics when ShowsLoose:
@@ -82,7 +89,7 @@ else if (state == ViewState.Shown)
             {
                 <li @key="(group.Id, OnlyFromQuestions)">
                     <CardGroup @key="(group.Id, arrivals.GetValueOrDefault(group.Id))" @ref="shown[group.Id]" TopicId="group.Id" Name="@group.Name" Note="@group.Note" Cards="group.Cards" Suspended="group.Suspended"
-                               Origin="@Origin" StartOpen="@(startOpen == group.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
+                               CanAdd="@(!group.Hidden)" Origin="@Origin" StartOpen="@(startOpen == group.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
                     @if (group.Subtopics.Count > 0)
                     {
                         <ul class="card-groups card-subgroups">
@@ -90,7 +97,7 @@ else if (state == ViewState.Shown)
                             {
                                 <li @key="(subtopic.Id, OnlyFromQuestions)">
                                     <CardGroup @key="(subtopic.Id, arrivals.GetValueOrDefault(subtopic.Id))" @ref="shown[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3" Cards="subtopic.Cards" Suspended="subtopic.Suspended"
-                                               Origin="@Origin" StartOpen="@(startOpen == subtopic.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
+                                               CanAdd="@(!subtopic.Hidden)" Origin="@Origin" StartOpen="@(startOpen == subtopic.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
                                 </li>
                             }
                         </ul>
@@ -139,7 +146,10 @@ else if (state == ViewState.Shown)
     private Guid? focusNext;
 
     // The topic the link asked for has no cards
-    private string? missing;
+    private EmptyTopic? missing;
+
+    // Null too when it is hidden
+    private TopicChoice? missingTopic;
 
     [Parameter]
     public string? Goal { get; set; }
@@ -158,21 +168,6 @@ else if (state == ViewState.Shown)
     private bool Filtered => goalId is not null || fromQuestions;
 
     private bool ShowsLoose => !Filtered && loose.Count > 0;
-
-    // Flashcards refuses hidden topics
-    private IReadOnlyList<TopicChoice> TopicChoices =>
-    [
-        .. topics.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics.Where(subtopic => !subtopic.Hidden)
-            .Select(subtopic => ToChoice(topic, subtopic.Id, subtopic.Name, string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name)))
-            .Prepend(ToChoice(topic, topic.Id, topic.Name, null))),
-    ];
-
-    private TopicChoice ToChoice(TopicInfo topic, Guid id, string name, string? parent)
-    {
-        var goal = goals.Count > 1 ? goals.FirstOrDefault(goal => goal.Id == topic.LearningGoalId)?.Name : null;
-        var where = string.Join(", ", new[] { parent, goal }.OfType<string>());
-        return new(id, name, where.Length == 0 ? name : $"{name} ({where})");
-    }
 
     private bool HasLoose => topics.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
@@ -199,6 +194,7 @@ else if (state == ViewState.Shown)
         if (state == ViewState.Shown && (ChosenGoal != goalId || OnlyFromQuestions != fromQuestions))
         {
             missing = null;
+            missingTopic = null;
             keep.Clear();
             Sort();
         }
@@ -297,6 +293,9 @@ else if (state == ViewState.Shown)
         await Task.WhenAll(LoadLooseAsync(), CountAgainAsync());
     }
 
+    private void ChangeLoose(CardInfo changed) =>
+        loose = loose with { Cards = [.. loose.Cards.Select(card => card.Id == changed.Id ? changed : card)] };
+
     private Task RecountAsync(Guid topicId)
     {
         keep.Add(topicId);
@@ -334,22 +333,22 @@ else if (state == ViewState.Shown)
     private List<Group> GroupsOf(Guid? goal, bool fromQuestions)
     {
         var mine = topics.Where(topic => goal is null || topic.LearningGoalId == goal).ToList();
-        Group ToGroup(Guid id, string name, string? note, IEnumerable<SubtopicInfo> subtopics)
+        Group ToGroup(Guid id, string name, bool hidden, string? note, IEnumerable<SubtopicInfo> subtopics)
         {
             var count = counts.GetValueOrDefault(id);
             return new Group(
-                id, name, note,
+                id, name, hidden, note,
                 (fromQuestions ? count?.Mistakes : count?.Cards) ?? 0,
                 fromQuestions ? 0 : count?.Suspended ?? 0,
-                [.. subtopics.Select(subtopic => ToGroup(subtopic.Id, subtopic.Name, null, [])).Where(subtopic => subtopic.Cards > 0 || keep.Contains(subtopic.Id))]);
+                [.. subtopics.Select(subtopic => ToGroup(subtopic.Id, subtopic.Name, hidden, null, [])).Where(subtopic => subtopic.Cards > 0 || keep.Contains(subtopic.Id))]);
         }
 
         IEnumerable<Group> all =
         [
-            .. mine.Where(topic => !topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, null, topic.Subtopics.Where(subtopic => !subtopic.Hidden))),
-            .. mine.Where(topic => topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, FeedbackTexts.CardList.TopicHidden, topic.Subtopics)),
+            .. mine.Where(topic => !topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, false, null, topic.Subtopics.Where(subtopic => !subtopic.Hidden))),
+            .. mine.Where(topic => topic.Hidden).Select(topic => ToGroup(topic.Id, topic.Name, true, FeedbackTexts.CardList.TopicHidden, topic.Subtopics)),
             .. mine.Where(topic => !topic.Hidden).SelectMany(topic => topic.Subtopics.Where(subtopic => subtopic.Hidden).Select(subtopic => ToGroup(
-                subtopic.Id, subtopic.Name,
+                subtopic.Id, subtopic.Name, true,
                 $"{string.Format(CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, topic.Name)}. {FeedbackTexts.CardList.TopicHidden}", []))),
         ];
         return [.. all.Where(group => group.Cards > 0 || group.Subtopics.Count > 0 || keep.Contains(group.Id))];
@@ -369,11 +368,12 @@ else if (state == ViewState.Shown)
             startOpen = focusNext = id;
         }
 
-        var name = topics.Where(topic => topic.Id == id).Select(topic => topic.Name)
-            .Concat(topics.SelectMany(topic => topic.Subtopics).Where(subtopic => subtopic.Id == id).Select(subtopic => subtopic.Name))
-            .FirstOrDefault();
+        var asked = topics.Select(topic => new EmptyTopic(topic.Id, topic.Name, topic.Hidden))
+            .Concat(topics.SelectMany(topic => topic.Subtopics.Select(subtopic => new EmptyTopic(subtopic.Id, subtopic.Name, topic.Hidden || subtopic.Hidden))))
+            .FirstOrDefault(topic => topic.Id == id);
         Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions), replace: true);
-        missing = startOpen is null && groups.Count > 0 ? name : null;
+        missing = startOpen is null && groups.Count > 0 ? asked : null;
+        missingTopic = startOpen is null ? TopicChoice.Of(topics, goals).FirstOrDefault(choice => choice.Id == id) : null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -394,7 +394,9 @@ else if (state == ViewState.Shown)
         }
     }
 
-    private sealed record Group(Guid Id, string Name, string? Note, int Cards, int Suspended, IReadOnlyList<Group> Subtopics);
+    private sealed record Group(Guid Id, string Name, bool Hidden, string? Note, int Cards, int Suspended, IReadOnlyList<Group> Subtopics);
+
+    private sealed record EmptyTopic(Guid Id, string Name, bool Hidden);
 
     private enum ViewState
     {

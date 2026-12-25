@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.BuildingBlocks.Infrastructure.Export;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Infrastructure.Ai;
@@ -61,6 +62,12 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IAiUsageArchive, AiUsageArchive>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddDeletionReplay<LearningGoalReplay>("learning-goal");
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionsElsewhere("topic");
+        builder.Services.AddUserDataExport<ContentDbContext, ContentExport>(ServiceKey);
+        builder.Services.AddScoped<IUserExportFiles, UserExportFiles>();
+
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()
             .AddMySqlReadinessCheck(DatabaseName);
@@ -94,6 +101,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<QuestionTopUps>();
         builder.Services.AddHostedService<SummaryWriter>();
         builder.Services.AddHostedService<OutlineWriter>();
+        builder.Services.AddHostedService<LessonWriter>();
         AnalysisOptions.AddTo(builder.Services);
         builder.Services.AddHostedService<StuckAnalysisSweep>();
         builder.Services.AddSingleton<AiUsageRollup>();
@@ -130,6 +138,7 @@ public static class InfrastructureExtensions
         services.AddOptions<GenerationQuotaOptions>()
             .BindConfiguration(PageQuotaOptions.Section)
             .Validate(options => options.GenerationsPerDay > 0, "Content:GenerationsPerDay must be above 0.")
+            .Validate(options => options.LessonGenerationsPerDay > 0, "Content:LessonGenerationsPerDay must be above 0.")
             .ValidateOnStart();
         services.AddScoped<IGenerationQuota, GenerationQuotas>();
     }
@@ -137,6 +146,10 @@ public static class InfrastructureExtensions
     // Only for the operator's document delete command, never in the running API.
     public static IServiceCollection AddDocumentOwners(this IServiceCollection services) =>
         services.AddScoped<IDocumentOwners, DocumentOwners>();
+
+    // Only for the operator's command.
+    public static IServiceCollection AddRejectedDocuments(this IServiceCollection services) =>
+        services.AddScoped<IRejectedDocuments, RejectedDocuments>();
 
     // Only for the operator's command.
     public static IServiceCollection AddReports(this IServiceCollection services) => services.AddScoped<IReports, Reports>();

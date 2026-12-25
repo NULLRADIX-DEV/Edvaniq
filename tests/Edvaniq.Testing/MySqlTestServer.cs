@@ -17,7 +17,8 @@ public sealed class MySqlTestServer : IAsyncLifetime
     // Same image as the AppHost (Aspire.Hosting.MySql) and the server (deploy/compose.yml), MySqlImageTests checks it.
     private const string Image = "mysql:9.7";
 
-    private readonly MySqlContainer container = new MySqlBuilder(Image).WithUsername("root").Build();
+    // every test class leaves a pool of idle connections behind, the default of 151 runs out
+    private readonly MySqlContainer container = new MySqlBuilder(Image).WithUsername("root").WithCommand("--max-connections=1000").Build();
     private int databaseCount;
 
     public async ValueTask InitializeAsync() => await container.StartAsync();

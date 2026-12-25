@@ -1,5 +1,6 @@
 .login-form {
     max-width: 24rem;
+    margin-bottom: var(--space-6);
 }
 
 .login-field {

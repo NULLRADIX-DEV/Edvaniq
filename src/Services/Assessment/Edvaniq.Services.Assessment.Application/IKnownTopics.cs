@@ -21,4 +21,7 @@ public interface IKnownTopics
 
     // Topics Knowledge deleted for good (#542), with their questions, attempts and block quizzes.
     Task DeleteAsync(string ownerId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+
+    // The short test of a goal, also a finished one
+    Task DeletePlacementAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken);
 }

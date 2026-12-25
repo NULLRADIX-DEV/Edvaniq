@@ -29,7 +29,7 @@
                     @foreach (var card in cards)
                     {
                         <li @key="card.Id">
-                            <CardEntry @ref="entries[card.Id]" Card="card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" Life="Life" OnGone="GoneAsync" />
+                            <CardEntry @ref="entries[card.Id]" Card="card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" Life="Life" OnChanged="ChangedAsync" OnGone="GoneAsync" />
                         </li>
                     }
                 </ul>
@@ -45,6 +45,10 @@
                     <ConnectionProblem Title="@FeedbackTexts.CardList.TopicLoadFailed" Problem="@problem" />
                 }
             </div>
+            @if (CanAdd)
+            {
+                <p><NewCardLink TopicId="TopicId" Name="@Name" /></p>
+            }
             @if (failed || next is not null || pressed)
             {
                 <StateActions ActionText="@(failed ? FeedbackTexts.Connection.Retry : FeedbackTexts.CardList.More)" OnAction="MoreAsync" />
@@ -87,6 +91,10 @@
     [Parameter]
     public int Suspended { get; set; }
 
+    // Not to a hidden topic
+    [Parameter]
+    public bool CanAdd { get; set; }
+
     // Null for cards of every origin
     [Parameter]
     public string? Origin { get; set; }
@@ -125,10 +133,32 @@
         return open && !asked ? LoadAsync() : Task.CompletedTask;
     }
 
-    // A report takes both directions out
-    private Task GoneAsync(CardInfo card)
+    private Task ChangedAsync(CardInfo changed)
     {
-        cards.RemoveAll(other => other.Id != card.Id && other.PairId is not null && other.PairId == card.PairId);
+        var index = cards.FindIndex(card => card.Id == changed.Id);
+        if (index < 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var recount = cards[index].Suspended != changed.Suspended;
+        cards[index] = changed;
+        return recount ? OnCountChanged.InvokeAsync(TopicId) : Task.CompletedTask;
+    }
+
+    // A report takes both directions out, deleting leaves the other one alone
+    private Task GoneAsync((CardInfo Card, CardExit Exit) left)
+    {
+        bool IsPair(CardInfo other) => other.Id != left.Card.Id && other.PairId is not null && other.PairId == left.Card.PairId;
+        if (left.Exit == CardExit.Reported)
+        {
+            cards.RemoveAll(IsPair);
+        }
+        else if (cards.FindIndex(IsPair) is >= 0 and var index)
+        {
+            cards[index] = cards[index] with { PairId = null };
+        }
+
         return OnCountChanged.InvokeAsync(TopicId);
     }
 

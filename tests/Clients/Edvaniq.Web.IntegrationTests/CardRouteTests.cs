@@ -5,7 +5,7 @@ using Edvaniq.Testing;
 
 namespace Edvaniq.Web.IntegrationTests;
 
-// #434, #451, #1218: only these calls to Flashcards get through the web host
+// #434, #435, #451, #1218: only these calls to Flashcards get through the web host
 public sealed class CardRouteTests
 {
     private const string Card = "0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
@@ -15,12 +15,17 @@ public sealed class CardRouteTests
     public static TheoryData<string, string> Calls => new()
     {
         { "GET", Cards },
+        { "POST", Cards },
         { "GET", Cards + "/counts" },
         { "GET", Cards + "/without-topic" },
         { "PUT", Cards + "/without-topic/topic" },
         { "PUT", $"{Cards}/{Card}" },
+        { "DELETE", $"{Cards}/{Card}" },
+        { "PUT", $"{Cards}/{Card}/suspended" },
+        { "DELETE", $"{Cards}/{Card}/suspended" },
         { "POST", $"{Cards}/{Card}/flag" },
         { "GET", Cards + "/today" },
+        { "GET", Cards + "/own-counts" },
         { "POST", $"{Cards}/{Card}/reviews" },
         { "POST", Cards + "/from-answer" },
     };
@@ -63,20 +68,22 @@ public sealed class CardRouteTests
     }
 
     [Theory]
-    [InlineData("POST", Cards)]
+    [InlineData("PUT", Cards)]
     [InlineData("POST", Cards + "/counts")]
     [InlineData("GET", $"{Cards}/{Card}/flag")]
     [InlineData("POST", Cards + "/not-a-guid/flag")]
     [InlineData("GET", $"{Cards}/{Card}")]
     [InlineData("POST", $"{Cards}/{Card}")]
     [InlineData("PUT", Cards + "/not-a-guid")]
-    [InlineData("PUT", $"{Cards}/{Card}/suspended")]
+    [InlineData("GET", $"{Cards}/{Card}/suspended")]
+    [InlineData("DELETE", Cards + "/not-a-guid")]
+    [InlineData("DELETE", Cards)]
     [InlineData("PUT", Cards + "/without-topic")]
     [InlineData("GET", Cards + "/without-topic/topic")]
     [InlineData("DELETE", Cards + "/without-topic")]
-    [InlineData("DELETE", $"{Cards}/{Card}")]
     [InlineData("GET", Cards + "/due")]
     [InlineData("POST", Cards + "/today")]
+    [InlineData("DELETE", Cards + "/own-counts")]
     [InlineData("GET", $"{Cards}/{Card}/reviews")]
     [InlineData("POST", Cards + "/not-a-guid/reviews")]
     [InlineData("GET", Cards + "/from-answer")]

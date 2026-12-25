@@ -96,7 +96,9 @@ public sealed class PrivacyTests : BunitContext
         Assert.Contains(
             "Karteikarten speichert Edvaniq in deinem Konto, mit Frage, Antwort, Erklärung und der Stelle in deinem Material. "
             + "Der KI-Dienst erstellt sie aus deinem Material, oder du speicherst eine falsch beantwortete Frage als Karte. "
-            + "Löschst du das Material, löscht Edvaniq auch die Karten daraus.",
+            + "Löschst du das Material, löscht Edvaniq auch die Karten daraus. "
+            + "Karten, die du selbst schreibst, gehen nicht an den KI-Dienst. "
+            + "Löschst du Material und fällt damit ihr Thema weg, entscheidest du, ob sie bleiben.",
             text);
     }
 
@@ -122,6 +124,7 @@ public sealed class PrivacyTests : BunitContext
     [InlineData("Bestätigst du deine E-Mail-Adresse nicht, löscht Edvaniq das Konto nach etwa 7 Tagen.")]
     [InlineData("Damit nichts davon versehentlich wieder entsteht, merkt sich Edvaniq noch etwa 30 Tage, dass es das Konto gab, aber ohne Namen, E-Mail-Adresse und Inhalte.")]
     [InlineData("Der KI-Dienst ist OpenRouter in den USA, das Modell führt DeepInfra aus, ebenfalls in den USA. Beide bekommen den Text, aber weder deinen Namen noch deine E-Mail-Adresse oder die Datei. Edvaniq verlangt bei jeder Anfrage, dass sie den Text danach nicht aufbewahren und nicht zum Training nutzen. Eine Ausnahme gibt es: Bei Verdacht auf Missbrauchsdarstellungen von Kindern kann OpenRouter eine Anfrage aufbewahren und melden. Über denselben Dienst prüft Edvaniq Material und Ergebnisse auch auf ungeeignete Inhalte.")]
+    [InlineData("auch auf ungeeignete Inhalte. Lehnt ein Programm dabei dein Material ab, speichert Edvaniq den Grund am Dokument, bis du es löschst. Dort steht auch, wie du eine Prüfung durch einen Menschen bekommst. Bittest du um eine Prüfung, liest der Betreiber dafür dein Material in diesem Dokument.")]
     [InlineData("Zu jeder KI-Anfrage speichert Edvaniq etwa 14 Tage lang, zu welchem Konto sie gehört, wofür sie war und wie umfangreich, aber nicht den Inhalt. Für die täglichen Grenzen speichert Edvaniq in deinem Konto, wie viel du auswerten und erstellen lässt.")]
     [InlineData("Verschlüsselte Sicherungskopien liegen bei Backblaze, einem Anbieter aus den USA, in einem Rechenzentrum in der EU. Backblaze kann sie nicht lesen.")]
     [InlineData("ihre Berichtigung, Löschung, eingeschränkte Verarbeitung oder Herausgabe in einem gängigen Format, und du kannst der Verarbeitung widersprechen (Art. 15 bis 18, 20 und 21 DSGVO).")]

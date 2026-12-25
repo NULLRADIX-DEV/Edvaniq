@@ -9,6 +9,9 @@ public interface ICards
     // Only topics with cards, also ones Knowledge no longer has
     Task<CallOutcome<IReadOnlyList<TopicCardCount>>> CountAsync(CancellationToken cancellationToken = default);
 
+    // #1220: only cards the user wrote, suspended ones included
+    Task<CallOutcome<IReadOnlyList<OwnCardsOfTopic>>> CountOwnAsync(CancellationToken cancellationToken = default);
+
     // Oldest first and without subtopics, cursor is NextCursor of the page before
     Task<CallOutcome<CardPage>> PageAsync(Guid topicId, string? origin = null, string? cursor = null, CancellationToken cancellationToken = default);
 
@@ -27,16 +30,45 @@ public interface ICards
     // Every card without a topic, also those that didn't come along
     Task<CallOutcome<MovedCards>> AssignAllAsync(Guid topicId, CancellationToken cancellationToken = default);
 
-    // Only for a card the user wrote, Rejected comes with the reason in Value.Refusal
+    // Rejected comes with the reason in Value.Refusal
     Task<CallOutcome<MovedCards>> MoveAsync(CardInfo card, Guid topicId, CancellationToken cancellationToken = default);
+
+    // A lost answer may stand for a saved card. Rejected names a topic or fields.
+    Task<CallOutcome<CreatedCards>> CreateAsync(NewCard card, CancellationToken cancellationToken = default);
+
+    // Rejected names the fields of CardFields
+    Task<CallOutcome<CardInfo>> EditAsync(Guid cardId, EditedCard card, CancellationToken cancellationToken = default);
+
+    Task<CallOutcome<CardInfo>> SuspendAsync(Guid cardId, bool suspended, CancellationToken cancellationToken = default);
+
+    // Its other direction stays
+    Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default);
+}
+
+// Another front or back starts the history anew. Null leaves the explanation, empty removes it.
+public sealed record EditedCard(string Front, string Back, string? Explanation = null);
+
+public sealed record NewCard(Guid TopicId, string Front, string Back, bool BothDirections = false);
+
+// Two for both directions
+public sealed record CreatedCards(int Count = 0, TopicRefusal Refusal = TopicRefusal.None);
+
+public static class CardFields
+{
+    public const string Topic = "topicId";
+    public const string Front = "front";
+    public const string Back = "back";
+    public const string Explanation = "explanation";
+
+    public static IReadOnlyCollection<string> All { get; } = [Topic, Front, Back, Explanation];
 }
 
 public sealed record CardsWithoutTopic(int Count, IReadOnlyList<CardInfo> Cards);
 
-public sealed record MovedCards(int Count = 0, MoveRefusal Refusal = MoveRefusal.None);
+public sealed record MovedCards(int Count = 0, TopicRefusal Refusal = TopicRefusal.None);
 
 // Unavailable comes with Failed and was answered before anything was saved
-public enum MoveRefusal
+public enum TopicRefusal
 {
     None,
     TopicGone,
@@ -60,6 +92,8 @@ public sealed record CardReview(Guid CardId, int Number, CardRating Rating, int 
 
 // Rating is the stored one, another tab may have been faster
 public sealed record ReviewedCard(CardRating Rating, int NextReviewNumber);
+
+public sealed record OwnCardsOfTopic(Guid TopicId, int OwnCards);
 
 public sealed record TopicCardCount(Guid TopicId, int Cards, int Suspended, int Mistakes);
 
@@ -100,13 +134,16 @@ public static class CardOrigins
 // Plain is what the user wrote, anything else is Markdown for SafeMarkdown
 public sealed record CardText(string? Plain, IReadOnlyList<MarkdownText> Parts)
 {
-    public static CardText Own(string text) => new(text, []);
+    // As Flashcards has it, only for editing
+    public required string Raw { get; init; }
 
-    public static CardText Markdown(string text) => new(null, [text]);
+    public static CardText Own(string text) => new(text, []) { Raw = text };
+
+    public static CardText Markdown(string text) => new(null, [text]) { Raw = text };
 
     // One right answer per line, Markdown would run them together
     public static CardText Answers(string text) =>
-        new(null, [.. text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(line => (MarkdownText)line)]);
+        new(null, [.. text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(line => (MarkdownText)line)]) { Raw = text };
 }
 
 public sealed record SavedCard(bool AlreadySaved = false, CardRefusal Refusal = CardRefusal.None);

@@ -24,10 +24,6 @@ var knowledgeDb = mysql.AddServiceDatabase("knowledge");
 var assessmentDb = mysql.AddServiceDatabase("assessment");
 var flashcardsDb = mysql.AddServiceDatabase("flashcards");
 var learningEngineDb = mysql.AddServiceDatabase("learningengine");
-var tutorDb = mysql.AddServiceDatabase("tutor");
-var gamificationDb = mysql.AddServiceDatabase("gamification");
-var analyticsDb = mysql.AddServiceDatabase("analytics");
-var notificationsDb = mysql.AddServiceDatabase("notifications");
 
 // Migrations (one step per service from the template, its API waits until it has finished)
 var identityMigrate = builder.AddMigration<Projects.Edvaniq_Services_Identity_Api>("identity-migrate", identityDb);
@@ -99,10 +95,6 @@ identityApi
     .WithReference(assessmentApi)
     .WithReference(flashcardsApi)
     .WithReference(learningEngineApi);
-var tutorApi = AddService<Projects.Edvaniq_Services_Tutor_Api>("tutor-api", tutorDb);
-var gamificationApi = AddService<Projects.Edvaniq_Services_Gamification_Api>("gamification-api", gamificationDb);
-var analyticsApi = AddService<Projects.Edvaniq_Services_Analytics_Api>("analytics-api", analyticsDb);
-var notificationsApi = AddService<Projects.Edvaniq_Services_Notifications_Api>("notifications-api", notificationsDb);
 
 // Workers (share the database of their service)
 AddService<Projects.Edvaniq_Services_Content_Worker>("content-worker", contentDb)
@@ -113,7 +105,6 @@ AddService<Projects.Edvaniq_Services_Content_Worker>("content-worker", contentDb
     .WithReference(planningApi)
     .WithEnvironment("InternalToken__ClientSecret", contentClientSecret)
     .WithEnvironment("FileStorage__Directory", contentFiles);
-AddService<Projects.Edvaniq_Services_Notifications_Worker>("notifications-worker", notificationsDb);
 
 // Gateway
 var gateway = builder.AddProject<Projects.Edvaniq_Gateway>("gateway")
@@ -125,11 +116,7 @@ var gateway = builder.AddProject<Projects.Edvaniq_Gateway>("gateway")
     .WithReference(knowledgeApi)
     .WithReference(assessmentApi)
     .WithReference(flashcardsApi)
-    .WithReference(learningEngineApi)
-    .WithReference(tutorApi)
-    .WithReference(gamificationApi)
-    .WithReference(analyticsApi)
-    .WithReference(notificationsApi);
+    .WithReference(learningEngineApi);
 
 // Frontend, over HTTPS like on the server, the Secure cookies need it
 var web = builder.AddProject<Projects.Edvaniq_Web>("web", launchProfileName: "https")

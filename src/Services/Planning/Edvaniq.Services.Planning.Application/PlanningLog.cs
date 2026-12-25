@@ -72,6 +72,14 @@ public static partial class PlanningLog
     public static partial void ReviewComposed(
         ILogger logger, Guid sessionId, int cards, int questions, int topics, int minutes, Domain.ReviewSources missing);
 
+    [LoggerMessage(EventId = 53900, EventName = "LearningGoalDeleted", Level = LogLevel.Information,
+        Message = "Learning goal {LearningGoalId} deleted with {TopicCount} topics")]
+    public static partial void LearningGoalDeleted(ILogger logger, Guid learningGoalId, int topicCount);
+
+    [LoggerMessage(EventId = 53901, EventName = "SessionAbortedGoalDeleted", Level = LogLevel.Information,
+        Message = "Session {SessionId} broken off, its learning goal {LearningGoalId} was deleted")]
+    public static partial void SessionAbortedGoalDeleted(ILogger logger, Guid sessionId, Guid learningGoalId);
+
     // Event ids of the queries to other services, each logs where it fails.
     public static class Queries
     {

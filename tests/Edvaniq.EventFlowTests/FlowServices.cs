@@ -58,7 +58,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
             {
                 services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
                 services.AddHttpClient<KnowledgeInfra.PlanningDeletedGoals>()
-                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                    .ConfigurePrimaryHttpMessageHandler(() => new LateHandler(() => Planning.Server.CreateHandler()));
             },
             new()
             {
@@ -200,6 +200,16 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public T QueryLearningEngine<T>(Func<LearningEngineInfra.LearningEngineDbContext, T> query) => Query(LearningEngine.Services, query);
 
     public T QueryFlashcards<T>(Func<FlashcardsInfra.FlashcardsDbContext, T> query) => Query(Flashcards.Services, query);
+
+    // The factory keeps a failed handler for good, and Knowledge asks before Planning is up
+    private sealed class LateHandler(Func<HttpMessageHandler> create) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            InnerHandler ??= create();
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
 
     // What the operator's reports command does, per service
     public Task<T> QuestionReportsAsync<T>(Func<Edvaniq.Services.Assessment.Application.IReports, Task<T>> run) => ReportsAsync(Assessment.Services, run);

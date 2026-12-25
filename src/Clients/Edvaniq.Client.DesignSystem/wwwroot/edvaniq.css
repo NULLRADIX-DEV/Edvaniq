@@ -1,32 +1,99 @@
-/* Design tokens and base styles shared by the web and the app. The colors take their cue from a school exercise book:
-   ink blue for links and focus, a yellow highlighter for what is selected, a teacher's red pen for problems.
-   Every pair of text and background is checked against WCAG AA in Edvaniq.Client.UnitTests (ContrastTests). */
+@font-face {
+    font-family: "Newsreader";
+    src: url("fonts/newsreader-latin.woff2") format("woff2");
+    font-weight: 300 500;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
+@font-face {
+    font-family: "Newsreader";
+    src: url("fonts/newsreader-latin-ext.woff2") format("woff2");
+    font-weight: 300 500;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Hanken Grotesk";
+    src: url("fonts/hanken-grotesk-latin.woff2") format("woff2");
+    font-weight: 400 600;
+    font-display: swap;
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Hanken Grotesk";
+    src: url("fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+    font-weight: 400 600;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Shared by web and app, ContrastTests checks both color sets against WCAG AA. */
 :root {
+    color-scheme: dark;
+
+    --color-paper: #1c1b19;
+    --color-surface: #262522;
+    --color-line: #3f3c36;
+    --color-ink: #f3f0e8;
+    --color-ink-muted: #aca79b;
+    --color-accent: #f3f0e8;
+    --color-accent-hover: #ffffff;
+    --color-on-accent: #1c1b19;
+    --color-highlight: #c79e54;
+    --color-on-highlight: #1c1b19;
+    --color-alert: #f2a08c;
+    --color-alert-surface: #4a2c23;
+    --color-on-alert-surface: #f8e6df;
+    --color-right: #a3c49b;
+    --color-right-surface: #3d4b3b;
+    --color-on-right-surface: #f3f0e8;
+    --color-code-keyword: #cdb0dc;
+    --color-code-text: #a3c49b;
+    --color-code-comment: #aca79b;
+    --color-code-number: #e3b878;
+    --color-field-clay: #c97054;
+    --color-field-sage: #7a9976;
+    --color-field-ocher: #c79e54;
+    --color-field-lilac: #9c82ad;
+}
+
+:root[data-theme="light"] {
     color-scheme: light;
 
-    --color-paper: #fbfcfe;
-    --color-surface: #ffffff;
-    --color-line: #d9dfea;
-    --color-ink: #1a2233;
-    --color-ink-muted: #4b5568;
-    --color-accent: #1f3fa6;
-    --color-accent-hover: #182f7d;
-    --color-on-accent: #ffffff;
-    --color-highlight: #ffe45c;
-    --color-on-highlight: #1a2233;
-    --color-alert: #a61b12;
-    --color-alert-surface: #fdeeec;
-    --color-on-alert-surface: #6e140d;
-    --color-right: #1d6b35;
-    --color-right-surface: #eaf6ee;
-    --color-on-right-surface: #134a24;
-    --color-code-keyword: #7a1f8a;
-    --color-code-text: #1d6b35;
-    --color-code-comment: #4b5568;
-    --color-code-number: #8a3b00;
+    --color-paper: #f7f5ee;
+    --color-surface: #fffefa;
+    --color-line: #dbd6c9;
+    --color-ink: #1c1b19;
+    --color-ink-muted: #5f5b51;
+    --color-accent: #1c1b19;
+    --color-accent-hover: #3d3a34;
+    --color-on-accent: #f7f5ee;
+    --color-highlight: #c79e54;
+    --color-on-highlight: #1c1b19;
+    --color-alert: #9d3a22;
+    --color-alert-surface: #f8e6df;
+    --color-on-alert-surface: #5b2214;
+    --color-right: #3c6a38;
+    --color-right-surface: #e3ecdf;
+    --color-on-right-surface: #22401f;
+    --color-code-keyword: #6d3f86;
+    --color-code-text: #3c6a38;
+    --color-code-comment: #5f5b51;
+    --color-code-number: #80490c;
+    --color-field-clay: #c97054;
+    --color-field-sage: #7a9976;
+    --color-field-ocher: #c79e54;
+    --color-field-lilac: #9c82ad;
+}
 
-    --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+:root {
+    --font-body: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-spring: cubic-bezier(0.2, 1.6, 0.4, 1);
 
     --space-1: 0.25rem;
     --space-2: 0.5rem;
@@ -35,9 +102,10 @@
     --space-6: 1.5rem;
     --space-8: 2rem;
 
-    --radius: 0.375rem;
-    --focus-ring: 3px solid var(--color-accent);
-    --shell-nav-width: 15rem;
+    --radius: 0.875rem;
+    --focus-ring: 2px solid var(--color-accent);
+    /* large text must not eat a phone's width */
+    --page-gap: min(1.5rem, 6.4vw);
     --content-width: 42rem;
 }
 
@@ -49,6 +117,7 @@
 
 html {
     -webkit-text-size-adjust: 100%;
+    background: var(--color-paper);
 }
 
 body {
@@ -56,8 +125,9 @@ body {
     background: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-body);
-    font-size: 1rem;
-    line-height: 1.6;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
     /* long words break before they push the page wide */
     overflow-wrap: break-word;
 }
@@ -69,10 +139,44 @@ h3 {
     margin: 0 0 var(--space-4);
 }
 
+h1,
+h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    /* the font ends at 500, no smeared bold above that */
+    font-synthesis-weight: none;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+}
+
 h1 {
-    font-size: 1.75rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-size: clamp(2.5rem, 1.5rem + 3.4vw, 4.25rem);
+    line-height: 1.08;
+    letter-spacing: -0.022em;
+}
+
+h2 {
+    font-size: 1.5625rem;
+}
+
+* + h2,
+section + section {
+    margin-top: 2.5rem;
+}
+
+h1 + h2 {
+    margin-top: 0;
+}
+
+h3 {
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+strong,
+b,
+th {
+    font-weight: 600;
 }
 
 h1:focus {
@@ -85,7 +189,9 @@ p {
 
 a {
     color: var(--color-accent);
-    text-underline-offset: 0.2em;
+    text-decoration-color: var(--color-ink-muted);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
 }
 
 a:hover {
@@ -94,7 +200,7 @@ a:hover {
 
 :focus-visible {
     outline: var(--focus-ring);
-    outline-offset: 2px;
+    outline-offset: 3px;
 }
 
 button {
@@ -103,41 +209,66 @@ button {
     border-radius: var(--radius);
 }
 
+.button,
+.button-secondary {
+    max-width: 100%;
+    min-height: 3.5rem;
+    overflow-wrap: anywhere;
+    border-radius: var(--radius);
+    font-weight: 600;
+    transition: transform 0.35s var(--ease-spring), background-color 0.25s, border-color 0.25s;
+}
+
 .button {
     border: 0;
-    padding: var(--space-2) var(--space-4);
+    padding: var(--space-2) min(1.875rem, 8vw);
     background: var(--color-accent);
     color: var(--color-on-accent);
-    font-weight: 600;
 }
 
 .button:hover {
     background: var(--color-accent-hover);
 }
 
-/* The step next to the main one: same size, less weight. */
+.button:active,
+.button-secondary:active {
+    transform: scale(0.965);
+}
+
+/* The step next to the main one, less weight. */
 .button-secondary {
     min-height: 2.75rem;
-    padding: var(--space-2) var(--space-4);
+    padding: var(--space-2) min(1.5rem, 6vw);
     background: var(--color-surface);
     color: var(--color-ink);
-    border: 2px solid var(--color-ink-muted);
-    font-weight: 600;
+    border: 1px solid var(--color-ink-muted);
 }
 
 .button-secondary:hover {
+    background: var(--color-surface);
     border-color: var(--color-ink);
 }
 
+.button.button-secondary {
+    min-height: 3.5rem;
+}
+
+.button:disabled,
+.button-secondary:disabled {
+    background: var(--color-surface);
+    color: var(--color-ink-muted);
+    cursor: not-allowed;
+}
+
 /* A link that looks like the button: where nothing may depend on the runtime having loaded, a link still works. */
-a.button {
+a.button,
+a.button-secondary {
     display: inline-flex;
     align-items: center;
-    min-height: 2.75rem;
     text-decoration: none;
 }
 
-a.button:hover {
+a.button:not(.button-secondary):hover {
     color: var(--color-on-accent);
 }
 
@@ -147,8 +278,7 @@ a.button:hover {
 }
 
 .learn-now-button {
-    min-height: 3rem;
-    padding: var(--space-3) var(--space-6);
+    padding: var(--space-3) min(2.75rem, 10vw);
     font-size: 1.125rem;
 }
 
@@ -249,7 +379,9 @@ a.button:hover {
     background: none;
     color: var(--color-accent);
     font: inherit;
+    font-family: var(--font-body);
     font-weight: 600;
+    letter-spacing: normal;
     text-align: left;
     overflow-wrap: anywhere;
     cursor: pointer;
@@ -272,9 +404,145 @@ a.button:hover {
     transform: rotate(45deg);
 }
 
-@media (min-width: 48rem) {
-    h1 {
-        font-size: 2.25rem;
+/* Still a real select, a browser without base-select opens its own list. */
+@supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+        appearance: base-select;
+    }
+
+    select {
+        overflow-wrap: anywhere;
+        cursor: pointer;
+        transition: border-color 0.25s, background-color 0.25s;
+    }
+
+    select:disabled {
+        cursor: not-allowed;
+    }
+
+    select::picker-icon {
+        content: "";
+        flex: none;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin: -0.25rem 0.25rem 0 0;
+        border: solid var(--color-ink-muted);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+        transition: transform 0.4s var(--ease-spring);
+    }
+
+    select:open::picker-icon {
+        transform: translateY(0.25rem) rotate(225deg);
+    }
+
+    select::picker(select) {
+        /* down where it fits, not where most room is */
+        position-try-order: normal;
+        width: anchor-size(width);
+        max-height: 18.5rem;
+        margin: var(--space-2) 0;
+        padding: 0.375rem;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius);
+        background: var(--color-surface);
+        color: var(--color-ink);
+        box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.35);
+        opacity: 0;
+        transform: translateY(-0.625rem) scale(0.98);
+        transform-origin: top;
+        transition: opacity 0.2s, transform 0.4s var(--ease-out), overlay 0.4s allow-discrete, display 0.4s allow-discrete;
+    }
+
+    select:open::picker(select) {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        select:open::picker(select) {
+            opacity: 0;
+            transform: translateY(-0.625rem) scale(0.98);
+        }
+    }
+
+    option {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 2.75rem;
+        padding: var(--space-2) 0.625rem;
+        border-radius: 0.625rem;
+        font-weight: 400;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        transition: background-color 0.2s;
+    }
+
+    option:hover,
+    option:focus-visible {
+        background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+    }
+
+    option:focus-visible {
+        outline-offset: -2px;
+    }
+
+    option:checked {
+        font-weight: 600;
+    }
+
+    option::checkmark {
+        content: "";
+        order: 1;
+        flex: none;
+        width: 0.875rem;
+        height: 0.4375rem;
+        margin: -0.25rem 0.125rem 0 auto;
+        border: solid currentColor;
+        border-width: 0 0 2px 2px;
+        transform: rotate(-45deg);
+    }
+}
+
+/* The browser recolors text on its own, but no SVG. */
+@media (forced-colors: active) {
+    :root,
+    :root[data-theme="light"] {
+        --color-paper: Canvas;
+        --color-surface: Canvas;
+        --color-line: CanvasText;
+        --color-ink: CanvasText;
+        --color-ink-muted: CanvasText;
+        --color-accent: CanvasText;
+        --color-accent-hover: CanvasText;
+        --color-on-accent: Canvas;
+        --color-highlight: Canvas;
+        --color-on-highlight: CanvasText;
+        --color-alert: CanvasText;
+        --color-alert-surface: Canvas;
+        --color-on-alert-surface: CanvasText;
+        --color-right: CanvasText;
+        --color-right-surface: Canvas;
+        --color-on-right-surface: CanvasText;
+        --color-code-keyword: CanvasText;
+        --color-code-text: CanvasText;
+        --color-code-comment: CanvasText;
+        --color-code-number: CanvasText;
+        --color-field-clay: Canvas;
+        --color-field-sage: Canvas;
+        --color-field-ocher: Canvas;
+        --color-field-lilac: Canvas;
+    }
+
+    .button,
+    .button-secondary {
+        --color-accent: ButtonFace;
+        --color-accent-hover: ButtonFace;
+        --color-on-accent: ButtonText;
+        border: 2px solid ButtonText;
+        color: ButtonText;
     }
 }
 
@@ -284,5 +552,12 @@ a.button:hover {
     *::after {
         transition: none !important;
         animation: none !important;
+    }
+
+    @supports (appearance: base-select) {
+        select::picker(select),
+        select::picker-icon {
+            transition: none;
+        }
     }
 }

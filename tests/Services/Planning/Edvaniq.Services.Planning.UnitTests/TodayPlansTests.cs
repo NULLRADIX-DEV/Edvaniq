@@ -141,6 +141,8 @@ public class TodayPlansTests
         public void Add(KnownTopic topic) => throw new NotSupportedException();
 
         public void Remove(KnownTopic topic) => throw new NotSupportedException();
+
+        public void Remove(TopicsSnapshot snapshot) => throw new NotSupportedException();
     }
 
     private sealed class NoGoals : ILearningGoals
@@ -157,7 +159,9 @@ public class TodayPlansTests
 
         public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<Guid> DefaultIdAsync(CancellationToken cancellationToken) => Task.FromResult(LearningGoal.DefaultIdFor(Alice));
     }
 
     private sealed class NoDoneBlocks : IDoneBlocks

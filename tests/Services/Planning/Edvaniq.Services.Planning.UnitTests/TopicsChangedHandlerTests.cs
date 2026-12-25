@@ -287,6 +287,35 @@ public class TopicsChangedHandlerTests
         }
     }
 
+    // #539: neither an older nor a newer state brings topics of a deleted goal back
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task DeletedGoal_IsForgotten_WhateverTheStateSays(int seconds)
+    {
+        var store = new FakeKnownTopics();
+        var (left, moved, other, otherGoal) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(store, Changed(First, [left]));
+        await HandleAsync(store, Changed(First, [moved, other], goal: otherGoal));
+
+        await HandleAsync(store, Changed(First.AddSeconds(seconds), [left, moved, Guid.NewGuid()]), deleted: new FakeDeletedGoals(("alice", Goal)));
+
+        Assert.Equal([(moved, otherGoal), (other, otherGoal)], store.Topics.Select(topic => (topic.TopicId, topic.LearningGoalId)));
+        Assert.Equal(otherGoal, Assert.Single(store.Snapshots).LearningGoalId);
+    }
+
+    [Fact]
+    public async Task GoalDeletedByAnotherUser_IsNoReasonToForget()
+    {
+        var store = new FakeKnownTopics();
+        var topic = Guid.NewGuid();
+
+        await HandleAsync(store, Changed(First, [topic]), deleted: new FakeDeletedGoals(("bob", Goal)));
+
+        Assert.Equal(topic, Assert.Single(store.Topics).TopicId);
+    }
+
     private static TopicsChanged Changed(
         DateTime changedAt, Guid[] topicIds, Guid[]? hidden = null, TopicParent[]? parents = null, Guid? goal = null) =>
         new("alice", goal ?? Goal, changedAt, topicIds, hidden ?? [], parents);
@@ -294,8 +323,14 @@ public class TopicsChangedHandlerTests
     private static bool IsFoundation(FakeKnownTopics store, Guid topicId) =>
         store.Topics.Single(topic => topic.TopicId == topicId).IsFoundation;
 
-    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent, FakeCleanup? cleanup = null) =>
-        new TopicsChangedHandler(store, cleanup ?? new FakeCleanup(), cleanup?.Outbox ?? new FakeOutbox(), new FixedTime(Now), NullLogger<TopicsChangedHandler>.Instance)
+    private static Task HandleAsync(FakeKnownTopics store, TopicsChanged integrationEvent, FakeCleanup? cleanup = null, FakeDeletedGoals? deleted = null) =>
+        new TopicsChangedHandler(
+            store,
+            deleted ?? new FakeDeletedGoals(),
+            cleanup ?? new FakeCleanup(),
+            cleanup?.Outbox ?? new FakeOutbox(),
+            new FixedTime(Now),
+            NullLogger<TopicsChangedHandler>.Instance)
             .HandleAsync(integrationEvent, TestContext.Current.CancellationToken);
 
     private static readonly DateTime Now = First.AddHours(1);
@@ -372,5 +407,7 @@ public class TopicsChangedHandlerTests
         public void Add(KnownTopic topic) => Topics.Add(topic);
 
         public void Remove(KnownTopic topic) => Topics.Remove(topic);
+
+        public void Remove(TopicsSnapshot snapshot) => Snapshots.Remove(snapshot);
     }
 }

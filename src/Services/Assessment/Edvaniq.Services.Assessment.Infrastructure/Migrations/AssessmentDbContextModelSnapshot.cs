@@ -124,6 +124,10 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                     b.Property<bool?>("Correct")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("Finished")
+                        .IsConcurrencyToken()
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int?>("Option")
                         .HasColumnType("int");
 
@@ -181,6 +185,9 @@ namespace Edvaniq.Services.Assessment.Infrastructure.Migrations
                         .HasColumnType("char(36)");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("FinishedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Kind")

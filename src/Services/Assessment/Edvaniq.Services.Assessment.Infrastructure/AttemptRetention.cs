@@ -73,7 +73,7 @@ public sealed class AttemptRetention(
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
             var ids = db.BlockQuizzes.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
-                .Where(quiz => quiz.CreatedAt < cutoff)
+                .Where(quiz => quiz.CreatedAt < cutoff && quiz.FinishedAt == null)
                 .OrderBy(quiz => quiz.CreatedAt)
                 .Select(quiz => quiz.Id)
                 .Take(settings.BatchSize)
@@ -90,8 +90,9 @@ public sealed class AttemptRetention(
         {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AssessmentDbContext>();
+            // A finished short test stays without its attempts, there is only one per goal
             var ids = db.Attempts.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
-                .Where(attempt => attempt.QuizId == null && attempt.AskedAt < cutoff)
+                .Where(attempt => (attempt.QuizId == null || attempt.Placement) && attempt.AskedAt < cutoff)
                 .OrderBy(attempt => attempt.AskedAt)
                 .Select(attempt => attempt.Id)
                 .Take(settings.BatchSize)

@@ -43,7 +43,7 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
     {
         var kinds = blockId is { } block
             ? await db.BlockQuizzes.AsNoTracking()
-                .Where(quiz => quiz.BlockId == block)
+                .Where(quiz => quiz.BlockId == block && quiz.Kind != BlockQuizKind.Placement)
                 .ToDictionaryAsync(quiz => quiz.Id, quiz => quiz.Kind, cancellationToken)
             : [];
         var quizIds = kinds.Keys.ToList();
@@ -68,7 +68,7 @@ internal sealed class Attempts(AssessmentDbContext db) : IAttempts
         var questions = db.DeliverableQuestions
             .Where(question => db.KnownTopics.Any(topic => topic.TopicId == question.TopicId && topic.LearningGoalId == learningGoalId));
         var answers = await db.Attempts.AsNoTracking()
-            .Where(attempt => attempt.Answered && attempt.AnsweredAt != null)
+            .Where(attempt => attempt.Answered && attempt.AnsweredAt != null && !attempt.Placement)
             .Join(questions, attempt => attempt.QuestionId, question => question.Id, (attempt, question) => new
             {
                 attempt.Id,

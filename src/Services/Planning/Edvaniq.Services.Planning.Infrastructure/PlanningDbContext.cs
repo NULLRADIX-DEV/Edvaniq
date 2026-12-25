@@ -27,6 +27,10 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     public DbSet<DeletedLearningGoal> DeletedLearningGoals => Set<DeletedLearningGoal>();
 
+    public DbSet<OwnerlessGoalDeletion> OwnerlessGoalDeletions => Set<OwnerlessGoalDeletion>();
+
+    public DbSet<DefaultGoalDeletions> DefaultGoalDeletions => Set<DefaultGoalDeletions>();
+
     public DbSet<DailyBudgetSetting> DailyBudgets => Set<DailyBudgetSetting>();
 
     public DbSet<DoneBlock> DoneBlocks => Set<DoneBlock>();
@@ -56,6 +60,15 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         deletedGoal.HasKey(item => new { item.OwnerId, item.LearningGoalId });
         deletedGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
         deletedGoal.HasIndex(item => item.DeletedAt);
+
+        var ownerlessGoal = modelBuilder.Entity<OwnerlessGoalDeletion>();
+        ownerlessGoal.HasKey(item => item.LearningGoalId);
+        ownerlessGoal.Property(item => item.LearningGoalId).ValueGeneratedNever();
+        ownerlessGoal.HasIndex(item => item.DeletedAt);
+
+        var defaultGoalDeletions = modelBuilder.Entity<DefaultGoalDeletions>();
+        defaultGoalDeletions.HasKey(item => item.OwnerId);
+        defaultGoalDeletions.Property(item => item.Count).IsConcurrencyToken();
 
         // Topics of Knowledge, only ids (TopicsChanged).
         var topic = modelBuilder.Entity<KnownTopic>();
@@ -99,6 +112,8 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         AsJson(review.Property(item => item.CardTopicIds));
         AsJson(review.Property(item => item.QuestionIds));
         AsJson(review.Property(item => item.Refresh));
+        AsJson(review.Property(item => item.EarlierSessionIds));
+        review.Ignore(item => item.SessionIds);
         session.HasOne(item => item.Review).WithOne().HasForeignKey<Review>(item => item.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
 

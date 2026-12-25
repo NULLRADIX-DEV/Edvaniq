@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using Edvaniq.Services.Content.Domain;
+
 namespace Edvaniq.Services.Content.Application;
 
 // What the check of material and AI output decides (#298), without the AI itself. The classifier answers "safe", or
@@ -26,6 +28,40 @@ public static partial class ModerationCheck
     // The code of a hit of the local list, it never comes from the classifier.
     public const string Local = "local";
 
+    // Self-harm shares a rule with violence to store nothing about anyone's health
+    private static readonly IReadOnlyList<(string Name, DocumentFailure Failure, string[] Codes)> Rules =
+    [
+        ("rule:harm", DocumentFailures.RejectedForHarm, ["S1", "S9", "S11"]),
+        ("rule:sex", DocumentFailures.RejectedForSex, ["S3", "S4", "S12"]),
+        ("rule:hate", DocumentFailures.RejectedForHate, ["S10"]),
+        ("rule:insults", DocumentFailures.RejectedForInsults, [Local]),
+    ];
+
+    // Kept next to the rule, without it a human review is out
+    private const string Review = "review";
+
+    private static readonly string[] WithoutReview = ["S3", "S4"];
+
+    public static bool HumanReviewPossible(IReadOnlyList<string> codes) =>
+        IsRule(codes[0]) ? codes.Contains(Review) : !codes.Any(WithoutReview.Contains);
+
+    private static bool IsRule(string code) => Rules.Any(rule => rule.Name == code);
+
+    // The rule the user reads for flagged material, the first one that fits
+    public static DocumentFailure FailureOf(IReadOnlyList<string> codes) => RuleOf(codes).Failure;
+
+    // What is kept of an answer: the rule the user reads anyway, never the category
+    public static string Stored(string answer) =>
+        Read(answer) switch
+        {
+            null => answer,
+            [] => "safe",
+            var codes => $"unsafe\n{RuleOf(codes).Name}{(HumanReviewPossible(codes) ? $",{Review}" : "")}",
+        };
+
+    private static (string Name, DocumentFailure Failure, string[] Codes) RuleOf(IReadOnlyList<string> codes) =>
+        Rules.First(rule => codes.Contains(rule.Name) || rule.Codes.Any(codes.Contains));
+
     // The blocked codes of an answer, empty for "safe" or only categories that don't count here. Null if the answer is
     // neither, so it is asked again and never taken as safe.
     public static IReadOnlyList<string>? Read(string answer)
@@ -47,9 +83,13 @@ public static partial class ModerationCheck
             return null;
         }
 
-        var codes = lines[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(code => code.ToUpperInvariant())
-            .ToList();
+        var parts = lines[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length > 0 && IsRule(parts[0]))
+        {
+            return parts;
+        }
+
+        var codes = parts.Select(code => code.ToUpperInvariant()).ToList();
         return codes.Count == 0 || !codes.All(code => CodePattern().IsMatch(code))
             ? null
             : [.. codes.Where(Blocked.Contains).Distinct()];

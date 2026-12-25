@@ -1,12 +1,11 @@
-/* Phone first: header with a menu button, the navigation opens below it. From 48rem the navigation stands as a column
-   on the left and the button goes away. */
+/* Phone first, from 64rem the navigation stands next to the brand and needs no button. */
 
 .skip-link {
     position: absolute;
     left: var(--space-2);
     top: -10rem;
     z-index: 10;
-    padding: var(--space-2) var(--space-4);
+    padding: var(--space-3) var(--space-4);
     background: var(--color-accent);
     color: var(--color-on-accent);
     font-weight: 600;
@@ -19,6 +18,8 @@
 
 /* In the app on a phone with a notch the page reaches under it (viewport-fit=cover). In a browser the insets are 0. */
 .shell {
+    display: flex;
+    flex-direction: column;
     min-height: 100vh;
     min-height: 100dvh;
     padding-left: env(safe-area-inset-left, 0px);
@@ -30,78 +31,152 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-line);
+    gap: var(--space-2) var(--space-4);
+    min-height: 4.25rem;
+    padding: var(--space-2) var(--page-gap);
 }
 
 .shell-brand {
-    color: var(--color-accent);
-    font-size: 1.375rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 1.4375rem;
+    letter-spacing: -0.01em;
     text-decoration: none;
 }
 
 .shell-menu-button {
+    position: relative;
     min-height: 2.75rem;
-    padding: var(--space-2) var(--space-4);
-    border: 1px solid var(--color-line);
-    background: var(--color-surface);
-    color: var(--color-ink);
-    font-weight: 600;
+    padding: var(--space-2) 1.875rem var(--space-2) var(--space-3);
+    border: 0;
+    background: none;
+    color: var(--color-ink-muted);
+    transition: color 0.3s;
 }
 
+.shell-menu-button:hover,
 .shell-menu-button[aria-expanded="true"] {
-    border-color: var(--color-accent);
+    color: var(--color-ink);
+}
+
+/* Two lines that turn into a cross. */
+.shell-menu-button::before,
+.shell-menu-button::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    right: 0;
+    width: 1.125rem;
+    border-top: 2px solid currentColor;
+    border-radius: 1px;
+    transition: transform 0.45s var(--ease-spring);
+}
+
+.shell-menu-button::before {
+    transform: translateY(-0.1875rem);
+}
+
+.shell-menu-button::after {
+    transform: translateY(0.1875rem);
+}
+
+.shell-menu-button[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+}
+
+.shell-menu-button[aria-expanded="true"]::after {
+    transform: rotate(-45deg);
 }
 
 .shell-nav {
-    display: none;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-line);
+    display: grid;
+    grid-template-rows: 0fr;
+    border-bottom: 1px solid transparent;
+    visibility: hidden;
 }
 
 .shell-nav.open {
-    display: block;
+    grid-template-rows: 1fr;
+    border-bottom-color: var(--color-line);
+    visibility: visible;
+}
+
+.shell-nav.used {
+    transition: grid-template-rows 0.45s var(--ease-out), border-color 0.45s, visibility 0.45s;
 }
 
 .shell-nav ul {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     list-style: none;
     margin: 0;
-    padding: var(--space-2) var(--space-4) var(--space-4);
+    padding: 0 var(--page-gap);
 }
 
-.shell-nav ::deep a {
+.shell-nav li:last-child {
+    padding-bottom: var(--space-4);
+}
+
+.shell-nav.used.open ::deep li {
+    animation: menu-entry 0.55s var(--ease-out) backwards;
+}
+
+.shell-nav ::deep li:nth-child(2) { animation-delay: 0.04s; }
+.shell-nav ::deep li:nth-child(3) { animation-delay: 0.08s; }
+.shell-nav ::deep li:nth-child(4) { animation-delay: 0.12s; }
+.shell-nav ::deep li:nth-child(5) { animation-delay: 0.16s; }
+.shell-nav ::deep li:nth-child(6) { animation-delay: 0.2s; }
+.shell-nav ::deep li:nth-child(7) { animation-delay: 0.24s; }
+.shell-nav ::deep li:nth-child(8) { animation-delay: 0.28s; }
+.shell-nav ::deep li:nth-child(9) { animation-delay: 0.32s; }
+
+@keyframes menu-entry {
+    from {
+        opacity: 0;
+        transform: translateY(-0.75rem);
+    }
+}
+
+.shell-nav ::deep a,
+.shell-nav ::deep .shell-nav-action {
     display: block;
-    padding: var(--space-3) var(--space-2);
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-2) 0;
+    border: 0;
+    background: none;
+    color: var(--color-ink-muted);
+    text-align: left;
+    text-decoration: none;
+    border-radius: 0.25rem;
+    transition: color 0.3s;
+}
+
+.shell-nav ::deep a:hover,
+.shell-nav ::deep .shell-nav-action:hover {
+    color: var(--color-ink);
+}
+
+/* Weight too, the color alone is too small a difference. */
+.shell-nav ::deep a.active {
     color: var(--color-ink);
     font-weight: 600;
-    text-decoration: none;
-    border-radius: var(--radius);
 }
 
-.shell-nav ::deep a:hover {
-    color: var(--color-accent);
-}
-
-/* The current page is marked like a word run over with a highlighter: a band behind the text only, sitting a little
-   low, with uneven ends. The link around it stays as wide as the column, so it is easy to hit. */
-.shell-nav ::deep a.active {
-    color: var(--color-on-highlight);
-}
-
-.shell-nav ::deep a.active span {
-    background: linear-gradient(transparent 28%, var(--color-highlight) 28%, var(--color-highlight) 90%, transparent 90%);
-    margin: 0 -0.35em;
-    padding: 0 0.35em;
-    border-radius: 0.2em 0.6em 0.3em 0.7em;
+/* Long names wrap, even without a space. */
+.shell-nav ::deep .shell-nav-name {
+    padding: var(--space-3) 0 0;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
 }
 
 .shell-main {
-    padding: var(--space-6) var(--space-4) var(--space-8);
-    max-width: calc(var(--content-width) + 2 * var(--space-4));
+    flex: 1;
+    width: 100%;
+    max-width: calc(var(--content-width) + 2 * var(--page-gap));
+    padding: var(--space-6) var(--page-gap) 3rem;
 }
 
 .shell-main:focus {
@@ -109,8 +184,7 @@
 }
 
 .shell-footer {
-    padding: var(--space-4);
-    border-top: 1px solid var(--color-line);
+    padding: var(--space-4) var(--page-gap);
 }
 
 .shell-footer ul {
@@ -132,22 +206,19 @@
 }
 
 .shell-footer ::deep a:hover {
-    color: var(--color-accent);
+    color: var(--color-ink);
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 64rem) {
     .shell {
         display: grid;
-        grid-template-columns: var(--shell-nav-width) minmax(0, 1fr);
+        grid-template-columns: auto minmax(0, 1fr);
         grid-template-rows: auto 1fr auto;
     }
 
     .shell-header {
-        grid-column: 1;
-        grid-row: 1;
-        border-bottom: 0;
-        border-right: 1px solid var(--color-line);
-        padding: var(--space-6) var(--space-6) var(--space-4);
+        min-height: 5.5rem;
+        padding-left: 4rem;
     }
 
     .shell-menu-button {
@@ -156,50 +227,83 @@
 
     .shell-nav,
     .shell-nav.open {
-        display: block;
-        grid-column: 1;
-        grid-row: 2 / span 2;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
         border-bottom: 0;
-        border-right: 1px solid var(--color-line);
+        padding-right: 4rem;
+        visibility: visible;
     }
 
     .shell-nav ul {
-        padding: 0 var(--space-4);
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0 1.625rem;
+        overflow: visible;
+        padding: 0;
+    }
+
+    .shell-nav li:last-child {
+        padding-bottom: 0;
+    }
+
+    .shell-nav.used.open ::deep li {
+        animation: none;
+    }
+
+    /* One line that glides to the open page. */
+    @supports (anchor-name: --page) {
+        .shell-nav ::deep a.active {
+            anchor-name: --open-page;
+        }
+
+        .shell-nav ul::after {
+            content: "";
+            position: absolute;
+            position-anchor: --open-page;
+            top: calc(anchor(bottom, 0px) - 0.375rem);
+            left: anchor(left, 0px);
+            width: anchor-size(width, 0px);
+            border-top: 2px solid var(--color-ink);
+            border-radius: 1px;
+            transition: left 0.55s var(--ease-out), width 0.55s var(--ease-out), top 0.55s var(--ease-out);
+        }
+
+        .shell-nav:not(:has(a.active)) ul::after {
+            display: none;
+        }
+    }
+
+    .shell-nav ::deep a,
+    .shell-nav ::deep .shell-nav-action {
+        display: flex;
+        align-items: center;
+        width: auto;
+        font-size: 1rem;
+    }
+
+    .shell-nav ::deep .shell-nav-name {
+        max-width: 12rem;
+        padding: 0;
     }
 
     .shell-main {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        padding: var(--space-8) var(--space-8) var(--space-8);
-        max-width: calc(var(--content-width) + 2 * var(--space-8));
+        grid-row: 2;
+        grid-column: 1 / -1;
+        max-width: calc(var(--content-width) + 8rem);
+        padding: 3.5rem 4rem 4rem;
+    }
+
+    .shell:has(.thread-shown) .shell-main {
+        width: 47%;
+        padding-right: 0;
     }
 
     .shell-footer {
-        grid-column: 2;
-        grid-row: 3;
-        padding: var(--space-4) var(--space-8);
+        grid-column: 1 / -1;
+        padding: var(--space-6) 4rem;
     }
-}
-
-/* Signing out is no page to go to, so it is a button, but it sits in the list like the links. */
-.shell-nav ::deep .shell-nav-action {
-    display: block;
-    width: 100%;
-    padding: var(--space-3) var(--space-2);
-    border: 0;
-    background: none;
-    color: var(--color-ink);
-    font-weight: 600;
-    text-align: left;
-}
-
-/* Long names wrap, even without a space. */
-.shell-nav ::deep .shell-nav-name {
-    padding: var(--space-3) var(--space-2) 0;
-    color: var(--color-ink-muted);
-    overflow-wrap: anywhere;
-}
-
-.shell-nav ::deep .shell-nav-action:hover {
-    color: var(--color-accent);
 }

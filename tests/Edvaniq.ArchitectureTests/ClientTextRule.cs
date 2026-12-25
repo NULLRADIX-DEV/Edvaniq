@@ -11,6 +11,7 @@ internal static class ClientTextRule
     [
         // names, titles and terms show exactly as they are written
         "CardText.Plain",
+        "CardText.Raw",
         "DocumentInfo.Title",
         "EditedTopic.Name",
         "KeyTermInfo.Definition",
@@ -66,6 +67,11 @@ internal static class ClientTextRule
         "SummarySource.Origin",
 
         // typed by the user and only sent
+        "EditedCard.Back",
+        "EditedCard.Explanation",
+        "EditedCard.Front",
+        "NewCard.Back",
+        "NewCard.Front",
         "EditedLearningGoal.ExamDate",
         "EditedLearningGoal.ExamType",
         "EditedLearningGoal.Goal",
