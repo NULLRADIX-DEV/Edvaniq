@@ -54,6 +54,10 @@
     --color-code-text: #a3c49b;
     --color-code-comment: #aca79b;
     --color-code-number: #e3b878;
+    --color-field-clay: #c97054;
+    --color-field-sage: #7a9976;
+    --color-field-ocher: #c79e54;
+    --color-field-lilac: #9c82ad;
 }
 
 :root[data-theme="light"] {
@@ -79,6 +83,10 @@
     --color-code-text: #3c6a38;
     --color-code-comment: #5f5b51;
     --color-code-number: #80490c;
+    --color-field-clay: #c97054;
+    --color-field-sage: #7a9976;
+    --color-field-ocher: #c79e54;
+    --color-field-lilac: #9c82ad;
 }
 
 :root {
@@ -420,6 +428,10 @@ a.button:not(.button-secondary):hover {
         --color-code-text: CanvasText;
         --color-code-comment: CanvasText;
         --color-code-number: CanvasText;
+        --color-field-clay: Canvas;
+        --color-field-sage: Canvas;
+        --color-field-ocher: Canvas;
+        --color-field-lilac: Canvas;
     }
 
     .button,
