@@ -14,7 +14,3 @@
     align-items: center;
     gap: var(--space-2);
 }
-
-.outline-failed-ways .button {
-    min-height: 2.75rem;
-}
