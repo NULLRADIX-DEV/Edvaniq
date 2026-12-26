@@ -171,7 +171,7 @@ public sealed partial class AccountSweep(
         var account = db.Accounts.FromSql($"SELECT * FROM Accounts WHERE Id = {accountId} FOR UPDATE").AsEnumerable().SingleOrDefault();
         if (account is null
             || !AccountRetention.DeletionDue(account, time.GetUtcNow().UtcDateTime)
-            || !await scope.ServiceProvider.GetRequiredService<AccountDeletion>().DeleteAsync(accountId, cancellationToken))
+            || !await scope.ServiceProvider.GetRequiredService<AccountDeletion>().DeleteAsync(accountId, DeletionTrigger.Retention, cancellationToken))
         {
             return false;
         }

@@ -42,27 +42,27 @@ public sealed class AccountDeletion(
                 return new AccountDeletionResult(AccountDeletionOutcome.CurrentInvalid, PasswordChange.CurrentInvalidTitle);
         }
 
-        await RemoveAsync(account, cancellationToken);
+        await RemoveAsync(account, DeletionTrigger.User, cancellationToken);
         return new AccountDeletionResult(AccountDeletionOutcome.Deleted);
     }
 
-    // False if there is no such account, then nothing goes out.
+    // The operator's command. False if there is no such account, then nothing goes out.
     public async Task<bool> DeleteAsync(string login, CancellationToken cancellationToken)
     {
         var account = await accounts.FindByLoginAsync(login, cancellationToken);
-        return account is not null && await RemoveAsync(account, cancellationToken);
+        return account is not null && await RemoveAsync(account, DeletionTrigger.Operator, cancellationToken);
     }
 
     // By id for the list of deletions after a restore, a team account goes too.
-    public async Task<bool> DeleteAsync(Guid accountId, CancellationToken cancellationToken) =>
-        await accounts.FindByIdAsync(accountId, cancellationToken) is { } account && await RemoveAsync(account, cancellationToken);
+    public async Task<bool> DeleteAsync(Guid accountId, DeletionTrigger trigger, CancellationToken cancellationToken) =>
+        await accounts.FindByIdAsync(accountId, cancellationToken) is { } account && await RemoveAsync(account, trigger, cancellationToken);
 
     // False if another deletion came first, that one sent the event.
-    private Task<bool> RemoveAsync(Account account, CancellationToken cancellationToken)
+    private Task<bool> RemoveAsync(Account account, DeletionTrigger trigger, CancellationToken cancellationToken)
     {
         accounts.Remove(account);
         outbox.Add(new UserDeleted(account.Id.ToString("D")));
-        operations.Start(account.Id);
+        operations.Start(account.Id, trigger);
         return accounts.SaveUnlessGoneAsync(cancellationToken);
     }
 }

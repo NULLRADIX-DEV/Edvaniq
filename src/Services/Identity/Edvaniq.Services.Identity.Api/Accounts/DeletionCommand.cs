@@ -49,7 +49,14 @@ internal static partial class DeletionCommand
     private static async Task WriteAsync(DeletionOperation operation, TextWriter output)
     {
         var state = operation.CompletedAt is { } completed ? $"done {Text(completed)}" : "open";
-        await output.WriteLineAsync($"{operation.Id:D} {state}, deleted {Text(operation.RequestedAt)}, repeats {operation.Repeats}");
+        var trigger = operation.Trigger switch
+        {
+            DeletionTrigger.User => ", by user",
+            DeletionTrigger.Operator => ", by operator",
+            DeletionTrigger.Retention => ", by retention",
+            _ => "",
+        };
+        await output.WriteLineAsync($"{operation.Id:D} {state}, deleted {Text(operation.RequestedAt)}, repeats {operation.Repeats}{trigger}");
         foreach (var confirmation in operation.Confirmations.OrderBy(confirmation => confirmation.Service, StringComparer.Ordinal))
         {
             await output.WriteLineAsync(
