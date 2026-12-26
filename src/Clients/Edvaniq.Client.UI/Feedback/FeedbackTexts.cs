@@ -1515,6 +1515,8 @@ public static class FeedbackTexts
 
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
 
+        public const string CardsUnavailable = "Deine fälligen Karten sind gerade nicht abrufbar. Lernen kannst du trotzdem.";
+
         // Followed by the names of the topics.
         public const string Shortened = "Die Zeit reicht gerade nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
 

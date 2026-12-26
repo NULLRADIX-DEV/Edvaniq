@@ -62,6 +62,13 @@
     font-size: 0.9375rem;
 }
 
+.plan-cards {
+    grid-row: 3;
+    grid-column: 2 / -1;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+}
+
 .plan-minutes {
     grid-row: 1 / span 2;
     grid-column: 4;
@@ -130,6 +137,10 @@
         grid-row: 4;
         grid-column: 2 / -1;
         justify-self: start;
+    }
+
+    .plan-block .plan-cards {
+        grid-row: 5;
     }
 }
 
