@@ -924,7 +924,7 @@ else if (FixedGoal is null && goals is [var only])
         try
         {
             var count = Services.GetService<ICards>() is { } cards
-                ? await OwnCardCount.OfAsync(Material.RemovedTopicsAsync(documentId, cancellationToken), cards.CountOwnAsync(cancellationToken))
+                ? await OwnCardCount.OfAsync(Material.RemovedTopicsAsync(documentId, cancellationToken), cards.CountOwnAsync(cancellationToken)) ?? 0
                 : 0;
             if (!cancellationToken.IsCancellationRequested)
             {
