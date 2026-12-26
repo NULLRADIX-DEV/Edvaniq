@@ -5,10 +5,11 @@
 
 <h1>@FeedbackTexts.Outline.Heading</h1>
 
+<ThreadScene Shape="new ThreadShape(ThreadKind.Reading)" />
+
 @* Only the browser talks to Planning and Content, see GoalWizard. *@
 @if (RendererInfo.IsInteractive)
 {
-    <ThreadScene Shape="new ThreadShape(ThreadKind.Reading)" />
     <GoalOutlineView @key="Id" Id="Id" />
 }
 else

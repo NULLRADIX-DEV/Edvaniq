@@ -5,10 +5,11 @@
 
 <h1>@FeedbackTexts.GoalList.Heading</h1>
 
+<ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
+
 @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
     <GoalListView MaterialLater="@(Material == MaterialLaterValue)" />
 }
 else

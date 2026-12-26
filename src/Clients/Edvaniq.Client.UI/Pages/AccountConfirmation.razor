@@ -4,6 +4,8 @@
 
 <h1>@FeedbackTexts.Confirmation.Heading</h1>
 
+<ThreadScene Shape="@(new ThreadShape(ThreadKind.Path) { Small = true, Steps = [ThreadStep.Done, ThreadStep.Next, ThreadStep.Open] })" />
+
 @* The token sits in the fragment, only the browser sees it. *@
 @if (RendererInfo.IsInteractive)
 {

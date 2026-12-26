@@ -9,6 +9,8 @@
 
 <p class="cards-learn"><a class="button learn-now-button" href="@LearnCards.Path">@FeedbackTexts.LearnCards.Heading</a></p>
 
+<ThreadScene Shape="new ThreadShape(ThreadKind.Card)" />
+
 @* Only the browser talks to Flashcards, nobody to ask while prerendering *@
 @if (RendererInfo.IsInteractive)
 {

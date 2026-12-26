@@ -43,6 +43,45 @@ public sealed class ThreadPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ with the thread at {width} px");
     }
 
+    // Every place the heading had from the first paint on
+    private const string Watch = """
+        window.tops = [];
+        const look = () => {
+            const heading = document.querySelector("main h1");
+            const top = heading && scrollY === 0 ? Math.round(heading.getBoundingClientRect().top) : null;
+            if (top !== null && window.tops.at(-1) !== top) {
+                window.tops.push(top);
+            }
+
+            requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+        """;
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/plan")]
+    [InlineData("/themen")]
+    [InlineData("/themen/verzeichnis")]
+    [InlineData("/karten")]
+    [InlineData("/lernziele")]
+    [InlineData("/lernziele/neu")]
+    [InlineData("/einstellungen")]
+    [InlineData("/systemstatus")]
+    public async Task Heading_StaysInPlace_WhileThePageLoads(string path)
+    {
+        await using var page = await shell.OpenSignedInAsync(path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Plan());
+            await TopicDirectoryPageTests.AnswerAsync(browser);
+            await browser.AddInitScriptAsync(Watch);
+        });
+        await Assertions.Expect(page.Page.Locator("main .loading")).ToHaveCountAsync(0);
+        await RestAsync(page.Page);
+
+        Assert.Single(await page.Page.EvaluateAsync<int[]>("() => window.tops"));
+    }
+
     // WCAG 2.2.2: nothing moves on its own for more than five seconds.
     [Fact]
     public async Task Thread_ComesToRest_AndMovesAgainForANewShape()
