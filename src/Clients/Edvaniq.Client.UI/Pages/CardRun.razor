@@ -62,6 +62,10 @@ else if (round?.Current is { } card)
                     </ConnectionProblem>
                 }
             </div>
+            @if (failure is not null)
+            {
+                @WayOut
+            }
         }
         <div class="card-note">
             @if (revealed)
@@ -111,6 +115,14 @@ else if (round?.Current is { } card)
     // True when the user asked for these cards, the focus then goes to the first one
     [Parameter]
     public bool FocusOnShow { get; set; }
+
+    // #459: how many cards are learned so far, after each stored rating
+    [Parameter]
+    public EventCallback<int> OnRated { get; set; }
+
+    // #459: the caller's way on while a rating doesn't get through
+    [Parameter]
+    public RenderFragment? WayOut { get; set; }
 
     // How many cards were learned, 0 when all of them were reported or gone
     [Parameter]
@@ -237,6 +249,7 @@ else if (round?.Current is { } card)
         {
             case CallResult.Ok or CallResult.Rejected:
                 round!.Rate(outcome.Value);
+                await OnRated.InvokeAsync(round.Learned);
                 await NextAsync();
                 break;
             case CallResult.NotFound:

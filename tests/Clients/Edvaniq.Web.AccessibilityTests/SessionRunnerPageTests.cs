@@ -7,6 +7,11 @@ namespace Edvaniq.Web.AccessibilityTests;
 // #396: a block's session from plan to end by keyboard on phone and desktop, each state passes axe
 public sealed class SessionRunnerPageTests(WebShell shell)
 {
+    private const int SmallestPhone = 320;
+
+    // WCAG 2.5.5 asks for 44 CSS pixels.
+    private const float SmallestTarget = 44;
+
     private static string Path => $"/lernen/{Material.BlockId}";
 
     [Theory]
@@ -123,6 +128,108 @@ public sealed class SessionRunnerPageTests(WebShell shell)
         }
 
         Assert.Equal(2, Snapshot(calls, calls).Count(call => call == "start"));
+    }
+
+    // #459: cards, then questions, then the new topic
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Review_ComesFirst_WithTheKeyboardOnly(int width)
+    {
+        List<string> calls = [], rated = [];
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await LearnCardsPageTests.AnswerCardsAsync(browser, rated, rounds: 2);
+            await Material.AnswerSessionAsync(browser, calls, [], withReview: true);
+        });
+        var page = open.Page;
+        var front = page.Locator("#card-front-heading");
+        var again = page.Locator(".review-again button");
+
+        await AssertStepAsync(page, "Schritt 1 von 4: Wiederholung", "Wiederholung");
+        await Assertions.Expect(front).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".review-missing")).ToContainTextAsync("Ein Teil deiner Fragen ist gerade nicht erreichbar.");
+        await AssertCleanAsync(page, "review with something missing", width);
+        await AssertLargeEnoughAsync(again);
+        await PressAsync(page, again);
+        await Assertions.Expect(page.Locator(".review-missing")).ToHaveCountAsync(0);
+        await Assertions.Expect(front).ToBeFocusedAsync();
+        await AssertCleanAsync(page, "review card", width);
+
+        for (var card = 0; card < 2; card++)
+        {
+            await PressAsync(page, page.Locator(".card-reveal"));
+            await Assertions.Expect(page.Locator(".card-back")).ToBeFocusedAsync();
+            await AssertCleanAsync(page, "turned review card", width);
+            await PressAsync(page, page.Locator(".card-rate[data-rating=Good]"));
+            await Assertions.Expect(page.Locator(".card-back")).ToHaveCountAsync(0);
+        }
+
+        Assert.Equal(2, rated.Count);
+        Assert.All(rated, review => Assert.Contains(Material.SessionId.ToString(), review, StringComparison.Ordinal));
+        await AnswerReviewQuestionAsync(page, width);
+        await Assertions.Expect(page.Locator(".review-cards")).ToHaveTextAsync("Du hast 2 Karten gelernt.");
+        await Assertions.Expect(page.Locator(".review-tally")).ToHaveTextAsync("1 von 1 Fragen richtig.");
+        await AssertCleanAsync(page, "review done", width);
+        await AxeScan.AssertHeadingOrderAsync(page, $"{Path} review done at {width} px");
+
+        await PressAsync(page, page.Locator(".runner-go-on"));
+        await AssertStepAsync(page, "Schritt 2 von 4: Neues Thema", "Neues Thema");
+        await Assertions.Expect(page.Locator("#runner-heading")).ToBeFocusedAsync();
+        Assert.Equal(["start", "review", "review quiz", "advance 1"], Snapshot(calls, calls));
+    }
+
+    // #459: Flashcards away, the session goes on without the cards
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Review_CardsDown_GoesOnWithoutThem_WithTheKeyboardOnly(int width)
+    {
+        List<string> calls = [];
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await LearnCardsPageTests.AnswerCardsAsync(browser);
+            await browser.RouteAsync("**/api/flashcards/cards/today*", route => route.AbortAsync());
+            await Material.AnswerSessionAsync(browser, calls, [], withReview: true);
+        });
+        var page = open.Page;
+        var skip = page.Locator(".review-skip");
+
+        await Assertions.Expect(page.Locator(".connection-problem")).ToContainTextAsync("Die Karten ließen sich gerade nicht laden.");
+        await Assertions.Expect(skip).ToHaveTextAsync("Ohne Karten weiter");
+        await AssertCleanAsync(page, "review without cards", width);
+        await AssertLargeEnoughAsync(skip);
+        await PressAsync(page, skip);
+
+        await AnswerReviewQuestionAsync(page, width);
+        await Assertions.Expect(page.Locator(".review-cards")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".review-tally")).ToHaveTextAsync("1 von 1 Fragen richtig.");
+        Assert.Equal(["start", "review quiz"], Snapshot(calls, calls));
+    }
+
+    private static async Task AnswerReviewQuestionAsync(IPage page, int width)
+    {
+        await Assertions.Expect(page.Locator("legend")).ToHaveTextAsync("Wo sitzt das Chlorophyll?");
+        await Assertions.Expect(page.Locator("legend")).ToBeFocusedAsync();
+        await AssertCleanAsync(page, "review question", width);
+        await TabToAsync(page, page.Locator("#option-0"));
+        await page.Keyboard.PressAsync("Space");
+        await PressAsync(page, page.Locator("button[type=submit]"));
+        await Assertions.Expect(page.Locator("#feedback-heading")).ToBeFocusedAsync();
+        await PressAsync(page, page.Locator(".quiz-feedback ~ .quiz-actions button"));
+        await Assertions.Expect(page.Locator("#review-done-heading")).ToBeFocusedAsync();
+    }
+
+    private static async Task PressAsync(IPage page, ILocator target)
+    {
+        await TabToAsync(page, target);
+        await page.Keyboard.PressAsync("Enter");
+    }
+
+    private static async Task AssertLargeEnoughAsync(ILocator target)
+    {
+        var box = await target.BoundingBoxAsync();
+        Assert.True(box is { Width: >= SmallestTarget, Height: >= SmallestTarget }, $"{target} is only {box?.Width} x {box?.Height} px.");
     }
 
     [Theory]

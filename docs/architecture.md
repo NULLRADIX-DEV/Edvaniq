@@ -820,13 +820,22 @@ Die Minuten sind die des Wiederholungsblocks. Beginnt der Nutzer den Tag mit ein
 
 Ein Start hat nie mehr als drei Aufrufe gleichzeitig offen: zuerst Mastery, Fragenpools und Karten, danach falsche Fragen und zerfallene Themen. Auf die drei Quellen wartet er zusammen höchstens zwei Sekunden. Fehlt eine, füllen die übrigen die Zeit, und `missing` nennt sie. Ohne LearningEngine ist unbekannt, welche Themen eingeführt sind, dann bleiben nur Karten, die der Nutzer schon einmal bewertet hat.
 
-Die Session liefert das Ergebnis in `review`: `{ cards: { limit, topicIds, sessionIds }, questionIds, refresh: [{ topicId, count }], missing }`. `cards` ist `null`, wenn keine Karte dabei ist, sonst passt es zu `GET /cards/today`. `sessionIds` sind die Sessions des Blocks mit dieser Zusammenstellung, höchstens die 20 neuesten. `questionIds` und `refresh` gehen unverändert an `POST /quizzes/review`. `missing` enthält `cards`, `mistakes` oder `decayed`. Sessions von vor #458 haben kein `review`. Die Schritte ändern sich dadurch noch nicht: Der Schritt `review` bleibt `empty`, bis der Client die Wiederholung zeigt (#459).
+Die Session liefert das Ergebnis in `review`: `{ cards: { limit, topicIds, sessionIds }, questionIds, refresh: [{ topicId, count }], missing }`. `cards` ist `null`, wenn keine Karte dabei ist, sonst passt es zu `GET /cards/today`. `sessionIds` sind die Sessions des Blocks mit dieser Zusammenstellung, höchstens die 20 neuesten. `questionIds` und `refresh` gehen unverändert an `POST /quizzes/review`. `missing` enthält `cards`, `mistakes` oder `decayed`. Sessions von vor #458 haben kein `review`. Der Schritt `review` ist `empty`, wenn die Zusammenstellung nichts enthält (#459).
 
 Planning speichert je Session nur IDs, Anzahlen und Minuten (`Review`). Startet der Nutzer einen abgebrochenen Block neu, übernimmt die neue Session die Zusammenstellung. Hat er sie nicht beendet und inzwischen in einem anderen Block wiederholt, bis keine Zeit mehr übrig war, ist sie leer.
 
 `POST /sessions/{id}/review` fragt die Quellen noch einmal und stellt mit denselben Minuten neu zusammen, solange `missing` nicht leer ist und die Session noch im Schritt `review` steht. Das Ergebnis gilt nur, wenn eine Quelle dazukommt und keine andere wegfällt, sonst bleibt die Session, wie sie ist (200). Ist der Schritt vorbei, kommt 409 mit `code` `reviewPassed`, nach dem Ende der Session 409 ohne `code`. Ob der Nutzer schon etwas bewertet oder beantwortet hat, weiß Planning nicht, darauf achtet der Client.
 
 Fällt eine Karte, eine Frage oder ein Thema nach dem Start weg, lassen Flashcards und Assessment sie beim Abholen aus. Ist gar keine Frage mehr übrig, antwortet `POST /quizzes/review` mit 409, und der Teil gilt als leer.
+
+In der App zeigt `ReviewStepView` den Schritt (#459), zuerst die Karten mit `CardRun`, dann die Fragen mit `QuestionSteps`. Die Fragen holt die Ansicht erst nach den Karten, weil Assessment bei der ersten Abfrage festhält, welche es sind:
+
+- Jede Bewertung und jede Antwort ist sofort gespeichert. Wer neu lädt oder nach einem Abbruch neu startet, bekommt nur den Rest.
+- Ist der Schritt `empty` oder beim Öffnen nichts mehr übrig, geht die Session von selbst zum nächsten Schritt.
+- Nennt `missing` eine Quelle, steht dazu ein Hinweis da. Solange noch nichts bewertet oder beantwortet ist, kann der Nutzer sie noch einmal abfragen lassen, fehlende Fragen nur, bis die übrigen offen sind.
+- Antworten Flashcards oder Assessment erst in der Wiederholung nicht mehr, bietet die Ansicht einen neuen Versuch an und den Weg ohne diesen Teil. Was schon gespeichert ist, bleibt gespeichert.
+
+Karten, die wegen eines Ausfalls übersprungen wurden, kommen am selben Lerntag nicht in eine zweite Wiederholung, sobald die Session über den Schritt hinaus ist. Sie bleiben fällig und lassen sich in der Lernansicht lernen.
 
 ## Starten
 

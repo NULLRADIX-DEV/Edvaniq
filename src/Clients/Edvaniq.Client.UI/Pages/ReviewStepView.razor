@@ -1,0 +1,438 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject IBlockQuiz Quizzes
+@inject ILearningMaterial Material
+@inject ITopicDirectory Directory
+@inject IJSRuntime JS
+
+@* #459: the review step of a session, its cards first, then its questions. Every rating and answer is stored at once. *@
+
+<div class="quiz-status" role="status">
+    @if (Review.IsIncomplete)
+    {
+        <ReviewMissing Review="Review">
+            @if (notYet)
+            {
+                <p>@FeedbackTexts.Review.NotYet</p>
+            }
+        </ReviewMissing>
+    }
+    @if (questionGone)
+    {
+        <Notice Kind="NoticeKind.Info" class="review-question-gone"><p>@FeedbackTexts.Report.QuestionGone</p></Notice>
+    }
+    @switch (State)
+    {
+        case ViewState.Loading:
+            <Loading Text="@(part == Part.Cards ? FeedbackTexts.LearnCards.Loading : FeedbackTexts.Review.LoadingQuestions)" />
+            break;
+        case ViewState.Failed when part == Part.Cards:
+            <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem"><p>@FeedbackTexts.Review.CardsStayDue</p></ConnectionProblem>
+            break;
+        case ViewState.Failed:
+            <ConnectionProblem Title="@FeedbackTexts.Review.QuestionsFailed" Problem="@problem"><p>@FeedbackTexts.Review.QuestionsLater</p></ConnectionProblem>
+            break;
+        case ViewState.Questions when !run!.Current.IsKnownType:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Quiz.UnknownType" class="quiz-unknown-type">
+                <p>@FeedbackTexts.Quiz.UnknownTypeHint</p>
+            </Notice>
+            break;
+    }
+</div>
+
+@if (renewing || CanRenew)
+{
+    <p class="review-again">
+        <button type="button" class="button-quiet" @onclick="RenewAsync">@(renewing ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Connection.Retry)</button>
+    </p>
+}
+
+@switch (State)
+{
+    case ViewState.Failed:
+    case ViewState.Loading when retrying:
+        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync">
+            @if (State == ViewState.Failed)
+            {
+                <button type="button" class="button-quiet review-skip" @onclick="SkipAsync">@(part == Part.Cards ? FeedbackTexts.Review.WithoutCards : FeedbackTexts.Review.WithoutQuestions)</button>
+            }
+        </StateActions>
+        break;
+    case ViewState.Cards:
+        <CardRun Round="cards!" Documents="documents" Sections="sections" TopicNames="topicNames" SessionId="SessionId" FocusOnShow="moved"
+                 OnRated="Rated" OnFinished="CardsFinishedAsync">
+            <WayOut>
+                <div class="review-way-out">
+                    <p>@FeedbackTexts.Review.CardsStayDue</p>
+                    <button type="button" class="button-quiet review-skip" @onclick="SkipAsync">@FeedbackTexts.Review.WithoutCards</button>
+                </div>
+            </WayOut>
+        </CardRun>
+        break;
+    case ViewState.Questions:
+        <QuestionSteps Run="run!" Documents="documents" FocusOnShow="moved" Resume="resume" Draft="Draft" LastText="@FeedbackTexts.BlockQuiz.Skip"
+                       OnAnswered="Answered" OnMoved="MovedAsync" OnGone="QuestionGoneAsync" />
+        break;
+    case ViewState.Done:
+        <section class="review-done" aria-labelledby="review-done-heading">
+            <h2 id="review-done-heading" tabindex="-1" @ref="doneHeading">@FeedbackTexts.Review.Done</h2>
+            @if (learned > 0)
+            {
+                <p class="review-cards">@(learned == 1 ? FeedbackTexts.LearnCards.OneLearned : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LearnCards.Learned, learned))</p>
+            }
+            @if (run is { Count: > 0 })
+            {
+                <p class="review-tally">@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.BlockQuiz.Tally, run.Tally.Right, run.Tally.Total)</p>
+            }
+        </section>
+        @AfterDone
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid SessionId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid BlockId { get; set; }
+
+    [Parameter, EditorRequired]
+    public SessionReview Review { get; set; } = default!;
+
+    // #398: keeps the open question when the login runs out
+    [Parameter]
+    public StepDraft? Draft { get; set; }
+
+    // Asks Planning for what is missing, the answer comes back as Review
+    [Parameter]
+    public EventCallback OnRenew { get; set; }
+
+    // Once, when there turned out to be nothing to do. True after the user did something here.
+    [Parameter]
+    public EventCallback<bool> OnNothingLeft { get; set; }
+
+    [Parameter]
+    public RenderFragment? AfterDone { get; set; }
+
+    private readonly CancellationTokenSource life = new();
+    private DocumentLookup documents = default!;
+    private SectionLookup sections = default!;
+    private IReadOnlyDictionary<Guid, string>? topicNames;
+    private SessionReview? shown;
+
+    private Part part;
+    private bool loading;
+    private CallResult? failure;
+    private CallProblem? problem;
+    private IReadOnlyList<CardInfo>? cards;
+    private QuestionRun? run;
+    private QuestionDraft? resume;
+    private int learned;
+    private bool nothingLeft;
+    private bool questionGone;
+
+    // Rated or answered here or before, asking Planning again would mix up what is left
+    private bool begun;
+    private bool renewing;
+    private bool notYet;
+
+    // The button stays while the call it started runs
+    private bool retrying;
+
+    // The first load takes no focus, what the user asked for does
+    private bool moved;
+    private bool focusDone;
+    private ElementReference doneHeading;
+
+    private enum Part
+    {
+        Cards,
+        Questions,
+        Done,
+    }
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        Failed,
+        Cards,
+        Questions,
+        Done,
+        Nothing,
+    }
+
+    private ViewState State => this switch
+    {
+        { loading: true } => ViewState.Loading,
+        { failure: CallResult.SignedOut } => ViewState.SignedOut,
+        { failure: not null } => ViewState.Failed,
+        { nothingLeft: true } => ViewState.Nothing,
+        { part: Part.Done } => ViewState.Done,
+        { part: Part.Cards, cards: not null } => ViewState.Cards,
+        { part: Part.Questions, run.IsDone: false } => ViewState.Questions,
+        _ => ViewState.Nothing,
+    };
+
+    // Once the questions are open their set stays, only cards can still come
+    private bool CanRenew => Review.IsIncomplete && !begun
+        && (State == ViewState.Cards || (State == ViewState.Questions && Review.CardsMissing));
+
+    protected override void OnInitialized()
+    {
+        documents = new DocumentLookup(Material);
+        sections = new SectionLookup(Directory);
+        _ = LoadTopicNamesAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (shown?.IsSameAs(Review) == true)
+        {
+            return;
+        }
+
+        moved = shown is not null;
+        shown = Review;
+        notYet = begun = false;
+        learned = 0;
+        run = null;
+        await LoadCardsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusDone)
+        {
+            return;
+        }
+
+        focusDone = false;
+        try
+        {
+            await doneHeading.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // Only what is left of them, so a reload goes on where the user was
+    private async Task LoadCardsAsync()
+    {
+        if (Review.Cards is not { } wanted)
+        {
+            await OpenQuestionsAsync();
+            return;
+        }
+
+        part = Part.Cards;
+        if (await AskAsync(token => Cards.ListForReviewAsync(wanted, token)) is not { } outcome)
+        {
+            return;
+        }
+
+        if (outcome is not { Result: CallResult.Ok, Value: { } today })
+        {
+            Fail(outcome.Result, outcome.Problem);
+        }
+        else if (today.Cards.Count == 0)
+        {
+            await OpenQuestionsAsync();
+        }
+        else
+        {
+            begun = today.Cards.Count < wanted.Limit;
+            cards = today.Cards;
+        }
+    }
+
+    // Only once the cards are through: Assessment keeps the questions of the first call
+    private async Task OpenQuestionsAsync()
+    {
+        part = Part.Questions;
+        cards = null;
+        failure = null;
+        if (!Review.HasQuestions)
+        {
+            await FinishAsync();
+            return;
+        }
+
+        if (await AskAsync(token => Quizzes.OpenReviewAsync(BlockId, Review.QuestionIds, Review.Refresh, token)) is not { } outcome)
+        {
+            return;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { } opened }:
+                run = new QuestionRun(opened.Questions.Select(question => new RunQuestion(question.Asked, question.Answered, question.Correct)));
+                begun |= run.Tally.Answered > 0;
+                var open = Draft?.Take()?.Question;
+                if (run.IsDone)
+                {
+                    await FinishAsync();
+                    return;
+                }
+
+                resume = open is not null && open.Asked.Id == run.Current.Id ? open with { Asked = run.Current } : null;
+                moved |= resume is not null;
+                break;
+            case { Result: CallResult.NotReady }:
+                await FinishAsync();
+                break;
+            default:
+                Fail(outcome.Result, outcome.Problem);
+                break;
+        }
+    }
+
+    // Null when the page is gone
+    private async Task<CallOutcome<T>?> AskAsync<T>(Func<CancellationToken, Task<CallOutcome<T>>> call)
+    {
+        loading = true;
+        failure = null;
+        problem = null;
+        try
+        {
+            return await call(life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void Fail(CallResult result, CallProblem? reason)
+    {
+        failure = result == CallResult.SignedOut ? result : CallResult.Failed;
+        problem = reason;
+    }
+
+    private async Task FinishAsync()
+    {
+        part = Part.Done;
+        failure = null;
+        if (learned > 0 || run is { Count: > 0 })
+        {
+            focusDone = moved;
+        }
+        else if (!nothingLeft)
+        {
+            nothingLeft = true;
+            await OnNothingLeft.InvokeAsync(moved);
+        }
+    }
+
+    private void Rated(int count)
+    {
+        learned = count;
+        begun = true;
+    }
+
+    private void Answered() => begun = true;
+
+    private Task CardsFinishedAsync(int count) => GoOnAsync(() =>
+    {
+        learned = count;
+        return OpenQuestionsAsync();
+    });
+
+    private Task SkipAsync() => GoOnAsync(part == Part.Cards ? OpenQuestionsAsync : FinishAsync);
+
+    // Gone while it was open. The others come back with their answers.
+    private Task QuestionGoneAsync() => GoOnAsync(() =>
+    {
+        questionGone = true;
+        run = null;
+        return OpenQuestionsAsync();
+    });
+
+    private async Task MovedAsync()
+    {
+        questionGone = false;
+        moved = true;
+        if (run!.IsDone)
+        {
+            await FinishAsync();
+        }
+    }
+
+    private async Task RetryAsync()
+    {
+        moved = retrying = true;
+        try
+        {
+            await (part == Part.Cards ? LoadCardsAsync() : OpenQuestionsAsync());
+        }
+        finally
+        {
+            retrying = false;
+        }
+    }
+
+    // What had the focus goes away, a failure has nothing to put it on
+    private async Task GoOnAsync(Func<Task> step)
+    {
+        moved = true;
+        await step();
+        if (failure is not null && !life.IsCancellationRequested)
+        {
+            StateHasChanged();
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    private async Task RenewAsync()
+    {
+        if (renewing)
+        {
+            return;
+        }
+
+        renewing = true;
+        notYet = false;
+        var before = shown;
+        try
+        {
+            await OnRenew.InvokeAsync();
+        }
+        finally
+        {
+            renewing = false;
+        }
+
+        notYet = ReferenceEquals(before, shown);
+    }
+
+    // Only names below the answers, without them nothing is missing
+    private async Task LoadTopicNamesAsync()
+    {
+        try
+        {
+            if (await Material.ListTopicsAsync(life.Token) is { Result: CallResult.Ok, Value: { } topics })
+            {
+                topicNames = TopicNames.Of(topics);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

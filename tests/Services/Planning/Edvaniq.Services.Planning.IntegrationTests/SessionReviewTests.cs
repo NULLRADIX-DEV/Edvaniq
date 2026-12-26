@@ -40,9 +40,8 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         AssertSame(session.Review, (await user.GetAsync<Session>("/sessions/active")).Review);
     }
 
-    // the client of today only knows the steps, they switch over with #459
     [Fact]
-    public async Task FilledReview_LeavesTheStepsAsTheyWere()
+    public async Task FilledReview_IsTheFirstStep()
     {
         var user = new User(service);
         service.Flashcards.Set(user.Token, user.AddTopic(), 5);
@@ -50,7 +49,9 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         var session = await user.StartAsync("review");
 
         Assert.NotNull(session.Review!.Cards);
-        Assert.Equal([new Step("review", true, null), new Step("quiz", false, 5)], session.Steps);
+        Assert.Equal([new Step("review", false, null), new Step("quiz", false, 5)], session.Steps);
+        Assert.Equal(session.Steps, (await user.GetAsync<Session>($"/sessions/{session.Id}")).Steps);
+        Assert.Equal(session.Steps, (await user.GetAsync<Session>("/sessions/active")).Steps);
     }
 
     // A60, first user
@@ -60,8 +61,10 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         var user = new User(service);
         user.AddTopic();
 
-        var review = (await user.StartAsync("review")).Review!;
+        var session = await user.StartAsync("review");
+        var review = session.Review!;
 
+        Assert.True(session.Steps[0].Empty);
         Assert.Null(review.Cards);
         Assert.Empty(review.QuestionIds);
         Assert.Empty(review.Refresh);
