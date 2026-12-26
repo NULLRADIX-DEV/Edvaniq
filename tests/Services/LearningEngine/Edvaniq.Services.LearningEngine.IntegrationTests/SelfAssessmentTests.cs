@@ -230,7 +230,7 @@ public sealed class SelfAssessmentTests(ServiceFactory service) : IClassFixture<
 
     private LearningRecord Record(Guid topicId, DateTime? answeredAt = null) =>
         LearningRecord.Create(
-            Guid.NewGuid(), alice, topicId, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, answeredAt ?? AMinuteAgo);
+            Guid.NewGuid(), alice, topicId, Guid.NewGuid(), null, true, 2, null, Mode.Practice, answeredAt ?? AMinuteAgo);
 
     private async Task SeedAsync(params object[] rows)
     {

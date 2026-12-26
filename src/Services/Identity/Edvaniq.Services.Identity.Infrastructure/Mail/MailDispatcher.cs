@@ -113,9 +113,9 @@ public sealed partial class MailDispatcher(
     private async Task<bool> SendAsync(IdentityDbContext db, OutgoingMail mail, CancellationToken cancellationToken)
     {
         var account = db.Accounts.Single(item => item.Id == mail.AccountId);
-        if (mail.Kind == MailKind.Confirmation && account.Status != AccountStatus.Unconfirmed)
+        if (IsObsolete(mail, account))
         {
-            // Confirmed by hand in the meantime
+            // Confirmed by hand or a new address withdrawn in the meantime
             db.OutgoingMails.Remove(mail);
             return false;
         }
@@ -125,16 +125,33 @@ public sealed partial class MailDispatcher(
         string? value = null;
         if (SystemMails.TokenOf(mail.Kind) is { } purpose)
         {
+            using var transaction = db.Database.BeginTransaction();
+            if (purpose == TokenPurpose.EmailChange)
+            {
+                // Waits for a correction at the same time, its address is the one that counts
+                db.Database.ExecuteSqlInterpolated($"SELECT Id FROM Accounts WHERE Email = {account.Email} FOR UPDATE");
+                db.Entry(account).Reload();
+                if (IsObsolete(mail, account))
+                {
+                    db.OutgoingMails.Remove(mail);
+                    db.SaveChanges();
+                    transaction.Commit();
+                    return false;
+                }
+            }
+
             // Saved first, a mail that arrives despite an error still has a working link
             (token, value) = AccountToken.Create(account, purpose, now);
             db.AccountTokens.Add(token);
             db.SaveChanges();
+            transaction.Commit();
         }
 
+        var to = mail.Kind == MailKind.EmailChange ? account.PendingEmail! : account.Email!;
         var content = SystemMails.Write(mail.Kind, links, value);
         try
         {
-            await sender!.SendAsync(new MailMessage(account.Email!, content.Subject, content.Body), cancellationToken);
+            await sender!.SendAsync(new MailMessage(to, content.Subject, content.Body), cancellationToken);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -157,6 +174,13 @@ public sealed partial class MailDispatcher(
         LogSent(logger, mail.Id, mail.Kind, mail.Attempts);
         return true;
     }
+
+    private static bool IsObsolete(OutgoingMail mail, Account account) => mail.Kind switch
+    {
+        MailKind.Confirmation => account.Status != AccountStatus.Unconfirmed,
+        MailKind.EmailChange or MailKind.EmailChangeNotice => account.PendingEmail is null,
+        _ => false,
+    };
 
     [LoggerMessage(EventId = 34100, Level = LogLevel.Information, Message = "Mail {MailId} ({Kind}) is sent after {Attempts} attempts")]
     private static partial void LogSent(ILogger logger, Guid mailId, MailKind kind, int attempts);

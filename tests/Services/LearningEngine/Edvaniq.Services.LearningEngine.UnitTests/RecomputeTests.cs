@@ -68,7 +68,7 @@ public sealed class RecomputeTests
     [
         .. records.Select(record => LearningRecord.Create(
             record.AnswerId, record.OwnerId, record.TopicId, record.ItemId, record.SessionId, record.Correct,
-            record.Difficulty, record.ResponseTimeMs, record.Confidence, record.Source, record.AnsweredAt)),
+            record.Difficulty, record.Confidence, record.Source, record.AnsweredAt)),
     ];
 
     private static TopicIntroduction Copy(TopicIntroduction introduction) =>
@@ -76,6 +76,6 @@ public sealed class RecomputeTests
 
     private static LearningRecord Record(bool correct, DateTime answeredAt, int difficulty = 2, Guid? session = null) =>
         LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), session ?? Guid.NewGuid(), correct, difficulty, 4200, null,
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), session ?? Guid.NewGuid(), correct, difficulty, null,
             Mode.Practice, answeredAt);
 }

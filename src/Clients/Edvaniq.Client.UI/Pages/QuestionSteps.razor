@@ -11,7 +11,7 @@
     <progress class="block-quiz-bar" max="@Run.Count" value="@(Run.Index + 1)" aria-labelledby="block-quiz-progress"></progress>
     @if (Run.Current.IsKnownType)
     {
-        <QuestionCard Question="Run.Current" Round="Run.Index" TopicId="TopicId" Documents="Documents" FocusOnShow="moved"
+        <QuestionCard Question="Run.Current" Round="Run.Index" TopicId="@(TopicId ?? Run.Current.TopicId)" Documents="Documents" FocusOnShow="moved"
                       Resume="Resume" Draft="Draft" OnGraded="Graded" OnReported="Run.Report" OnGone="OnGone">
             <Next>
                 <div class="quiz-actions">
@@ -32,8 +32,9 @@
     [Parameter, EditorRequired]
     public QuestionRun Run { get; set; } = default!;
 
-    [Parameter, EditorRequired]
-    public Guid TopicId { get; set; }
+    // Without one each question names its own, a review has several (#459)
+    [Parameter]
+    public Guid? TopicId { get; set; }
 
     [Parameter, EditorRequired]
     public DocumentLookup Documents { get; set; } = default!;
@@ -52,6 +53,9 @@
     // The button below the last question.
     [Parameter]
     public string LastText { get; set; } = FeedbackTexts.BlockQuiz.ToResult;
+
+    [Parameter]
+    public EventCallback OnAnswered { get; set; }
 
     [Parameter]
     public EventCallback OnMoved { get; set; }
@@ -98,7 +102,11 @@
         }
     }
 
-    private void Graded(GradedAnswer graded) => Run.Grade(graded.Correct);
+    private Task Graded(GradedAnswer graded)
+    {
+        Run.Grade(graded.Correct);
+        return OnAnswered.InvokeAsync();
+    }
 
     private async Task MoveOn()
     {

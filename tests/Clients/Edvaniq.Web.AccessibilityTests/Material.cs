@@ -416,12 +416,12 @@ internal static class Material
     // #396: Lichtreaktion is a new topic with unit and two-question quiz, others go straight to quiz
     // checks: what each check-questions call did, none, made or same
     public static async Task AnswerSessionAsync(
-        IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false)
+        IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false, bool withReview = false)
     {
         Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), secondCheck = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e04"),
             first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
-            second = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e03");
-        var right = new Dictionary<Guid, int> { [check] = 1, [secondCheck] = 0, [first] = 0, [second] = 0 };
+            second = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e03"), repeated = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e05");
+        var right = new Dictionary<Guid, int> { [check] = 1, [secondCheck] = 0, [first] = 0, [second] = 0, [repeated] = 0 };
         var graded = new List<bool>();
         var checkGrades = new Dictionary<Guid, bool>();
         var checksMade = false;
@@ -429,9 +429,10 @@ internal static class Material
         var bonus = false;
         var current = 0;
         var outcome = "running";
-        var review = new { kind = "review", empty = true, questions = (int?)null };
+        var review = new { kind = "review", empty = !withReview, questions = (int?)null };
         var unit = new { kind = "introductionUnit", empty = false, questions = (int?)null };
         var quiz = new { kind = "quiz", empty = false, questions = (int?)2 };
+        var missing = new List<string> { "decayed" };
 
         object Session()
         {
@@ -449,6 +450,15 @@ internal static class Material
                     outcome,
                     existing = false,
                     bonus,
+                    review = withReview
+                        ? new
+                        {
+                            cards = new { limit = 2, topicIds = new[] { TopicId }, sessionIds = new[] { SessionId } },
+                            questionIds = new[] { repeated },
+                            refresh = Array.Empty<object>(),
+                            missing = missing.ToArray(),
+                        }
+                        : null,
                 };
             }
         }
@@ -484,6 +494,21 @@ internal static class Material
         {
             var step = JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("step").GetInt32();
             return Call(route, $"advance {step}", () => current = Math.Max(current, step));
+        });
+        await page.RouteAsync("**/api/planning/sessions/*/review", route => Call(route, "review", missing.Clear));
+        await page.RouteAsync("**/api/assessment/quizzes/review", route =>
+        {
+            lock (calls)
+            {
+                calls.Add("review quiz");
+            }
+
+            return FulfillAsync(route, new
+            {
+                id = Guid.NewGuid(),
+                blockId = block,
+                questions = new[] { Question(repeated, "singleChoice", "Wo sitzt das Chlorophyll?", ["In der Thylakoidmembran", LongWord]) },
+            });
         });
         await page.RouteAsync("**/api/planning/sessions/*/complete", route => Call(route, "complete", () => outcome = "completed"));
         await page.RouteAsync("**/api/planning/sessions/*/abort", route => Call(route, "abort", () => outcome = "aborted"));

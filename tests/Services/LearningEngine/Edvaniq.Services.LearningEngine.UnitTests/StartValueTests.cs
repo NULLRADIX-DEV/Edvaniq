@@ -147,6 +147,6 @@ public sealed class StartValueTests
     private static List<LearningRecord> Records(params (bool Correct, int Difficulty)[] answers) =>
     [
         .. answers.Select((answer, index) => LearningRecord.Create(
-            new Guid(index + 1, 0, 0, new byte[8]), Alice, Topic, Guid.NewGuid(), null, answer.Correct, answer.Difficulty, 3000, null, Mode.Practice, Now)),
+            new Guid(index + 1, 0, 0, new byte[8]), Alice, Topic, Guid.NewGuid(), null, answer.Correct, answer.Difficulty, null, Mode.Practice, Now)),
     ];
 }

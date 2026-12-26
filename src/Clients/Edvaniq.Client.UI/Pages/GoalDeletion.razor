@@ -1,0 +1,328 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ILearningGoals Goals
+@inject IServiceProvider Services
+
+@* #522: the delete button, once pressed the warning in its place *@
+@if (open)
+{
+    <section class="goal-delete" aria-labelledby="goal-delete-heading">
+        <h2 id="goal-delete-heading" tabindex="-1" @ref="heading">@FeedbackTexts.MaterialList.DeleteQuestion(Name)</h2>
+        <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.MaterialList.WhatGoes" class="goal-delete-warning">
+            <ul>
+                @foreach (var item in FeedbackTexts.GoalDeletion.Goes)
+                {
+                    <li>@item</li>
+                }
+            </ul>
+            <p>@FeedbackTexts.MaterialList.NoWayBack</p>
+        </Notice>
+        <LiveRegion class="goal-delete-cards">
+            @if (counting)
+            {
+                <p>@FeedbackTexts.MaterialList.LookingForOwnCards</p>
+            }
+            else if (ownCards is null)
+            {
+                <p>@FeedbackTexts.GoalDeletion.OwnCardsUnknown</p>
+            }
+        </LiveRegion>
+        @if (ownCards is > 0 and var count)
+        {
+            @if (deleting || choiceFixed)
+            {
+                <p class="goal-delete-choice">
+                    @(deleteOwnCards ? FeedbackTexts.MaterialList.OwnCardsGo : FeedbackTexts.MaterialList.OwnCardsStay)
+                </p>
+            }
+            else
+            {
+                <ChoiceField @ref="question" Id="goal-own-cards" Label="@FeedbackTexts.GoalDeletion.OwnCards(count)"
+                             Hint="@FeedbackTexts.MaterialList.OwnCardsHint" Options="Choices" Value="@(deleteOwnCards ? Go : Keep)"
+                             ValueChanged="value => deleteOwnCards = value == Go" />
+            }
+        }
+        <LiveRegion Urgent="true" class="goal-delete-problem">
+            @switch (problem?.Kind)
+            {
+                case DeletionProblemKind.StillThere:
+                    <ConnectionProblem Title="@FeedbackTexts.MaterialList.StillThere(Name)" Problem="@problem.Trace" />
+                    break;
+                case DeletionProblemKind.Unclear:
+                    <Notice Kind="NoticeKind.Warning">
+                        <p>@FeedbackTexts.GoalDeletion.Unclear</p>
+                        <RequestId Value="@problem.Trace?.TraceId" />
+                    </Notice>
+                    break;
+                case DeletionProblemKind.Limited:
+                    <Notice Kind="NoticeKind.Warning"><p>@problem.Trace?.Limit</p></Notice>
+                    break;
+            }
+        </LiveRegion>
+        <div class="goal-delete-buttons">
+            @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+            <button type="button" class="button goal-delete-confirm" @onclick="ConfirmAsync">@ConfirmText</button>
+            @if (!deleting)
+            {
+                <button type="button" class="button-secondary goal-delete-cancel" @onclick="Cancel">@FeedbackTexts.MaterialList.Cancel</button>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <div class="goal-delete">
+        <button type="button" class="button-secondary goal-delete-open" @onclick="Open" @ref="button">@FeedbackTexts.GoalDeletion.Delete</button>
+    </div>
+}
+
+@code {
+    private const string Keep = "keep";
+    private const string Go = "delete";
+
+    private static readonly IReadOnlyList<ChoiceOption> Choices =
+    [
+        new(Keep, FeedbackTexts.MaterialList.KeepOwnCards),
+        new(Go, FeedbackTexts.MaterialList.DeleteOwnCards),
+    ];
+
+    private readonly CancellationTokenSource life = new();
+    private bool open;
+    private bool deleting;
+    private DeletionProblem? problem;
+
+    // Cards the user wrote on topics of this goal, null when nobody can tell
+    private int? ownCards;
+    private bool counting;
+    private Task counted = Task.CompletedTask;
+    private CancellationTokenSource? countLife;
+    private bool waiting;
+    private bool deleteOwnCards;
+
+    // Once sent, a new choice might not count any more
+    private bool choiceFixed;
+
+    private ChoiceField? question;
+    private ElementReference heading;
+    private ElementReference button;
+    private Focus focusNext;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnDeleted { get; set; }
+
+    private string ConfirmText =>
+        deleting ? FeedbackTexts.MaterialList.Deleting
+        : problem is null ? FeedbackTexts.MaterialList.ConfirmDelete
+        : FeedbackTexts.Connection.Retry;
+
+    private void Open()
+    {
+        open = true;
+        problem = null;
+        ownCards = null;
+        deleteOwnCards = false;
+        choiceFixed = false;
+        focusNext = Focus.Heading;
+        countLife = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        counting = true;
+        counted = CountAsync(countLife.Token);
+    }
+
+    private void Cancel()
+    {
+        StopCounting();
+        open = false;
+        focusNext = Focus.Button;
+    }
+
+    private async Task CountAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var count = Services.GetService<ICards>() is { } cards && Services.GetService<ITopicDirectory>() is { } directory
+                ? await OwnCardCount.OfAsync(TopicsAsync(directory, cancellationToken), cards.CountOwnAsync(cancellationToken))
+                : null;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                ownCards = count;
+                counting = false;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // Hidden topics and subtopics go as well
+    private async Task<CallOutcome<IReadOnlyList<Guid>>> TopicsAsync(ITopicDirectory directory, CancellationToken cancellationToken)
+    {
+        var topics = await directory.ListTopicsAsync(cancellationToken);
+        return topics.Value is { } all
+            ? CallOutcome<IReadOnlyList<Guid>>.Ok(
+                [.. all.Where(topic => topic.LearningGoalId == Id).SelectMany(topic => topic.Subtopics.Select(subtopic => subtopic.Id).Prepend(topic.Id))])
+            : CallOutcome<IReadOnlyList<Guid>>.Failed(topics.TraceId);
+    }
+
+    private void StopCounting()
+    {
+        // Cancelling wakes a waiting deletion right here
+        var over = countLife;
+        countLife = null;
+        counting = false;
+        over?.Cancel();
+        over?.Dispose();
+    }
+
+    // False when the user has to answer first, or closed the warning meanwhile
+    private async Task<bool> CountedAsync()
+    {
+        var asked = countLife;
+        waiting = true;
+        try
+        {
+            var timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
+            await counted.WaitAsync(timing.OwnCardsWithin, life.Token);
+        }
+        catch (TimeoutException)
+        {
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            waiting = false;
+        }
+
+        if (asked != countLife)
+        {
+            return false;
+        }
+
+        StopCounting();
+        if (ownCards > 0)
+        {
+            focusNext = Focus.Question;
+            return false;
+        }
+
+        return true;
+    }
+
+    // Pressed before the question was there, the deletion waits for an answer to it
+    private async Task ConfirmAsync()
+    {
+        if (deleting || waiting || (counting && !await CountedAsync()))
+        {
+            return;
+        }
+
+        deleting = true;
+        problem = null;
+        var gone = false;
+        try
+        {
+            var outcome = await Goals.DeleteAsync(Id, ownCards > 0 ? deleteOwnCards : null, life.Token);
+            switch (outcome.Result)
+            {
+                case CallResult.Ok:
+                    gone = true;
+                    break;
+                case CallResult.SignedOut:
+                    // The shell says the login ran out
+                    break;
+                case CallResult.Limited:
+                    problem = new(DeletionProblemKind.Limited, Trace: outcome.Problem);
+                    break;
+                default:
+                    gone = await IsGoneAsync(outcome.Problem);
+                    break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            deleting = false;
+        }
+
+        if (gone)
+        {
+            await OnDeleted.InvokeAsync();
+        }
+    }
+
+    // Without a clear answer the goal itself tells whether it worked.
+    private async Task<bool> IsGoneAsync(CallProblem? trace)
+    {
+        switch ((await Goals.GetAsync(Id, life.Token)).Result)
+        {
+            case CallResult.NotFound:
+                return true;
+            case CallResult.Ok:
+                problem = new(DeletionProblemKind.StillThere, Trace: trace);
+                choiceFixed = false;
+                return false;
+            case CallResult.SignedOut:
+                choiceFixed = true;
+                return false;
+            default:
+                problem = new(DeletionProblemKind.Unclear, Trace: trace);
+                choiceFixed = true;
+                return false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var next = focusNext;
+        try
+        {
+            switch (next)
+            {
+                case Focus.Heading when open:
+                    focusNext = Focus.None;
+                    await heading.FocusAsync();
+                    break;
+                case Focus.Question when question is not null:
+                    focusNext = Focus.None;
+                    await question.FocusAsync();
+                    break;
+                case Focus.Button when !open:
+                    focusNext = Focus.None;
+                    await button.FocusAsync();
+                    break;
+            }
+        }
+        catch (JSException)
+        {
+            // It went away between render and focus, nothing to do.
+        }
+    }
+
+    private enum Focus
+    {
+        None,
+        Heading,
+        Question,
+        Button,
+    }
+
+    public void Dispose()
+    {
+        StopCounting();
+        life.Cancel();
+        life.Dispose();
+    }
+}

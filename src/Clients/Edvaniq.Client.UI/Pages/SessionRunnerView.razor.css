@@ -90,7 +90,8 @@
 }
 
 /* The track above already says how far it is. */
-.runner-content ::deep .block-quiz-bar {
+.runner-content ::deep .block-quiz-bar,
+.runner-content ::deep .card-track {
     display: none;
 }
 

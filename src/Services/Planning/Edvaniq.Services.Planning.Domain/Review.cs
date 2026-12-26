@@ -59,6 +59,8 @@ public sealed class Review : IOwnedByUser
     // cards rated in any of them are off the limit
     public IReadOnlyList<Guid> SessionIds => [.. EarlierSessionIds, SessionId];
 
+    public bool IsEmpty => CardLimit == 0 && QuestionIds.Count == 0 && Refresh.Count == 0;
+
     public bool CanBeRenewed => Missing != ReviewSources.None && BudgetMinutes > 0;
 
     public static Review Create(Guid sessionId, string ownerId, int budgetMinutes, ReviewContent content, ReviewSources missing)

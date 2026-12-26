@@ -19,10 +19,9 @@ public static class SessionSteps
     // the set it made first, so a later change here only reaches quizzes made after it.
     public const int QuizQuestions = 5;
 
-    public static IReadOnlyList<SessionStep> For(BlockKind kind, bool topicIsNew)
+    public static IReadOnlyList<SessionStep> For(BlockKind kind, bool topicIsNew, bool reviewIsEmpty)
     {
-        // stays empty until the client shows the review of the session (#459)
-        var steps = new List<SessionStep> { new(SessionStepKind.Review, Empty: true) };
+        var steps = new List<SessionStep> { new(SessionStepKind.Review, Empty: reviewIsEmpty) };
         if (kind == BlockKind.Learn && topicIsNew)
         {
             steps.Add(new SessionStep(SessionStepKind.IntroductionUnit));

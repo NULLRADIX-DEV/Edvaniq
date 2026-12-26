@@ -72,6 +72,18 @@ public sealed partial class AccountSweep(
             LogLinks(logger, links);
         }
 
+        // A corrected address nobody confirmed goes with its link.
+        var changes = db.Accounts
+            .Where(account => account.PendingEmail != null
+                && !db.AccountTokens.Any(token => token.AccountId == account.Id
+                    && token.Purpose == TokenPurpose.EmailChange && token.UsedAt == null && token.ExpiresAt > now)
+                && !db.OutgoingMails.Any(mail => mail.AccountId == account.Id && mail.Kind == MailKind.EmailChange && mail.SentAt == null))
+            .ExecuteUpdate(set => set.SetProperty(account => account.PendingEmail, (string?)null));
+        if (changes > 0)
+        {
+            LogChanges(logger, changes);
+        }
+
         return (accounts, links);
     }
 
@@ -80,6 +92,9 @@ public sealed partial class AccountSweep(
 
     [LoggerMessage(EventId = 34111, Level = LogLevel.Information, Message = "{Count} expired links are deleted")]
     private static partial void LogLinks(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 34113, Level = LogLevel.Information, Message = "{Count} new addresses nobody confirmed are dropped")]
+    private static partial void LogChanges(ILogger logger, int count);
 
     [LoggerMessage(EventId = 34112, Level = LogLevel.Error, Message = "Clearing up accounts failed ({Error}), the next round starts in {Interval}")]
     private static partial void LogFailed(ILogger logger, string error, TimeSpan interval);

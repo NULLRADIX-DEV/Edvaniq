@@ -42,8 +42,8 @@ public sealed class CardReviewedHandlerTests
             (Id("answerId"), Text("userId"), Id("topicId"), Id("itemId"), session, message["correct"]!.GetValue<bool>()),
             (record.AnswerId, record.OwnerId, record.TopicId, record.ItemId, record.SessionId, record.Correct));
         Assert.Equal(
-            ((int?)null, message["responseTimeMs"]!.GetValue<int>(), (int?)null, Domain.Mode.Practice),
-            (record.Difficulty, record.ResponseTimeMs, record.Confidence, record.Source));
+            ((int?)null, (int?)null, Domain.Mode.Practice),
+            (record.Difficulty, record.Confidence, record.Source));
         Assert.Equal((Domain.CardRating)message["rating"]!.GetValue<int>(), record.Rating);
         Assert.True(record.IsCard);
         Assert.Equal(DateTime.Parse(Text("answeredAt"), CultureInfo.InvariantCulture).ToUniversalTime(), record.AnsweredAt);

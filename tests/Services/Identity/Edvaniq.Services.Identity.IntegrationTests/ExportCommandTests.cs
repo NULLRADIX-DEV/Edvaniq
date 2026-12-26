@@ -24,6 +24,7 @@ public sealed class ExportCommandTests(IdentityDatabase database) : IClassFixtur
 
         var account = Assert.Single(export.Tables.GetProperty("account").EnumerateArray());
         Assert.Equal(alice.Email, account.GetProperty("email").GetString());
+        Assert.Equal(alice.PendingEmail, account.GetProperty("pendingEmail").GetString());
         Assert.Equal("Lernfuchs", account.GetProperty("pseudonym").GetString());
         Assert.Equal(2000, account.GetProperty("birthYear").GetInt32());
         Assert.Equal("terms-1", account.GetProperty("termsVersion").GetString());
@@ -80,6 +81,7 @@ public sealed class ExportCommandTests(IdentityDatabase database) : IClassFixtur
         var now = DateTime.UtcNow;
         var account = Account.CreateUser($"user-{Guid.NewGuid():N}@example.org", "Lernfuchs", 2000, PasswordHash, now);
         account.Consent("terms-1", "privacy-1", now);
+        account.RequestEmail("new-" + account.Email);
         var (token, _) = AccountToken.Create(account, TokenPurpose.Confirmation, now);
         using var scope = identity.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();

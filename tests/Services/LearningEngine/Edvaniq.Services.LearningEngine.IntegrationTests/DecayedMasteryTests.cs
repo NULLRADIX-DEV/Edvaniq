@@ -94,7 +94,7 @@ public sealed class DecayedMasteryTests(ServiceFactory service) : IClassFixture<
         Enumerable.Range(0, 4).Select(minute => Record(owner, topicId, from.AddMinutes(minute)));
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, true, 2, null, Mode.Practice, answeredAt);
 
     private async Task SeedAsync(IEnumerable<KnownTopic> topics, IEnumerable<LearningRecord> records)
     {

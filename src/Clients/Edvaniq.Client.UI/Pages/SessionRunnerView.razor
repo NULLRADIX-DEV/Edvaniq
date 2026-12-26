@@ -55,6 +55,10 @@
             <Notice Kind="NoticeKind.Info" class="runner-moved-on"><p>@FeedbackTexts.Runner.MovedOn</p></Notice>
             break;
     }
+    @if (skippedReview is not null)
+    {
+        <ReviewMissing Review="skippedReview" />
+    }
     @switch (State)
     {
         case ViewState.Starting:
@@ -82,7 +86,7 @@
         case ViewState.StartFailed:
             <ConnectionProblem Title="@FeedbackTexts.Runner.StartFailed" Problem="@trace">@AskingNote</ConnectionProblem>
             break;
-        case ViewState.Step when lookingUp:
+        case ViewState.Step when lookingUp || renewing:
             <Loading />
             break;
         case ViewState.Step when failedTitle is null && busy:
@@ -140,6 +144,16 @@
         <div class="runner-content" @key="(session.CurrentStep, reloads)" hidden="@lookingUp">
             @switch (step)
             {
+                case { Kind: SessionStepKind.Review, Empty: false } when session.Review is { } review:
+                    <ReviewStepView SessionId="session.Id" BlockId="session.BlockId" Review="review" Draft="draft"
+                                    OnRenew="RenewReviewAsync" OnNothingLeft="LeaveReviewAsync">
+                        <AfterDone>
+                            <div class="runner-way">
+                                <button type="button" class="button runner-go-on" @onclick="GoOnAsync">@GoOnText</button>
+                            </div>
+                        </AfterDone>
+                    </ReviewStepView>
+                    break;
                 case { Kind: SessionStepKind.IntroductionUnit, Empty: false }:
                     <NewTopicUnitView TopicId="session.TopicId" SessionId="session.Id" Draft="draft" OnTopicGone="TopicGoneAsync">
                         <AfterDone>
@@ -160,7 +174,7 @@
                     </BlockQuizView>
                     break;
                 default:
-                    @* A review with content or a later step says so and keeps the way on, an empty one says nothing *@
+                    @* A step from a later version keeps the way on, an empty one says nothing *@
                     @if (!step.Empty)
                     {
                         <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.UnknownStep" class="runner-unknown">
@@ -224,6 +238,10 @@
     private int reloads;
     private bool lookingUp;
 
+    // #459: left out because it was empty, and something was missing in it
+    private SessionReview? skippedReview;
+    private bool renewing;
+
     // #398: what the current step keeps for the time after a new login
     private StepDraft? draft;
 
@@ -273,7 +291,7 @@
         Done,
     }
 
-    // Skipping: moving on from an empty step like the review until M4, still the start for the user
+    // Skipping: moving on from an empty step, still the start for the user
     private ViewState State => this switch
     {
         { startFailure: CallResult.SignedOut } => ViewState.SignedOut,
@@ -361,6 +379,7 @@
         startFailure = null;
         ended = endedHere = confirming = reconnected = redirected = false;
         goneStep = null;
+        skippedReview = null;
         hint = other ? Hint.OtherSession : Hint.None;
         failedTitle = null;
         retry = null;
@@ -475,6 +494,7 @@
         focusHeading = focus;
         if (next.Running && next.Steps[next.CurrentStep].Empty && NextOf(next) is { } target)
         {
+            skippedReview = next.Review is { IsIncomplete: true } missing ? missing : null;
             await CallAsync(() => Sessions.AdvanceAsync(next.Id, target, life.Token), FeedbackTexts.Runner.StartFailed, focus, Ending.None);
         }
     }
@@ -498,6 +518,63 @@
     {
         reconnected = false;
         hint = Hint.None;
+        skippedReview = null;
+    }
+
+    // #459: nothing of the review was left, so the user has no button to press
+    private async Task LeaveReviewAsync(bool focus)
+    {
+        var shown = session!;
+        try
+        {
+            while (busy)
+            {
+                await Task.Delay(timing.Interval, life.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (session is { Running: true } now && (now.Id, now.CurrentStep) == (shown.Id, shown.CurrentStep) && NextOf(now) is { } next)
+        {
+            await CallAsync(() => Sessions.AdvanceAsync(now.Id, next, life.Token), FeedbackTexts.Runner.StepFailed, focus, Ending.None);
+        }
+    }
+
+    // #459: asks again for what was missing, refused means the session went on elsewhere
+    private async Task RenewReviewAsync()
+    {
+        if (busy || session is not { Running: true } shown)
+        {
+            return;
+        }
+
+        busy = renewing = true;
+        CallOutcome<SessionInfo> outcome;
+        try
+        {
+            outcome = await Sessions.RenewReviewAsync(shown.Id, life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            busy = renewing = false;
+        }
+
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { } next }:
+                await ShowAsync(next, focus: false);
+                break;
+            case { Result: CallResult.Rejected or CallResult.NotFound }:
+                await ReturnedAsync();
+                break;
+        }
     }
 
     // While the runner itself is asking, busy keeps this from being a second call

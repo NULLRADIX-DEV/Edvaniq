@@ -5,7 +5,12 @@ public sealed class TestTime : TimeProvider
 {
     private long ticks = System.GetUtcNow().UtcTicks;
 
-    public override DateTimeOffset GetUtcNow() => new(Interlocked.Read(ref ticks), TimeSpan.Zero);
+    // MySQL keeps microseconds, a finer time never equals what comes back
+    public override DateTimeOffset GetUtcNow()
+    {
+        var now = Interlocked.Read(ref ticks);
+        return new(now - now % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+    }
 
     public void Advance(TimeSpan by) => Interlocked.Add(ref ticks, by.Ticks);
 }

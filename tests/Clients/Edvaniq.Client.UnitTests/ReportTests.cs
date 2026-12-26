@@ -159,15 +159,25 @@ public sealed class ReportTests : BunitContext
         Assert.NotNull(page.Find(".quiz-reported"));
     }
 
-    [Fact]
-    public void Limit_SaysWhy()
+    [Theory]
+    [InlineData("Zu viele Anfragen.", "Zu viele Anfragen.")]
+    [InlineData(null, CallProblem.TooMany)]
+    public void Limit_SaysWhy_AndASecondTryWorks(string? sentence, string shown)
     {
-        var page = Practice(new FakeQuiz().Ask(First).Flag(new CallOutcome<bool>(CallResult.Limited, Messages: ["Zu viele Anfragen."])));
+        var quiz = new FakeQuiz()
+            .Ask(First)
+            .Flag(new CallOutcome<bool>(CallResult.Limited, Messages: sentence is null ? [] : [sentence]))
+            .Flag(CallOutcome<bool>.Ok(true));
+        var page = Practice(quiz);
 
         Report(page);
 
-        Assert.Contains("Zu viele Anfragen.", page.Find(".report [role=alert]").TextContent);
+        Assert.Equal(shown, page.Find(".report [role=alert] .report-limited p").TextContent);
         Assert.NotNull(page.Find("legend"));
+
+        page.Find("[data-report=wrong]").Click();
+
+        Assert.NotNull(page.Find(".quiz-reported"));
     }
 
     // The shell says the rest. The tick stays for after the login.

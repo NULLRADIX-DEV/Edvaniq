@@ -36,7 +36,6 @@ public sealed partial class CardReviewedHandler(ILearningRecords records, IDelet
             integrationEvent.SessionId,
             integrationEvent.Correct,
             integrationEvent.Difficulty,
-            integrationEvent.ResponseTimeMs,
             integrationEvent.Confidence,
             (Domain.Mode)integrationEvent.Source,
             integrationEvent.AnsweredAt,

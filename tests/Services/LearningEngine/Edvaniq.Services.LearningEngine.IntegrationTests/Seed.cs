@@ -12,7 +12,7 @@ internal static class Seed
 
     public static LearningRecord Record(string owner, Guid? answerId = null) =>
         LearningRecord.Create(
-            answerId ?? Guid.NewGuid(), owner, Guid.NewGuid(), Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, Now);
+            answerId ?? Guid.NewGuid(), owner, Guid.NewGuid(), Guid.NewGuid(), null, true, 2, null, Mode.Practice, Now);
 
     public static async Task<LearningRecord> AddRecordAsync(this ServiceFactory service, string owner, Guid? answerId = null)
     {

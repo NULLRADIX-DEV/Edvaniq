@@ -58,6 +58,6 @@ public sealed class QuestionsOnlyTests
 
     private static LearningRecord Record(int number, int day, bool correct, int? difficulty, Guid? session = null) =>
         LearningRecord.Create(
-            new Guid(number, 0, 0, new byte[8]), Alice, Topic, new Guid(number, 1, 0, new byte[8]), session, correct, difficulty, 3000, null,
+            new Guid(number, 0, 0, new byte[8]), Alice, Topic, new Guid(number, 1, 0, new byte[8]), session, correct, difficulty, null,
             Mode.Practice, Start.AddDays(day));
 }

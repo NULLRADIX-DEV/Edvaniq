@@ -639,6 +639,37 @@ public static class FeedbackTexts
         public const string ToPlan = "Zum Tagesplan";
     }
 
+    // #459: the review at the start of a session, cards first, then questions
+    public static class Review
+    {
+        public const string LoadingQuestions = "Fragen werden geladen …";
+
+        public const string QuestionsFailed = "Die Fragen ließen sich gerade nicht laden.";
+
+        public const string CardsStayDue = "Du kannst auch ohne Karten weitermachen. Sie bleiben fällig und kommen wieder.";
+
+        public const string QuestionsLater = "Du kannst auch ohne diese Fragen weitermachen.";
+
+        public const string WithoutCards = "Ohne Karten weiter";
+
+        public const string WithoutQuestions = "Ohne Fragen weiter";
+
+        // Planning got no answer when it put the review together
+        public const string CardsMissing = "Deine Karten sind gerade nicht erreichbar.";
+
+        public const string CardsMissingHint = "Es geht ohne sie weiter. Sie bleiben fällig und kommen wieder.";
+
+        public const string QuestionsMissing = "Ein Teil deiner Fragen ist gerade nicht erreichbar.";
+
+        public const string BothMissing = "Deine Karten und ein Teil deiner Fragen sind gerade nicht erreichbar.";
+
+        public const string MissingHint = "Es geht ohne sie weiter. Sie kommen ein anderes Mal.";
+
+        public const string NotYet = "Das hat gerade noch nicht geklappt.";
+
+        public const string Done = "Wiederholung geschafft.";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
@@ -791,7 +822,7 @@ public static class FeedbackTexts
 
         public const string Complete = "Session abschließen";
 
-        // A step this app version can't show yet, like a review with content in M4
+        // A step this app version can't show yet
         public const string UnknownStep = "Diesen Schritt kann die App noch nicht anzeigen.";
 
         public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";
@@ -1346,6 +1377,8 @@ public static class FeedbackTexts
         // Below the heading, there is one line for it.
         public const string LoadFailed = "Nicht geladen.";
 
+        public const string Limited = "Warte einen Moment.";
+
         public const string Details = "Details";
     }
 
@@ -1855,6 +1888,31 @@ public static class FeedbackTexts
         public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
 
         public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
+    }
+
+    // #522: what is the same for a document stands in MaterialList.
+    public static class GoalDeletion
+    {
+        public const string Delete = "Lernziel löschen";
+
+        public static readonly IReadOnlyList<string> Goes =
+        [
+            "dein Material",
+            "alle Themen, auch selbst angelegte",
+            "Fragen, Zusammenfassungen und die Karten daraus",
+            "dein Lernstand und dein Fortschritt",
+        ];
+
+        public static string OwnCards(int count) => count == 1
+            ? "Zu diesem Lernziel gibt es eine Karte von dir. Was soll mit ihr passieren?"
+            : $"Zu diesem Lernziel gibt es {count} Karten von dir. Was soll mit ihnen passieren?";
+
+        public const string OwnCardsUnknown = "Karten, die du selbst geschrieben hast, bleiben erhalten.";
+
+        public const string Deleted = "Dein Lernziel ist gelöscht. Material und Themen verschwinden in den nächsten Minuten.";
+
+        public const string Unclear =
+            "Wir haben keine Antwort bekommen. Vielleicht ist das Lernziel schon gelöscht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
     }
 
     // #548: the user's own rating before the first answer.

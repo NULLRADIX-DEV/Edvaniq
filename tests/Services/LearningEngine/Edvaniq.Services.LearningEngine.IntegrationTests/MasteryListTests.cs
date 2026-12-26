@@ -73,7 +73,7 @@ public sealed class MasteryListTests(ServiceFactory service) : IClassFixture<Ser
         var (answered, untouched) = (Guid.NewGuid(), Guid.NewGuid());
         var older = Record(alice, answered, correct: true);
         var newer = LearningRecord.Create(
-            Guid.NewGuid(), alice, answered, Guid.NewGuid(), null, false, 2, 4200, null, Mode.Practice, AMinuteAgo.AddSeconds(10));
+            Guid.NewGuid(), alice, answered, Guid.NewGuid(), null, false, 2, null, Mode.Practice, AMinuteAgo.AddSeconds(10));
         await SeedAsync([Topic(alice, answered), Topic(alice, untouched)], [newer, older]);
 
         using var response = await GetAsync(alice, "");
@@ -147,7 +147,7 @@ public sealed class MasteryListTests(ServiceFactory service) : IClassFixture<Ser
 
     private static LearningRecord Record(string owner, Guid topicId, bool correct) =>
         LearningRecord.Create(
-            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, 2, 4200, null, Mode.Practice, AMinuteAgo);
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, 2, null, Mode.Practice, AMinuteAgo);
 
     // Topics only come from TopicsChanged and records from AnswerRecorded, KnownTopicTests and MasteryTests cover
     // those ways. Here both go into the database directly.

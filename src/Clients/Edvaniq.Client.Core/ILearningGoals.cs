@@ -16,6 +16,9 @@ public interface ILearningGoals
 
     // Rejected like CreateAsync, Conflict when it changed after BasedOn.
     Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default);
+
+    // Ok as well when it is already gone. Without a choice the cards the user wrote stay.
+    Task<CallOutcome<bool>> DeleteAsync(Guid id, bool? deleteOwnCards = null, CancellationToken cancellationToken = default);
 }
 
 // The values as Planning takes them. ExamDate as yyyy-MM-dd.
