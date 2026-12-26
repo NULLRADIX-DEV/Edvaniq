@@ -18,12 +18,8 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<int>(
-                name: "ResponseTimeMs",
-                table: "LearningRecords",
-                type: "int",
-                nullable: false,
-                defaultValue: 0);
+            // AddColumn crashes in the provider, the model before no longer knows the column
+            migrationBuilder.Sql("ALTER TABLE `LearningRecords` ADD `ResponseTimeMs` int NOT NULL DEFAULT 0;");
         }
     }
 }
