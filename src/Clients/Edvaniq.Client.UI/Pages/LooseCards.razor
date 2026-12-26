@@ -53,7 +53,7 @@
                         <CardEntry Card="card" Documents="Documents" Sections="Sections" Life="Life" CanSuspend="false" OnChanged="OnChanged" OnGone="GoneAsync">
                             @if (!Single && Topics.Count > 0)
                             {
-                                <AssignTopic Label="@FeedbackTexts.LooseCards.TopicForOne" ButtonText="@FeedbackTexts.LooseCards.Assign"
+                                <AssignTopic Label="@FeedbackTexts.LooseCards.TopicForOne" ButtonText="@FeedbackTexts.LooseCards.Assign" About="@CardName.Of(card.Front)"
                                              Topics="Topics" Send="topic => Store.MoveAsync(card, topic, Life)" OnDone="result => DoneAsync(card, result)" />
                             }
                         </CardEntry>

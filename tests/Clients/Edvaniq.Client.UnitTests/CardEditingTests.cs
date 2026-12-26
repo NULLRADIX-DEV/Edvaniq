@@ -193,12 +193,29 @@ public sealed class CardEditingTests : BunitContext
         Assert.StartsWith("Ausgesetzt", page.Find(".card-facts").TextContent);
         Assert.Equal("1 Karte, 1 ausgesetzt", page.Find(".card-group-count").TextContent);
         Assert.Contains("Die Karte ist ausgesetzt.", page.Find(".card-panel").TextContent);
-        Assert.Equal("Karte wieder aufnehmen", page.Find(".card-suspend").GetAttribute("aria-label"));
+        Assert.Equal("Karte wieder aufnehmen: Was entsteht?", page.Find(".card-suspend").GetAttribute("aria-label"));
 
         page.Find(".card-suspend").Click();
 
         Assert.Equal([(Card.Id, true), (Card.Id, false)], cards.SuspensionsAsked);
         Assert.Contains("Die Karte ist wieder dabei.", page.Find(".card-panel").TextContent);
+    }
+
+    // #1403: with several cards open, a list of all buttons tells them apart
+    [Fact]
+    public void Buttons_NameTheirCard()
+    {
+        var page = OpenCard(Card, null, Card with { Id = Guid.NewGuid(), Front = CardText.Own("Was bleibt?") });
+        page.FindAll(".card-front button")[1].Click();
+
+        static string[] Names(string question) =>
+            [$"Karte melden: {question}", $"Karte bearbeiten: {question}", $"Karte aussetzen: {question}", $"Karte löschen: {question}"];
+        Assert.Equal([.. Names("Was entsteht?"), .. Names("Was bleibt?")], page.FindAll(".report-open, .card-action").Select(button => button.GetAttribute("aria-label")));
+        Assert.Equal(["Melden", "Bearbeiten", "Aussetzen", "Löschen"], page.FindAll(".report-open, .card-action").Take(4).Select(button => button.TextContent.Trim()));
+
+        page.Find(".card-delete-open").Click();
+
+        Assert.Equal(("Löschen", "Karte löschen: Was entsteht?"), (page.Find(".card-delete-yes").TextContent, page.Find(".card-delete-yes").GetAttribute("aria-label")));
     }
 
     [Fact]
