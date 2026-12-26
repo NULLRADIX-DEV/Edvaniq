@@ -23,6 +23,9 @@ public sealed class FakeSmtpServer : IAsyncDisposable
     // Answers nothing at all, like a service that hangs
     public bool Silent { get; init; }
 
+    // Takes the mail, then hangs
+    public bool SilentAfterMail { get; init; }
+
     // Turns the login down, like a wrong app password
     public bool RefuseLogin { get; init; }
 
@@ -96,6 +99,11 @@ public sealed class FakeSmtpServer : IAsyncDisposable
                     }
 
                     Mails.Enqueue(mail.ToString());
+                    if (SilentAfterMail)
+                    {
+                        await Task.Delay(Timeout.Infinite, stop.Token);
+                    }
+
                     await writer.WriteLineAsync("250 taken");
                     break;
                 case "QUIT":

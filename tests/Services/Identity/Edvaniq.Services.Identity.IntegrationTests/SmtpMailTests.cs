@@ -69,7 +69,24 @@ public sealed partial class SmtpMailTests(IdentityDatabase database) : IClassFix
         await SendAsync(identity);
 
         Assert.Empty(server.Mails);
-        await AssertWaitsAsync(identity, account, "SmtpException");
+        await AssertWaitsAsync(identity, account, "SmtpException, login refused");
+    }
+
+    [Fact]
+    public async Task MailTakenWithoutAnswer_StillHasAWorkingLink()
+    {
+        await using var server = new FakeSmtpServer { SilentAfterMail = true };
+        await using var identity = Identity(server, ("Timeout", "00:00:02"));
+        var account = await QueueAsync(identity);
+
+        await SendAsync(identity).WaitAsync(TimeSpan.FromSeconds(20), Cancel);
+
+        await AssertWaitsAsync(identity, account, "TimeoutException");
+        var token = Uri.UnescapeDataString(Link().Match(Decoded(Assert.Single(server.Mails))).Groups[1].Value);
+        identity.Secrets.Watch(token);
+        var kept = Assert.Single(await TokensAsync(identity, account));
+        Assert.Equal(AccountToken.HashOf(token), kept.Hash);
+        Assert.Null(kept.UsedAt);
     }
 
     [Fact]
@@ -154,7 +171,6 @@ public sealed partial class SmtpMailTests(IdentityDatabase database) : IClassFix
         var mail = await MailAsync(identity, account);
         Assert.Null(mail.SentAt);
         Assert.Equal(1, mail.Attempts);
-        Assert.Empty(await TokensAsync(identity, account));
         var lines = string.Join('\n', identity.Logs.Entries.Select(entry => entry.Message));
         Assert.Contains($"failed 1 times ({reason}", lines, StringComparison.Ordinal);
         Assert.DoesNotContain(account.Email!, lines, StringComparison.OrdinalIgnoreCase);

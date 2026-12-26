@@ -125,8 +125,7 @@ internal static partial class AccountCommand
         }
     }
 
-    // Confirms the address of a user account by hand while no mail service is set up (#247), with the age rule of a
-    // confirmation by link. Prints neither the address nor anything else of the account.
+    // For a mail that never arrives, same age rule as the link, prints nothing of the account
     private static async Task<int> ConfirmAsync(IServiceProvider services, string email, TextWriter output, TextWriter error)
     {
         try
