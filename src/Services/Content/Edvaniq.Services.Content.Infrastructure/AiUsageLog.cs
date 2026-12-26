@@ -23,11 +23,22 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
 
         var callId = Guid.NewGuid();
         var attempts = AttemptsOf(callId, document.OwnerId, document.Id, purpose, promptVersion, reference, tries, fallbackModel);
-        ContentLog.AiUsage(
-            logger, purpose, document.Id, reference.TopicId, reference.SummaryId, callId, attempts.Count,
-            attempts.Sum(attempt => attempt.InputTokens), attempts.Sum(attempt => attempt.OutputTokens),
-            attempts.Sum(attempt => attempt.Cost ?? 0), attempts.Count(attempt => attempt.Cost is null),
-            attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        if (attempts.All(attempt => attempt.Model == SimulatedChatClient.Provider))
+        {
+            ContentLog.AiUsageSimulated(
+                logger, purpose, document.Id, reference.TopicId, reference.SummaryId, callId, attempts.Count,
+                attempts.Sum(attempt => attempt.InputTokens), attempts.Sum(attempt => attempt.OutputTokens),
+                attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        }
+        else
+        {
+            ContentLog.AiUsage(
+                logger, purpose, document.Id, reference.TopicId, reference.SummaryId, callId, attempts.Count,
+                attempts.Sum(attempt => attempt.InputTokens), attempts.Sum(attempt => attempt.OutputTokens),
+                attempts.Sum(attempt => attempt.Cost ?? 0), attempts.Count(attempt => attempt.Cost is null),
+                attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        }
+
         if (await StoreAsync(attempts, cancellationToken) is { } exception)
         {
             ContentLog.AiUsageNotStored(logger, exception, purpose, document.Id);

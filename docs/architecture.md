@@ -309,6 +309,8 @@ Eine brauchbare Antwort hebt Content als `AiAnswer` auf (#306), unter einem Schl
 
 Ausgewertet wird mit `AiUsageReport` je UTC-Tag, je Nutzer und je Dokument. Der Tag ist der UTC-Tag, wie der Anbieter abrechnet, nicht der Lerntag. Wird ein Nutzer gelöscht, gehen seine Versuche nicht verloren, sondern in `AiUsageDay` auf: Summen je UTC-Tag, Zweck, Modell und Prompt-Version, ohne Nutzer, Dokument oder Uhrzeit. So bleiben die Gesamtkosten für den Kostenbericht stimmig, ohne dass etwas auf eine Person zurückführt. Die Summe je Tag zählt beide Tabellen zusammen.
 
+Aufrufe der simulierten KI stehen in keiner dieser Summen. `AiUsageReport` gibt sie nur aus, wenn man mit `simulated: true` danach fragt, und erkennt sie am Modell `Simulated`. Das geht auch in den Tagessummen, die keinen Nutzer mehr kennen. So verfälscht der Smoke-Test weder Kosten noch Aufrufe. Ein Testkonto, das die echte KI nutzt, trennt der Bericht nicht.
+
 Auch ohne Löschung bleiben die einzelnen Versuche nur 14 UTC-Tage (#916). Danach faltet der Worker alle 6 Stunden jeden älteren Tag in `AiUsageDay` und löscht seine Versuche, ein Tag je Speichern: Summen und Löschen gehen gemeinsam durch oder gar nicht, ein zweiter Lauf auf dieselben Zeilen rollt ganz zurück. Monatsbudget und Summe je Tag lesen beide Tabellen und ändern sich dadurch nicht. Einzelzeilen braucht nur der Bericht je Nutzer und je Dokument, also der wöchentliche Kostenbericht; 14 Tage decken eine Berichtswoche und eine verpasste. Die Tageslimits zählen in eigenen Tabellen. Die Frist ist eine Konstante im Code (`AiUsageRollup.KeepDays`), sie ändert sich nur mit einem Pull Request.
 
 ## Analyse im Worker

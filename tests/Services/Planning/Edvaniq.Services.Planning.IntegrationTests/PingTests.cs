@@ -70,6 +70,24 @@ public sealed class PingTests(ServiceFactory service) : IClassFixture<ServiceFac
         return response;
     }
 
+    // #616: the smoke test pings after every deploy, its rows don't pile up
+    [Fact]
+    public async Task OldPings_Go_AfterThirtyDays()
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-PingRetention.Days);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+        PingRecord old = new(cutoff.AddMinutes(-5)), young = new(cutoff.AddMinutes(5));
+        db.Pings.AddRange(old, young);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(ActivatorUtilities.CreateInstance<PingRetention>(service.Services).RunOnce() >= 1);
+
+        var left = await db.Pings.AsNoTracking().Select(ping => ping.Id).ToListAsync(TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(old.Id, left);
+        Assert.Contains(young.Id, left);
+    }
+
     private async Task<PingRecord> StoredAsync(int id)
     {
         using var scope = service.Services.CreateScope();
