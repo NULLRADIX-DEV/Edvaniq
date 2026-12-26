@@ -1,0 +1,15 @@
+.review-way-out {
+    margin: var(--space-4) 0;
+}
+
+.review-way-out p {
+    margin: 0;
+}
+
+.review-again {
+    margin: 0 0 var(--space-6);
+}
+
+.review-done h2 {
+    font-size: clamp(2rem, 1.4rem + 2vw, 2.875rem);
+}

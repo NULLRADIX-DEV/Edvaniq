@@ -2,10 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.LearningEngine.Domain;
 
-// What one answer leaves behind (docs/spec/glossary.md#lern-nachweis). Never changed after it's stored. The AnswerId
-// is the key, so an answer counts once however often its event arrives. ResponseTimeMs and Confidence are kept for
-// later, nothing weighs them. Kept for RetentionMonths after AnsweredAt (Q27), then folded into the MasteryCarry of
-// the topic and deleted (#365).
+// What one answer leaves behind, never changed once stored
 public sealed class LearningRecord : IOwnedByUser
 {
     public const int RetentionMonths = 12;
@@ -27,8 +24,6 @@ public sealed class LearningRecord : IOwnedByUser
     public bool Correct { get; private set; }
 
     public int? Difficulty { get; private set; }
-
-    public int ResponseTimeMs { get; private set; }
 
     public int? Confidence { get; private set; }
 
@@ -57,7 +52,6 @@ public sealed class LearningRecord : IOwnedByUser
         Guid? sessionId,
         bool correct,
         int? difficulty,
-        int responseTimeMs,
         int? confidence,
         Mode source,
         DateTime answeredAt,
@@ -71,7 +65,6 @@ public sealed class LearningRecord : IOwnedByUser
             SessionId = sessionId,
             Correct = correct,
             Difficulty = difficulty,
-            ResponseTimeMs = responseTimeMs,
             Confidence = confidence,
             Source = source,
             AnsweredAt = DateTime.SpecifyKind(answeredAt, DateTimeKind.Utc),

@@ -96,7 +96,7 @@ public sealed class WeakAndSecureTests(ServiceFactory service) : IClassFixture<S
     // One answer a minute, ending a few minutes ago.
     private static IEnumerable<LearningRecord> Answers(string owner, Guid topicId, params (bool Correct, int Difficulty)[] answers) =>
         answers.Select((answer, index) => LearningRecord.Create(
-            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, answer.Correct, answer.Difficulty, 4200, null, Mode.Practice,
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, answer.Correct, answer.Difficulty, null, Mode.Practice,
             Now.AddMinutes(index - answers.Length - 1)));
 
     private async Task SeedAsync(IEnumerable<KnownTopic> topics, IEnumerable<LearningRecord> records)

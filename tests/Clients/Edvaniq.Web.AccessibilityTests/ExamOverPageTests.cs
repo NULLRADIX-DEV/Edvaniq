@@ -37,7 +37,6 @@ public sealed class ExamOverPageTests(WebShell shell)
         await page.Page.Locator(".exam-over-save").ClickAsync();
         await Assertions.Expect(page.Page.Locator("#exam-over-date-error")).ToContainTextAsync("Wähle einen Termin aus.");
         await CheckAsync(page.Page, $"the date {state}");
-        Assert.Empty(page.PolicyViolations);
     }
 
     [Fact]
@@ -95,9 +94,31 @@ public sealed class ExamOverPageTests(WebShell shell)
         await page.Page.Locator("#exam-over-date").PressAsync("Enter");
 
         await Assertions.Expect(page.Page.Locator("dialog")).ToBeHiddenAsync();
+        Assert.Empty(page.PolicyViolations);
         using var sent = JsonDocument.Parse(Assert.Single(goals.Sent).Body);
         Assert.Equal("2027-06-01", sent.RootElement.GetProperty("examDate").GetString());
         Assert.Equal("UpperSecondary", sent.RootElement.GetProperty("level").GetString());
+    }
+
+    // #522: the only goal is deleted while its question is still open
+    [Fact]
+    public async Task ADeletedGoal_IsNotAskedAboutOnHome()
+    {
+        var goals = new Goals();
+        await using var page = await OpenAsync(goals, WebShell.DesktopWidth);
+        await Assertions.Expect(page.Page.Locator(Heading)).ToBeFocusedAsync();
+        await page.LoadAsync($"{shell.Address}/lernziele/{Material.GoalId}/bearbeiten");
+        await page.Page.GetByRole(AriaRole.Button, new() { Name = "Lernziel löschen", Exact = true }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new() { Name = "Endgültig löschen", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Page.Locator(".goal-deleted")).ToBeVisibleAsync();
+        var listed = page.Page.WaitForResponseAsync("**/api/planning/learning-goals");
+
+        await page.Page.Locator(".shell-brand").ClickAsync();
+
+        await listed;
+        await Assertions.Expect(page.Page.Locator("main h1")).ToBeFocusedAsync();
+        await page.Page.WaitForTimeoutAsync(500);
+        await Assertions.Expect(page.Page.Locator("dialog")).ToBeHiddenAsync();
     }
 
     // The list comes late, the user is already in the menu
@@ -105,7 +126,9 @@ public sealed class ExamOverPageTests(WebShell shell)
     public async Task WithTheMenuOpen_NothingOpensOnTop()
     {
         var goals = new Goals { Hold = new() };
-        await using var page = await OpenAsync(goals, WebShell.PhoneWidth);
+        await using var page = await OpenAsync(goals, WebShell.PhoneWidth, "/datenschutz");
+        await page.Page.RunAndWaitForRequestAsync(() => page.Page.Locator(".shell-brand").ClickAsync(), "**/api/planning/learning-goals");
+        await Assertions.Expect(page.Page.Locator("main h1")).ToBeFocusedAsync();
         await page.Page.Locator(".shell-menu-button").ClickAsync();
         var listed = page.Page.WaitForResponseAsync("**/api/planning/learning-goals");
 
@@ -117,7 +140,7 @@ public sealed class ExamOverPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".shell-menu-button")).ToBeFocusedAsync();
     }
 
-    private Task<ShellPage> OpenAsync(Goals goals, int width) => shell.OpenSignedInAsync("/", width, prepare: async browser =>
+    private Task<ShellPage> OpenAsync(Goals goals, int width, string path = "/") => shell.OpenSignedInAsync(path, width, prepare: async browser =>
     {
         await Material.AnswerPlanAsync(browser, Material.Plan());
         await goals.AnswerAsync(browser);
@@ -142,6 +165,8 @@ public sealed class ExamOverPageTests(WebShell shell)
 
         public List<(string Url, string Body)> Sent { get; } = [];
 
+        private bool deleted;
+
         public async Task AnswerAsync(IPage page)
         {
             await page.RouteAsync("**/api/planning/learning-goals", async route =>
@@ -151,10 +176,22 @@ public sealed class ExamOverPageTests(WebShell shell)
                     await hold.Task;
                 }
 
-                await FulfillAsync(route, new JsonArray(goal.DeepClone()));
+                await FulfillAsync(route, deleted ? [] : new JsonArray(goal.DeepClone()));
             });
+            await page.RouteAsync("**/api/flashcards/cards/own-counts", route => FulfillAsync(route, new JsonObject { ["topics"] = new JsonArray() }));
             await page.RouteAsync("**/api/planning/learning-goals/**", route =>
             {
+                if (route.Request.Method == "GET")
+                {
+                    return FulfillAsync(route, goal);
+                }
+
+                if (route.Request.Method == "DELETE")
+                {
+                    deleted = true;
+                    return route.FulfillAsync(new() { Status = 204 });
+                }
+
                 var completes = route.Request.Url.EndsWith("/completed", StringComparison.Ordinal);
                 Sent.Add((route.Request.Url, route.Request.PostData ?? ""));
                 goal["status"] = completes ? "completed" : "active";

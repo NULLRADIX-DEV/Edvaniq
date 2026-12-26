@@ -27,6 +27,11 @@ internal static partial class AccountCommand
             return await ApprovalsAsync(services, args, output, error);
         }
 
+        if (args is ["account", "correct", ..])
+        {
+            return await CorrectAsync(services, args, input, output, error);
+        }
+
         if (args is ["account", "confirm", var email])
         {
             return await ConfirmAsync(services, email, output, error);
@@ -51,7 +56,7 @@ internal static partial class AccountCommand
         if (name is null)
         {
             await error.WriteLineAsync(
-                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account id <name or email>, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending or account consent <email>.");
+                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account id <name or email>, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending, account consent <email> or {CorrectUsage}.");
             return Invalid;
         }
 

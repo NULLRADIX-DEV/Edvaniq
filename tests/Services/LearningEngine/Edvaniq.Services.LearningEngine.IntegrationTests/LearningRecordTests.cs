@@ -14,8 +14,7 @@ using Mode = Edvaniq.Services.Assessment.Contracts.Mode;
 
 namespace Edvaniq.Services.LearningEngine.IntegrationTests;
 
-// AnswerRecorded from Assessment leaves exactly one learning record per answerId (docs/spec/events.md#lern-nachweis),
-// with response time and confidence kept as they came.
+// AnswerRecorded leaves exactly one learning record per answerId
 public sealed class LearningRecordTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private const string Consumer = $"{InfrastructureExtensions.ServiceKey}-AnswerRecordedHandler";
@@ -35,7 +34,7 @@ public sealed class LearningRecordTests(ServiceFactory service) : IClassFixture<
         Assert.Equal(
             (answer.AnswerId, answer.TopicId, answer.ItemId, answer.SessionId, answer.Correct, answer.Difficulty),
             (record.AnswerId, record.TopicId, record.ItemId, record.SessionId, record.Correct, record.Difficulty));
-        Assert.Equal((answer.ResponseTimeMs, answer.Confidence, Domain.Mode.Placement), (record.ResponseTimeMs, record.Confidence, record.Source));
+        Assert.Equal((answer.Confidence, Domain.Mode.Placement), (record.Confidence, record.Source));
         Assert.Equal(answer.AnsweredAt, record.AnsweredAt);
         Assert.Equal(DateTimeKind.Utc, record.AnsweredAt.Kind);
     }

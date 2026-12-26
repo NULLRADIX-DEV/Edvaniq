@@ -26,12 +26,21 @@ public sealed class AccountProfileTests
     public void InvalidPseudonym_IsRefused(string? typed) => Assert.Null(AccountProfile.NormalizePseudonym(typed));
 
     [Theory]
-    [InlineData(2018, true)]
+    [InlineData(2016, true)]
     [InlineData(1926, true)]
-    [InlineData(2019, false)]
+    [InlineData(2017, false)]
     [InlineData(1925, false)]
-    public void BirthYear_IsPlausible_From8To100Years(int year, bool plausible) =>
+    public void BirthYear_IsPlausible_From10To100Years(int year, bool plausible) =>
         Assert.Equal(plausible, AccountProfile.IsPlausibleBirthYear(year, 2026));
+
+    [Theory]
+    [InlineData(2016, false)]
+    [InlineData(2017, true)]
+    [InlineData(2026, true)]
+    [InlineData(2027, false)]
+    [InlineData(1925, false)]
+    public void TooYoung_IsARealYear_LessThan10YearsBack(int year, bool tooYoung) =>
+        Assert.Equal(tooYoung, AccountProfile.IsTooYoung(year, 2026));
 
     // Of age only when the year lies 19 years back: born 2008, someone might still be 17 in 2026.
     [Theory]

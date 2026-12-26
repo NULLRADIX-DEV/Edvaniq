@@ -98,6 +98,35 @@ internal sealed class FakeLearningGoals : ILearningGoals
         return Next(Completions, CallOutcome<LearningGoalInfo>.Failed());
     }
 
+    // A deleted goal leaves the list, unless the test queued another answer.
+    public Queue<CallOutcome<bool>> Deletions { get; } = new();
+
+    public List<(Guid Id, bool? DeleteOwnCards)> Deleted { get; } = [];
+
+    // Set, a deletion waits for it.
+    public TaskCompletionSource? HoldDeletion { get; set; }
+
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid id, bool? deleteOwnCards = null, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add((id, deleteOwnCards));
+        if (HoldDeletion is { } hold)
+        {
+            await hold.Task;
+        }
+
+        if (Deletions.Count > 0)
+        {
+            return Deletions.Dequeue();
+        }
+
+        if (lists.TryDequeue(out var last))
+        {
+            List([.. last.Value!.Where(goal => goal.Id != id)]);
+        }
+
+        return CallOutcome<bool>.Ok(true);
+    }
+
     private static T Next<T>(Queue<T> queue, T otherwise) =>
         queue.Count > 1 ? queue.Dequeue() : queue.Count == 1 ? queue.Peek() : otherwise;
 }

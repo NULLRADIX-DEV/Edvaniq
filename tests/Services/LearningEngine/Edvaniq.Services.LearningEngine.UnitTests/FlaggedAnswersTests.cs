@@ -152,5 +152,5 @@ public sealed class FlaggedAnswersTests
     private static TopicIntroduction Introduction(DateTime at) => TopicIntroduction.Create(Alice, Topic, Guid.NewGuid(), at);
 
     private static LearningRecord Record(DateTime answeredAt, bool correct, int? difficulty, Guid? item = null) =>
-        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, item ?? Guid.NewGuid(), null, correct, difficulty, 3000, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, item ?? Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
 }

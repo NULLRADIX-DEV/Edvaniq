@@ -209,7 +209,8 @@ Die Mastery von 0 bis 100 % je Nutzer und Thema entsteht aus den Lern-Nachweisen
 
 | Nicht im MVP | Wohin |
 |---|---|
-| Antwortzeit und Confidence in der Formel, sie werden nur mitgespeichert | Nach dem MVP |
+| Antwortzeit im Lern-Nachweis oder in der Formel | Nicht geplant |
+| Confidence in der Formel, sie wird nur mitgespeichert | Nach dem MVP |
 | Vergessensmodell auf Themenebene | Nach dem MVP |
 | Schwierigkeit je Nutzer aus seinen Antworten lernen | Nach dem MVP |
 | Persönliches Lernmodell mit Lern- und Vergessensgeschwindigkeit | Nach dem MVP |

@@ -86,6 +86,15 @@ internal sealed class FakeCards : ICards
         return outcome;
     }
 
+    public List<ReviewCards> ListedForReview { get; } = [];
+
+    // Takes the same queue as today's cards
+    public Task<CallOutcome<TodaysCards>> ListForReviewAsync(ReviewCards cards, CancellationToken cancellationToken = default)
+    {
+        ListedForReview.Add(cards);
+        return Task.FromResult(todays.Count > 0 ? todays.Dequeue() : CallOutcome<TodaysCards>.Ok(new TodaysCards([], 0)));
+    }
+
     // Stores what was sent once the queue is empty
     public async Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default)
     {

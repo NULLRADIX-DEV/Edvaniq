@@ -10,7 +10,7 @@
 @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {
-    <GoalListView MaterialLater="@(Material == MaterialLaterValue)" />
+    <GoalListView MaterialLater="@(Material == MaterialLaterValue)" Deleted="@(Deleted is not null)" />
 }
 else
 {
@@ -23,6 +23,14 @@ else
     // Where the assistant leads when the material is skipped.
     public const string MaterialLaterHref = "lernziele?material=" + MaterialLaterValue;
 
+    private const string DeletedQuery = "geloescht";
+
+    // #522: where a deleted goal leads
+    public const string DeletedHref = "lernziele?" + DeletedQuery + "=1";
+
     [SupplyParameterFromQuery(Name = "material")]
     public string? Material { get; set; }
+
+    [SupplyParameterFromQuery(Name = DeletedQuery)]
+    public string? Deleted { get; set; }
 }

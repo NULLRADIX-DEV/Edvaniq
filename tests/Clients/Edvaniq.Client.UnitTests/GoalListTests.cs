@@ -121,6 +121,31 @@ public sealed class GoalListTests : BunitContext
         Assert.Empty(page.FindAll(".goal-material-later"));
     }
 
+    // #522 AC2: after a deletion the goals left are there, or the way to a new one
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterDeletingAGoal_SaysSo_AndShowsWhatIsLeft(bool another)
+    {
+        goals.List(another ? [Csharp] : []);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(GoalList.DeletedHref);
+
+        var page = Render<GoalList>();
+
+        Assert.Contains(FeedbackTexts.GoalDeletion.Deleted, page.Find("[role=status] .goal-deleted").TextContent);
+        Assert.Equal(another ? ["C# lernen"] : [], page.FindAll(".goal-name").Select(name => name.TextContent));
+        Assert.Equal(another ? 0 : 1, page.FindAll(".empty-state").Count);
+        Assert.Equal("lernziele/neu", page.Find(".state-actions a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void OpenedAnyOtherWay_SaysNothingAboutADeletion()
+    {
+        goals.List(Bio);
+
+        Assert.Empty(Render<GoalList>().FindAll(".goal-deleted"));
+    }
+
     // #294: the topic directory is there from the goal at any time.
     [Fact]
     public void EveryGoal_LeadsToItsTopicDirectory()

@@ -128,6 +128,16 @@ public sealed class WeaknessListTests : BunitContext
     public void WeaknessWithoutAName_GetsNoPraise() =>
         AssertNothing(RenderList(Progress(Guid.NewGuid(), 30, TopicState.Weakness), Progress(Upper, 85, TopicState.Secure)));
 
+    // #455: hidden in Knowledge, LearningEngine may still name it for a moment
+    [Fact]
+    public void HiddenWeakness_IsLeftOut_TheOthersStay()
+    {
+        var page = RenderList(Progress(Guid.NewGuid(), 10, TopicState.Weakness), Progress(Upper, 30, TopicState.Weakness));
+
+        Assert.Equal(["Photosynthese"], Names(page));
+        Assert.Empty(page.FindAll(".weakness-more"));
+    }
+
     [Fact]
     public void AnswerOnItsWay_GetsNoPraise()
     {

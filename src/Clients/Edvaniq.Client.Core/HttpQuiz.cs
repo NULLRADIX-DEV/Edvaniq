@@ -14,6 +14,8 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
 
     public const string QuizzesPath = "api/assessment/quizzes";
 
+    public const string ReviewPath = "api/assessment/quizzes/review";
+
     public const string CheckQuestionsPath = "api/assessment/check-questions";
 
     public const string QuestionsPath = "api/assessment/questions";
@@ -27,6 +29,13 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
         CallAsync(
             token => http.PostAsync(QuizzesPath, JsonContent.Create(new QuizBody(topicId, blockId, size), QuizJson.Default.QuizBody), token),
             QuizJson.Default.BlockQuiz,
+            cancellationToken);
+
+    public Task<CallOutcome<ReviewQuiz>> OpenReviewAsync(
+        Guid blockId, IReadOnlyList<Guid> questionIds, IReadOnlyList<ReviewRefresh> refresh, CancellationToken cancellationToken = default) =>
+        CallAsync(
+            token => http.PostAsync(ReviewPath, JsonContent.Create(new ReviewBody(blockId, questionIds, refresh), QuizJson.Default.ReviewBody), token),
+            QuizJson.Default.ReviewQuiz,
             cancellationToken);
 
     public async Task<CallOutcome<CheckQuestions>> StartAsync(Guid topicId, Guid? sessionId, CancellationToken cancellationToken = default)
@@ -128,6 +137,7 @@ public sealed class HttpQuiz(HttpClient http) : IQuiz, IBlockQuiz, ICheckQuestio
         AskedQuestion question => Shows(question.Text, question.Options),
         // None left once the user reported all of them
         BlockQuiz quiz => quiz.Questions is { } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
+        ReviewQuiz quiz => quiz.Questions is { } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
         CheckResponse check => check.Status switch
         {
             Ready => check.Questions is { Count: > 0 } questions && questions.All(question => question is not null && Shows(question.Text, question.Options)),
@@ -155,6 +165,8 @@ internal sealed record ChoicesBody(IReadOnlyList<int> Options, int ResponseTimeM
 internal sealed record RevealBody(bool ShowSolution, int ResponseTimeMs);
 
 internal sealed record QuizBody(Guid TopicId, Guid BlockId, int Size);
+
+internal sealed record ReviewBody(Guid BlockId, IReadOnlyList<Guid> QuestionIds, IReadOnlyList<ReviewRefresh> Refresh);
 
 internal sealed record CheckBody(
     Guid TopicId, Guid? SessionId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? StartedOnly = null);
@@ -188,6 +200,8 @@ internal sealed record CheckedQuestion(
 [JsonSerializable(typeof(GradedAnswer))]
 [JsonSerializable(typeof(QuizBody))]
 [JsonSerializable(typeof(BlockQuiz))]
+[JsonSerializable(typeof(ReviewBody))]
+[JsonSerializable(typeof(ReviewQuiz))]
 [JsonSerializable(typeof(CheckBody))]
 [JsonSerializable(typeof(CheckResponse))]
 internal sealed partial class QuizJson : JsonSerializerContext;

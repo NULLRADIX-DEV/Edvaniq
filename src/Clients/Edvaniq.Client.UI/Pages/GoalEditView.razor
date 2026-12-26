@@ -126,6 +126,8 @@
         <h2 id="goal-topics-heading">@FeedbackTexts.Goal.TopicsLabel</h2>
         <p>@FeedbackTexts.GoalEdit.TopicsHint <a href="@TopicDirectory.LinkToGoal(Id)">@FeedbackTexts.GoalEdit.ToTopics</a></p>
     </section>
+
+    <GoalDeletion Id="Id" Name="@stored.Name" OnDeleted="LeaveDeleted" />
 }
 
 @code {
@@ -448,6 +450,14 @@
     }
 
     private void Stay() => focusNext = Fields.Name;
+
+    // Back must not lead to a goal that is gone
+    private void LeaveDeleted()
+    {
+        entry = stored;
+        leave?.Close();
+        Navigation.NavigateTo(GoalList.DeletedHref, replace: true);
+    }
 
     private static IReadOnlyList<ChoiceOption> OptionsOf(IReadOnlyList<string> values, IReadOnlyDictionary<string, string> texts) =>
         [.. values.Select(value => new ChoiceOption(value, texts.GetValueOrDefault(value, value)))];
