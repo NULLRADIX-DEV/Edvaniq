@@ -148,15 +148,13 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
     [Theory]
     [InlineData(TokenPurpose.PasswordReset, AccountStatus.Active)]
     [InlineData(TokenPurpose.Confirmation, AccountStatus.Unconfirmed)]
-    [InlineData(TokenPurpose.EmailChange, AccountStatus.Active)]
     public async Task OpenLink_IsInvalidWhileSuspended_AndNotUsedUp(TokenPurpose purpose, AccountStatus status)
     {
         await using var identity = NewIdentity();
         var account = await AddAsync(identity, status);
         var address = await AskAsync(identity, account, purpose);
         await SendAsync(identity);
-        var mail = Assert.Single(Sent(identity), mail => mail.To == address);
-        var link = Uri.UnescapeDataString(Token().Match(mail.Body).Groups[1].Value);
+        var link = LinkOf(identity, address);
         await RunAsync(identity, "suspend", account.Email!);
 
         using (var refused = await UseAsync(identity, purpose, link))
@@ -177,7 +175,6 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
     [Theory]
     [InlineData(TokenPurpose.PasswordReset, AccountStatus.Active)]
     [InlineData(TokenPurpose.Confirmation, AccountStatus.Unconfirmed)]
-    [InlineData(TokenPurpose.EmailChange, AccountStatus.Active)]
     public async Task WaitingMailWithALink_IsDropped(TokenPurpose purpose, AccountStatus status)
     {
         await using var identity = NewIdentity();
@@ -245,18 +242,72 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
         Assert.Null(Find(identity, account.Id));
     }
 
-    // No link would go out, so the command promises none.
+    // A stolen account goes back to its owner without the thief getting in once.
     [Fact]
-    public async Task NewAddress_IsRefusedWhileSuspended_AWaitingOneCanBeWithdrawn()
+    public async Task StolenAccount_GetsBackToItsOwner_WhileTheThiefStaysOut()
+    {
+        var time = new TestTime();
+        await using var identity = NewIdentity(time);
+        var account = await AddAsync(identity);
+        await AskAsync(identity, account, TokenPurpose.PasswordReset);
+        await SendAsync(identity);
+        var oldLink = LinkOf(identity, account.Email!);
+        await RunAsync(identity, "suspend", account.Email!);
+        var owner = NewEmail();
+
+        Assert.Equal((AccountCommand.Ok, "waits for confirmation"), await CorrectEmailAsync(identity, account.Email!, owner));
+        await SendAsync(identity);
+        using (var confirmed = await UseAsync(identity, TokenPurpose.EmailChange, LinkOf(identity, owner)))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+        }
+
+        var returned = Find(identity, account.Id)!;
+        Assert.Equal(owner, returned.Email);
+        Assert.NotNull(returned.SuspendedAt);
+        await AssertNoLoginAsync(identity, owner, Password);
+
+        Assert.Equal(
+            (AccountCommand.Ok, "unsuspended"),
+            await RunAsync(identity, ["account", "unsuspend", AccountCommand.NewPasswordOption], $"{owner}\n"));
+        await AssertNoLoginAsync(identity, owner, Password);
+        using (var stale = await UseAsync(identity, TokenPurpose.PasswordReset, oldLink))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+        }
+
+        time.Advance(SystemMails.PerAccountPause);
+        using (await identity.CreateClient().PostAsJsonAsync("/accounts/password-resets", new { email = owner }, Cancel))
+        {
+        }
+
+        await SendAsync(identity);
+        using (var reset = await UseAsync(identity, TokenPurpose.PasswordReset, LinkOf(identity, owner)))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        }
+
+        using var login = await identity.LoginAsync(owner, "ein anderes Passwort");
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    // The operator hears of a change under way, it could be the thief's.
+    [Fact]
+    public async Task WaitingAddress_IsNamedAtTheSuspension_AndCanBeWithdrawn()
     {
         await using var identity = NewIdentity();
         var account = await AddAsync(identity);
-        await CorrectEmailAsync(identity, account.Email!, NewEmail());
-        await RunAsync(identity, "suspend", account.Email!);
+        var email = NewEmail();
+        await CorrectEmailAsync(identity, account.Email!, email);
+        await SendAsync(identity);
 
-        Assert.Equal((AccountCommand.Unknown, "account is suspended"), await CorrectEmailAsync(identity, account.Email!, NewEmail()));
-        Assert.Equal(AccountCommand.Ok, (await CorrectEmailAsync(identity, account.Email!, account.Email!)).ExitCode);
-        Assert.Null(Find(identity, account.Id)!.PendingEmail);
+        Assert.Equal((AccountCommand.Ok, "suspended, a new address waits"), await RunAsync(identity, "suspend", account.Email!));
+        await CorrectEmailAsync(identity, account.Email!, account.Email!);
+        using var response = await UseAsync(identity, TokenPurpose.EmailChange, LinkOf(identity, email));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(account.Email, Find(identity, account.Id)!.Email);
+        Assert.Equal((AccountCommand.Ok, "already suspended"), await RunAsync(identity, "suspend", account.Email!));
     }
 
     [Fact]
@@ -309,7 +360,7 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
             identity.Services, ["account", "suspend", account.Email!], TextReader.Null, TextWriter.Null, error);
 
         Assert.Equal(AccountCommand.Invalid, exitCode);
-        Assert.Contains("account suspend|unsuspend", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("account unsuspend [--new-password]", error.ToString(), StringComparison.Ordinal);
         Assert.Null(Find(identity, account.Id)!.SuspendedAt);
     }
 
@@ -393,6 +444,17 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
 
     private static IReadOnlyList<MailMessage> Sent(IdentityFactory identity) =>
         identity.Services.GetRequiredService<RecordingMailSender>().Sent;
+
+    // The token of the newest link this address got.
+    private static string LinkOf(IdentityFactory identity, string email) =>
+        Uri.UnescapeDataString(Token().Match(
+            Sent(identity).Last(mail => mail.To == email && Token().IsMatch(mail.Body)).Body).Groups[1].Value);
+
+    private static async Task AssertNoLoginAsync(IdentityFactory identity, string login, string password)
+    {
+        using var response = await identity.LoginAsync(login, password);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
     private static async Task<string> TokenAsync(IdentityFactory identity, string login)
     {

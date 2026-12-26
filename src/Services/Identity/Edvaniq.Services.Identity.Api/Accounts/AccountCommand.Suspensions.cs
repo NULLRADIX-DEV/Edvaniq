@@ -5,12 +5,16 @@ namespace Edvaniq.Services.Identity.Api.Accounts;
 // account suspend and account unsuspend, with the account on stdin only.
 internal static partial class AccountCommand
 {
-    private const string SuspendUsage = "account suspend|unsuspend, with the name or email on stdin";
+    // Ends the old password with the suspension.
+    public const string NewPasswordOption = "--new-password";
+
+    private const string SuspendUsage = $"account suspend or account unsuspend [{NewPasswordOption}], with the name or email on stdin";
 
     private static async Task<int> SuspendAsync(
         IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error)
     {
-        var login = args.Length == 2 ? await input.ReadLineAsync() : null;
+        var voidPassword = args is [_, "unsuspend", NewPasswordOption];
+        var login = args.Length == 2 || voidPassword ? await input.ReadLineAsync() : null;
         if (string.IsNullOrWhiteSpace(login))
         {
             await error.WriteLineAsync($"Usage: {SuspendUsage}.");
@@ -25,7 +29,7 @@ internal static partial class AccountCommand
             var suspensions = scope.ServiceProvider.GetRequiredService<Suspensions>();
             var result = suspends
                 ? await suspensions.SuspendAsync(login, CancellationToken.None)
-                : await suspensions.UnsuspendAsync(login, CancellationToken.None);
+                : await suspensions.UnsuspendAsync(login, voidPassword, CancellationToken.None);
             if (result is null)
             {
                 await error.WriteLineAsync("no account");
@@ -34,16 +38,19 @@ internal static partial class AccountCommand
 
             if (result.Changed)
             {
-                LogSuspension(logger, args[1], result.AccountId);
+                LogSuspension(logger, string.Join(' ', args[1..]), result.AccountId);
             }
 
-            await output.WriteLineAsync((suspends, result.Changed) switch
+            var text = (suspends, result.Changed) switch
             {
                 (true, true) => "suspended",
                 (true, false) => "already suspended",
                 (false, true) => "unsuspended",
                 _ => "not suspended",
-            });
+            };
+
+            // Its link works during the suspension, the operator may want to withdraw it.
+            await output.WriteLineAsync(suspends && result.AddressWaits ? $"{text}, a new address waits" : text);
             return Ok;
         }
         catch (Exception exception)

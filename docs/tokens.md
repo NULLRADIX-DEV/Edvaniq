@@ -272,7 +272,6 @@ Der Befehl liest zwei Zeilen von der Standardeingabe: die jetzige Adresse des Ko
 | `waits for confirmation` | 0 | Der Link an die neue Adresse ist beauftragt, bis zum Klick gilt die alte. |
 | `kept, no new address waits` | 0 | Der neue Wert ist die jetzige Adresse. Eine Änderung, die noch auf ihren Klick wartet, ist damit zurückgenommen. |
 | `address in use` | 3 | Ein anderes Konto hat die Adresse. Nichts ist geändert, niemand bekommt eine Mail. |
-| `account is suspended` | 3 | Das Konto ist [gesperrt](#konto-sperren), für eine neue Adresse muss es offen sein. |
 | `no account` | 3 | Es gibt kein Nutzerkonto mit der jetzigen Adresse. |
 | ein Satz mit der Regel | 2 | Der Wert ist ungültig, nichts ist geändert. |
 
@@ -286,19 +285,22 @@ Der Betreiber kann jedes Konto sperren und wieder öffnen, Teamkonten eingeschlo
 
 ```bash
 dotnet Edvaniq.Services.Identity.Api.dll account suspend
-dotnet Edvaniq.Services.Identity.Api.dll account unsuspend
+dotnet Edvaniq.Services.Identity.Api.dll account unsuspend [--new-password]
 ```
 
-Der Befehl liest den Namen oder die Adresse von der Standardeingabe und schreibt `suspended` oder `unsuspended`. War das Konto schon gesperrt oder gar nicht gesperrt, schreibt er `already suspended` oder `not suspended` und ändert nichts. Alle vier enden mit 0, `no account` mit 3. Im Log steht nur die Konto-ID.
+Der Befehl liest den Namen oder die Adresse von der Standardeingabe und schreibt `suspended` oder `unsuspended`. War das Konto schon gesperrt oder gar nicht gesperrt, schreibt er `already suspended` oder `not suspended` und ändert nichts. Alle vier enden mit 0, `no account` mit 3. Wartet beim Sperren eine [neue Adresse](#kontodaten-berichtigen) auf ihre Bestätigung, hängt er `, a new address waits` an. Im Log steht nur die Konto-ID.
 
 Solange ein Konto gesperrt ist:
 
 - Die Anmeldung antwortet wie bei einem falschen Passwort, auch mit dem richtigen. Ob es das Konto gibt, verrät sie nicht.
-- Passwort zurücksetzen und erneutes Bestätigen antworten wie immer, schicken aber keine Mail. Links aus früheren Mails ergeben `token_invalid`, sind damit aber nicht verbraucht. Mails mit einem Link, die noch warten, fallen weg.
+- Passwort zurücksetzen und erneutes Bestätigen antworten wie immer, schicken aber keine Mail. Links aus früheren Mails ergeben `token_invalid`, sind damit aber nicht verbraucht. Mails mit einem solchen Link, die noch warten, fallen weg.
+- Eine neue Adresse kann der Betreiber trotzdem eintragen. Hinweis und Link gehen hinaus, und der Klick setzt die Adresse, das Konto bleibt aber gesperrt.
 - Ein Token, das vorher ausgestellt wurde, gilt bei den anderen Services bis zu seinem Ablauf weiter, höchstens eine Stunde. Identity selbst lehnt es sofort mit 401 ab. Passwort ändern und Konto löschen gehen damit nicht mehr.
 - Alle Daten bleiben liegen. Löschen kann das Konto nur noch der Betreiber.
 
 Die Sperre steht neben dem Zustand des Kontos und ändert ihn nicht. Nach dem Öffnen ist alles wie vorher: Ein Konto, das auf seine Bestätigung oder die [Freigabe](#freigabe-minderjähriger) wartete, wartet wieder. Ein unbestätigtes Konto behält während der Sperre seine Adresse und wird nicht aufgeräumt, danach gilt die Frist wieder ab der Registrierung.
+
+Hat jemand das Konto übernommen, kennt er das alte Passwort. Mit `--new-password` gilt es nach dem Öffnen nicht mehr, ebenso wenig wie offene Links zum Zurücksetzen. Hinein führt dann nur „Passwort vergessen“ über die Adresse des Kontos. Für ein Teamkonto setzt der Betreiber stattdessen mit `account set` ein neues Passwort, auch während der Sperre.
 
 ## Freigabe Minderjähriger
 

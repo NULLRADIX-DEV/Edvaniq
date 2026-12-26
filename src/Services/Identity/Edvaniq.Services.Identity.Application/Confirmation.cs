@@ -60,11 +60,11 @@ public sealed class Confirmation(
         return confirmed ? ConfirmResult.Confirmed : ConfirmResult.Used;
     }
 
-    // Keeps nothing if the address is taken, the unique index decides between two at once.
+    // Works while suspended too. Keeps nothing if the address is taken, the unique index decides.
     private async Task<ConfirmResult> TakeNewEmailAsync(
         Guid accountId, IIdentityTransaction transaction, DateTime now, CancellationToken cancellationToken)
     {
-        if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { PendingEmail: { } email, SuspendedAt: null } account)
+        if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { PendingEmail: { } email } account)
         {
             return ConfirmResult.Invalid;
         }

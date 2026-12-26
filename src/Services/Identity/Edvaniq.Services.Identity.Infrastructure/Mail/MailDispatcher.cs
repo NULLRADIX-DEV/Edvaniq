@@ -193,8 +193,8 @@ public sealed partial class MailDispatcher(
 
     private static bool IsObsolete(OutgoingMail mail, Account account) => mail.Kind switch
     {
-        _ when account.SuspendedAt is not null && SystemMails.TokenOf(mail.Kind) is not null => true,
-        MailKind.Confirmation => account.Status != AccountStatus.Unconfirmed,
+        MailKind.Confirmation => account.SuspendedAt is not null || account.Status != AccountStatus.Unconfirmed,
+        MailKind.PasswordReset => account.SuspendedAt is not null,
         MailKind.EmailChange or MailKind.EmailChangeNotice => account.PendingEmail is null,
         _ => false,
     };

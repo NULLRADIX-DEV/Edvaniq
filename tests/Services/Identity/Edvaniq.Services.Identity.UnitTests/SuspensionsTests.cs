@@ -13,6 +13,8 @@ public sealed class SuspensionsTests
 
     private readonly InMemoryAccounts accounts = new();
 
+    private readonly RevokingTokens tokens = new();
+
     private readonly TestTime time = new();
 
     private readonly Suspensions suspensions;
@@ -21,7 +23,7 @@ public sealed class SuspensionsTests
 
     public SuspensionsTests()
     {
-        suspensions = new Suspensions(accounts, time);
+        suspensions = new Suspensions(accounts, tokens, time);
         service = new AccountService(accounts, time);
     }
 
@@ -40,7 +42,7 @@ public sealed class SuspensionsTests
         Assert.Equal(new LoginResult(null, LoginRefusal.InvalidCredentials), await service.AuthenticateAsync(Email, Password, Cancel));
         Assert.Equal(status, account.Status);
 
-        await suspensions.UnsuspendAsync(Email, Cancel);
+        await suspensions.UnsuspendAsync(Email, false, Cancel);
 
         Assert.Equal(before, (await service.AuthenticateAsync(Email, Password, Cancel)).Refusal);
         Assert.Equal((status, null), (account.Status, account.SuspendedAt));
@@ -58,6 +60,31 @@ public sealed class SuspensionsTests
     }
 
     [Fact]
+    public async Task VoidedPassword_LetsNobodyIn_AndEndsOpenResetLinks()
+    {
+        var account = AddUser(AccountStatus.Active);
+        await suspensions.SuspendAsync(Email, Cancel);
+
+        await suspensions.UnsuspendAsync(Email, true, Cancel);
+
+        Assert.Null(account.SuspendedAt);
+        Assert.Null(await service.LoginAsync(Email, Password, Cancel));
+        Assert.Equal([(account.Id, TokenPurpose.PasswordReset)], tokens.Revoked);
+    }
+
+    // An open account keeps its password, the command answers that it wasn't suspended.
+    [Fact]
+    public async Task OpenAccount_KeepsItsPassword()
+    {
+        var account = AddUser(AccountStatus.Active);
+
+        Assert.False((await suspensions.UnsuspendAsync(Email, true, Cancel))!.Changed);
+
+        Assert.Equal(account.Id, await service.LoginAsync(Email, Password, Cancel));
+        Assert.Empty(tokens.Revoked);
+    }
+
+    [Fact]
     public async Task SecondSuspension_KeepsTheFirstDate()
     {
         var account = AddUser(AccountStatus.Active);
@@ -65,7 +92,7 @@ public sealed class SuspensionsTests
         var first = account.SuspendedAt;
         time.Advance(TimeSpan.FromDays(1));
 
-        Assert.Equal(new SuspensionResult(account.Id, false), await suspensions.SuspendAsync(Email, Cancel));
+        Assert.Equal(new SuspensionResult(account.Id, false, false), await suspensions.SuspendAsync(Email, Cancel));
 
         Assert.NotNull(first);
         Assert.Equal(first, account.SuspendedAt);
@@ -79,7 +106,7 @@ public sealed class SuspensionsTests
     public async Task UnknownLogin_IsNull(string? login)
     {
         Assert.Null(await suspensions.SuspendAsync(login, Cancel));
-        Assert.Null(await suspensions.UnsuspendAsync(login, Cancel));
+        Assert.Null(await suspensions.UnsuspendAsync(login, true, Cancel));
     }
 
     private Account AddUser(AccountStatus status)

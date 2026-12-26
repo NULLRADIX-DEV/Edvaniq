@@ -27,11 +27,6 @@ public sealed class AccountCorrection(
         }
 
         var withdraws = email == account.Email;
-        if (!withdraws && account.SuspendedAt is not null)
-        {
-            return new CorrectionResult(CorrectionOutcome.Suspended, account.Id);
-        }
-
         if (!withdraws && await accounts.FindByEmailAsync(email, cancellationToken) is { HoldsEmail: true })
         {
             return new CorrectionResult(CorrectionOutcome.Taken, account.Id);
@@ -126,9 +121,6 @@ public enum CorrectionOutcome
 
     // Another confirmed account has the address.
     Taken,
-
-    // No link goes to a suspended account.
-    Suspended,
 
     NoAccount,
 }
