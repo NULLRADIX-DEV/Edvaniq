@@ -4,7 +4,7 @@
 @* Editing, suspending and deleting one card. Deleting asks in place, there is no way back. *@
 @if (asking)
 {
-    <div class="card-delete" role="group" aria-labelledby="@headingId">
+    <div class="card-delete" role="group" aria-labelledby="@headingId" @onkeydown="CloseOnEscape" @onkeydown:stopPropagation>
         <p class="card-delete-heading" id="@headingId" tabindex="-1" @ref="heading">@FeedbackTexts.CardEditing.AskDelete</p>
         <p>@FeedbackTexts.CardEditing.DeleteConsequence</p>
         @if (Card.PairId is not null)
@@ -101,6 +101,14 @@ else
         asking = failed = false;
         failure = null;
         focusDelete = true;
+    }
+
+    private void CloseOnEscape(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape" && !running)
+        {
+            Cancel();
+        }
     }
 
     private async Task SuspendAsync()

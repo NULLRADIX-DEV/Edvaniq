@@ -210,6 +210,10 @@ internal static partial class ContentLog
     [LoggerMessage(EventId = 33973, Level = LogLevel.Warning, Message = "Moderation gave no readable answer for outline {OutlineId} after {Attempts} attempts, nothing goes on")]
     public static partial void ModerationUnreadableOutline(ILogger logger, Guid outlineId, int attempts);
 
+    // Only the number, never the text
+    [LoggerMessage(EventId = 33923, Level = LogLevel.Warning, Message = "The AI answer with the {Purpose} of document {DocumentId} has {Count} texts with a damaged formula")]
+    public static partial void DamagedFormulas(ILogger logger, string purpose, Guid documentId, int count);
+
     [LoggerMessage(EventId = 33980, Level = LogLevel.Information, Message = "AI usage of {Day:yyyy-MM-dd} folded into daily sums, {Attempts} attempts removed")]
     public static partial void AiUsageFolded(ILogger logger, DateTime day, int attempts);
 

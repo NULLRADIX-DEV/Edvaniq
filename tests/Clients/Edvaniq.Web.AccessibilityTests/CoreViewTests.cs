@@ -2,7 +2,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #425: the views one learns with, each in the states one meets on the way
+// #425, #509: the views one learns with, each in the states one meets on the way
 public sealed class CoreViewTests(WebShell shell)
 {
     private const int Narrow = 320;
@@ -22,11 +22,25 @@ public sealed class CoreViewTests(WebShell shell)
 
     private static readonly string Quiz = $"/themen/{Material.TopicId}/ueben";
 
+    private const string Directory = "/themen/verzeichnis";
+
     private static readonly string Runner = $"/lernen/{Material.BlockId}";
 
     private static readonly Dictionary<string, (string Path, Func<IPage, Task> Prepare, Func<IPage, Task> Reach)> States = new()
     {
-        ["home"] = ("/", browser => Material.AnswerPlanAsync(browser, Material.Plan()), page => SeeAsync(page, ".plan-blocks")),
+        ["home"] = ("/", AnswerHomeAsync, async page =>
+        {
+            await SeeAsync(page, ".plan-blocks");
+            await SeeAsync(page, ".due-cards a");
+            await SeeAsync(page, ".weakness-link");
+        }
+        ),
+        ["home without cards"] = ("/", AnswerHomeWithoutCardsAsync, async page =>
+        {
+            await SeeAsync(page, ".plan-cards");
+            await SeeAsync(page, ".due-cards button");
+        }
+        ),
         ["week"] = ("/plan", browser => Material.AnswerWeekAsync(browser, Material.Week()), page => SeeAsync(page, ".week-days")),
         ["summary with code and sources"] = (Summary, AnswerSourcesAsync, async page =>
         {
@@ -35,19 +49,69 @@ public sealed class CoreViewTests(WebShell shell)
             await SeeAsync(page, ".source-window");
         }
         ),
+        ["summary with formulas"] = (Summary, browser => FormulaPageTests.AnswerSummaryAsync(browser, FormulaPageTests.Summary), page => SeeAsync(page, ".summary-text math")),
         ["cards with an open one"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, async page =>
         {
             await page.Locator(".card-front button").First.PressAsync("Enter");
             await SeeAsync(page, ".card-answer .source");
         }
         ),
+        ["cards of a completed goal"] = ("/karten", CardListPageTests.AnswerWithCompletedGoalAsync, async page =>
+        {
+            await page.Locator("#cards-completed").PressAsync("Space");
+            await SeeAsync(page, ".card-group");
+        }
+        ),
+        ["several analyses"] = ("/themen", TopicsPageTests.AnswerSeveralAnalysesAsync, page => SeeAsync(page, ".material-progress p")),
+        ["new card"] = ("/karten/neu", CardListPageTests.AnswerAsync, page => SeeAsync(page, "#new-card-front")),
+        ["card being edited"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, page => InOpenCardAsync(page, ".card-edit", "textarea")),
+        ["card about to be deleted"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, page => InOpenCardAsync(page, ".card-delete-open", ".card-delete")),
+        ["report at a card"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, page => InOpenCardAsync(page, ".report-open", ".report")),
+        ["report at a question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), ReportAsync),
+        ["report at a summary"] = (Summary, AnswerSourcesAsync, ReportAsync),
+        ["open topic"] = (Directory, TopicDirectoryPageTests.AnswerAsync, OpenTopicAsync),
+        ["topic being renamed"] = (Directory, TopicDirectoryPageTests.AnswerAsync, async page =>
+        {
+            await OpenTopicAsync(page);
+            await page.Locator(".topic-panel:not([hidden]) > .topic-tools button", new PageLocatorOptions { HasText = "Umbenennen" }).PressAsync("Enter");
+            await SeeAsync(page, $"#rename-{Material.TopicId:N}");
+        }
+        ),
         ["question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => SeeAsync(page, "legend")),
+        ["question with formulas"] = (Quiz, AnswerFormulaQuestionAsync, page => SeeAsync(page, "legend math")),
         ["answered question"] = (Quiz, browser => Material.AnswerQuizAsync(browser), page => AnswerAsync(page, 0)),
         ["card"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), page => SeeAsync(page, ".card-reveal")),
         ["turned card"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), async page =>
         {
             await page.Locator(".card-reveal").PressAsync("Enter");
             await SeeAsync(page, ".card-rating");
+        }
+        ),
+        ["finished round"] = (LearnCardsPageTests.Path, browser => LearnCardsPageTests.AnswerCardsAsync(browser), async page =>
+        {
+            await RateAsync(page, cards: 2);
+            await SeeAsync(page, "#cards-done-heading");
+        }
+        ),
+        ["review with a card"] = (Runner, AnswerReviewAsync, page => SeeAsync(page, ".card-reveal")),
+        ["review with a turned card"] = (Runner, AnswerReviewAsync, async page =>
+        {
+            await page.Locator(".card-reveal").PressAsync("Enter");
+            await SeeAsync(page, ".card-rating");
+        }
+        ),
+        ["review with a question"] = (Runner, AnswerReviewAsync, async page =>
+        {
+            await RateAsync(page, cards: 2);
+            await SeeAsync(page, "legend");
+        }
+        ),
+        ["finished review"] = (Runner, AnswerReviewAsync, async page =>
+        {
+            await RateAsync(page, cards: 2);
+            await AnswerAsync(page, 0);
+            await page.Locator(".quiz-feedback ~ .quiz-actions button").PressAsync("Enter");
+            await SeeAsync(page, "#review-done-heading");
         }
         ),
         ["runner with the summary"] = (Runner, AnswerSessionAsync, page => SeeAsync(page, ".summary-text p")),
@@ -213,6 +277,33 @@ public sealed class CoreViewTests(WebShell shell)
         await Assertions.Expect(page.Locator("#runner-confirm-heading")).ToBeFocusedAsync();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Escape_ClosesOnlyTheReport(bool inSession)
+    {
+        await using var open = await shell.OpenSignedInAsync(
+            inSession ? Runner : Quiz, WebShell.PhoneWidth, prepare: browser => inSession ? AnswerSessionAsync(browser) : Material.AnswerQuizAsync(browser));
+        var page = open.Page;
+        if (inSession)
+        {
+            await ToQuestionAsync(page);
+            await page.Locator(".runner-abort-button").PressAsync("Enter");
+            await SeeAsync(page, ".runner-confirm");
+        }
+
+        await page.Locator("#option-0").CheckAsync();
+        await ReportAsync(page);
+        await Assertions.Expect(page.Locator(".report-heading")).ToBeFocusedAsync();
+
+        await page.Keyboard.PressAsync("Escape");
+
+        await Assertions.Expect(page.Locator(".report")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".report-open")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("#option-0")).ToBeCheckedAsync();
+        await Assertions.Expect(page.Locator(".runner-confirm")).ToHaveCountAsync(inSession ? 1 : 0);
+    }
+
     // Two sources fail together and the page renders again, the error is read once.
     [Fact]
     public async Task FailedSource_IsAnnouncedOnce()
@@ -267,6 +358,71 @@ public sealed class CoreViewTests(WebShell shell)
         await SeeAsync(page, ".summary-text p");
         await page.Locator(".runner-abort-button").PressAsync("Enter");
         await SeeAsync(page, ".runner-confirm");
+    }
+
+    private static async Task InOpenCardAsync(IPage page, string button, string selector)
+    {
+        await page.Locator(".card-front button").First.PressAsync("Enter");
+        await page.Locator(button).PressAsync("Enter");
+        await SeeAsync(page, selector);
+    }
+
+    private static async Task ReportAsync(IPage page)
+    {
+        await page.Locator(".report-open").PressAsync("Enter");
+        await SeeAsync(page, ".report");
+    }
+
+    private static async Task OpenTopicAsync(IPage page)
+    {
+        await page.Locator(".directory-list .topic-heading button").First.PressAsync("Enter");
+        await SeeAsync(page, ".topic-terms dt");
+        await SeeAsync(page, ".topic-sources li");
+    }
+
+    private static async Task RateAsync(IPage page, int cards)
+    {
+        for (var card = 0; card < cards; card++)
+        {
+            await page.Locator(".card-reveal").PressAsync("Enter");
+            await page.Locator(".card-rate[data-rating=Good]").PressAsync("Enter");
+            await Assertions.Expect(page.Locator(".card-back")).ToHaveCountAsync(0);
+        }
+    }
+
+    // The fullest day: a plan, due cards and a weakness
+    private static async Task AnswerHomeAsync(IPage browser)
+    {
+        await Material.AnswerPlanAsync(browser, Material.Plan());
+        await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        await browser.RouteAsync("**/api/flashcards/cards/today", route => PlainText.FulfillAsync(route, DueCardsPageTests.Today(cards: 12, remaining: 28)));
+    }
+
+    private static async Task AnswerHomeWithoutCardsAsync(IPage browser)
+    {
+        await Material.AnswerPlanAsync(browser, Material.Day(cardsAvailable: false));
+        await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        await DueCardsPageTests.FailAsync(browser);
+    }
+
+    private static async Task AnswerFormulaQuestionAsync(IPage browser)
+    {
+        await Material.AnswerQuizAsync(browser);
+        await browser.RouteAsync("**/api/assessment/attempts", route => PlainText.FulfillAsync(route, new
+        {
+            id = Material.AttemptId,
+            topicId = Material.TopicId,
+            questionId = Guid.NewGuid(),
+            text = "Was ist $x = \\frac{-b + \\sqrt{b^2 - 4ac}}{2a}$?",
+            options = new[] { "$\\frac{4}{2}$", "$\\sum_{k=1}^{n} k = \\frac{n^2 + n}{2}$", "Text" },
+            difficulty = 1,
+        }, 201));
+    }
+
+    private static async Task AnswerReviewAsync(IPage browser)
+    {
+        await LearnCardsPageTests.AnswerCardsAsync(browser);
+        await Material.AnswerSessionAsync(browser, [], [], withReview: true);
     }
 
     private static async Task AnswerSessionAsync(IPage browser)

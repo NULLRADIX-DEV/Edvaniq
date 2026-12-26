@@ -24,6 +24,7 @@ public class QuestionGenerationTests
         ["questions-6"] = "9a64160c5cd6905daa08da09f78978b0ac4b7aa734a599302988a06f93d1ec24",
         ["questions-7"] = "906b1a61690810f388e5c6d54e80896b396bb21aeb48e239a8ea93aea9d05de3",
         ["questions-8"] = "f911c5578ad0b76b3efa8492c55c80302e8d2acd235836973c797e3812c269ba",
+        ["questions-9"] = "87feaa3e4f80d2eeea7900beee4feb5e3bf68d081c0f2f631a36267fc22b07cd",
     };
 
     private static readonly Guid[] Sections = [Guid.NewGuid(), Guid.NewGuid()];
