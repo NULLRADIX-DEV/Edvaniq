@@ -897,6 +897,26 @@ Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch no
 
 `dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt, und ein beendetes Lernziel zählt nie. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
 
+## Grund eines Blocks
+
+Tagesplan und Wochenplan nennen an jedem offenen Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Eine Art, die er nicht kennt, behandelt er wie keinen Grund.
+
+| `reason.kind` | Stufe der Regel | Bedeutung |
+|---|---|---|
+| `due` | 1 | Wiederholung |
+| `weakness` | 2 | Das Thema ist eine Schwäche. |
+| `new` | 3 | Das Thema ist neu. |
+| `exam` | 4 | Die Prüfung ist so nah, dass das Lernziel mindestens doppelt zählt, also in höchstens 7 Tagen. |
+| `continue` | 4 | Das Thema ist eingeführt und hat noch eine Lücke, keine Prüfung ist nah. |
+
+Die Prüfung steht hinten, weil sie in der Regel nie eine Stufe überspringt. Eine Schwäche mit Prüfung morgen hat also den Grund `weakness`. Nur bei `exam` steht dabei `daysToExam`, sonst ist es `null`. Es zählt ab dem Lerntag des Blocks. Der Block von übermorgen nennt also zwei Tage weniger als der von heute.
+
+`reason` ist `null`, wo ein Grund falsch sein könnte. Ein erledigter Block hat keinen, denn sein Thema ist danach oft nicht mehr neu. Antwortet LearningEngine nicht, plant Planning jedes Thema wie ein neues, und Lernblöcke haben keinen Grund. Wiederholungen behalten `due`.
+
+Berechnet wird der Grund bei jeder Abfrage neu, er folgt also jeder Neuplanung. An späteren Tagen und bei weniger als 5 Minuten wählt nicht die Prioritätsregel aus. Dort beschreibt der Grund den heutigen Zustand des Themas, nicht die Reihenfolge.
+
+Wer die Prioritätsregel ändert, ändert damit auch den Grund, denn beide nutzen dieselbe Einstufung (`PriorityRule.StageOf`) und dasselbe Gewicht der Prüfung (`BudgetSplit.Weight`). `BlockReasonTests` plant dafür viele zufällige Tage. Der Test wird rot, wenn die Stufen in anderer Reihenfolge kommen oder ein offener Block keinen Grund hat. Dann gehören der Test und diese Tabelle angepasst.
+
 ## Wiederholung zusammenstellen
 
 Jede Session beginnt mit einer [Wiederholung](spec/glossary.md#wiederholung). Was hineinkommt, legt Planning beim Start der Session fest (`SessionReviews`, #458). Was fällig ist, entscheiden allein die anderen Services, Planning fragt sie mit dem Token des Nutzers:
