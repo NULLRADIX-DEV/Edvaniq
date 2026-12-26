@@ -81,6 +81,21 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             topics.Excluded))));
     }
 
+    public async Task<LearningStatistics> StatisticsAsync(CancellationToken cancellationToken)
+    {
+        var topics = await LoadAsync(learningGoalId: null, cancellationToken);
+        var now = time.GetUtcNow().UtcDateTime;
+        return LearningStatistics.Of(
+            topics.Ids.Select(id => (id, TopicStates.Assess(
+                topics.Records[id],
+                topics.Introductions.GetValueOrDefault(id),
+                now,
+                topics.StartOf(id),
+                topics.Carries.GetValueOrDefault(id),
+                topics.Excluded), topics.Records[id])),
+            topics.Excluded);
+    }
+
     public async Task<MasteryChanges> ChangesAsync(
         IReadOnlyCollection<Guid> topicIds,
         DateTime from,

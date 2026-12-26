@@ -20,6 +20,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/mastery/decayed", "Needs a goal, per user.", nameof(DecayedMasteryTests.OnlyTheAskedGoal_OfTheUserFromTheToken))
         .Exempt("GET", "/mastery/weak-and-secure", "Per user and goal.", nameof(WeakAndSecureTests.EachUser_SeesOnlyTheirOwnTopics))
         .Exempt("GET", "/mastery/changes", "Topic and answer ids in the query.", nameof(MasteryChangeTests.ForeignTopicsAndAnswers_CountAsUnknown))
+        .List("GET", "/statistics")
         .List("GET", "/self-assessments")
         .Exempt("PUT", "/self-assessments", "Topic ids in the body.", nameof(SelfAssessmentTests.ForeignAndUnknownTopics_LookTheSame_AndGetNoRating));
 

@@ -22,6 +22,8 @@ public interface IMasteries
     // goal (WeakAndSecure, #453).
     Task<WeakAndSecureTopics> WeakAndSecureAsync(Guid? learningGoalId, CancellationToken cancellationToken);
 
+    Task<LearningStatistics> StatisticsAsync(CancellationToken cancellationToken);
+
     // How the user's topics stood at from and at to, and how many answers and card reviews haven't arrived.
     Task<MasteryChanges> ChangesAsync(
         IReadOnlyCollection<Guid> topicIds,
