@@ -62,7 +62,7 @@ jobs:
                 echo "Rollback, no new bundle" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
-              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$(jq -r .id <<< "$job")/logs" > "$RUNNER_TEMP/deploy.log"
+              curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -o "$RUNNER_TEMP/deploy.log" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$(jq -r .id <<< "$job")/logs"
               sha=$(tr -d '\r' < "$RUNNER_TEMP/deploy.log" | sed -nE 's/^[^ ]+ Deployed ([0-9a-f]{40})$/\1/p' | tail -n 1)
               ;;
             *)
