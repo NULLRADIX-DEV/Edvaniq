@@ -97,6 +97,12 @@ public static class FeedbackTexts
 
         public const string OnlyFromQuestions = "Aus Fragen gespeichert";
 
+        public const string ShowCompleted = "Karten beendeter Lernziele anzeigen";
+
+        public const string OnlyCompleted = "Zu deinen laufenden Lernzielen gibt es gerade keine Karten.";
+
+        public const string OnlyCompletedHint = "Die Karten beendeter Lernziele sind noch da. Du kannst sie oben einblenden.";
+
         public const string OneCard = "1 Karte";
 
         public const string Cards = "{0} Karten";
