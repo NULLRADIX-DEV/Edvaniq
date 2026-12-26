@@ -5,7 +5,7 @@
     @if (Overbooked is [var goal])
     {
         <p class="overbooked-line">
-            <span>@TextOf(goal)</span>
+            <span>@TextOf(goal)</span>@(" ")
             @if (goal.Overbooked!.Cause == OverbookingCause.ExamTooClose)
             {
                 <CheckExamLink Goal="goal" />
@@ -19,7 +19,7 @@
     else if (Overbooked.Count > 1)
     {
         <p class="overbooked-line">
-            <span>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Overbooked.Several, Overbooked.Count)</span>
+            <span>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Overbooked.Several, Overbooked.Count)</span>@(" ")
             <a href="plan">@FeedbackTexts.Overbooked.SeePlan</a>
         </p>
     }

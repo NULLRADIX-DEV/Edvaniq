@@ -1,8 +1,4 @@
 .overbooked-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-4);
     margin: 0;
     color: var(--color-ink-muted);
     font-size: 0.9375rem;
@@ -10,8 +6,7 @@
     overflow-wrap: anywhere;
 }
 
+/* Easy to hit without taking more of the screen, the padding of inline text adds no height. */
 .overbooked-line ::deep a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
+    padding: 0.875rem 0;
 }

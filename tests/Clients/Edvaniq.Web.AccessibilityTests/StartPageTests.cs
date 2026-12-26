@@ -87,6 +87,31 @@ public sealed class StartPageTests(WebShell shell)
         await AssertOneScreenAsync(page.Page, height, "Home");
     }
 
+    // #515: the ordinary day with a goal that doesn't fit in before its exam
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithAnOverbookedGoal_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await OpenOverbookedAsync(width);
+
+        await AssertOneScreenAsync(page.Page, height, "Home with an overbooked goal");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"Home with an overbooked goal at {width} px");
+    }
+
+    [Fact]
+    public async Task Home_WithAnOverbookedGoal_LeadsToTheStudyTime_OnTheNarrowestScreen()
+    {
+        await using var page = await OpenOverbookedAsync(Narrow);
+        await ReflowTests.AssertFitsAsync(page.Page, $"Home with an overbooked goal at {Narrow} px");
+        var way = page.Page.Locator(".overbooked-line a");
+        var box = await way.BoundingBoxAsync();
+        Assert.True(box is { Height: >= 44, Width: >= 44 }, $"The way on is {box!.Width} x {box.Height} px.");
+
+        await way.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/einstellungen");
+    }
+
     // #466: the plan says once what is missing
     [Theory]
     [MemberData(nameof(Screens))]
@@ -307,6 +332,22 @@ public sealed class StartPageTests(WebShell shell)
     }
 
     // Fits with the footer, and the shell still reaches down to the edge.
+    private async Task<ShellPage> OpenOverbookedAsync(int width)
+    {
+        var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day(overbooked: new { cause = "budget", topicIds = new[] { Material.TopicId } }));
+            await browser.RouteAsync("**/api/flashcards/cards/today", route =>
+                route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = JsonSerializer.Serialize(DueCardsPageTests.Today(12, 28), JsonSerializerOptions.Web) }));
+            await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        });
+        await Assertions.Expect(page.Page.Locator(".overbooked-line span"))
+            .ToHaveTextAsync("Für „Biologie-Klausur im ersten Halbjahr“ ist mehr zu lernen, als bis zur Prüfung in deine Lernzeit passt.");
+        await Assertions.Expect(page.Page.Locator(".due-cards-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToBeVisibleAsync();
+        return page;
+    }
+
     private async Task<ShellPage> OpenWithoutCardsAsync(int width)
     {
         var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>

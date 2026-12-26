@@ -837,6 +837,8 @@ Ist noch gar kein Thema eingeführt und die Prüfung in ein oder zwei Tagen, mü
 
 Themen im Aufbau, sichere Themen und Themen ohne bereiten Fragenpool zählen nicht mit. Ohne Prüfungstermin, bei einer Prüfung in mehr als einem Jahr und ab dem Prüfungstag ist `overbooked` immer `null`. Dasselbe gilt, wenn LearningEngine nicht antwortet, weil dann jedes Thema neu aussähe. Gekürzt wird unabhängig vom Hinweis, `shortenedTopicIds` kann also auch Themen nennen, wenn er fehlt.
 
+In der App hat Home dafür eine einzige Zeile mit einem Link (#515). Bei einem Lernziel führt er zur Lernzeit oder zum Termin, je nach `cause`, bei mehreren zum Plan. Sagt Home schon, dass die Karten fehlen, entfällt die Zeile. Der Plan zeigt je Lernziel einen Hinweis mit Ursache, Themen und dem, was hilft. Ab fünf Themen nennt er drei und zählt den Rest. Ein Thema aus `topicIds` steht nicht noch einmal unter den gekürzten. Eine unbekannte `cause` ergibt keinen Hinweis. Den Anteil aus `minutesToday` zeigt die Übersicht der Lernziele, außer bei beendeten und nach der Prüfung. Antwortet Planning dort nicht, fehlt nur diese Zeile.
+
 Bekommt ein Lernziel am ersten Tag keinen Hinweis, soll auch später keiner kommen, solange der Nutzer jeden Tag alles macht und richtig antwortet. Das prüft `OverbookedTests` mit festen Startwerten für die Mastery und gleich viel Zeit an jedem Tag. Sind die Minuten je Tag sehr ungleich, kann der Hinweis in Einzelfällen einen Tag später kommen, weil heute Schwächen vor neuen Themen drankommen. Auch bei beliebiger Mastery bleiben Einzelfälle, in einer Simulation 6 von 5377 Lernzielen, bei denen die Zeit am ersten Tag nur ganz knapp reichte.
 
 ## Prioritätsregel
