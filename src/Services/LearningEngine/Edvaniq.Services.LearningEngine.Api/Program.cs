@@ -167,6 +167,7 @@ app.MapGet("/mastery/changes", async (
 });
 
 app.MapSelfAssessmentEndpoints();
+app.MapStatisticsEndpoints();
 
 app.Run();
 
