@@ -237,6 +237,11 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Empty(page.FindAll(".goal-form"));
         Assert.NotNull(page.Find("#paste-text"));
         Assert.NotNull(page.Find("#upload-file"));
+
+        // #564: free learning also works without any
+        Assert.Equal(
+            kind == LearningGoalValues.FreeLearning ? [(GoalOutline.PathOf(id), FeedbackTexts.Outline.EntryLink)] : [],
+            page.FindAll(".goal-outline a").Select(link => (link.GetAttribute("href"), link.TextContent)));
     }
 
     // #280 AC2: no placement before M5, the material step is the last one
@@ -359,6 +364,35 @@ public sealed class GoalWizardTests : BunitContext
         Back(back);
         Back(back);
         Assert.Equal("Biologie-Klausur", back.Find("#goal-name").GetAttribute("value"));
+    }
+
+    // #564: a look at another page costs nothing
+    [Fact]
+    public async Task LeavingInBetween_KeepsTheInput_ForTheSameAccount()
+    {
+        var page = Render<GoalWizard>();
+        FillExam(page);
+        await DisposeComponentsAsync();
+
+        var back = Render<GoalWizard>();
+
+        Assert.Contains(FeedbackTexts.Goal.DraftBack, back.Find("[role=status]").TextContent);
+        Assert.Equal("Biologie-Klausur", back.Find("#goal-name").GetAttribute("value"));
+        await DisposeComponentsAsync();
+        drafts.Claim("anna");
+        Assert.NotNull(Render<GoalWizard>().Find("#goal-kind-FreeLearning"));
+    }
+
+    [Fact]
+    public async Task ASavedGoal_LeavesNoInputBehind()
+    {
+        SaveFreeGoal(Render<GoalWizard>());
+        await DisposeComponentsAsync();
+
+        var next = Render<GoalWizard>();
+
+        Assert.Empty(next.FindAll(".goal-draft"));
+        Assert.False(next.Find("#goal-kind-FreeLearning").HasAttribute("checked"));
     }
 
     // #317 AC4: no topic entered, none is made.
