@@ -278,7 +278,7 @@ public class StudyPlannerTests
         Assert.All(plan.Days.TakeLast(2), day => Assert.Equal(30, day.Blocks.Sum(block => block.Minutes)));
     }
 
-    // #1319: one step before the final phase goes to the largest new topic, the other one stays out for good
+    // #1319: the largest new topic gets the only step before the final phase, the other stays out
     [Fact]
     public void TooLittleTimeBeforeTheFinalPhase_TheLargestNewTopicGoesFirst()
     {
