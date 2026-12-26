@@ -107,10 +107,12 @@ public sealed class OutlineTests(ServiceFactory service) : IClassFixture<Service
         using var bobClient = ClientFor(bob);
         var own = await RequestAsync(aliceClient, new { learningGoalId = service.Planning.GoalOf(alice), subject = "Chemie", weeks = 2 });
 
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, new { learningGoalId = service.Planning.GoalOf(alice), subject = "Chemie", weeks = 2 }));
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bobClient, new { learningGoalId = Guid.NewGuid(), subject = "Chemie", weeks = 2 }));
-        using var foreign = await bobClient.GetAsync($"/outlines/{own.Id}", Cancel);
-        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        var goal = service.Planning.GoalOf(alice);
+        await IsolationCheck.LooksUnknownAsync(bobClient, "POST", _ => "/outlines", goal, id => new { learningGoalId = id, subject = "Chemie", weeks = 2 });
+        await IsolationCheck.LooksUnknownAsync(bobClient, "POST", _ => "/outlines", goal, id => new { learningGoalId = id, subject = "Chemie", direct = true });
+        await IsolationCheck.LooksUnknownAsync(bobClient, "GET", id => $"/outlines/{id}", own.Id);
+        await IsolationCheck.LooksUnknownAsync(bobClient, "GET", id => $"/outlines?learningGoalId={id}", goal);
+        Assert.Equal(0, Query(db => db.TopicOutlines.IgnoreQueryFilters().Count(outline => outline.OwnerId == bob)));
     }
 
     [Fact]

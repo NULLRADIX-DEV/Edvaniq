@@ -103,7 +103,8 @@ public sealed class SummaryFlagTests(ServiceFactory service) : IClassFixture<Ser
         var (topic, _) = await TopicAsync(alice);
         await ReadyAsync(alice, topic, "short");
 
-        Assert.Equal(HttpStatusCode.NotFound, await FlagAsync(NewUser(), topic));
+        using var bob = ClientFor(NewUser());
+        await IsolationCheck.LooksUnknownAsync(bob, "POST", id => $"/topics/{id}/summaries/short/flag", topic);
 
         Assert.Null(Stored(topic).FlaggedAt);
         var (_, body) = await SendAsync(alice, HttpMethod.Get, topic, "short");

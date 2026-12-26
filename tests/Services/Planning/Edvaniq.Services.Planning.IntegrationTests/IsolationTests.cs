@@ -58,6 +58,9 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);
 
     [Fact]
+    public Task InternalRoutes_RefuseUsers() => IsolationCheck.InternalRoutesRefuseUsersAsync(service);
+
+    [Fact]
     public Task OtherUser_CanNeitherSeeNorChangeTheGoals() => Goals(new IsolationCheck()).RunAsync(service, SeedGoalAsync);
 
     [Fact]

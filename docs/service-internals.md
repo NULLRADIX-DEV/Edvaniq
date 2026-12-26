@@ -496,11 +496,13 @@ new IsolationCheck()
     .Item("PATCH", "/topics/{id:guid}", new { name = "Von Bob" });
 ```
 
-`Item` steht für eine Route mit der Id einer Ressource, `List` für eine, die mehrere liefert, und `Exempt` mit Begründung für eine ohne Daten anderer Nutzer, etwa eine, die nur eigene Daten anlegt. Die Begründungen stehen in der Testausgabe, damit ein Review sie sieht.
+`Item` steht für eine Route mit der Id einer Ressource, `List` für eine, die mehrere liefert, und `Exempt` mit Begründung für eine ohne Daten anderer Nutzer, etwa eine, die nur eigene Daten anlegt. Die Begründungen stehen in der Testausgabe, damit ein Review sie sieht. Hat die Route eine Id, reicht die Begründung nicht: Dann gehört der Name des Tests dazu, der die Isolation zeigt.
 
 `RunAsync` legt über die Seed-Funktion des Service eine Ressource für A an. Danach fragt B jede `Item`-Route einmal mit der Id von A und einmal mit einer Id, die es nicht gibt, beide Male mit demselben Body. Beide Antworten müssen gleich sein, im Status und im Problem bis auf die Trace-ID, und keine darf Erfolg melden. Der Body muss gültig sein, sonst verdeckt ein 400 der Validierung, ob der Besitzer überhaupt geprüft wurde. Die Antwort einer `List`-Route an B darf weder die Id noch den Erkennungswert der Ressource von A enthalten. Zum Schluss liest A die Ressource und bekommt dasselbe wie vorher.
 
 `AssertCovers` vergleicht die Liste mit den Endpunkten, die der laufende Service wirklich hat. Ein neuer Endpunkt lässt den Test also rot werden, bis er in der Liste steht. Ausgenommen sind nur Endpunkte, die jeder ohne Token erreicht, und solche, die nur das interne Token eines anderen Service annehmen. Die Endpunkte selbst ausprobieren kann die Prüfung nicht, weil sie weder gültige Bodies noch passende Daten kennt. Deshalb die Liste.
+
+Die internen Endpunkte findet `InternalRoutesRefuseUsersAsync` ohne Liste und verlangt, dass jeder ein Nutzer-Token mit 401 abweist.
 
 Dass die Prüfung ein Leck findet, zeigt `IsolationLeakTests` in Knowledge: Dort liest und ändert der Service Themen am Owner-Filter vorbei, und die Prüfung schlägt fehl.
 
