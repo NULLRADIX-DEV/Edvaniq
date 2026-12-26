@@ -250,7 +250,7 @@ public sealed class TopicDirectoryTests : BunitContext
         var page = RenderPage(Directory());
 
         var hint = page.Find(".directory-ai-hint");
-        Assert.Equal(FeedbackTexts.TopicDirectory.AiHintTitle, hint.QuerySelector(".notice-title")!.TextContent);
+        Assert.Equal(FeedbackTexts.TopicDirectory.AiHintTitle, hint.QuerySelector("strong")!.TextContent.TrimEnd(':'));
         Assert.Contains(FeedbackTexts.TopicDirectory.AiHint, hint.TextContent);
     }
 

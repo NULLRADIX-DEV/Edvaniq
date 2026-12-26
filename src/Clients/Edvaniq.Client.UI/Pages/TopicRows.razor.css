@@ -8,7 +8,8 @@
 }
 
 .topic-list {
-    margin-bottom: var(--space-6);
+    container-type: inline-size;
+    margin-bottom: var(--space-4);
 }
 
 .topic-list ul {
@@ -35,7 +36,7 @@
 
 .topic-row-name {
     grid-column: 2;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
 }
 
 .topic-row-value {
@@ -67,4 +68,26 @@
 
 .topic-row ::deep a:hover {
     color: var(--color-ink);
+}
+
+/* All on one line where it fits, the numbers stand below each other. */
+@container (min-width: 32rem) {
+    .topic-row {
+        grid-template-columns: auto minmax(0, 1fr) minmax(3.25rem, auto) auto;
+        padding-top: 0;
+    }
+
+    .topic-row-name {
+        padding: var(--space-2) 0;
+    }
+
+    .topic-row-value {
+        text-align: right;
+    }
+
+    .topic-row-links {
+        grid-row: auto;
+        grid-column: auto;
+        flex-wrap: nowrap;
+    }
 }

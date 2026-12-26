@@ -163,7 +163,7 @@ public sealed partial class NetworkLossTests : BunitContext
         topics.Confirm();
         topics.Find("#paste-text").Change("Mein Text");
         topics.Find("form").Submit();
-        var pasteFailed = topics.Find("form [role=alert]").TextContent;
+        var pasteFailed = topics.Find(".paste-status[role=alert]").TextContent;
         var quiz = Render<Practice>(parameters => parameters.Add(p => p.TopicId, Topic));
         quiz.Find("#option-1").Change("1");
         quiz.Find("form").Submit();

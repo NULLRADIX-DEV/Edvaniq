@@ -493,6 +493,27 @@ input[type="file"]::file-selector-button {
     transform: rotate(45deg);
 }
 
+/* A main step that opens its form below, the plus turns into a cross. */
+.unfold {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 3rem;
+    padding-inline: min(1.25rem, 6vw);
+}
+
+.unfold-mark {
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+    transition: transform 0.35s var(--ease-spring);
+}
+
+.unfold[aria-expanded="true"] .unfold-mark {
+    transform: rotate(45deg);
+}
+
 /* Still a real select, a browser without base-select opens its own list. */
 @supports (appearance: base-select) {
     select,

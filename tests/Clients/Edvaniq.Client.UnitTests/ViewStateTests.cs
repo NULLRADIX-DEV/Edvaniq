@@ -95,10 +95,7 @@ public sealed class ViewStateTests : BunitContext
         var empty = EmptyState(page);
         Assert.Contains(FeedbackTexts.Material.GoalEmpty, empty.TextContent);
         Assert.Contains(FeedbackTexts.Material.GoalEmptyHint, empty.TextContent);
-        Assert.Equal(
-            [FeedbackTexts.Material.ToPaste, FeedbackTexts.Material.ToUpload],
-            page.FindAll(".state-actions a").Select(link => link.TextContent));
-        Assert.Equal("Ersten Text einfügen", page.Find("#paste-heading").TextContent);
+        Assert.False(page.Find("#material-add").HasAttribute("hidden"));
         Assert.NotNull(page.Find("form textarea"));
     }
 

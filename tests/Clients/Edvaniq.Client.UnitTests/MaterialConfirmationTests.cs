@@ -58,7 +58,7 @@ public sealed class MaterialConfirmationTests : BunitContext
         var page = RenderPage(material);
 
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.txt"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
         Assert.Equal(MaterialConfirmationValues.Missing, Message(page));
@@ -125,7 +125,7 @@ public sealed class MaterialConfirmationTests : BunitContext
         page.Confirm();
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.txt"));
 
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Single(material.Uploaded);
         Assert.Equal(MaterialConfirmationValues.Missing, Message(page));

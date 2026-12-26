@@ -67,6 +67,12 @@ internal static class Material
     public static ILocator Confirmation(IPage page) =>
         page.GetByRole(AriaRole.Checkbox, new PageGetByRoleOptions { Name = "Ich lade nur eigenes Material hoch" });
 
+    // With material there already, the form for more is folded up.
+    public static Task OpenFormAsync(IPage page) =>
+        page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Material hinzufügen", Exact = true }).PressAsync("Enter");
+
+    public static Task OpenListAsync(IPage page) => page.Locator("#material-list-heading").PressAsync("Enter");
+
     public static Task ConfirmAsync(IPage page) => Confirmation(page).CheckAsync();
 
     public static readonly Guid TopicId = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
