@@ -32,7 +32,7 @@
             <ConnectionProblem Title="@FeedbackTexts.Placement.FinishFailed" Problem="@problem?.Problem" />
             break;
         case ViewState.Intro when problem is { Result: CallResult.Limited }:
-            <Notice Kind="NoticeKind.Warning" class="placement-limited">
+            <Notice @key="failures" Kind="NoticeKind.Warning" class="placement-limited">
                 @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
                 {
                     <p>@sentence</p>
@@ -40,7 +40,7 @@
             </Notice>
             break;
         case ViewState.Intro when problem is not null:
-            <ConnectionProblem Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem.Problem" />
+            <ConnectionProblem @key="failures" Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem.Problem" />
             break;
         case ViewState.Nothing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Placement.NotAvailable" class="placement-nothing">
@@ -117,6 +117,9 @@
     private IReadOnlyList<PlacementQuestion> questions = [];
     private int index;
     private CallOutcome<PlacementQuiz>? problem;
+
+    // A new element for each one, the same text would not be read out again
+    private int failures;
     private PlacementQuestionCard? card;
     private PlacementDraft? draft;
     private string? lost;
@@ -249,6 +252,7 @@
                 Show(ViewState.SignedOut);
                 break;
             default:
+                failures++;
                 problem = outcome;
                 break;
         }

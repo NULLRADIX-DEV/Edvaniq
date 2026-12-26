@@ -40,7 +40,7 @@
         {
             <Notice Kind="NoticeKind.Info" class="goal-material-later"><p>@FeedbackTexts.GoalList.MaterialLater</p></Notice>
         }
-        <ul class="goal-list">
+        <ul class="goal-list" role="list">
             @foreach (var goal in goals)
             {
                 <li @key="goal.Id" class="goal-card">

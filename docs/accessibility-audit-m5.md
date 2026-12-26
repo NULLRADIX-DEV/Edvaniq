@@ -40,14 +40,9 @@ Hier steht nur, was noch offen ist. Behoben wird es mit dem Issue in der Übersc
 | Nr. | Schwere | Ansicht | So zeigt er sich |
 |---|---|---|---|
 | 6 | mittel | Lernsession, neues Thema | Auf „Schritt 1 von 3: Neues Thema“ folgt direkt „Schritt 2 von 3: Checkfragen“. Dass das zwei verschiedene Zählungen sind, ist nicht zu hören. |
-| 7 | niedrig | Quiz und Kurztest | Zweimal ohne Auswahl prüfen oder speichern. Beim zweiten Mal ändert sich die Meldung nicht und wird deshalb nicht noch einmal angesagt. Dasselbe gilt, wenn der Start des Kurztests zweimal scheitert. |
-| 8 | niedrig | Beantwortete Frage | Option und Bewertung gehen ineinander über: „Im Zellkern Deine Antwort“. |
 | 9 | niedrig | Quiz und Karten lernen | Nach „Wird geladen …“ sagt nichts, dass die Frage oder Karte da ist. Bei der Zusammenfassung geschieht das. |
-| 10 | niedrig | Beim Öffnen vieler Seiten | „Wird geladen …“ steht in zwei Live-Regionen zugleich und ist vielleicht doppelt zu hören. |
 | 11 | niedrig | Anmeldung | Leer abschicken. Der Meldung fehlt das Wort „Fehler“, und die Felder sind nicht als Pflichtfeld beschriftet wie in den anderen Formularen. |
-| 12 | niedrig | Listen ohne Aufzählungszeichen | Nur im Code gesehen, nicht nachgestellt: Safari mit VoiceOver sagt solche Listen nicht als Liste an, wenn die Rolle `list` nicht dabeisteht. |
 | 13 | niedrig | Einstellungen, Lernzeit | Die Knöpfe „5 weniger“ und „5 mehr“ nennen ihr Feld nicht. |
-| 14 | niedrig | Themengerüst | „Dein Themengerüst ist da.“ kommt als Meldung und gleich danach als Überschrift. |
 
 Dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleich heißen, steht schon im [Protokoll zu M4](accessibility-audit-m4.md#offen).
 
@@ -94,7 +89,7 @@ Auch diese braucht ein Mensch mit dem echten Gerät. Die Zeilen 1, 7 und 8 der T
 
 | Gerät | Was du tust | Ergebnis |
 |---|---|---|
-| iPhone, Safari | VoiceOver in den Einstellungen unter „Bedienungshilfen“ einschalten, durch Wischen nach rechts weiterlesen, mit Doppeltippen auslösen. Achte auch auf Mangel 12. | |
+| iPhone, Safari | VoiceOver in den Einstellungen unter „Bedienungshilfen“ einschalten, durch Wischen nach rechts weiterlesen, mit Doppeltippen auslösen. | |
 | Android, Chrome | TalkBack in den Einstellungen unter „Bedienungshilfen“ einschalten, Bedienung wie auf dem iPhone | |
 | Handy, größte Schrift des Systems | „Dein Start“, Kurztest und Lernsession öffnen, nichts darf abgeschnitten sein | |
 | Firefox und Safari am Rechner | dieselben Ansichten nur mit der Tastatur bedienen | |

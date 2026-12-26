@@ -91,7 +91,7 @@
         <p class="assessment-voluntary">@FeedbackTexts.SelfAssessment.Voluntary <a class="assessment-skip" href="@Next">@SkipText</a></p>
 
         <h2 class="visually-hidden">@FeedbackTexts.SelfAssessment.ScaleHeading</h2>
-        <ol class="assessment-scale">
+        <ol class="assessment-scale" role="list">
             @foreach (var level in FeedbackTexts.SelfAssessment.Levels)
             {
                 <li>@level</li>

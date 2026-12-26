@@ -101,7 +101,7 @@ public sealed class StartPageTests : BunitContext
         var page = RenderHome(interactive: false);
 
         AssertHome(page);
-        Assert.Contains("Wird geladen …", page.Find("[role=status]").TextContent);
+        Assert.Equal("Wird geladen …", page.Find(".loading").TextContent);
     }
 
     [Fact]

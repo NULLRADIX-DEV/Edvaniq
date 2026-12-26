@@ -39,12 +39,14 @@
                 var right = graded.RightOptions.Contains(option);
                 if (graded.Chosen.Contains(option))
                 {
+                    @Pause
                     <span class="quiz-mark quiz-mark-own">
                         <span aria-hidden="true">@(right ? "✓" : "✗")</span> @(right ? FeedbackTexts.Quiz.RightChosen : FeedbackTexts.Quiz.WrongChosen)
                     </span>
                 }
                 else if (right)
                 {
+                    @Pause
                     <span class="quiz-mark quiz-mark-right">
                         <span aria-hidden="true">✓</span> @(graded.Revealed ? "Richtige Antwort" : FeedbackTexts.Quiz.RightMissed)
                     </span>
@@ -54,12 +56,14 @@
             {
                 if (option == graded.Option)
                 {
+                    @Pause
                     <span class="quiz-mark quiz-mark-own">
                         <span aria-hidden="true">@(graded.Correct ? "✓" : "✗")</span> Deine Antwort
                     </span>
                 }
                 if (option == graded.Answer)
                 {
+                    @Pause
                     <span class="quiz-mark quiz-mark-right"><span aria-hidden="true">✓</span> Richtige Antwort</span>
                 }
             }
@@ -76,7 +80,7 @@
         }
         else if (answerMessage is not null)
         {
-            <Notice Kind="@(answerMessage is FeedbackTexts.Session.AnswerBack ? NoticeKind.Info : NoticeKind.Error)" class="quiz-answer-message">
+            <Notice @key="hints" Kind="@(answerMessage is FeedbackTexts.Session.AnswerBack ? NoticeKind.Info : NoticeKind.Error)" class="quiz-answer-message">
                 <p>@answerMessage</p>
                 <RequestId Value="@answerTrace?.TraceId" />
             </Notice>
@@ -155,9 +159,13 @@
 </div>
 
 @code {
+    // Between an option and its mark when read out
+    private static readonly RenderFragment Pause = @<span class="visually-hidden">, </span>;
+
     private const string NotThrough = FeedbackTexts.Quiz.NotThrough;
 
     private const string NothingChosen = FeedbackTexts.Quiz.NothingChosen;
+    private int hints;
 
     [Parameter, EditorRequired]
     public AskedQuestion Question { get; set; } = default!;
@@ -392,8 +400,7 @@
         {
             if (ticked.Count == 0)
             {
-                answerMessage = NothingChosen;
-                answerTrace = null;
+                SayNothingChosen();
                 return;
             }
 
@@ -404,12 +411,19 @@
 
         if (selected is not { } option)
         {
-            answerMessage = NothingChosen;
-            answerTrace = null;
+            SayNothingChosen();
             return;
         }
 
         await SendAsync((attemptId, ms) => Quiz.AnswerAsync(attemptId, option, ms, life.Token), reveal: false);
+    }
+
+    // A new element each time, the same text would not be read out again
+    private void SayNothingChosen()
+    {
+        hints++;
+        answerMessage = NothingChosen;
+        answerTrace = null;
     }
 
     // Counts as a wrong answer, with the time measured like one. Whatever is ticked doesn't count then.

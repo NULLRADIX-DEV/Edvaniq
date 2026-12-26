@@ -46,7 +46,7 @@
             {
                 <p class="loose-cards-oldest">@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.LooseCards.Oldest, Cards.Cards.Count, Cards.Count)</p>
             }
-            <ul class="card-entries">
+            <ul class="card-entries" role="list">
                 @foreach (var card in Cards.Cards)
                 {
                     <li @key="card.Id">

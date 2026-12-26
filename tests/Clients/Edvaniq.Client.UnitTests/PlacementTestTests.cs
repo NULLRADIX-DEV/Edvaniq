@@ -4,6 +4,7 @@ using Bunit;
 using Bunit.TestDoubles;
 
 using Edvaniq.Client.Core;
+using Edvaniq.Client.DesignSystem;
 using Edvaniq.Client.UI;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
@@ -144,6 +145,11 @@ public sealed class PlacementTestTests : BunitContext
 
         Assert.Empty(placement.Sent);
         Assert.Contains(FeedbackTexts.Quiz.NothingChosen, page.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+
+        // #571: a new element is read out again
+        var hint = page.FindComponent<Notice>().Instance;
+        Save(page);
+        Assert.NotSame(hint, page.FindComponent<Notice>().Instance);
     }
 
     [Fact]
@@ -301,6 +307,21 @@ public sealed class PlacementTestTests : BunitContext
 
         Assert.Contains(FeedbackTexts.Placement.NotAvailable, page.Find(".placement-status").TextContent, StringComparison.Ordinal);
         Assert.Equal("./", page.Find(".state-actions a").GetAttribute("href"));
+    }
+
+    // #571: a new element is read out again
+    [Fact]
+    public void AStartThatFailsAgain_IsSaidAgain()
+    {
+        placement.Found.Enqueue(Quiz(PlacementStatus.Available));
+        placement.Starts.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        var page = Render();
+        page.Find(".state-actions button").Click();
+        var hint = page.FindComponent<ConnectionProblem>().Instance;
+
+        page.Find(".state-actions button").Click();
+
+        Assert.NotSame(hint, page.FindComponent<ConnectionProblem>().Instance);
     }
 
     [Fact]

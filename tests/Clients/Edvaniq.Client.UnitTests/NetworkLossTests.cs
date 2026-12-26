@@ -47,12 +47,13 @@ public sealed partial class NetworkLossTests : BunitContext
 
         var page = Render<PageLoading>();
 
-        var status = page.Find("[role=status]");
-        Assert.Equal("Wird geladen …", status.QuerySelector(".loading")!.TextContent);
+        // #571: only the page itself announces that it loads
+        Assert.Empty(page.FindAll("[role=status]"));
+        Assert.Equal("Wird geladen …", page.Find(".loading").TextContent);
         Assert.Equal(
             "Bleibt das so, prüf deine Internetverbindung und lade die Seite neu.",
-            Squeeze(status.QuerySelector(".page-loading-help")!.TextContent));
-        var reload = status.QuerySelector(".page-loading-help a")!;
+            Squeeze(page.Find(".page-loading-help").TextContent));
+        var reload = page.Find(".page-loading-help a");
         Assert.Equal("http://localhost/themen", reload.GetAttribute("href"));
         Assert.Equal("false", reload.GetAttribute("data-enhance-nav"));
     }
@@ -66,7 +67,7 @@ public sealed partial class NetworkLossTests : BunitContext
         var page = Render<PageLoading>();
 
         Assert.Empty(page.FindAll(".page-loading-help"));
-        Assert.Equal("Wird geladen …", page.Find("[role=status]").TextContent.Trim());
+        Assert.Equal("Wird geladen …", page.Find("div").TextContent.Trim());
     }
 
     // AC2: back online, or back in the tab, the shown hint checks once more by itself and goes away.
@@ -228,7 +229,7 @@ public sealed partial class NetworkLossTests : BunitContext
     private string PrerenderedLoading()
     {
         SetRendererInfo(new RendererInfo("Static", isInteractive: false));
-        var text = Render<PageLoading>().Find("[role=status]").TextContent;
+        var text = Render<PageLoading>().Find("div").TextContent;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return text;
     }
