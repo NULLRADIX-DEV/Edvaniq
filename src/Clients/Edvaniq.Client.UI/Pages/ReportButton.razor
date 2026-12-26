@@ -3,7 +3,7 @@
 @* #475: reports AI content in two clicks, there is no way back and only the first reason counts *@
 @if (!open)
 {
-    <button type="button" class="report-open" aria-label="@OpenLabel" @ref="openButton" @onclick="Open">@FeedbackTexts.Report.Open</button>
+    <button type="button" class="report-open" aria-label="@(About is null ? OpenLabel : $"{OpenLabel}: {About}")" @ref="openButton" @onclick="Open">@FeedbackTexts.Report.Open</button>
 }
 else
 {
@@ -56,6 +56,10 @@ else
     // A card with a PairId, its other direction pauses too
     [Parameter]
     public bool BothDirections { get; set; }
+
+    // What it is about, where the page has several of these buttons
+    [Parameter]
+    public string? About { get; set; }
 
     // Ok, or NotFound for content that is gone. The caller takes it away and moves the focus.
     [Parameter]

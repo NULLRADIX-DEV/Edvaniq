@@ -147,6 +147,8 @@ public sealed class LooseCardsTests : BunitContext
             .Page(null, Own("Alt")).Page(null, Own("Alt"), moving);
         var page = Open("?thema=" + Photosynthese);
         page.Find(".loose-cards .card-front button").Click();
+        Assert.Equal("Zuordnen: Eins", page.Find(".card-panel .assign-topic button").GetAttribute("aria-label"));
+        Assert.False(AssignAll(page).QuerySelector("button")!.HasAttribute("aria-label"));
 
         Assign(page, page.Find(".card-panel .assign-topic"), Photosynthese);
 
