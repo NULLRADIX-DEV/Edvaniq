@@ -263,7 +263,7 @@ dotnet Edvaniq.Services.Flashcards.Api.dll export <konto-id> > flashcards.zip
 
 Die Konto-ID ist das `sub` der Tokens, Identity nennt sie mit `account id` ([Konto-ID nachschlagen](tokens.md#konto-id-nachschlagen)). Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Das ZIP enthält dieselben Daten zweimal, als `<service>.json` für Programme und als `<service>.html` zum Lesen. Content legt die hochgeladenen Dateien im Original unter `files/` dazu.
 
-Als letzte Datei liegt `herkunft.json` im ZIP. Sie nennt den Service, den Zeitpunkt, jede andere Datei mit ihrem SHA-256 und unter `aiGeneratedFields` alle Felder, in denen Text der KI steht, etwa `card.front`. Die Konto-ID steht dort nicht.
+Als letzte Datei liegt `herkunft.json` im ZIP. Sie nennt den Service, den Zeitpunkt, jede andere Datei mit ihrem SHA-256 und unter `aiGeneratedFields` alle Felder, in denen Text der KI steht, etwa `card.front`. Die Konto-ID steht dort nicht. Identity kann diese Datei [signieren](tokens.md#exporte-signieren).
 
 Das ZIP geht auf die Standardausgabe, alle Logs gehen auf die Fehlerausgabe. Dort stehen nur Anzahlen, keine Inhalte und keine Konto-ID. Hat ein Service nichts über das Konto, ist der Export leer und der Befehl endet trotzdem mit 0. Ist die ID keine GUID, endet er mit 2, bei einem anderen Fehler mit 1. Bricht er mittendrin ab, fehlt dem ZIP das Inhaltsverzeichnis, und kein Programm öffnet es. Prüfe deshalb immer den Exit-Code, bevor du die Datei weitergibst.
 

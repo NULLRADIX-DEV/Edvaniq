@@ -1,5 +1,6 @@
 using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Identity.Api.Accounts;
+using Edvaniq.Services.Identity.Api.Exports;
 using Edvaniq.Services.Identity.Api.Tokens;
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Infrastructure;
@@ -12,7 +13,7 @@ builder.AddUserTokenCheck();
 builder.AddInfrastructure();
 builder.Services.AddSingleton<IDeletionConfirmations, ServiceDeletionConfirmations>();
 
-if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args) || OriginCommand.Matches(args))
 {
     ExportCommand.Register(builder);
 }
@@ -68,6 +69,15 @@ if (ExportCommand.Matches(args))
     await using (app)
     {
         return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
+    }
+}
+
+// Signs what an export says about its files, for the operator. Never starts the web server.
+if (OriginCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await OriginCommand.RunAsync(app.Services, args, Console.OpenStandardInput(), Console.Out, Console.Error);
     }
 }
 

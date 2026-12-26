@@ -8,13 +8,28 @@ public sealed record ExportOrigin(
 {
     public const string FileName = "herkunft.json";
     public const int CurrentVersion = 1;
+    public const string SystemName = "Edvaniq";
 
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" };
 
     internal static ExportOrigin Of(ExportHeader header, IReadOnlyList<ExportedFile> files, IEnumerable<string> aiGeneratedFields) =>
-        new(CurrentVersion, "Edvaniq", header.Service, header.CreatedAt, files, [.. aiGeneratedFields]);
+        new(CurrentVersion, SystemName, header.Service, header.CreatedAt, files, [.. aiGeneratedFields]);
 
     public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
+
+    // Only what ToJson wrote, byte for byte. Anything else gives null.
+    public static ExportOrigin? Read(ReadOnlySpan<byte> json)
+    {
+        try
+        {
+            var origin = JsonSerializer.Deserialize<ExportOrigin>(json, Options);
+            return origin is { Version: CurrentVersion, System: SystemName, Files.Count: > 0 } && json.SequenceEqual(origin.ToJson()) ? origin : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 // Sha256 is lower case hex, like sha256sum prints it.

@@ -195,6 +195,21 @@ Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen ode
 
 Bleibt ein Service länger als einen Tag offen, liegt es meist an seinem Consumer ([Wenn ein Ereignis dauerhaft scheitert](service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)). Läuft er wieder, bestätigt er von selbst, eine neue Löschung ist nicht nötig. Konten, die vor dieser Funktion gelöscht wurden, stehen nicht in der Liste.
 
+## Exporte signieren
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll origin sign < herkunft.json > herkunft.jws
+dotnet Edvaniq.Services.Identity.Api.dll origin key
+```
+
+Jeder [Export der Daten eines Nutzers](service-internals.md#daten-eines-nutzers-exportieren) enthält `herkunft.json` mit dem SHA-256 jeder Datei. `origin sign` signiert diese Datei. Wird danach etwas am Export geändert, passt er nicht mehr zur Signatur.
+
+Heraus kommt eine JWS in Kurzform (RFC 7515) mit ES256. Der Inhalt ist `herkunft.json`, unverändert Byte für Byte. Im Kopf stehen der Typ `edvaniq-export+jws`, die Kennung des Schlüssels in `kid` und der Zeitpunkt der Signatur in `iat`. Die Zeit kommt von der Uhr von Identity, nicht von einem Zeitstempeldienst.
+
+Signiert wird nur, was genau so aussieht, wie ein Export es schreibt. Bei allem anderen endet der Befehl mit 2 und schreibt keine Signatur. Er vergleicht nicht mit der Datenbank, wer ihn ausführt, muss also den richtigen Export hineingeben.
+
+Der Schlüssel steht in `Exports__SigningKey`, ein P-256-Schlüssel als PKCS#8 in Base64. Nimm nie den Signierschlüssel der Tokens. Fehlt er, startet Identity trotzdem, nur `origin` endet mit 1. `origin key` zeigt den öffentlichen Teil, mit dem jeder die Signatur prüfen kann.
+
 ## Einladungscodes
 
 Registrieren kann sich nur, wer einen Einladungscode hat (#249). Die Codes verwaltet der Betreiber mit einem Befehl der Api, es gibt dafür keinen Weg über HTTP:
