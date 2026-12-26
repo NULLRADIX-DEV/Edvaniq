@@ -81,7 +81,7 @@ public sealed class TopicDirectoryTests : BunitContext
         Toggle(page, "Photosynthese").Click();
 
         var panel = Panel(page, "Photosynthese");
-        Assert.Equal("Chlorophyll", panel.QuerySelector("dl.topic-terms[data-ai-generated=true] dt")!.TextContent);
+        Assert.Equal("Chlorophyll", panel.QuerySelector("dl.topic-terms dt")!.TextContent);
         Assert.Equal("Grüner Farbstoff, der Licht aufnimmt.", panel.QuerySelector("dl.topic-terms dd")!.TextContent);
         Assert.Equal(
             ["Biologie.pdf: S. 3–4, S. 7", "Mitschrift: Abschnitt 2"],
@@ -89,6 +89,23 @@ public sealed class TopicDirectoryTests : BunitContext
 
         // The document that is gone is left out without asking for it.
         Assert.DoesNotContain(Gone, directory.DocumentSectionCalls);
+    }
+
+    // A definition is a quote, so it's the AI's only in a text the AI wrote
+    [Theory]
+    [InlineData(DocumentOrigins.Material, 0)]
+    [InlineData(DocumentOrigins.Synthetic, 1)]
+    public void Definition_CarriesTheAiMark_OnlyFromATextOfTheAi(string origin, int marked)
+    {
+        var directory = Directory();
+        directory.Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([PdfDocument, PastedDocument with { Origin = origin }]);
+        directory.WithTerms(Photosynthese, CallOutcome<IReadOnlyList<KeyTermInfo>>.Ok([new KeyTermInfo("Chlorophyll", "Grüner Farbstoff.", Pasted, Sections[4])]));
+        var page = RenderPage(directory);
+
+        Toggle(page, "Photosynthese").Click();
+
+        Assert.Equal(marked, Panel(page, "Photosynthese").QuerySelectorAll("dl.topic-terms dd[data-ai-generated=true]").Length);
+        Assert.Equal(marked, page.FindAll("[data-ai-generated]").Count);
     }
 
     // #346: an open topic leads to its summary.

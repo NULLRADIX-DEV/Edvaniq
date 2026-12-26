@@ -66,11 +66,11 @@
             }
             else
             {
-                <dl class="topic-terms" @attributes="AiMark.Always">
+                <dl class="topic-terms">
                     @foreach (var term in details.Terms)
                     {
                         <dt>@term.Term</dt>
-                        <dd>@term.Definition</dd>
+                        <dd @attributes="AiMark.When(details.IsFromAi(term))">@term.Definition</dd>
                     }
                 </dl>
             }

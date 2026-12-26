@@ -10,5 +10,7 @@ public static class AiMark
     public static IReadOnlyDictionary<string, object> Always { get; } = new Dictionary<string, object> { [Attribute] = "true" };
 
     // A card the user changed is still the AI's, like its label
-    public static IReadOnlyDictionary<string, object>? Of(CardInfo card) => card.IsOwn ? null : Always;
+    public static IReadOnlyDictionary<string, object>? Of(CardInfo card) => When(!card.IsOwn);
+
+    public static IReadOnlyDictionary<string, object>? When(bool fromAi) => fromAi ? Always : null;
 }
