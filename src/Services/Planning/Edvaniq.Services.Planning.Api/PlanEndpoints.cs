@@ -3,8 +3,7 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.Api;
 
-// Today's plan and the week of the user from the token. The blocks done today stay as they were, the open ones are
-// worked out on every call (#375).
+// today and tomorrow stay as first shown, the days after are worked out on every call
 internal static class PlanEndpoints
 {
     public static IEndpointRouteBuilder MapPlanEndpoints(this IEndpointRouteBuilder app)

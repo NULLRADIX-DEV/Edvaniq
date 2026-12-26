@@ -795,7 +795,7 @@ Nach der ersten Testrunde vergleicht das Team die Werte mit echten Sessions und 
 
 `StudyPlanner` in der Domain von Planning verteilt die Themen eines Lernziels auf die Lerntage. Er kennt weder Uhr noch Datenbank, gleiche Eingaben ergeben also immer denselben Plan.
 
-Wie viel Zeit ein Thema über alle Tage bekommt, richtet sich nach Umfang mal Lücke bis zur vollen Mastery. Welche Blöcke davon heute drankommen, wählt die [Prioritätsregel](#prioritätsregel), und in welcher Reihenfolge. Für die späteren Tage gilt sie nicht. Der Wochenplan ist dort eine Vorschau, und ein Tag kann am Morgen anders aussehen als am Abend davor. Geplant wird vom heutigen Lerntag bis zum Tag vor der Prüfung. Ohne Prüfungstermin sind es rollierend sieben Tage, ebenso bei einer Prüfung in mehr als einem Jahr. Tage, an denen das Lernziel keine Minuten hat, lässt der Planer aus. Jeden anderen Tag füllt er ganz, mit Blöcken von höchstens 15 Minuten, bei denen sich die Themen abwechseln. Nur wenn kein Thema mehr etwas zu lernen hat, bleibt der Plan leer.
+Wie viel Zeit ein Thema über alle Tage bekommt, richtet sich nach Umfang mal Lücke bis zur vollen Mastery. Welche Blöcke davon heute und morgen drankommen, wählt die [Prioritätsregel](#prioritätsregel), und in welcher Reihenfolge. Für die Tage danach gilt sie nicht. Der Wochenplan ist dort eine Vorschau und folgt jeder Änderung, während [heute und morgen stehen bleiben](#heute-und-morgen-bleiben-stehen). Geplant wird vom heutigen Lerntag bis zum Tag vor der Prüfung. Ohne Prüfungstermin sind es rollierend sieben Tage, ebenso bei einer Prüfung in mehr als einem Jahr. Tage, an denen das Lernziel keine Minuten hat, lässt der Planer aus. Jeden anderen Tag füllt er ganz, mit Blöcken von höchstens 15 Minuten, bei denen sich die Themen abwechseln. Nur wenn kein Thema mehr etwas zu lernen hat, bleibt der Plan leer.
 
 Jeder Tag beginnt mit einer kurzen Wiederholung eines Themas, das schon eingeführt ist. Sie braucht etwa ein Fünftel der Zeit, mindestens aber 5 Minuten. Hat ein Lernziel an einem Tag nur 5 Minuten, bleibt deshalb nichts für neue Themen übrig, sobald das erste eingeführt ist.
 
@@ -811,7 +811,7 @@ Bei den Wiederholungen wechseln sich die eingeführten Themen über die Tage ab 
 | B, 60 % | im Aufbau | 2, 5 und 7 | 15 |
 | C, 90 % | sicher | 3 | 5 |
 
-Als Wiederholung zählt eine abgeschlossene Session, auch eine Bonus-Wiederholung. Maßgeblich ist der Lerntag ihres Blocks, auch wenn sie erst nach 04:00 Uhr endet. Abgebrochene Sessions und verpasste Tage zählen nicht. Ist die Wiederholung von heute begonnen, bleibt sie bei ihrem Thema, auch wenn sich der Plan ändert.
+Als Wiederholung zählt eine abgeschlossene Session, auch eine Bonus-Wiederholung. Maßgeblich ist der Lerntag ihres Blocks, auch wenn sie erst nach 04:00 Uhr endet. Abgebrochene Sessions und verpasste Tage zählen nicht. Die Wiederholungen von heute und morgen bleiben bei ihrem Thema, auch wenn der Nutzer dazwischen eine Bonus-Wiederholung macht.
 
 Ein neues Thema wartet ab dem Lerntag der Lern-Session, die es eingeführt hat, auf die erste Wiederholung, mit vier Tagen Vorsprung. Die Wiederholung vom selben Tag verdrängt es nicht. Es kommt damit früh dran, verdrängt die anderen aber nicht auf Dauer. Kommt über viele Wochen täglich ein neues Thema dazu, wird der Abstand zwischen zwei Wiederholungen eines sicheren Themas trotzdem immer größer. Ein eingeführtes Thema, zu dem Planning weder die Einführung noch eine Wiederholung kennt, kommt zuerst, weil niemand weiß, wie lange es wartet. Andere Lern-Sessions ändern daran nichts. Das gilt auch, wenn seine Sessions nach 12 Monaten gelöscht sind. Kommt täglich ein Thema dazu, das außerhalb einer Session eingeführt wurde, müssen die anderen so lange warten.
 
@@ -863,7 +863,7 @@ Kein Lernziel bekommt mehr als seinen Anteil, und zusammen bleibt alles im Tages
 
 ## Tagesplan über alle Lernziele
 
-Tagesplan und Wochenplan enthalten die Blöcke aller aktiven Lernziele (`GoalsPlanner`, #1188). Für jeden Lerntag teilt Planning das Budget [nach Prüfungsnähe](#tagesbudget-verteilen) auf und plant jedes Lernziel für sich mit seinem Anteil. Ein einzelnes Lernziel bekommt so weiterhin das ganze Budget. Für heute wählt danach die [Prioritätsregel](#prioritätsregel) über alle Lernziele hinweg aus. Spätere Tage beginnen mit den Wiederholungen aller Lernziele, dann folgen die Lernblöcke, jeweils mit der nächsten Prüfung zuerst.
+Tagesplan und Wochenplan enthalten die Blöcke aller aktiven Lernziele (`GoalsPlanner`, #1188). Für jeden Lerntag teilt Planning das Budget [nach Prüfungsnähe](#tagesbudget-verteilen) auf und plant jedes Lernziel für sich mit seinem Anteil. Ein einzelnes Lernziel bekommt so weiterhin das ganze Budget. Für heute und morgen wählt danach die [Prioritätsregel](#prioritätsregel) über alle Lernziele hinweg aus. Spätere Tage beginnen mit den Wiederholungen aller Lernziele, dann folgen die Lernblöcke, jeweils mit der nächsten Prüfung zuerst.
 
 Am Budget nimmt nur teil, wer etwas zu lernen hat. Ein Lernziel ohne Themen, ohne bereiten Fragenpool oder mit lauter gemeisterten Themen nimmt den anderen keine Minute weg. Ab dem Prüfungstag gehen auch die Minuten des geprüften Lernziels an die übrigen.
 
@@ -879,9 +879,9 @@ Ist der Plan ganz leer, nennt `emptyReason` den Grund. Treffen mehrere zu, gilt 
 
 Erledigte Blöcke bleiben im Tagesplan, wie sie waren, und zählen auf Budget und Anteil. Ein begonnener Block bleibt auch dann, wenn ein neues Lernziel oder ein geänderter Termin die Anteile verschiebt. Er fällt nur weg, wenn sein Thema heute nicht mehr gelernt werden kann. Jedes Lernziel hat höchstens eine Wiederholung am Tag. Ist sie erledigt oder begonnen, kommt keine zweite dazu, auch wenn der Planer inzwischen ein anderes Thema wählen würde. Offene Blöcke füllen auf, was danach übrig ist. Passt ein Lernblock nicht mehr ganz hinein, wird er auf den Rest gekürzt, sind es weniger als 5 Minuten, bleiben sie frei. Eine Wiederholung wird nie gekürzt. Ein erledigter Block ersetzt genau einen Block seines Themas. Plant der Tag für ein Thema zwei Blöcke, bleibt der zweite offen. Im Plan stehen zuerst die erledigten Blöcke, dann die begonnenen, dann die offenen. Liegen erledigte und begonnene Blöcke allein schon über dem Budget, etwa weil der Nutzer es gesenkt hat, kommt nichts dazu.
 
-Solange sich die Mastery nicht ändert, bleiben alle offenen Blöcke stehen, wenn der Nutzer einen anderen erledigt. Ändert sie sich, plant Planning den Rest des Tages neu. Dann kann ein offener Block wegfallen, meist einer zum gerade gelernten Thema, und manchmal bleibt der Tag einige Minuten unter dem Budget.
+Erledigt der Nutzer einen Block, bleiben die anderen offenen Blöcke stehen, auch wenn sich dadurch die Mastery ändert. Was sonst noch gilt, steht unter [Heute und morgen bleiben stehen](#heute-und-morgen-bleiben-stehen).
 
-Ein Thema, das heute eingeführt wurde, zählt erst ab morgen als eingeführt. Sonst käme mitten am ersten Tag eine Wiederholung dazu, oder die Endphase würde die übrigen neuen Themen streichen. Planning erkennt den ersten Tag eines Lernziels daran, dass dort noch keine Wiederholung erledigt ist. Hat ein Lernziel nur ein eingeführtes Thema und lernt der Nutzer es vor der Wiederholung, fällt sie deshalb für heute weg.
+Ein Thema, das heute eingeführt wurde, zählt erst ab morgen als eingeführt. Sonst käme mitten am ersten Tag eine Wiederholung dazu, oder die Endphase würde die übrigen neuen Themen streichen. Planning erkennt den ersten Tag eines Lernziels daran, dass dort noch keine Wiederholung erledigt ist.
 
 Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`, dazu in `minutesToday` der Anteil am heutigen Budget, auch wenn er 0 ist, und in `overbooked` der [Hinweis bei zu wenig Zeit](#hinweis-bei-zu-wenig-zeit). Darin fehlen beendete Lernziele und das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
 
@@ -889,9 +889,33 @@ Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch no
 
 `dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt, und ein beendetes Lernziel zählt nie. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
 
+## Heute und morgen bleiben stehen
+
+Die Blöcke von heute und morgen speichert Planning, sobald es sie zum ersten Mal berechnet (`FixedDays`, #524). Ändern sich danach Mastery, Prüfungstermin oder Material, ändert sich nur der Plan ab übermorgen. Was der Nutzer heute und morgen schon lernt, rechnet der Planer dort mit ein. Ein Thema mit gesunkener Mastery bekommt ab übermorgen mehr Zeit, ein sicheres weniger.
+
+Fest sind die Blöcke eines Lernziels ab der ersten Session, spätestens am Lerntag nach der ersten Berechnung. Davor folgt der Plan jeder Änderung, denn am ersten Tag werden die Themen eines Dokuments nacheinander bereit. In diesen Fällen ändern sich auch heute und morgen:
+
+| Fall | Was passiert |
+|---|---|
+| Ein Lernziel hat zum ersten Mal Themen, die bereit sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
+| Die Prüfung rückt auf morgen oder übermorgen, und das Lernziel hat heute und morgen keinen Block. | Ebenso, einmal je Prüfungstermin. Sonst käme das Lernziel vor der Prüfung nicht mehr dran. |
+| Ein Block lässt sich nicht mehr lernen, etwa weil sein Thema gelöscht oder ausgeblendet oder sein Lernziel beendet ist oder die Prüfung an dem Tag stattfindet. | Er fällt weg, und andere Blöcke füllen die Zeit. |
+| Eine Wiederholung für morgen gehört zu einem neuen Thema, das der Nutzer heute doch nicht gelernt hat. | Sie fällt weg, und andere Blöcke füllen die Zeit. |
+| Der Nutzer erhöht sein Tagesbudget. | Die Blöcke bleiben, neue füllen die zusätzliche Zeit sofort. |
+
+Ein gesenktes Tagesbudget gilt erst ab übermorgen. Erledigte und begonnene Blöcke bleiben in jedem Fall. Neues Material in einem Lernziel, dessen Blöcke fest sind, kommt frühestens übermorgen dran.
+
+Antwortet LearningEngine oder Assessment nicht, zeigt Planning die gespeicherten Blöcke und speichert nichts. Gibt es noch keine, plant es ohne die fehlenden Angaben, und die nächste Abfrage plant neu.
+
+Verpasste Tage verteilt Planning nicht nach (#526). Ihre offenen Blöcke entfallen, und der Planer rechnet ab heute mit der aktuellen Mastery. Hat der Nutzer gestern in seinen Plan gesehen, stehen heute die Blöcke da, die er dort für morgen sah.
+
+Gespeichert sind je Block (`PlannedBlock`) Lerntag, Lernziel, Thema, Art, Minuten, Reihenfolge und [Grund](#grund-eines-blocks), von Lernziel und Thema nur die ID. Dazu kommt je Nutzer eine Zeile (`PlanMemory`): seit wann jedes Lernziel im Plan ist, für welchen Prüfungstermin Planning schon einmal neu verteilt hat und wie viele Minuten beider Tage frei blieben. Mastery steht dort nicht. Blöcke löscht `SessionRetention` stündlich, sobald ihr Lerntag mehr als 14 Tage zurückliegt, auch wenn der Nutzer nicht wiederkommt. Mit einem Thema, einem Lernziel oder dem Konto verschwinden sie sofort.
+
+Gespeichert wird beim Lesen des Plans. Kommen zwei Abfragen gleichzeitig, gilt der Plan, der zuerst gespeichert ist. Die andere Abfrage liest ihn und rechnet neu, insgesamt höchstens dreimal. Den dritten Plan zeigt sie, ohne ihn zu speichern.
+
 ## Grund eines Blocks
 
-Tagesplan und Wochenplan nennen an jedem offenen Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Eine Art, die er nicht kennt, behandelt er wie keinen Grund.
+Tagesplan und Wochenplan nennen an jedem Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Eine Art, die er nicht kennt, behandelt er wie keinen Grund.
 
 | `reason.kind` | Stufe der Regel | Bedeutung |
 |---|---|---|
@@ -903,9 +927,9 @@ Tagesplan und Wochenplan nennen an jedem offenen Block in `reason`, warum er im 
 
 Die Prüfung steht hinten, weil sie in der Regel nie eine Stufe überspringt. Eine Schwäche mit Prüfung morgen hat also den Grund `weakness`. Nur bei `exam` steht dabei `daysToExam`, sonst ist es `null`. Es zählt ab dem Lerntag des Blocks. Der Block von übermorgen nennt also zwei Tage weniger als der von heute.
 
-`reason` ist `null`, wo ein Grund falsch sein könnte. Ein erledigter Block hat keinen, denn sein Thema ist danach oft nicht mehr neu. Antwortet LearningEngine nicht, plant Planning jedes Thema wie ein neues, und Lernblöcke haben keinen Grund. Wiederholungen behalten `due`.
+`reason` ist `null`, wo ein Grund falsch sein könnte. Antwortet LearningEngine nicht, plant Planning jedes Thema wie ein neues, und Lernblöcke, die es dabei neu plant, haben keinen Grund. Wiederholungen haben auch dann `due`.
 
-Berechnet wird der Grund bei jeder Abfrage neu, er folgt also jeder Neuplanung. An späteren Tagen und bei weniger als 5 Minuten wählt nicht die Prioritätsregel aus. Dort beschreibt der Grund den heutigen Zustand des Themas, nicht die Reihenfolge.
+Ein Block von heute oder morgen behält den Grund, aus dem er in den Plan kam, auch wenn er erledigt ist und sein Thema danach nicht mehr neu ist. Nur `exam` hängt am aktuellen Prüfungstermin: `daysToExam` zählt immer bis dahin, und ist die Prüfung nicht mehr nah, ist `reason` `null`. Ab übermorgen berechnet Planning den Grund bei jeder Abfrage neu. An diesen Tagen und bei weniger als 5 Minuten wählt nicht die Prioritätsregel aus. Dort beschreibt der Grund den Zustand des Themas, nicht die Reihenfolge.
 
 Wer die Prioritätsregel ändert, ändert damit auch den Grund, denn beide nutzen dieselbe Einstufung (`PriorityRule.StageOf`) und dasselbe Gewicht der Prüfung (`BudgetSplit.Weight`). `BlockReasonTests` plant dafür viele zufällige Tage. Der Test wird rot, wenn die Stufen in anderer Reihenfolge kommen oder ein offener Block keinen Grund hat. Dann gehören der Test und diese Tabelle angepasst.
 

@@ -35,6 +35,10 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
 
     public DbSet<DoneBlock> DoneBlocks => Set<DoneBlock>();
 
+    public DbSet<PlannedBlock> PlannedBlocks => Set<PlannedBlock>();
+
+    public DbSet<PlanMemory> PlanMemories => Set<PlanMemory>();
+
     public DbSet<Session> Sessions => Set<Session>();
 
     public DbSet<Review> Reviews => Set<Review>();
@@ -89,6 +93,21 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         done.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16);
         done.HasIndex(item => new { item.OwnerId, item.LearningGoalId, item.StudyDay });
         done.HasOne<LearningGoal>().WithMany().HasForeignKey(item => item.LearningGoalId).OnDelete(DeleteBehavior.Cascade);
+
+        // no key to LearningGoal, the default goal may not be stored yet
+        var planned = modelBuilder.Entity<PlannedBlock>();
+        planned.Property(item => item.Id).ValueGeneratedNever();
+        planned.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16);
+        planned.Property(item => item.Reason).HasConversion<string>().HasMaxLength(16);
+        planned.HasIndex(item => new { item.OwnerId, item.StudyDay });
+        planned.HasIndex(item => item.StudyDay);
+
+        // one row per user, of two plans kept at once the token or the key lets one through
+        var memory = modelBuilder.Entity<PlanMemory>();
+        memory.HasKey(item => item.OwnerId);
+        memory.Property(item => item.Version).IsConcurrencyToken();
+        AsJson(memory.Property(item => item.Goals));
+        AsJson(memory.Property(item => item.Days));
 
         // Sessions (#376). MySQL allows any number of NULLs in a unique index, so ended sessions don't count and of the
         // running ones there is one per user.

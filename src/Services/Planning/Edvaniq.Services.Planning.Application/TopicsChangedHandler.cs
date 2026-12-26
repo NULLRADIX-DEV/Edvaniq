@@ -96,6 +96,7 @@ public sealed class TopicsChangedHandler(
     private async Task ClearUpAsync(string owner, Guid goal, HashSet<Guid> removed, CancellationToken cancellationToken)
     {
         var blocks = await cleanup.RemoveDoneBlocksAsync(owner, goal, removed, cancellationToken);
+        await cleanup.RemovePlannedBlocksAsync(owner, goal, removed, cancellationToken);
         PlanningLog.DoneBlocksRemoved(logger, removed.Count, goal, blocks);
 
         if (await cleanup.ActiveSessionAsync(owner, cancellationToken) is not { } session

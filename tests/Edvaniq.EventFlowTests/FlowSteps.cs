@@ -194,6 +194,9 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         return plan;
     }
 
+    public static async Task<List<List<PlannedBlock>>> WeekAsync(HttpClient planning, CancellationToken cancellationToken) =>
+        [.. (await planning.GetFromJsonAsync<Week>("/plan/week", cancellationToken))!.Days.Select(day => day.Blocks)];
+
     public static async Task<JsonElement> SendAsync(HttpClient planning, string path, object body, HttpStatusCode expected, CancellationToken cancellationToken)
     {
         using var response = await planning.PostAsJsonAsync(path, body, cancellationToken);
@@ -209,14 +212,11 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         return standing.GetProperty("lastAnswerId") is { ValueKind: JsonValueKind.String } id ? id.GetGuid() : null;
     }
 
-    // Today's plan as the planner makes it of these standings, with the blocks done so far kept (#375). The topics with
-    // their order, sizes and foundations come from Planning's own queries, so the comparison follows whatever the planner
-    // takes in (#380 added sizes and ranks).
+    // #524: what the planner makes of the days after tomorrow, with the old and the new mastery
     public async Task<ReplanCheck> ReplanAsync(
         HttpClient planning,
         string user,
         Guid goal,
-        Plan before,
         Plan after,
         Guid topic,
         IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standingsBefore,
@@ -224,6 +224,7 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         CancellationToken cancellationToken)
     {
         var budget = await BudgetAsync(planning, cancellationToken);
+        PlanningDomain.KeptPlan kept;
         PlanningDomain.GoalToPlan planned;
         using (var scope = services.Planning.Services.CreateScope())
         {
@@ -235,22 +236,34 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
                 Foundations = topics.Where(known => known.IsFoundation).Select(known => known.TopicId).ToHashSet(),
                 Sizes = topics.ToDictionary(known => known.TopicId, known => known.Size),
             };
+            kept = await scope.ServiceProvider.GetRequiredService<IKeptPlans>().ReadAsync(user, after.StudyDay, cancellationToken);
         }
 
         var done = services.QueryPlanning(db => db.DoneBlocks.IgnoreQueryFilters().Where(entry => entry.OwnerId == user).ToList());
-        planned = planned with { IntroducedToday = PlanningDomain.DayBlocks.IntroducedToday(goal, before.StudyDay, done) };
+        planned = planned with
+        {
+            IntroducedToday = PlanningDomain.DayBlocks.IntroducedToday(goal, after.StudyDay, done),
+            TodaysReview = PlanningDomain.DayBlocks.TodaysReview(goal, after.StudyDay, done, []),
+            Pasts = services.QueryPlanning(db => db.Sessions.IgnoreQueryFilters()
+                    .Where(entry => entry.OwnerId == user && entry.Kind == PlanningDomain.BlockKind.Learn && entry.TopicIsNew).ToList())
+                .GroupBy(entry => entry.TopicId)
+                .ToDictionary(entry => entry.Key, entry => new PlanningDomain.TopicPast(null, entry.Min(session => session.StudyDay))),
+        };
         var withOld = new Dictionary<Guid, PlanningDomain.TopicStanding>(standingsAfter) { [topic] = standingsBefore[topic] };
         var ready = planned.TopicIds.Except(after.NotReadyTopicIds ?? []).ToHashSet();
-        PlanningDomain.GoalsWeek Fresh(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
-            PlanningDomain.GoalsPlanner.Week([planned], standings, budget, DateTime.UtcNow, ready);
-        var fresh = Fresh(standingsAfter);
-        var expected = PlanningDomain.DayBlocks
-            .Today(user, before.StudyDay, fresh.Today, standingsAfter, done, [], budget.MinutesOn(before.StudyDay))
-            .Select(entry => (entry.Id, entry.Block.TopicId, entry.Block.Minutes, Kind: entry.Block.Kind.ToString().ToLowerInvariant(), entry.Done))
-            .ToList();
-        int LearnOf(PlanningDomain.GoalsWeek week) =>
-            week.Plan.Today.Blocks.Where(entry => entry.TopicId == topic && entry.Kind == PlanningDomain.BlockKind.Learn).Sum(entry => entry.Minutes);
-        return new ReplanCheck(expected, LearnOf(Fresh(withOld)), LearnOf(fresh));
+        List<PlannedBlock> Later(IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standings) =>
+        [
+            .. PlanningDomain.FixedDays.Of(
+                    new PlanningDomain.PlanInput(user, DateTime.UtcNow, [planned], standings, ready, budget, done, [], new HashSet<Guid> { goal }, SourcesAnswered: true),
+                    kept)
+                .Week.Days.Skip(2)
+                .SelectMany(day => PlanningDomain.DayBlocks.Of(user, day))
+                .Select(entry => new PlannedBlock(
+                    entry.Block.TopicId, entry.Block.Minutes, entry.Block.Kind.ToString().ToLowerInvariant(), entry.Id, entry.Done, entry.LearningGoalId)),
+        ];
+        int LearnOf(List<PlannedBlock> blocks) => blocks.Where(entry => entry.TopicId == topic && entry.Kind == "learn").Sum(entry => entry.Minutes);
+        var fresh = Later(standingsAfter);
+        return new ReplanCheck(fresh, LearnOf(Later(withOld)), LearnOf(fresh));
     }
 
     public List<Guid> QuestionTopics(string user) =>
@@ -291,12 +304,13 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
 
     public sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id = default, bool Done = false, Guid LearningGoalId = default);
 
-    // The plan the planner makes of the new standings, and the learn minutes of the topic in a fresh plan with its old and
-    // its new mastery.
-    public sealed record ReplanCheck(
-        IReadOnlyList<(Guid Id, Guid TopicId, int Minutes, string Kind, bool Done)> Expected, int LearnWithOld, int LearnWithNew)
+    // the minutes are the topic's learn time from the day after tomorrow on
+    public sealed record ReplanCheck(IReadOnlyList<PlannedBlock> Expected, int LearnWithOld, int LearnWithNew)
     {
-        public bool Follows(Plan plan) =>
-            Expected.SequenceEqual(plan.Blocks.Select(entry => (entry.Id, entry.TopicId, entry.Minutes, entry.Kind, entry.Done)));
+        public bool Follows(List<List<PlannedBlock>> week) => Expected.SequenceEqual(week.Skip(2).SelectMany(day => day));
     }
+
+    private sealed record Week(List<Day> Days);
+
+    private sealed record Day(List<PlannedBlock> Blocks);
 }

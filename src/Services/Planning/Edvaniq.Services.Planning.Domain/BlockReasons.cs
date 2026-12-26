@@ -26,8 +26,16 @@ public static class BlockReasons
         };
     }
 
+    // of a kept block, an exam that moved away is no reason any more
+    public static BlockReason? Of(BlockReasonKind? kept, DateOnly? examDay, DateOnly studyDay) => kept switch
+    {
+        null => null,
+        BlockReasonKind.Exam => IsExamNear(examDay, studyDay) ? new BlockReason(BlockReasonKind.Exam, TodayPlanner.DaysToExam(studyDay, examDay)) : null,
+        { } kind => new BlockReason(kind),
+    };
+
     // near once the exam makes the goal count twice in the rule
-    private static bool IsExamNear(DateOnly? examDay, DateOnly studyDay) =>
+    internal static bool IsExamNear(DateOnly? examDay, DateOnly studyDay) =>
         examDay > studyDay
         && BudgetSplit.Weight(new GoalToShare(Guid.Empty, examDay), studyDay) >= 2 * BudgetSplit.Weight(new GoalToShare(Guid.Empty, null), studyDay);
 }

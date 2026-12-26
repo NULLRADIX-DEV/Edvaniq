@@ -45,6 +45,27 @@ public sealed class SessionRetentionTests(ServiceFactory service) : IClassFixtur
         Assert.Equal([bobGoal], GoalsOf(bob));
     }
 
+    // #524: also for someone who never comes back
+    [Fact]
+    public void PlannedBlocks_GoAfterFourteenDays()
+    {
+        var (user, _) = NewUser();
+        var goal = AddGoal(user);
+        var today = SharedKernel.StudyDay.Of(DateTime.UtcNow);
+        DateOnly[] days = [today.AddDays(1), today, today.AddDays(-SessionRetention.PlannedDays), today.AddDays(-SessionRetention.PlannedDays - 1), today.AddDays(-200)];
+        Execute(db =>
+        {
+            db.PlannedBlocks.AddRange(days.Select(day =>
+                Domain.PlannedBlock.Create(user, day, new KeptBlock(Guid.NewGuid(), goal, new Block(Guid.NewGuid(), 10), BlockReasonKind.New), 0)));
+            return db.SaveChanges();
+        });
+
+        Run(batchSize: 1);
+
+        Assert.Equal(days.Take(3), Execute(db => db.PlannedBlocks.IgnoreQueryFilters().Where(block => block.OwnerId == user)
+            .Select(block => block.StudyDay).ToList()).OrderDescending());
+    }
+
     // The planner may look back a few weeks
     [Fact]
     public void RowsOfTheLastWeeksAndMonths_Stay()

@@ -133,7 +133,7 @@ public class ReviewRotationTests
     }
 
     [Fact]
-    public async Task MissedDay_CountsForNobody()
+    public async Task MissedDay_CountsForNobody_AndComesAfterTheKeptOne()
     {
         var goal = world.AddGoal("Bio");
         world.AddTopic(goal, 30);
@@ -142,8 +142,10 @@ public class ReviewRotationTests
         var planned = ReviewOf(await TodayAsync(), goal);
 
         world.Now = world.Now.AddDays(1);
+        var week = await world.Plans().WeekAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(planned, ReviewOf(await TodayAsync(), goal));
+        Assert.NotEqual(planned, ReviewOf(week.Days[0].Blocks, goal));
+        Assert.Equal(planned, ReviewOf(week.Days[1].Blocks, goal));
     }
 
     // a strength too

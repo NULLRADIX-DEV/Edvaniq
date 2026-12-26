@@ -377,6 +377,78 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     b.ToTable("Pings");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.PlanMemory", b =>
+                {
+                    b.Property<string>("OwnerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<string>("Days")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<string>("Goals")
+                        .IsRequired()
+                        .HasColumnType("json");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("PlanMemories");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Planning.Domain.PlannedBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTime>("StudyDay")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("StudyDay");
+
+                    b.HasIndex("OwnerId", "StudyDay");
+
+                    b.ToTable("PlannedBlocks");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Planning.Domain.Review", b =>
                 {
                     b.Property<Guid>("SessionId")
