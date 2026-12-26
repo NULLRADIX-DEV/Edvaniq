@@ -77,7 +77,8 @@ public sealed class TodayPlans(
             days[0].Blocks,
             MasteryAvailable: !anyTopic || mastery is not null,
             QuestionPoolsAvailable: !anyTopic || ready is not null,
-            NextBlockId: NextBlock.Of(days[0].Blocks, started.Select(block => block.Id).ToHashSet())?.Id)
+            NextBlockId: NextBlock.Of(
+                days[0].Blocks, started.Select(block => block.Id).ToHashSet(), started.FirstOrDefault(block => block.Running)?.Id)?.Id)
         {
             Standings = standings,
             Goals = stored,
