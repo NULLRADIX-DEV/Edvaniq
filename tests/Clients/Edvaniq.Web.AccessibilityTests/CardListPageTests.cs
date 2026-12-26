@@ -240,6 +240,26 @@ public sealed class CardListPageTests(WebShell shell)
         await CheckAsync(page, "a saved new card", width);
     }
 
+    // #1403: the names a screen reader lists, with both cards open
+    [Fact]
+    public async Task ButtonsOfOpenCards_NameTheirQuestion()
+    {
+        await using var open = await shell.OpenSignedInAsync(Target, SmallestPhone, prepare: AnswerAsync);
+        var page = open.Page;
+        await page.Locator(".card-front button").Nth(0).PressAsync("Enter");
+        await page.Locator(".card-front button").Nth(1).PressAsync("Enter");
+
+        foreach (var question in new[] { "Wo läuft die Lichtreaktion ab, etwa bei …", "Was entsteht dabei?" })
+        {
+            foreach (var action in new[] { "Karte melden", "Karte bearbeiten", "Karte aussetzen", "Karte löschen" })
+            {
+                await Assertions.Expect(page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = $"{action}: {question}", Exact = true })).ToHaveCountAsync(1);
+            }
+        }
+
+        await CheckAsync(page, "two open cards", SmallestPhone);
+    }
+
     // #435: every step keeps the focus where the user goes on
     [Theory]
     [InlineData(SmallestPhone)]
