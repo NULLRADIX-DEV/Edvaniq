@@ -88,8 +88,9 @@ public sealed class SessionStartTests(ServiceFactory service) : IClassFixture<Se
 
         var starts = await Task.WhenAll(Enumerable.Range(0, 6).Select(index => StartAsync(token, plan.Blocks[index % 2].Id)));
 
+        // compared as a list, a failure then names the status that came
+        Assert.Equal([.. Enumerable.Repeat(HttpStatusCode.OK, 5), HttpStatusCode.Created], starts.Select(start => start.Status).Order());
         Assert.Equal(1, SessionsOf(alice));
-        Assert.Single(starts, start => start.Status == HttpStatusCode.Created);
         Assert.Single(starts.Select(start => start.Session!.Id).Distinct());
     }
 

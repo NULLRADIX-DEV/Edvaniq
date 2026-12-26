@@ -77,6 +77,56 @@ public sealed class SessionStartsTests
         Assert.Empty(outbox.Events);
     }
 
+    // the other start changed the plan or finished the block before this one read it
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StartedElsewhereWhilePlanning_ComesBack(bool done)
+    {
+        var world = WorldWithCards();
+        var block = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks[0];
+        var running = OnBlock(PlanWorld.DefaultGoal, Guid.NewGuid(), new DateOnly(2026, 11, 16), world.Topics[0].TopicId);
+        if (done)
+        {
+            world.Finish(block);
+        }
+
+        world.WhilePlanning = () => sessions.Active = running;
+        var start = await StartsOf(world).StartAsync(done ? block.Id : Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        Assert.Equal((SessionStartResult.Existing, running.Id, 0), (start.Result, start.Session?.Id, sessions.Adds));
+    }
+
+    [Fact]
+    public async Task BonusStartedElsewhereWhilePlanning_ComesBack()
+    {
+        var world = new PlanWorld { Now = Now, Standings = null };
+        world.Topics.Add(KnownTopic.Create(PlanWorld.Owner, Topic, PlanWorld.DefaultGoal, false, false, 0, 1));
+        var running = SessionOn(Topic);
+        world.WhilePlanning = () => sessions.Active = running;
+
+        var start = await StartsOf(world).StartBonusAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((SessionStartResult.Existing, running.Id), (start.Result, start.Session?.Id));
+    }
+
+    [Theory]
+    [InlineData(false, SessionStartResult.BlockNotFound)]
+    [InlineData(true, SessionStartResult.BlockDone)]
+    public async Task WithoutARunningSession_TheReasonStays(bool done, SessionStartResult expected)
+    {
+        var world = WorldWithCards();
+        var block = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks[0];
+        if (done)
+        {
+            world.Finish(block);
+        }
+
+        var start = await StartsOf(world).StartAsync(done ? block.Id : Guid.NewGuid(), TestContext.Current.CancellationToken);
+
+        Assert.Equal((expected, null), (start.Result, start.Session));
+    }
+
     // #1188: only the default goal may still have to be stored
     [Fact]
     public async Task EveryBlock_StartsASessionOfItsOwnGoal()
@@ -260,8 +310,8 @@ public sealed class SessionStartsTests
         world.ReviewCalls.Clear();
     }
 
-    private static Session OnBlock(Guid goal, Guid block, DateOnly day) =>
-        Session.Start(Guid.NewGuid(), PlanWorld.Owner, goal, day, new DayBlock(block, goal, new Block(Topic, 10, BlockKind.Review), false), Now);
+    private static Session OnBlock(Guid goal, Guid block, DateOnly day, Guid? topic = null) =>
+        Session.Start(Guid.NewGuid(), PlanWorld.Owner, goal, day, new DayBlock(block, goal, new Block(topic ?? Topic, 10, BlockKind.Review), false), Now);
 
     private static Session Passed(Session session, int cards)
     {

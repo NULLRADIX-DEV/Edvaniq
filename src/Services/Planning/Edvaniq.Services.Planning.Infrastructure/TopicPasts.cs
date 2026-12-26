@@ -8,11 +8,12 @@ namespace Edvaniq.Services.Planning.Infrastructure;
 // Through the owner filter, so a user only ever reads their own sessions.
 internal sealed class TopicPasts(PlanningDbContext db) : ITopicPasts
 {
-    // a review counts once finished, a learn session from its start on
+    // a review counts once finished, a learn session only when it introduced the topic
     public async Task<IReadOnlyDictionary<Guid, TopicPast>> OfAllTopicsAsync(CancellationToken cancellationToken)
     {
         var days = await db.Sessions.AsNoTracking()
-            .Where(session => session.Kind == BlockKind.Learn || session.Outcome == SessionOutcome.Completed)
+            .Where(session => (session.Kind == BlockKind.Learn && session.TopicIsNew)
+                || (session.Kind == BlockKind.Review && session.Outcome == SessionOutcome.Completed))
             .GroupBy(session => new { session.TopicId, session.Kind })
             .Select(sessions => new
             {

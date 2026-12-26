@@ -107,7 +107,7 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
 
     // heavy waits 1 + 4 days, less than the twice three of light
     [Fact]
-    public async Task FirstLearnSession_StartsTheWait()
+    public async Task IntroducingSession_StartsTheWait()
     {
         AddTopics();
         Add(Review(user, light, Today.AddDays(-3)), session => session.Complete(session.StartedAt.AddMinutes(5)));
@@ -115,10 +115,28 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
 
         var block = new DayBlock(Guid.NewGuid(), LearningGoal.DefaultIdFor(user), new Block(heavy, 15), Done: false);
         Add(
-            Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(-1), block, Noon(Today.AddDays(-1))),
+            Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(-1), block, Noon(Today.AddDays(-1)), topicIsNew: true),
             session => session.Complete(session.StartedAt.AddMinutes(5)));
 
         Assert.Equal(light, await ReviewTopicAsync());
+    }
+
+    // #1384: the review shown stays when its topic is learned first
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task LearningAnIntroducedTopic_KeepsTheReview(int day)
+    {
+        AddTopics();
+        var before = ReviewOf(await PlanAsync());
+        Assert.Equal(heavy, before.TopicId);
+
+        var block = new DayBlock(Guid.NewGuid(), LearningGoal.DefaultIdFor(user), new Block(heavy, 15), Done: false);
+        Add(
+            Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(day), block, Noon(Today.AddDays(day)).AddHours(-1)),
+            session => session.Abort(session.StartedAt.AddMinutes(5)));
+
+        Assert.Equal(before, ReviewOf(await PlanAsync()));
     }
 
     private static DateTime Utc(string time) => DateTime.Parse(time, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);

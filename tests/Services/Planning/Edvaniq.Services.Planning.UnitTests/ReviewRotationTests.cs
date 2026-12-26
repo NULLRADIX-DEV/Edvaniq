@@ -184,6 +184,24 @@ public class ReviewRotationTests
         Assert.Equal(second, ReviewOf(week.Days[1].Blocks, goal));
     }
 
+    // seen before the review was started, LearningEngine already counts the topic as introduced
+    [Fact]
+    public async Task IntroducingATopicToday_KeepsTheReviewOfToday()
+    {
+        var goal = world.AddGoal("Bio");
+        var known = world.AddTopic(goal, 60);
+        world.Pasts[known] = new(DateOnly.FromDateTime(Start).AddDays(-1), null);
+        var added = world.AddTopic(goal, 50, TopicState.New);
+        Assert.Equal(known, ReviewOf(await TodayAsync(), goal));
+
+        world.Standings![added] = new(55, TopicState.Building);
+        world.Pasts[added] = new(null, DateOnly.FromDateTime(Start));
+        var week = await world.Plans().WeekAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(known, ReviewOf(week.Days[0].Blocks, goal));
+        Assert.Equal(added, ReviewOf(week.Days[1].Blocks, goal));
+    }
+
     // as long as the standings stay the same
     [Fact]
     public async Task ThePreviewComesTrue()
