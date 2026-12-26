@@ -90,6 +90,7 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         AssertUnchanged(ofBob, RowsOf(bob));
 
         await DeleteAsync(alice, goal, $"/api/planning/learning-goals/{goal}?deleteOwnCards=true", WithoutGoal, OutliveGoal);
+        await services.HeardOfDeletedGoalAsync(goal);
         AssertUnchanged(ofBob, RowsOf(bob));
 
         await CreateDemoAsync(alice, laterGoal);
