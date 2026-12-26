@@ -233,6 +233,18 @@ public sealed class GoalDeletionTests : BunitContext
         Assert.Empty(page.FindAll(".leave-question"));
     }
 
+    [Fact]
+    public void GoalWithItsExamOver_CanBeDeletedToo()
+    {
+        goals.Loads.Clear();
+        goals.Loads.Enqueue(CallOutcome<LearningGoalInfo>.Ok(
+            Bio with { Kind = LearningGoalValues.ExamPreparation, ExamType = "Klausur", ExamDate = new DateOnly(2020, 1, 1) }));
+
+        Confirm(Ask());
+
+        Assert.Equal([(Bio.Id, (bool?)null)], goals.Deleted);
+    }
+
     // AC2: empty on both pages, even while the old material is still on its way out
     [Fact]
     public void LastGoalDeleted_LeavesTheEmptyState_InTheListAndOnHome()
