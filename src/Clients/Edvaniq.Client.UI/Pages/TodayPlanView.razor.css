@@ -67,6 +67,7 @@
     grid-column: 2 / -1;
     color: var(--color-ink-muted);
     font-size: 0.9375rem;
+    line-height: 1.3;
 }
 
 .plan-minutes {
