@@ -67,6 +67,14 @@ public class SessionResultTests
         Assert.Equal(new SessionWindow(Now, Now.AddMinutes(12)), SessionResult.WindowOf([session], [Answer(true, 4), Answer(true, 12)]));
     }
 
+    [Theory]
+    [InlineData(12, 12)]
+    [InlineData(4, 10)]
+    public void Window_EndsAtTheLastCardReview_WhenThatCameLater(int reviewed, int end) =>
+        Assert.Equal(
+            new SessionWindow(Now, Now.AddMinutes(end)),
+            SessionResult.WindowOf([Completed(Now, Now.AddMinutes(10))], [Answer(true, 4)], Now.AddMinutes(reviewed)));
+
     [Fact]
     public void Window_OfARunningSession_Throws()
     {
@@ -83,7 +91,7 @@ public class SessionResultTests
         var session = Completed(Now, Now.AddMinutes(10));
         var answers = new[] { Answer(true, 2) };
 
-        foreach (var changes in new[] { Changes(Topic) with { MissingAnswers = 1 }, null, new MasteryChanges([], 0) })
+        foreach (var changes in new[] { Changes(Topic) with { MissingAnswers = 1 }, Changes(Topic) with { MissingCardReviews = 1 }, null, new MasteryChanges([], 0) })
         {
             var result = SessionResult.Of([session], answers, changes);
 

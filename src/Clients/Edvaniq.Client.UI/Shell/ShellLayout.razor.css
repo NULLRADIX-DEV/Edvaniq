@@ -290,6 +290,10 @@
     .shell:has(.one-screen) ::deep .thread-shown {
         height: clamp(4.5rem, 100vh - 45.5rem, 18rem);
     }
+
+    .shell:has(.one-screen .overbooked-line) ::deep .thread-shown {
+        height: clamp(3.5rem, 100vh - 47.5rem, 18rem);
+    }
 }
 
 .shell-footer {

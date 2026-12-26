@@ -111,24 +111,48 @@ public sealed class StartPageTests(WebShell shell)
         {
             await Material.AnswerPlanAsync(browser, Material.Day());
             await HomeNumbersPageTests.AnswerAsync(browser, HomeNumbersPageTests.Numbers(todaySeconds: 11 * 3600 + 3540, weekSeconds: 12 * 3600 + 600));
-            await browser.RouteAsync("**/api/learningengine/mastery", route => route.FulfillAsync(new RouteFulfillOptions
-            {
-                ContentType = "application/json",
-                Body = JsonSerializer.Serialize(new
-                {
-                    ruleVersion = 2,
-                    topics = new[]
-                    {
-                        new { topicId = Material.TopicId, mastery = 30, state = "weakness" },
-                        new { topicId = Material.LightReactionId, mastery = 40, state = "weakness" },
-                    },
-                }, JsonSerializerOptions.Web),
-            }));
+            await AnswerTwoWeaknessesAsync(browser);
         });
         await Assertions.Expect(page.Page.Locator(".numbers-time [aria-hidden]")).ToHaveTextAsync("Lernzeit: heute 11 Std. 59 Min., Woche 12 Std. 10 Min.");
         await Assertions.Expect(page.Page.Locator(".weakness-more")).ToHaveCountAsync(1);
 
         await AssertOneScreenAsync(page.Page, height, "Home with long times and two weaknesses");
+    }
+
+    // #515: the ordinary day with a goal that doesn't fit in before its exam
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithAnOverbookedGoal_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await OpenOverbookedAsync(width);
+
+        await AssertOneScreenAsync(page.Page, height, "Home with an overbooked goal");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"Home with an overbooked goal at {width} px");
+    }
+
+    // #567: two weaknesses made the section higher, now they wait below the numbers
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithAnOverbookedGoalAndTwoWeaknesses_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await OpenOverbookedAsync(width, AnswerTwoWeaknessesAsync);
+        await Assertions.Expect(page.Page.Locator(".weakness-more")).ToHaveCountAsync(1);
+
+        await AssertOneScreenAsync(page.Page, height, "Home with an overbooked goal and two weaknesses");
+    }
+
+    [Fact]
+    public async Task Home_WithAnOverbookedGoal_LeadsToTheStudyTime_OnTheNarrowestScreen()
+    {
+        await using var page = await OpenOverbookedAsync(Narrow);
+        await ReflowTests.AssertFitsAsync(page.Page, $"Home with an overbooked goal at {Narrow} px");
+        var way = page.Page.Locator(".overbooked-line a");
+        var box = await way.BoundingBoxAsync();
+        Assert.True(box is { Height: >= 44, Width: >= 44 }, $"The way on is {box!.Width} x {box.Height} px.");
+
+        await way.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/einstellungen");
     }
 
     // #466: the plan says once what is missing
@@ -362,7 +386,37 @@ public sealed class StartPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
     }
 
-    // Fits with the footer, and the shell still reaches down to the edge.
+    private static Task AnswerTwoWeaknessesAsync(IPage browser) =>
+        browser.RouteAsync("**/api/learningengine/mastery", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new
+            {
+                ruleVersion = 2,
+                topics = new[]
+                {
+                    new { topicId = Material.TopicId, mastery = 30, state = "weakness" },
+                    new { topicId = Material.LightReactionId, mastery = 40, state = "weakness" },
+                },
+            }, JsonSerializerOptions.Web),
+        }));
+
+    private async Task<ShellPage> OpenOverbookedAsync(int width, Func<IPage, Task>? weaknesses = null)
+    {
+        var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day(overbooked: new { cause = "budget", topicIds = new[] { Material.TopicId } }));
+            await browser.RouteAsync("**/api/flashcards/cards/today", route =>
+                route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = JsonSerializer.Serialize(DueCardsPageTests.Today(12, 28), JsonSerializerOptions.Web) }));
+            await (weaknesses ?? DueCardsPageTests.AnswerWeaknessAsync)(browser);
+        });
+        await Assertions.Expect(page.Page.Locator(".overbooked-line span"))
+            .ToHaveTextAsync("Für „Biologie-Klausur im ersten Halbjahr“ ist mehr zu lernen, als bis zur Prüfung in deine Lernzeit passt.");
+        await Assertions.Expect(page.Page.Locator(".due-cards-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".numbers-time")).ToBeVisibleAsync();
+        return page;
+    }
+
     private async Task<ShellPage> OpenWithoutCardsAsync(int width)
     {
         var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
@@ -377,6 +431,7 @@ public sealed class StartPageTests(WebShell shell)
         return page;
     }
 
+    // Fits with the footer, and the shell still reaches down to the edge.
     internal static async Task AssertOneScreenAsync(IPage page, int height, string where)
     {
         await page.SetViewportSizeAsync(page.ViewportSize!.Width, height);

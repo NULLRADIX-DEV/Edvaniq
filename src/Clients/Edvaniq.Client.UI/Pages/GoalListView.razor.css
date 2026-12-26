@@ -28,7 +28,8 @@
 }
 
 .goal-kind,
-.goal-exam {
+.goal-exam,
+.goal-share {
     margin-bottom: 0;
     color: var(--color-ink-muted);
 }

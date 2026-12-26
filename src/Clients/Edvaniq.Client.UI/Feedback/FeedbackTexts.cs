@@ -349,13 +349,13 @@ public static class FeedbackTexts
     // What an ended session brought (#406), shown by SessionResultView until #405 builds the screen around it.
     public static class SessionReport
     {
-        public const string Evaluating = "Deine Antworten werden ausgewertet …";
+        public const string Evaluating = "Dein Lernstand wird berechnet …";
 
         public const string Ready = "Die Auswertung ist da.";
 
         public const string Slow = "Die Auswertung braucht gerade länger.";
 
-        public const string SlowHint = "Deine Antworten sind gespeichert und zählen. Schau gleich noch einmal nach.";
+        public const string SlowHint = "Was du gelernt hast, ist gespeichert und zählt. Schau gleich noch einmal nach.";
 
         public const string CheckAgain = "Noch einmal prüfen";
 
@@ -1899,6 +1899,34 @@ public static class FeedbackTexts
         public const string ToSettings = "Zu den Einstellungen";
     }
 
+    // #515: more to learn than fits in before the exam. {0} is the goal, for Several their number.
+    public static class Overbooked
+    {
+        public const string Budget = "Für „{0}“ ist mehr zu lernen, als bis zur Prüfung in deine Lernzeit passt.";
+
+        public const string ExamClose = "Die Prüfung zu „{0}“ ist schon nah. Dein Plan setzt auf Wiederholen.";
+
+        public const string Several = "Bei {0} Lernzielen passt bis zur Prüfung nicht alles in deine Lernzeit.";
+
+        public const string SeePlan = "Im Plan ansehen";
+
+        public const string BudgetTitle = "{0}: Nicht alles passt in deine Lernzeit";
+
+        public const string BudgetHint = "Dein Plan nimmt zuerst dran, was dir am meisten bringt. Mit mehr Lernzeit am Tag passt mehr hinein.";
+
+        public const string ExamCloseTitle = "{0}: Die Prüfung ist schon nah";
+
+        public const string ExamCloseHint = "Dein Plan setzt jetzt auf Wiederholen, weitere neue Themen kommen nicht mehr dazu. Stimmt der Termin noch?";
+
+        public const string WithoutTime = "Noch ohne Lernzeit:";
+
+        public const string MoreTopics = "Weitere Themen: {0}";
+
+        public const string MoreTime = "Lernzeit anpassen";
+
+        public const string CheckExam = "Prüfungstermin prüfen";
+    }
+
     // The overview of the learning goals.
     public static class GoalList
     {
@@ -1932,6 +1960,11 @@ public static class FeedbackTexts
         public const string Completed = "Beendet";
 
         public const string ExamOver = "Termin vorbei";
+
+        // 0 minutes, 1 unit
+        public const string Share = "Anteil an deiner Lernzeit heute: {0} {1}";
+
+        public const string NoShare = "Heute ist hier nichts eingeplant.";
     }
 
     // #558: the page from a new goal to its first session
