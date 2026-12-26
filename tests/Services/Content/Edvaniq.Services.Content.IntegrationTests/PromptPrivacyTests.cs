@@ -108,7 +108,7 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
             .Select(type => (type, type.GetField("Task", BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue() as string
                 ?? throw new InvalidOperationException($"{type.Name} has a PromptVersion but no Task its system prompt starts with.")))];
 
-    // Runs every prompt once like the worker: analysis, pools, summary, outline and learning text.
+    // Runs every prompt once like the worker
     private async Task AnalyzeWithQuestionsAsync(HttpClient client, string user, Guid id)
     {
         var chat = ai.Services.GetRequiredService<IChatClient>();
@@ -125,6 +125,13 @@ public sealed class PromptPrivacyTests : IClassFixture<ServiceFactory>, IDisposa
         await ActivatorUtilities.CreateInstance<SummaryWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
         var summary = await client.GetFromJsonAsync<JsonElement>($"/topics/{topic.Id}/summaries/short", TestContext.Current.CancellationToken);
         Assert.Equal("ready", summary.GetProperty("status").GetString());
+
+        service.Flashcards.Give(topic.Id, "Was spaltet Licht?");
+        using var asked = await client.PostAsync($"/topics/{topic.Id}/cards", null, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
+        await ActivatorUtilities.CreateInstance<CardWriter>(service.Services, chat).WriteWaitingAsync(TestContext.Current.CancellationToken);
+        var cards = await client.GetFromJsonAsync<JsonElement>($"/topics/{topic.Id}/cards", TestContext.Current.CancellationToken);
+        Assert.Equal("ready", cards.GetProperty("status").GetString());
 
         using var outline = await client.PostAsJsonAsync(
             "/outlines", new { learningGoalId = service.Planning.GoalOf(user), subject = "Biologie", weeks = 2 }, TestContext.Current.CancellationToken);

@@ -259,6 +259,8 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
 
             // Asked for while its document went
             db.TopicSummaries.Add(TopicSummary.Request(user, topic, goal, SummaryLength.Standard, [(Guid.NewGuid(), Guid.NewGuid())], now));
+            db.CardRequests.Add(CardRequest.Create(user, topic, goal, [(first.Id, sections[0].Id)], now));
+            db.CardRequests.Add(CardRequest.Create(user, Guid.NewGuid(), goal, [(Guid.NewGuid(), Guid.NewGuid())], now));
             var outline = TopicOutline.Request(user, goal, "Chemie", "Abitur", 4, false, now);
             var learningText = Document.Paste(user, goal, "Zelle", "", now, origin: DocumentOrigin.Synthetic);
             db.TopicOutlines.Add(outline);
@@ -292,6 +294,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
             db.PoolMaterials.IgnoreQueryFilters().Count(item => db.QuestionPools.Any(pool => pool.TopicId == item.TopicId && documents.Contains(pool.DocumentId))),
             db.AiAnswers.IgnoreQueryFilters().Count(item => documents.Contains(item.DocumentId)),
             db.TopicSummaries.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
+            db.CardRequests.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.TopicOutlines.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.DemoGoals.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),
             db.Lessons.IgnoreQueryFilters().Count(item => item.OwnerId == user && item.LearningGoalId == goal),

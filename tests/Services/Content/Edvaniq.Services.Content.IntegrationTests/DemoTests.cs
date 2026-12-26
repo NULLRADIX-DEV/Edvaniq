@@ -56,7 +56,16 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         }
 
         await ActivatorUtilities.CreateInstance<SummaryWriter>(service.Services, (IChatClient)ai).WriteWaitingAsync(Cancel);
+        using (var requested = await client.PostAsync($"/topics/{topic.Id}/cards", null, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        }
+
+        await ActivatorUtilities.CreateInstance<CardWriter>(service.Services, (IChatClient)ai).WriteWaitingAsync(Cancel);
         await PauseAsync(false);
+        var cards = Query(db => db.CardRequests.IgnoreQueryFilters().AsNoTracking().Single(request => request.TopicId == topic.Id));
+        Assert.Equal(CardRequestStatus.Ready, cards.Status);
+        Assert.InRange(cards.NewCards!.Value, QuestionGeneration.MinCards, QuestionGeneration.MaxCards);
         Assert.Equal(SummaryStatus.Ready, Query(db => db.TopicSummaries.IgnoreQueryFilters().Single(summary => summary.TopicId == topic.Id)).Status);
 
         var ids = demo.Documents.Select(document => document.Id).ToList();
