@@ -11,6 +11,7 @@ builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.Services.AddTokenProblems();
 builder.Services.AddAccountRateLimits();
+builder.Services.AddHomeStatistics();
 
 // Routes and targets come only from the section ReverseProxy. Service discovery turns a name like planning-api into
 // the address: from Aspire locally, from services__<name>__http__0 in deploy/compose.yml on the server.
@@ -53,6 +54,8 @@ app.Map("/{service}/internal/{**rest}", NoService).WithOrder(-2).AllowAnonymous(
 
 // Whether the gateway itself answers. The web host forwards the status check of the shell here.
 app.MapGet("/status", () => TypedResults.NoContent()).AllowAnonymous();
+
+app.MapHomeStatistics();
 
 // Everything no route knows. "{**path}" instead of the default pattern, which leaves out paths that look like a file.
 app.MapFallback("{**path}", NoService).AllowAnonymous();
