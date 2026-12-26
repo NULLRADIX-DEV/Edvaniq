@@ -31,6 +31,19 @@ public sealed class AnswersLateTests
         Assert.Equal($"Mastery changes asked with {missing} of 10 answers missing, {minutesAfter} min after the session ended", entry.Message);
     }
 
+    [Theory]
+    [InlineData(2, 6, true)]
+    [InlineData(2, 5, false)]
+    [InlineData(0, 30, false)]
+    public void MissingCardReviews_HaveTheirOwnWarning(int missing, int minutesAfter, bool warned)
+    {
+        LearningEngineLog.IfCardReviewsLate(Logger(), missing, 7, Ended, Ended.AddMinutes(minutesAfter));
+
+        Assert.Equal(
+            warned ? [("MasteryChangesCardReviewsLate", $"Mastery changes asked with {missing} of 7 card reviews missing, {minutesAfter} min after the session ended")] : [],
+            logs.Entries.Select(entry => (entry.EventName, entry.Message)));
+    }
+
     // The limit Planning's result waits for (#406).
     [Fact]
     public void Limit_IsFiveMinutes() => Assert.Equal(TimeSpan.FromMinutes(5), LearningEngineLog.AnswersLateAfter);

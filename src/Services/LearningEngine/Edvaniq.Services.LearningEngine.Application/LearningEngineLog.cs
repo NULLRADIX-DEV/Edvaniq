@@ -29,6 +29,10 @@ public static partial class LearningEngineLog
         Message = "Removing {Rows} rows of {Topics} deleted topics")]
     public static partial void TopicsDeleted(ILogger logger, int rows, int topics);
 
+    [LoggerMessage(EventId = 41725, EventName = "MasteryChangesCardReviewsLate", Level = LogLevel.Warning,
+        Message = "Mastery changes asked with {Missing} of {Reviews} card reviews missing, {Minutes} min after the session ended")]
+    public static partial void CardReviewsLate(ILogger logger, int missing, int reviews, long minutes);
+
     // Logs when answers are missing longer than AnswersLateAfter after the end of the window. Nothing to remember for it,
     // the request says when the session ended.
     public static void IfAnswersLate(ILogger logger, int missing, int answers, DateTime ended, DateTime now)
@@ -36,6 +40,14 @@ public static partial class LearningEngineLog
         if (missing > 0 && now - ended > AnswersLateAfter)
         {
             AnswersLate(logger, missing, answers, (long)(now - ended).TotalMinutes);
+        }
+    }
+
+    public static void IfCardReviewsLate(ILogger logger, int missing, int reviews, DateTime ended, DateTime now)
+    {
+        if (missing > 0 && now - ended > AnswersLateAfter)
+        {
+            CardReviewsLate(logger, missing, reviews, (long)(now - ended).TotalMinutes);
         }
     }
 }
