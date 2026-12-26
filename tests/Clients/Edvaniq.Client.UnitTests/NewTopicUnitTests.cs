@@ -48,7 +48,7 @@ public sealed class NewTopicUnitTests : BunitContext
         var view = RenderView(checks, quiz, Summaries());
 
         Assert.Equal("Schritt 1 von 3: Zusammenfassung", view.Find(".unit-step").TextContent);
-        Assert.Equal("Zusammenfassung zu „Photosynthese“", view.Find("h2").TextContent);
+        Assert.Equal("Photosynthese", view.Find("h2").TextContent);
         Assert.Equal(["Standardtext."], view.FindAll(".summary-text p").Select(paragraph => paragraph.TextContent));
         Assert.Empty(checks.Started);
         Assert.Empty(view.FindAll("legend"));

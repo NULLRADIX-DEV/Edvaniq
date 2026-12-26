@@ -104,8 +104,7 @@ public sealed class ShellPage : IAsyncDisposable
     {
         try
         {
-            // The button is only rendered once the runtime runs the shell. On a wide screen it stays hidden.
-            await Page.Locator(".shell-menu-button").WaitForAsync(new LocatorWaitForOptions
+            await Page.Locator(".shell.ready").WaitForAsync(new LocatorWaitForOptions
             {
                 State = WaitForSelectorState.Attached,
                 Timeout = (float)StartTimeout.TotalMilliseconds,

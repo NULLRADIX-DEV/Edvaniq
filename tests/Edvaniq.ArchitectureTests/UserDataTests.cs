@@ -15,6 +15,7 @@ public class UserDataTests
     private static readonly Dictionary<Type, string> Exempt = new()
     {
         [typeof(PingRecord)] = "the ping of the walking skeleton, written without a user",
+        [typeof(OwnerlessGoalDeletion)] = "a goal deleted before a restore, only its id for 30 days, nothing says whose it was",
         [typeof(AiUsageDay)] = "AI cost as daily sums without the user, old attempts and those of deleted users go into these",
         [typeof(AiSwitch)] = "the operator's emergency stop for the AI, one row without a user",
         [typeof(Account)] = "Identity deletes the account itself and sends UserDeleted (AccountDeletion)",
@@ -36,7 +37,7 @@ public class UserDataTests
     [Fact]
     public void EntityWithoutOwner_IsReported() =>
         Assert.Equal(
-            ["PlanningDbContext maps PingRecord, which belongs to no user"],
+            ["PlanningDbContext maps OwnerlessGoalDeletion, which belongs to no user", "PlanningDbContext maps PingRecord, which belongs to no user"],
             Violations(typeof(PlanningDbContext).Assembly.GetTypes(), []));
 
     [Fact]

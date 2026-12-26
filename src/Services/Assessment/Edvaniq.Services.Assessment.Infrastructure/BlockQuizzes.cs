@@ -11,6 +11,7 @@ namespace Edvaniq.Services.Assessment.Infrastructure;
 internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
 {
     private const int DuplicateKey = 1062;
+    private const int Deadlock = 1213;
 
     public Task<BlockQuiz?> FindAsync(Guid blockId, BlockQuizKind kind, CancellationToken cancellationToken) =>
         db.BlockQuizzes.AsNoTracking().FirstOrDefaultAsync(quiz => quiz.BlockId == blockId && quiz.Kind == kind, cancellationToken);
@@ -41,6 +42,30 @@ internal sealed class BlockQuizzes(AssessmentDbContext db) : IBlockQuizzes
         catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
         {
             // The unique index says another call for the block was first.
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+
+    public async Task<(BlockQuiz Quiz, IReadOnlyList<Attempt> Attempts)?> PlacementAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        var quiz = await db.BlockQuizzes
+            .FirstOrDefaultAsync(entry => entry.BlockId == learningGoalId && entry.Kind == BlockQuizKind.Placement, cancellationToken);
+        return quiz is null
+            ? null
+            : (quiz, await db.Attempts.Where(attempt => attempt.QuizId == quiz.Id).OrderBy(attempt => attempt.Id).ToListAsync(cancellationToken));
+    }
+
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (
+            exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: Deadlock })
+        {
             db.ChangeTracker.Clear();
             return false;
         }

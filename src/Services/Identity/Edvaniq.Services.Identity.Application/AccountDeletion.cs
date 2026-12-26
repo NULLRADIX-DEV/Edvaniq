@@ -49,11 +49,13 @@ public sealed class AccountDeletion(
     // False if there is no such account, then nothing goes out.
     public async Task<bool> DeleteAsync(string login, CancellationToken cancellationToken)
     {
-        var account = AccountEmail.IsEmail(login)
-            ? AccountEmail.Normalize(login) is { } email ? await accounts.FindByEmailAsync(email, cancellationToken) : null
-            : AccountName.Normalize(login) is { } name ? await accounts.FindAsync(name, cancellationToken) : null;
+        var account = await accounts.FindByLoginAsync(login, cancellationToken);
         return account is not null && await RemoveAsync(account, cancellationToken);
     }
+
+    // By id for the list of deletions after a restore, a team account goes too.
+    public async Task<bool> DeleteAsync(Guid accountId, CancellationToken cancellationToken) =>
+        await accounts.FindByIdAsync(accountId, cancellationToken) is { } account && await RemoveAsync(account, cancellationToken);
 
     // False if another deletion came first, that one sent the event.
     private Task<bool> RemoveAsync(Account account, CancellationToken cancellationToken)

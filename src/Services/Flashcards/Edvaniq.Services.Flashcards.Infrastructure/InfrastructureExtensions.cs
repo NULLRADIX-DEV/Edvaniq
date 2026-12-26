@@ -23,10 +23,13 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<FlashcardsDbContext>(DatabaseName);
         builder.Services.AddScoped<ICards, Cards>();
         builder.Services.AddScoped<ICardList, CardList>();
+        builder.Services.AddScoped<ICardFronts, CardFronts>();
         builder.Services.AddScoped<IFlaggedCards, FlaggedCards>();
         builder.Services.AddScoped<CardFlagging>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
+        builder.Services.AddSingleton<ReportDecisionRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportDecisionRetention>());
         builder.Services.AddScoped<IKnownTopics, KnownTopics>();
         builder.Services.AddScoped<IDeletedTopics, DeletedTopics>();
         builder.Services.AddSingleton<DeletedTopicRetention>();
@@ -50,6 +53,11 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IGeneratedCards, GeneratedCards>();
         builder.Services.AddIntegrationEventHandler<ItemsGenerated, ItemsGeneratedHandler>();
         builder.Services.AddIntegrationEventHandler<DocumentDeleted, DocumentDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal");
+        builder.Services.AddUserDataExport<FlashcardsDbContext, FlashcardsExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

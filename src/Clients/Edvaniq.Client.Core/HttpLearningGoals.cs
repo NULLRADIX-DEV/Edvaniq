@@ -59,7 +59,7 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
                     case HttpStatusCode.TooManyRequests:
                         return await LimitAnswer.ReadAsync<LearningGoalInfo>(response, cancellationToken);
                     case HttpStatusCode.BadRequest:
-                        var (fields, traceId) = await FieldErrorsAsync(response, cancellationToken);
+                        var (fields, traceId) = await FieldErrors.ReadAsync(response, LearningGoalValues.Fields.All, cancellationToken);
                         return fields.Count > 0
                             ? new CallOutcome<LearningGoalInfo>(CallResult.Rejected, FieldErrors: fields, Messages: [.. fields.Values])
                             : CallOutcome<LearningGoalInfo>.Failed(traceId);
@@ -76,41 +76,7 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
                     : CallOutcome<LearningGoalInfo>.Failed();
             },
             cancellationToken);
-
-    // The first message per field, with the field's name as Planning writes it whatever the case. The body can be read
-    // only once.
-    private static async Task<(IReadOnlyDictionary<string, string> Fields, string? TraceId)> FieldErrorsAsync(
-        HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase))
-        {
-            return (new Dictionary<string, string>(), null);
-        }
-
-        try
-        {
-            var problem = await response.Content.ReadFromJsonAsync(GoalJson.Default.FieldProblem, cancellationToken);
-            var fields = new Dictionary<string, string>();
-            foreach (var (key, texts) in problem?.Errors ?? [])
-            {
-                var name = LearningGoalValues.Fields.All
-                    .FirstOrDefault(known => string.Equals(known, key, StringComparison.OrdinalIgnoreCase));
-                if (name is not null && texts?.FirstOrDefault(text => !string.IsNullOrWhiteSpace(text)) is { } text)
-                {
-                    fields[name] = text;
-                }
-            }
-
-            return (fields, ProblemTrace.Check(problem?.TraceId));
-        }
-        catch (JsonException)
-        {
-            return (new Dictionary<string, string>(), null);
-        }
-    }
 }
-
-internal sealed record FieldProblem(Dictionary<string, string[]?>? Errors = null, string? TraceId = null);
 
 // Source-generated for the trimmed browser app. A goal without its id, kind or name fails.
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, RespectRequiredConstructorParameters = true)]
@@ -118,5 +84,4 @@ internal sealed record FieldProblem(Dictionary<string, string[]?>? Errors = null
 [JsonSerializable(typeof(LearningGoalInfo))]
 [JsonSerializable(typeof(NewLearningGoal))]
 [JsonSerializable(typeof(EditedLearningGoal))]
-[JsonSerializable(typeof(FieldProblem))]
 internal sealed partial class GoalJson : JsonSerializerContext;

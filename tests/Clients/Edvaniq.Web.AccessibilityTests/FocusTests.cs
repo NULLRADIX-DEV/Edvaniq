@@ -130,8 +130,9 @@ public sealed class FocusTests(WebShell shell)
     {
         await using var page = await shell.OpenSignedInAsync("/themen", WebShell.PhoneWidth, prepare: browser =>
             Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]));
-        var paste = page.Page.Locator("form.paste-form button[type=submit]");
-        var upload = page.Page.Locator("section[aria-labelledby=upload-heading] > button");
+        var paste = page.Page.Locator("#paste-send");
+        var upload = page.Page.Locator("#upload-send");
+        await Material.OpenFormAsync(page.Page);
 
         await paste.PressAsync("Enter");
         await AssertMarkedAsync(page.Page, "#material-confirm", "material-confirm-message");
@@ -141,6 +142,7 @@ public sealed class FocusTests(WebShell shell)
         await paste.PressAsync("Enter");
         await AssertMarkedAsync(page.Page, "#paste-text", "paste-text-error");
 
+        await page.Page.GetByLabel("Datei hochladen", new PageGetByLabelOptions { Exact = true }).And(page.Page.GetByRole(AriaRole.Radio)).CheckAsync();
         await upload.PressAsync("Enter");
         await AssertMarkedAsync(page.Page, "#upload-file", "upload-error");
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with missing material at {WebShell.PhoneWidth} px");

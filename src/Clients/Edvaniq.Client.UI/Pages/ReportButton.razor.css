@@ -1,17 +1,17 @@
 .report-open {
+    min-width: 2.75rem;
     min-height: 2.75rem;
-    padding: 0 var(--space-2);
-    background: none;
-    color: var(--color-accent);
+    padding: 0;
     border: 0;
-    font: inherit;
-    font-weight: 600;
-    text-decoration: underline;
-    cursor: pointer;
+    background: none;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    text-decoration: underline 1px;
+    text-underline-offset: 0.25em;
 }
 
 .report-open:hover {
-    color: var(--color-accent-hover);
+    color: var(--color-ink);
 }
 
 .report {

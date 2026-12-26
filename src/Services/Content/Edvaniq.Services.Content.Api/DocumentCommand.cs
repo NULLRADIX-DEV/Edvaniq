@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Infrastructure;
@@ -23,14 +25,27 @@ internal static partial class DocumentCommand
         services.AddScoped<OperatorUser>();
         services.AddScoped<ICurrentUser>(provider => provider.GetRequiredService<OperatorUser>());
         services.AddDocumentOwners();
+        services.AddRejectedDocuments();
     }
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
     {
-        if (args is not ["document", "delete" or "reopen", var text] || !Guid.TryParse(text, out var id))
+        if (args is ["document", "rejected", var title] && !string.IsNullOrWhiteSpace(title) && !Guid.TryParse(title, out _))
         {
-            await error.WriteLineAsync("Usage: document delete <id> or document reopen <id>, the id of the document as a GUID.");
+            return await RejectedAsync(services, rejected => ListAsync(rejected, title, output), error);
+        }
+
+        if (args is not ["document", "delete" or "reopen" or "rejected" or "release", var text] || !Guid.TryParse(text, out var id))
+        {
+            await error.WriteLineAsync(
+                "Usage: document delete <id>, document reopen <id>, document rejected <title or id> or document release <id>, the id of the document as a GUID.");
             return Invalid;
+        }
+
+        if (args[1] is "rejected" or "release")
+        {
+            return await RejectedAsync(
+                services, rejected => args[1] == "release" ? ReleaseAsync(rejected, id, output) : ShowAsync(rejected, id, output), error);
         }
 
         if (args[1] == "reopen")
@@ -85,6 +100,66 @@ internal static partial class DocumentCommand
         }
     }
 
+    // Never print the owner or the title here (#1285)
+    private static async Task<int> RejectedAsync(IServiceProvider services, Func<IRejectedDocuments, Task<int>> run, TextWriter error)
+    {
+        try
+        {
+            using var scope = services.CreateScope();
+            return await run(scope.ServiceProvider.GetRequiredService<IRejectedDocuments>());
+        }
+        catch (Exception exception)
+        {
+            LogRejectedFailed(services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DocumentCommand)), exception);
+            await error.WriteLineAsync("The command failed, see the log above.");
+            return Failed;
+        }
+    }
+
+    private static async Task<int> ListAsync(IRejectedDocuments rejected, string title, TextWriter output)
+    {
+        var found = await rejected.FindAsync(title.Trim(), CancellationToken.None);
+        await output.WriteLineAsync($"rejected documents: {found.Count}");
+        foreach (var document in found)
+        {
+            await output.WriteLineAsync(HeadOf(document));
+        }
+
+        return Ok;
+    }
+
+    private static async Task<int> ShowAsync(IRejectedDocuments rejected, Guid id, TextWriter output)
+    {
+        if (await rejected.FindAsync(id, CancellationToken.None) is not { } document)
+        {
+            await output.WriteLineAsync($"not rejected {id:D}");
+            return Refused;
+        }
+
+        await output.WriteLineAsync(HeadOf(document));
+        foreach (var line in document.Text?.Split('\n') ?? [])
+        {
+            await output.WriteLineAsync($"  {ReportCommand.Line(line)}");
+        }
+
+        return document.Locked ? Refused : Ok;
+    }
+
+    private static async Task<int> ReleaseAsync(IRejectedDocuments rejected, Guid id, TextWriter output)
+    {
+        var result = await rejected.ReleaseAsync(id, CancellationToken.None);
+        await output.WriteLineAsync(result switch
+        {
+            ReleaseResult.Released => $"released {id:D}",
+            ReleaseResult.Locked => $"locked {id:D}",
+            _ => $"not rejected {id:D}",
+        });
+        return result == ReleaseResult.Released ? Ok : Refused;
+    }
+
+    private static string HeadOf(RejectedDocument document) =>
+        $"{document.Id:D} from {document.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC, {(document.Locked ? "locked" : document.Reason)}";
+
     private static Task<bool> DeleteAsAsync(IServiceProvider scope, string owner, Guid id)
     {
         scope.GetRequiredService<OperatorUser>().ActAs(owner);
@@ -93,6 +168,9 @@ internal static partial class DocumentCommand
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Deleting the document failed")]
     private static partial void LogFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "The command for rejected documents failed")]
+    private static partial void LogRejectedFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Reopening the document failed")]
     private static partial void LogReopenFailed(ILogger logger, Exception exception);

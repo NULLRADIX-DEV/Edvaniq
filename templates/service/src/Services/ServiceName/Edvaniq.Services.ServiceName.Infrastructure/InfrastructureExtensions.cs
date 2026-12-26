@@ -30,6 +30,8 @@ public static class InfrastructureExtensions
         builder.Services.AddUserDeletion<ServiceNameDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
 
+        builder.Services.AddUserDataExport<ServiceNameDbContext, ServiceNameExport>(ServiceKey);
+
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()
             .AddMySqlReadinessCheck(DatabaseName);

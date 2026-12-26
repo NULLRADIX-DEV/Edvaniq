@@ -9,7 +9,7 @@
    attempt stays as it is: it belongs to the question asked, a new one with each return would be wrong. *@
 <RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
 
-<h1 tabindex="-1" @ref="pageHeading">@(topicName is null ? "Frage üben" : $"Frage zu „{topicName}“")</h1>
+<h1 class="quiz-title" tabindex="-1" @ref="pageHeading">@(topicName is null ? "Frage üben" : $"Frage zu „{topicName}“")</h1>
 
 <div class="quiz-status" role="status">
     @switch (State)

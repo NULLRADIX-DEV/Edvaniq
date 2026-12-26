@@ -56,7 +56,16 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         }
 
         await ActivatorUtilities.CreateInstance<SummaryWriter>(service.Services, (IChatClient)ai).WriteWaitingAsync(Cancel);
+        using (var requested = await client.PostAsync($"/topics/{topic.Id}/cards", null, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        }
+
+        await ActivatorUtilities.CreateInstance<CardWriter>(service.Services, (IChatClient)ai).WriteWaitingAsync(Cancel);
         await PauseAsync(false);
+        var cards = Query(db => db.CardRequests.IgnoreQueryFilters().AsNoTracking().Single(request => request.TopicId == topic.Id));
+        Assert.Equal(CardRequestStatus.Ready, cards.Status);
+        Assert.InRange(cards.NewCards!.Value, QuestionGeneration.MinCards, QuestionGeneration.MaxCards);
         Assert.Equal(SummaryStatus.Ready, Query(db => db.TopicSummaries.IgnoreQueryFilters().Single(summary => summary.TopicId == topic.Id)).Status);
 
         var ids = demo.Documents.Select(document => document.Id).ToList();
@@ -112,7 +121,7 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
 
     // Planning no longer has the goal, Content has not cleaned up yet
     [Fact]
-    public async Task ClickRightAfterTheGoalIsDeleted_MakesANewDemo_ThatOutlivesTheCleanup()
+    public async Task ClickRightAfterTheGoalIsDeleted_MakesANewDemo_ThatOutlivesThePoll()
     {
         var alice = NewUser();
         using var client = ClientFor(alice, testDouble: false);
@@ -120,10 +129,8 @@ public sealed class DemoTests(ServiceFactory service) : IClassFixture<ServiceFac
         service.Planning.Forget(old.LearningGoalId);
 
         var fresh = await CreateAsync(client, alice, HttpStatusCode.Created);
-        using (var scope = service.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<IDeletedLearningGoals>().DeleteAsync(alice, old.LearningGoalId, deleteOwnCards: false, Cancel);
-        }
+        service.DeletedGoals.Delete(alice, old.LearningGoalId, DateTime.UtcNow);
+        await ActivatorUtilities.CreateInstance<DeletedLearningGoalPoll>(service.Services).RunOnceAsync(Cancel);
 
         var found = await client.GetFromJsonAsync<DemoDto>("/demo", Cancel);
         Assert.Equal(service.Planning.GoalOf(alice), found!.LearningGoalId);

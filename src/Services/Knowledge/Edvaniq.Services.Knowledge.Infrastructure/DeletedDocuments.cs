@@ -13,14 +13,15 @@ internal sealed class DeletedDocuments(KnowledgeDbContext db) : IDeletedDocument
         db.DeletedDocuments.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .AnyAsync(document => document.OwnerId == ownerId && document.DocumentId == documentId, cancellationToken);
 
-    public async Task<IReadOnlyList<Topic>> RemoveAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Topic>> RemoveAsync(
+        string ownerId, Guid documentId, bool? deleteOwnCards, DateTime deletedAt, CancellationToken cancellationToken)
     {
         if (await IsDeletedAsync(ownerId, documentId, cancellationToken))
         {
             return [];
         }
 
-        db.DeletedDocuments.Add(DeletedDocument.Of(ownerId, documentId, deletedAt));
+        db.DeletedDocuments.Add(DeletedDocument.Of(ownerId, documentId, deletedAt, deleteOwnCards));
         var sections = await db.TopicSections.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(section => section.OwnerId == ownerId && section.DocumentId == documentId)
             .ToListAsync(cancellationToken);

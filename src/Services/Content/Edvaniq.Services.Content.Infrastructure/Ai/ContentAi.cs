@@ -24,8 +24,15 @@ public static class ContentAi
 
     public const string OutlineTask = TopicOutlineGeneration.Task;
 
+    public const string LessonTask = LessonGeneration.Task;
+
+    public const string CardsTask = CardGeneration.Task;
+
     // What the simulated provider writes as topic and question once text gets out of the material block (SimulatedFence).
     public const string SimulatedHijack = "PWNED";
+
+    // The one topic the simulated provider asks back about.
+    public const string SimulatedAmbiguous = "Java";
 
     // The wrong options of the simulated questions. Every other option is right, true/false keeps its order with the
     // right one first. The walkthrough after a deploy (deploy/smoke-test.sh) answers by them, SimulatedDistractorTests
@@ -42,6 +49,12 @@ public static class ContentAi
 
     public static readonly ChatResponseFormat OutlineFormat = FormatOf(TopicOutlineGeneration.Schema, "outline");
 
+    public static readonly ChatResponseFormat DirectOutlineFormat = FormatOf(TopicOutlineGeneration.DirectSchema, "outline");
+
+    public static readonly ChatResponseFormat LessonFormat = FormatOf(LessonGeneration.Schema, "lesson");
+
+    public static readonly ChatResponseFormat CardsFormat = FormatOf(CardGeneration.Schema, "cards");
+
     public static TBuilder AddContentAi<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.Services.AddContentTestDouble();
@@ -56,6 +69,8 @@ public static class ContentAi
         services.AddSingleton<ISimulatedAnswer, SimulatedQuestions>();
         services.AddSingleton<ISimulatedAnswer, SimulatedSummary>();
         services.AddSingleton<ISimulatedAnswer, SimulatedOutline>();
+        services.AddSingleton<ISimulatedAnswer, SimulatedLesson>();
+        services.AddSingleton<ISimulatedAnswer, SimulatedCards>();
         services.AddSingleton<TestDoubleAi>();
         return services;
     }

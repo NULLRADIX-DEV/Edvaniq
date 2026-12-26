@@ -24,8 +24,7 @@ public sealed class PlanFlowTests(FlowServices services) : IDisposable
         var cancellationToken = TestContext.Current.CancellationToken;
         var topics = await steps.TopicsWithQuestionsAsync(token, alice);
 
-        // Every topic stands at LearningEngine's start of 50, so they weigh the same and the id decides. The topic of
-        // the first learn block is the one the plan puts first.
+        // all topics are new, the first in the material comes first
         var before = await steps.PlanAsync(token, cancellationToken);
         Assert.True(before.MasteryAvailable);
         var topic = before.Blocks.First(block => block.Kind == "learn").TopicId;

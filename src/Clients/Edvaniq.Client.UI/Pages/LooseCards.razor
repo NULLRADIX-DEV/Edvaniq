@@ -15,7 +15,7 @@
 }
 @if (!Hidden && message is not null)
 {
-    <Notice Kind="@(moved ? NoticeKind.Success : NoticeKind.Info)" class="loose-cards-done">
+    <Notice Kind="@(success ? NoticeKind.Success : NoticeKind.Info)" class="loose-cards-done">
         <p tabindex="-1" @ref="done">@message</p>
     </Notice>
 }
@@ -50,7 +50,7 @@
                 @foreach (var card in Cards.Cards)
                 {
                     <li @key="card.Id">
-                        <CardEntry Card="card" Documents="Documents" Sections="Sections" Life="Life">
+                        <CardEntry Card="card" Documents="Documents" Sections="Sections" Life="Life" CanSuspend="false" OnChanged="OnChanged" OnGone="GoneAsync">
                             @if (!Single && Topics.Count > 0)
                             {
                                 <AssignTopic Label="@FeedbackTexts.LooseCards.TopicForOne" ButtonText="@FeedbackTexts.LooseCards.Assign"
@@ -71,7 +71,7 @@
     private ElementReference done;
     private bool open;
     private bool retrying;
-    private bool moved;
+    private bool success;
     private bool focusDone;
     private string? message;
 
@@ -107,6 +107,9 @@
     [Parameter]
     public EventCallback<(CardInfo? Card, Guid? TopicId)> OnLeft { get; set; }
 
+    [Parameter]
+    public EventCallback<CardInfo> OnChanged { get; set; }
+
     private bool Single => Cards.Count == 1;
 
     protected override void OnParametersSet()
@@ -127,10 +130,19 @@
 
     private Task DoneAsync(CardInfo? card, (TopicChoice Topic, MovedCards? Moved) result)
     {
-        moved = result.Moved is { Count: > 0 };
+        success = result.Moved is { Count: > 0 };
         message = result.Moved is { } cards ? FeedbackTexts.LooseCards.MovedTo(cards.Count, result.Topic.Name) : FeedbackTexts.Report.CardGone;
         focusDone = true;
-        return OnLeft.InvokeAsync((card, moved ? result.Topic.Id : null));
+        return OnLeft.InvokeAsync((card, success ? result.Topic.Id : null));
+    }
+
+    // Its own note would go with the card
+    private Task GoneAsync((CardInfo Card, CardExit Exit) left)
+    {
+        success = left.Exit == CardExit.Deleted;
+        message = CardEntry.NoteOf(left.Exit);
+        focusDone = true;
+        return OnLeft.InvokeAsync((left.Card, null));
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

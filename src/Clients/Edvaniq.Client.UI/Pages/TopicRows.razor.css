@@ -1,0 +1,93 @@
+/* Names from the analysis can be one long word. */
+.topic-list,
+.topic-list ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.topic-list {
+    container-type: inline-size;
+    margin-bottom: var(--space-4);
+}
+
+.topic-list ul {
+    margin-left: min(1.5rem, 5vw);
+}
+
+/* A dot, the name with its links below, then the mastery. */
+.topic-row {
+    --row-gap: min(0.875rem, 3.6vw);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--row-gap);
+    margin: 0 calc(-1 * var(--row-gap));
+    padding: 0.625rem var(--row-gap) 0;
+    border-radius: 0.75rem;
+    transition: background-color 0.3s;
+}
+
+.topic-row:hover,
+.topic-row:focus-within {
+    background: var(--color-surface);
+}
+
+.topic-row-name {
+    grid-column: 2;
+    font-size: 1.0625rem;
+}
+
+.topic-row-value {
+    color: var(--color-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.topic-row-links {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 min(1.25rem, 5vw);
+}
+
+.topic-row ::deep .practice-link,
+.topic-row ::deep .summary-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    font-weight: 400;
+}
+
+.topic-row ::deep a:hover {
+    color: var(--color-ink);
+}
+
+/* All on one line where it fits, the numbers stand below each other. */
+@container (min-width: 32rem) {
+    .topic-row {
+        grid-template-columns: auto minmax(0, 1fr) minmax(3.25rem, auto) auto;
+        padding-top: 0;
+    }
+
+    .topic-row-name {
+        padding: var(--space-2) 0;
+    }
+
+    .topic-row-value {
+        text-align: right;
+    }
+
+    .topic-row-links {
+        grid-row: auto;
+        grid-column: auto;
+        flex-wrap: nowrap;
+    }
+}

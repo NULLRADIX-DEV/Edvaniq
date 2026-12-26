@@ -26,6 +26,8 @@ public sealed class LearningMaterialRouteTests
     [InlineData("DELETE", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01", "/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
     [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/short", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/short")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards")]
+    [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards", "/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards")]
     [InlineData("GET", "/api/content/demo", "/content/demo")]
     [InlineData("POST", "/api/content/demo", "/content/demo")]
     [InlineData("DELETE", "/api/content/demo", "/content/demo")]
@@ -66,6 +68,23 @@ public sealed class LearningMaterialRouteTests
         Assert.Equal(("/knowledge/topics", "?includeHidden=true"), (echo.Path, echo.Query));
     }
 
+    // #1220: without it the user's own cards would stay although they chose otherwise
+    [Fact]
+    public async Task ChoiceAboutOwnCards_ArrivesWithTheDeletion()
+    {
+        const string Document = "/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01";
+        await using var gateway = await StubService.StartAsync("gateway-stub");
+        await using var web = new WebFactory(gateway.Address);
+        using var browser = web.CreateBrowser();
+        await LoginTests.LoginCookieAsync(browser);
+
+        using var response = await browser.DeleteAsync($"/api{Document}?deleteOwnCards=true", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var echo = (await response.Content.ReadFromJsonAsync<Echo>(TestContext.Current.CancellationToken))!;
+        Assert.Equal((Document, "?deleteOwnCards=true"), (echo.Path, echo.Query));
+    }
+
     // Neither nobody nor a guest session of the smoke test gets to anyone's documents.
     [Theory]
     [InlineData("GET", "/api/content/documents")]
@@ -81,6 +100,8 @@ public sealed class LearningMaterialRouteTests
     [InlineData("DELETE", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard")]
     [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/detailed")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards")]
+    [InlineData("POST", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards")]
     [InlineData("GET", "/api/content/demo")]
     [InlineData("POST", "/api/content/demo")]
     [InlineData("DELETE", "/api/content/demo")]
@@ -128,6 +149,10 @@ public sealed class LearningMaterialRouteTests
     [InlineData("POST", "/api/content/topics/not-a-guid/summaries/standard")]
     [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries")]
     [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/summaries/standard/more")]
+    [InlineData("DELETE", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards")]
+    [InlineData("POST", "/api/content/topics/not-a-guid/cards")]
+    [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/cards/1")]
+    [InlineData("GET", "/api/flashcards/internal/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/card-fronts")]
     [InlineData("GET", "/api/content/topics/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01")]
     [InlineData("DELETE", "/api/content/documents/0b6f7a1e-6a5d-4a8e-9a11-2b9f1c3d4e01/file")]
     [InlineData("GET", "/api/content/documents/not-a-guid/file")]

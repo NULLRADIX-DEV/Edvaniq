@@ -43,4 +43,8 @@ public sealed class Section : IOwnedByUser
 
     internal static Section Of(Document document, int ordinal, TextSpan span) =>
         new(document.Id, document.OwnerId, ordinal, span.Start, span.Length);
+
+    // With the id Knowledge got before there was a text
+    internal static Section Announced(Guid id, Document document, int ordinal, TextSpan span) =>
+        new(document.Id, document.OwnerId, ordinal, span.Start, span.Length) { Id = id };
 }

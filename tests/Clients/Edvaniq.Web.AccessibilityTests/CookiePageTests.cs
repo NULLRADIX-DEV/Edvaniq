@@ -17,7 +17,7 @@ public sealed class CookiePageTests(WebShell shell)
 
     private static readonly string[] SignedInPages =
     [
-        "/", "/systemstatus", "/themen", "/themen/verzeichnis", "/karten", "/lernziele", "/lernziele/neu", "/lernziele/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/bearbeiten", "/plan", "/einstellungen", "/einstellungen/konto-loeschen",
+        "/", "/systemstatus", "/themen", "/themen/verzeichnis", "/karten", "/karten/neu", "/lernziele", "/lernziele/neu", "/lernziele/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/bearbeiten", "/lernziele/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/themengeruest", "/lernziele/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/einschaetzung", "/plan", "/einstellungen", "/einstellungen/konto-loeschen",
     ];
 
     [Fact]
@@ -54,6 +54,7 @@ public sealed class CookiePageTests(WebShell shell)
         Assert.Empty(Unneeded(cookies));
 
         await page.LoadAsync(shell.Address + "/");
+        await page.Page.Locator(".shell-menu-button").ClickAsync();
         await page.Page.GetByRole(AriaRole.Button, new() { Name = "Abmelden" }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Lernen mit deinem eigenen Material");
 

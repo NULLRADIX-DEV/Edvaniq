@@ -73,6 +73,8 @@ public sealed class TopicTargetTests : BunitContext
         var progress = new FakeLearningProgress();
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(progress);
         Services.AddSingleton(new AnswerSync(progress));

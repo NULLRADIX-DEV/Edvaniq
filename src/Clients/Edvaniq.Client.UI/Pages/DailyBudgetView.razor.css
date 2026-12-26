@@ -1,3 +1,7 @@
+.budget-section {
+    margin-top: var(--space-6);
+}
+
 .budget-status,
 .budget-note {
     overflow-wrap: anywhere;
@@ -7,7 +11,6 @@
     color: var(--color-ink-muted);
 }
 
-.budget-form .button {
-    min-height: 2.75rem;
-    margin-top: var(--space-4);
+.budget-form ::deep .field {
+    margin-bottom: var(--space-4);
 }

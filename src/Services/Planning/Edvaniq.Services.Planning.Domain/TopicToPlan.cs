@@ -9,6 +9,9 @@ namespace Edvaniq.Services.Planning.Domain;
 public sealed record TopicToPlan(
     Guid TopicId, int Size, int Mastery, bool IsNew = false, bool IsWeakness = false, bool IsFoundation = false, int Rank = 0)
 {
+    // a topic introduced today is reviewed from tomorrow on
+    public bool IntroducedToday { get; init; }
+
     // 0 means nothing to learn
     public long Weight => (long)Size * (100 - Mastery);
 }

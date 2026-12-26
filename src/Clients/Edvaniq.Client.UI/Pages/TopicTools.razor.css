@@ -1,17 +1,12 @@
-/* Buttons and form wrap on a phone, each as easy to hit as the other. */
-.topic-tool-buttons,
-.topic-form-actions {
+/* The buttons wrap on a phone, each as easy to hit as the other. */
+.topic-tool-buttons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: 0 min(1.25rem, 5vw);
 }
 
 .topic-tools {
     margin-top: var(--space-3);
     overflow-wrap: anywhere;
-}
-
-.topic-form-actions .button {
-    min-height: 2.75rem;
 }

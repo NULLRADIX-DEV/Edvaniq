@@ -8,6 +8,9 @@ public interface IGenerationQuota
 {
     Task<GenerationQuotaState> StateOfAsync(string ownerId, CancellationToken cancellationToken);
 
+    // The part of the day learning texts may take, their questions included
+    Task<GenerationQuotaState> StateOfLessonsAsync(string ownerId, CancellationToken cancellationToken);
+
     // Adds the charge to the open unit of work, the caller saves it with the pool.
     void Charge(Document document, Guid topicId, int round = 0);
 
@@ -26,10 +29,16 @@ public sealed record GenerationQuotaState(int GenerationsPerDay, int Used, DateT
     // A document with more topics than a whole day allows would never fit. It may go on a day nothing was used yet and
     // takes the whole day then.
     public bool Allows(int generations) => generations <= Left || (generations > GenerationsPerDay && Used == 0);
+
+    // Reserved is what started learning texts still need for their questions
+    public bool Allows(int generations, int reserved) => reserved == 0 ? Allows(generations) : generations + reserved <= Left;
 }
 
 // Content:GenerationsPerDay, how many generations one user may have per study day.
 public sealed class GenerationQuotaOptions
 {
     public int GenerationsPerDay { get; set; } = GenerationQuota.DefaultGenerationsPerDay;
+
+    // Content:LessonGenerationsPerDay, how many of them learning texts may take
+    public int LessonGenerationsPerDay { get; set; } = GenerationQuota.DefaultLessonGenerationsPerDay;
 }

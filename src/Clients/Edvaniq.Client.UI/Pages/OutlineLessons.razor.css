@@ -1,0 +1,42 @@
+.lessons-status,
+.lessons-list {
+    overflow-wrap: anywhere;
+}
+
+.lessons-done {
+    font-weight: 600;
+}
+
+.lessons-list {
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    list-style: none;
+}
+
+.lessons-list > li {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-line);
+}
+
+.lesson-topic {
+    margin: 0;
+    font-size: 1.125rem;
+}
+
+.lesson-state,
+.lesson-reason {
+    margin: var(--space-1) 0 0;
+}
+
+.lesson-state {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.lesson-state ::deep svg {
+    flex: none;
+}
+
+.lesson-retry {
+    margin-top: var(--space-2);
+}

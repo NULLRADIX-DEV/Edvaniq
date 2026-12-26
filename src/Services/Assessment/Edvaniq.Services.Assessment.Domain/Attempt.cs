@@ -38,6 +38,9 @@ public sealed class Attempt : IOwnedByUser
     // Part of a short test, its answer never shows the solution
     public bool Placement { get; private set; }
 
+    // The short test is over, no more answers
+    public bool Finished { get; private set; }
+
     // UTC.
     public DateTime AskedAt { get; private set; }
 
@@ -161,11 +164,18 @@ public sealed class Attempt : IOwnedByUser
         Close(false, measuredMs, answeredAt);
     }
 
+    public void Finish() => Finished = Placement ? true : throw new InvalidOperationException("Only a question of a short test is finished.");
+
     private void CheckOpen(Question question)
     {
         if (Answered)
         {
             throw new InvalidOperationException("The attempt is answered already, its answer stays.");
+        }
+
+        if (Finished)
+        {
+            throw new InvalidOperationException("The short test is over.");
         }
 
         if (question.Id != QuestionId)

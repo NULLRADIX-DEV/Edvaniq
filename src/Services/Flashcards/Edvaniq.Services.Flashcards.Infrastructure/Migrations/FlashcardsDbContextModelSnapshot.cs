@@ -290,6 +290,9 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
 
+                    b.Property<bool?>("DeleteOwnCards")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime>("DeletedAt")
                         .HasColumnType("datetime(6)");
 
@@ -337,10 +340,13 @@ namespace Edvaniq.Services.Flashcards.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("char(36)");
 
-                    b.Property<DateTime>("DecidedAt")
+                    b.Property<DateTime?>("DecidedAt")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateTime>("FlaggedAt")
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<DateTime?>("FlaggedAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<Guid>("ItemId")

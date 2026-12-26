@@ -97,7 +97,7 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
     [Fact]
     public async Task ScannedPdf_FailsWithTheHint_AndBringsNoTopics()
     {
-        using var browser = await SignedInAsync();
+        using var browser = await browsers.SignedInAsync(Cancel);
         var goal = await CreateGoalAsync(browser);
         var scan = await UploadAsync(browser, goal, "Scan.pdf", TestPdfs.Scan("- 1 -\n- 2 -"));
 
@@ -121,7 +121,7 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
 
         async Task<bool> RunAsync()
         {
-            using var browser = await SignedInAsync();
+            using var browser = await browsers.SignedInAsync(Cancel);
             var goal = await CreateGoalAsync(browser);
             var pasted = await PasteAsync(browser, goal);
             var now = DateTime.UtcNow;
@@ -144,17 +144,6 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
     }
 
     private static string NewEmail() => $"flow-{Guid.NewGuid():N}@edvaniq.test";
-
-    private async Task<HttpClient> SignedInAsync()
-    {
-        var browser = browsers.CreateBrowser();
-        var email = NewEmail();
-        using var registered = await BrowserServices.RegisterAsync(browser, email, await browsers.CreateInviteCodeAsync(Cancel), Cancel);
-        Assert.Equal(HttpStatusCode.Accepted, registered.StatusCode);
-        await ConfirmAsync(browser, email);
-        await LoginAsync(browser, email);
-        return browser;
-    }
 
     private async Task ConfirmAsync(HttpClient browser, string email)
     {

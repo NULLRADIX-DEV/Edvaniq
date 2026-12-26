@@ -36,7 +36,6 @@
         {
             <Notice Kind="NoticeKind.Info" class="goal-material-later"><p>@FeedbackTexts.GoalList.MaterialLater</p></Notice>
         }
-        <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.New" />
         <ul class="goal-list">
             @foreach (var goal in goals)
             {
@@ -59,6 +58,7 @@
                 </li>
             }
         </ul>
+        <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.GoalList.New" />
         break;
 }
 

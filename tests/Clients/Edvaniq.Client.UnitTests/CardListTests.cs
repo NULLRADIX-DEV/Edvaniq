@@ -25,6 +25,7 @@ public sealed class CardListTests : BunitContext
     private static readonly LearningGoalInfo Genetik = Goal("Genetik");
 
     private readonly FakeCards cards = new();
+    private readonly FakeCardRequests requests = new();
     private readonly FakeTopicDirectory directory = new()
     {
         Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
@@ -36,9 +37,13 @@ public sealed class CardListTests : BunitContext
     };
     private readonly FakeLearningGoals goals = new();
 
+    private static TimeSpan Wait => TimeSpan.FromSeconds(10);
+
     public CardListTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(requests);
+        Services.AddSingleton(new SummaryPolling(TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(10)));
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
@@ -57,6 +62,7 @@ public sealed class CardListTests : BunitContext
         var page = Open();
 
         Assert.Equal("Karten", page.Find("h1").TextContent);
+        Assert.Equal("Karten lernen", page.Find("a[href='karten/lernen']").TextContent);
         Assert.Equal(["Photosynthese", "Lichtreaktion"], GroupNames(page));
         Assert.Equal(["12 Karten, 2 ausgesetzt", "1 Karte"], page.FindAll(".card-group-count").Select(count => count.TextContent));
         Assert.Equal(("H2", "H3"), (Toggle(page, "Photosynthese").ParentElement!.TagName, Toggle(page, "Lichtreaktion").ParentElement!.TagName));
@@ -119,7 +125,7 @@ public sealed class CardListTests : BunitContext
 
         Assert.Empty(page.FindAll(".card-group"));
         Assert.Equal("Zu deinen Themen gibt es gerade keine Karten.", EmptyTitle(page));
-        Assert.Equal("themen", page.Find(".state-actions a").GetAttribute("href"));
+        Assert.Contains("Photosynthese (Biologie)", Options(page, "#card-picker-topic"));
     }
 
     [Fact]
@@ -213,6 +219,11 @@ public sealed class CardListTests : BunitContext
 
         Assert.EndsWith("/karten", Navigation.Uri);
         Assert.Equal("Zu „Zellatmung“ gibt es noch keine Karten.", EmptyTitle(page));
+        Assert.Contains(FeedbackTexts.CardList.TopicEmptyHint, page.Find(".card-list-status").TextContent);
+        var next = page.Find(".state-actions a");
+        Assert.Equal(($"themen/{Zellatmung}/ueben", FeedbackTexts.LearnCards.Practice), (next.GetAttribute("href"), next.TextContent));
+        Assert.Equal("Karten erstellen zu „Zellatmung“", ButtonText(page.Find(".card-request-button.button")));
+        Assert.DoesNotContain("Zellatmung", Options(page, "#card-picker-topic"));
         Assert.Equal(["Photosynthese"], GroupNames(page));
 
         page.Find("#cards-goal").Change(Biologie.Id.ToString());
@@ -273,8 +284,71 @@ public sealed class CardListTests : BunitContext
 
         Assert.Equal("Du hast noch keine Karten.", EmptyTitle(page));
         Assert.Contains("Karten entstehen aus deinem Material.", page.Find(".empty-state").TextContent);
+        Assert.Empty(page.FindAll(".state-actions a"));
+        Assert.Equal(
+            ["Bitte wählen", "Photosynthese (Biologie)", "Lichtreaktion (Unterthema von Photosynthese, Biologie)", "Zellatmung (Biologie)", "Vererbung (Genetik)"],
+            Options(page, "select"));
+        Assert.Empty(page.FindAll(".card-request"));
+    }
+
+    [Fact]
+    public void WithoutAnyTopic_ThePageLeadsToTheTopics()
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([]);
+
+        var page = Open();
+
+        Assert.Equal("Du hast noch keine Karten.", EmptyTitle(page));
         Assert.Equal(("Zu den Themen", "themen"), (page.Find(".state-actions a").TextContent, page.Find(".state-actions a").GetAttribute("href")));
         Assert.Empty(page.FindAll("select"));
+        Assert.Empty(page.FindAll(".card-request"));
+    }
+
+    [Fact]
+    public void TopicWithoutCards_GetsSome_AndOpensWithThem()
+    {
+        requests.OnGet(new(CallResult.NotFound)).OnGet(FakeCardRequests.Ready(2));
+        var first = new TopicCardCount(Photosynthese, 1, 0, 0);
+        cards.Counts(first).Counts(first).Counts(first, new(Zellatmung, 2, 0, 0)).Page(null, Generated("Neu?"), Generated("Auch neu?"));
+        var page = Open();
+        page.Find("#card-picker-topic").Change(Zellatmung.ToString());
+
+        page.Find(".card-request-button").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Neu?", "Auch neu?"], Fronts(page)), Wait);
+        Assert.Equal([Zellatmung], requests.Requested);
+        Assert.Equal("true", Toggle(page, "Zellatmung").GetAttribute("aria-expanded"));
+        Assert.DoesNotContain(Options(page, "#card-picker-topic"), text => text.StartsWith("Zellatmung", StringComparison.Ordinal));
+        SpinWait.SpinUntil(() => JSInterop.Invocations.Any(call => call.Identifier.EndsWith(".focus", StringComparison.Ordinal)), Wait);
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void OpenTopic_ListsItsNewCards_AndSaysHowMany()
+    {
+        requests.OnGet(new(CallResult.NotFound)).OnGet(FakeCardRequests.Ready(1));
+        var before = new TopicCardCount(Photosynthese, 1, 0, 0);
+        cards.Counts(before).Counts(before).Counts(new TopicCardCount(Photosynthese, 2, 0, 0)).Page(null, Generated("Alt?")).Page(null, Generated("Neu?"), Generated("Alt?"));
+        var page = Open("?thema=" + Photosynthese);
+
+        page.Find(".card-group-panel .card-request-button").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["Neu?", "Alt?"], Fronts(page)), Wait);
+        Assert.Equal("2 Karten", page.Find(".card-group-count").TextContent);
+        Assert.Contains("1 neue Karte ist da.", page.Find(".card-group-panel .card-request-status").TextContent);
+        Assert.Equal((Photosynthese, null, null), cards.PagesAsked[^1]);
+    }
+
+    // The filter would hide the new cards at once
+    [Fact]
+    public void OnlyFromQuestions_OffersNoNewCards()
+    {
+        cards.Counts(new TopicCardCount(Photosynthese, 1, 0, 1)).Page(null, Generated("Frage") with { Origin = CardOrigins.Mistake });
+
+        var page = Open($"?thema={Photosynthese}&herkunft=fragen");
+
+        Assert.Equal(["Frage"], Fronts(page));
+        Assert.Empty(page.FindAll(".card-request, .card-picker"));
     }
 
     [Fact]
@@ -435,6 +509,27 @@ public sealed class CardListTests : BunitContext
         Assert.Equal(("Karten ansehen zu „Photosynthese“", "karten?thema=" + Photosynthese), (link.TextContent, link.GetAttribute("href")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HiddenTopicWithoutCards_OffersNoPracticeAndNoCardForIt(bool withItsTopic)
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+        [
+            new(Photosynthese, "Photosynthese", []),
+            new(Zellatmung, "Zellatmung", [new(Lichtreaktion, "Lichtreaktion", Hidden: !withItsTopic)], Hidden: withItsTopic),
+        ]);
+        cards.Counts(new TopicCardCount(Photosynthese, 1, 0, 0));
+
+        var page = Open("?thema=" + Lichtreaktion);
+
+        Assert.Equal("Zu „Lichtreaktion“ gibt es noch keine Karten.", EmptyTitle(page));
+        Assert.Contains(FeedbackTexts.TopicDirectory.HiddenPauses, page.Find(".card-list-status").TextContent);
+        Assert.Empty(page.FindAll(".state-actions"));
+        Assert.Equal(withItsTopic ? [] : ["Zellatmung"], page.FindAll(".card-picker option").Select(option => option.TextContent.Trim()).Skip(1));
+        Assert.Equal("karten/neu", page.Find(".new-card-link").GetAttribute("href"));
+    }
+
     private IRenderedComponent<CardList> Open(string query = "")
     {
         if (!goals.HasLists)
@@ -445,6 +540,8 @@ public sealed class CardListTests : BunitContext
         Navigation.NavigateTo("karten" + query);
         return Render<CardList>();
     }
+
+    private static string ButtonText(IElement button) => string.Join(' ', button.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static List<string> GroupNames(IRenderedComponent<CardList> page) =>
         [.. page.FindAll(".card-group-heading").Select(heading => heading.TextContent.Trim())];

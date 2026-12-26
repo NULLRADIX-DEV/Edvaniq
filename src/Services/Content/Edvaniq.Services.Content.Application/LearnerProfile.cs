@@ -42,6 +42,24 @@ public sealed record LearnerProfile(LearnerLevel Level, string Language)
         _ => throw new ArgumentOutOfRangeException(nameof(Level), Level, null),
     };
 
+    // How a learning text fits the level.
+    internal string TextInstruction => Level switch
+    {
+        LearnerLevel.LowerSecondary =>
+            "Die Lernenden sind in der Unterstufe (etwa Klasse 5 bis 7). Schreib einfach und in kurzen Sätzen, erkläre jeden Fachbegriff und nenne Beispiele aus dem Alltag.",
+        LearnerLevel.MiddleSecondary =>
+            "Die Lernenden sind in der Mittelstufe (etwa Klasse 8 bis 10). Schreib klar, erkläre neue Fachbegriffe und nenne Beispiele.",
+        LearnerLevel.UpperSecondary =>
+            "Die Lernenden sind in der Oberstufe. Verwende die Fachsprache und erkläre auch Zusammenhänge und Begründungen.",
+        LearnerLevel.Apprenticeship =>
+            "Die Lernenden sind in der Berufsausbildung. Schreib praxisnah, verwende die Fachsprache des Berufs und nenne typische Situationen der Arbeit.",
+        LearnerLevel.University =>
+            "Die Lernenden studieren. Verwende die wissenschaftliche Fachsprache und erkläre auch Zusammenhänge und Abgrenzungen.",
+        LearnerLevel.SelfLearner =>
+            "Die Lernenden lernen selbstständig, ohne Schule oder Ausbildung. Schreib verständlich, ohne Vorwissen vorauszusetzen, und erkläre Fachbegriffe kurz.",
+        _ => throw new ArgumentOutOfRangeException(nameof(Level), Level, null),
+    };
+
     // How the questions fit the level. Plain about what to ask, never a judgement of the learner.
     internal string LevelInstruction => Level switch
     {

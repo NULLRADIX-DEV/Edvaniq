@@ -43,6 +43,12 @@ public sealed class TopicsChangedHandler(IKnownTopics topics) : IIntegrationEven
         bool? IsTopLevel(Guid id) => subtopics is null ? null : !subtopics.Contains(id);
 
         var current = integrationEvent.TopicIds.Concat(hidden).ToHashSet();
+        if (current.Count == 0)
+        {
+            // Goal deleted or all material gone, new topics start over with a new test
+            await topics.DeletePlacementAsync(owner, goal, cancellationToken);
+        }
+
         var known = await topics.ListAsync(owner, goal, current, cancellationToken);
         foreach (var topic in known)
         {

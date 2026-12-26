@@ -4,6 +4,8 @@
 
 <h1>@FeedbackTexts.Registration.Heading</h1>
 
+<ThreadScene Shape="@(new ThreadShape(ThreadKind.Path) { Small = true, Steps = [ThreadStep.Next, ThreadStep.Open, ThreadStep.Open] })" />
+
 @* Only the browser talks to Identity, the prerender has nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {

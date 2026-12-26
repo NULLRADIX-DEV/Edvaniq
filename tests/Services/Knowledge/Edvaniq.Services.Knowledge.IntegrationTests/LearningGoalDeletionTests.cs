@@ -226,6 +226,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
     {
         var alice = NewUser();
         var (old, recent) = (Guid.NewGuid(), Guid.NewGuid());
+        await service.AddAsync(Topic.Create(alice, old, "Zelle", Seed.Now), Topic.Create(alice, recent, "Genetik", Seed.Now));
         await MarkAsync(
             DeletedLearningGoal.Of(alice, old, DateTime.UtcNow.AddDays(-31), deleteOwnCards: false),
             DeletedLearningGoal.Of(alice, recent, DateTime.UtcNow.AddDays(-29), deleteOwnCards: false));
@@ -234,6 +235,7 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
 
         Assert.Null(MarkerOf(alice, old));
         Assert.NotNull(MarkerOf(alice, recent));
+        Assert.Equal([recent], Query(db => db.TopicSets.IgnoreQueryFilters().Where(set => set.OwnerId == alice).Select(set => set.LearningGoalId).ToList()));
     }
 
     [Fact]

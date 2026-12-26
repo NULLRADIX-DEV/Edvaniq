@@ -15,6 +15,12 @@ public interface IBlockQuizzes
 
     // One save for both. False if the block already has one of this kind, then nothing is stored.
     Task<bool> TryAddAsync(BlockQuiz quiz, IReadOnlyList<Attempt> attempts, CancellationToken cancellationToken);
+
+    // The short test with all its attempts, open for changes
+    Task<(BlockQuiz Quiz, IReadOnlyList<Attempt> Attempts)?> PlacementAsync(Guid learningGoalId, CancellationToken cancellationToken);
+
+    // False when another call changed or deleted a row first, read everything again
+    Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 }
 
 public static class BlockQuizQuestions

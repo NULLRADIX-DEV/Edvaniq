@@ -45,5 +45,11 @@ internal sealed class GeneratedCards(FlashcardsDbContext db) : IGeneratedCards
             .FromSql($"SELECT * FROM Cards WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .ToListAsync(cancellationToken));
+
+        // After the cards, their lock makes a decision at the same time come first
+        db.ReportDecisions.RemoveRange(await db.ReportDecisions
+            .FromSql($"SELECT * FROM ReportDecisions WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
+            .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .ToListAsync(cancellationToken));
     }
 }

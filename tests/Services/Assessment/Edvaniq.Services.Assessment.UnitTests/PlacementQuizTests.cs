@@ -51,6 +51,22 @@ public sealed class PlacementQuizTests
         Assert.Equal(CardContentOutcome.NotFound, card.Outcome);
     }
 
+    [Fact]
+    public void FinishedTest_TakesNoMoreAnswers_AndEndsOnce()
+    {
+        var question = AttemptTests.Question("alice");
+        var test = BlockQuiz.CreatePlacement("alice", Guid.NewGuid(), Now);
+        var attempt = Assert.Single(Attempt.AskPlacement(test, [question], Now));
+
+        test.Finish(Now);
+        attempt.Finish();
+
+        Assert.Throws<InvalidOperationException>(() => attempt.Answer(question, 0, 0, Now));
+        Assert.Throws<InvalidOperationException>(() => test.Finish(Now));
+        Assert.Throws<InvalidOperationException>(() => BlockQuiz.CreateReview("alice", Guid.NewGuid(), Now).Finish(Now));
+        Assert.Throws<InvalidOperationException>(() => Attempt.Ask(question, Guid.NewGuid(), Now).Finish());
+    }
+
     private sealed class NoQuestions : IFlaggedQuestions
     {
         public Task<Question?> FindAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();

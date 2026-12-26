@@ -36,6 +36,12 @@ public static partial class DemoReplay
                 : null;
         }
 
+        // The same cards every time, the ones a topic still has are dropped later
+        if (system.StartsWith(CardGeneration.Task, StringComparison.Ordinal))
+        {
+            return replay.CardsOf(sections);
+        }
+
         if (system.StartsWith(TopicSummaryGeneration.Task, StringComparison.Ordinal)
             && replay.File.Versions.Summary == TopicSummaryGeneration.PromptVersion
             && LengthOf(system) is { } length)
@@ -108,9 +114,7 @@ public static partial class DemoReplay
                 return null;
             }
 
-            // The questions come from the section under the topic's own heading.
-            var own = SectionsOf(topic).FirstOrDefault(item => item.Heading == topic.Title).Text;
-            var section = own is null ? 1 : Math.Max(1, prompt.ToList().IndexOf(own) + 1);
+            var section = OwnSection(prompt, topic);
             return JsonSerializer.Serialize(
                 new
                 {
@@ -130,6 +134,19 @@ public static partial class DemoReplay
                 },
                 JsonSerializerOptions.Web);
         }
+
+        public string? CardsOf(IReadOnlyList<string> prompt) =>
+            TopicOf(prompt) is { } topic && File.Cards.TryGetValue(topic.Title, out var cards)
+                ? JsonSerializer.Serialize(
+                    new { cards = cards.Select(card => new { front = card.Front, back = card.Back, section = OwnSection(prompt, topic) }) },
+                    JsonSerializerOptions.Web)
+                : null;
+
+        // Questions and cards come from the section under the topic's own heading.
+        private int OwnSection(IReadOnlyList<string> prompt, DemoTopic topic) =>
+            SectionsOf(topic).FirstOrDefault(item => item.Heading == topic.Title).Text is { } own
+                ? Math.Max(1, prompt.ToList().IndexOf(own) + 1)
+                : 1;
 
         public string? SummaryOf(IReadOnlyList<string> prompt, SummaryLength length)
         {

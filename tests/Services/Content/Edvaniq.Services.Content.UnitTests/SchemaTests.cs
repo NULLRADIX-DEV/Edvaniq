@@ -14,6 +14,7 @@ public class SchemaTests
         { QuestionGeneration.CardsSchema, QuestionGeneration.System(LearnerProfile.Default) },
         { QuestionGeneration.Schema, QuestionGeneration.System(LearnerProfile.Default, 1, QuestionGeneration.MaxQuestions) },
         { QuestionGeneration.Schema, QuestionGeneration.ForNewMaterial(LearnerProfile.Default, 1) },
+        { CardGeneration.Schema, CardGeneration.System(LearnerProfile.Default, 1) },
     };
 
     [Theory]

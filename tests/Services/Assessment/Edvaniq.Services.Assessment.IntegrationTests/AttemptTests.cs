@@ -163,7 +163,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
             .Select(endpoint => endpoint.RoutePattern.RawText!.TrimEnd('/'))
             .Where(route => route is not ("/health" or "/alive" or "/me"))
             .Order();
-        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/internal/deleted-users/{hash:length(64)}", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/placement", "/quizzes/placement", "/quizzes/review", "/quizzes/weaknesses"], routes);
+        Assert.Equal(["/answers", "/answers/mistakes", "/attempts", "/attempts/{id:guid}/answer", "/attempts/{id:guid}/card", "/check-questions", "/internal/deleted-users/{hash:length(64)}", "/question-pools", "/question-pools/{topicId:guid}", "/questions/{id:guid}/flag", "/quizzes", "/quizzes/placement", "/quizzes/placement", "/quizzes/placement/finish", "/quizzes/placement/questions/{id:guid}/answer", "/quizzes/review", "/quizzes/weaknesses"], routes);
     }
 
     // A double click, a retry and a second answer to the same question all get the first answer back.
@@ -398,6 +398,10 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         using var started = await client.PostAsJsonAsync("/quizzes/placement", new { learningGoalId = goal }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var opened = await started.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var first = JsonSerializer.Deserialize<JsonElement>(opened).GetProperty("questions")[0].GetProperty("id").GetGuid();
+        using var answered = await client.PostAsJsonAsync(
+            $"/quizzes/placement/questions/{first}/answer", new { option = 1, responseTimeMs = 0 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, answered.StatusCode);
         var resumed = await client.GetStringAsync($"/quizzes/placement?learningGoalId={goal}", TestContext.Current.CancellationToken);
         foreach (var body in new[] { opened, resumed })
         {
@@ -405,8 +409,9 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
             var questions = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("questions").EnumerateArray().ToList();
             Assert.NotEmpty(questions);
             Assert.All(questions, question => Assert.Equal(
-                ["answered", "id", "options", "questionId", "text", "topicId", "type"],
+                ["answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
                 question.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)));
+            Assert.All(questions, question => Assert.Equal(JsonValueKind.Null, question.GetProperty("result").ValueKind));
         }
     }
 

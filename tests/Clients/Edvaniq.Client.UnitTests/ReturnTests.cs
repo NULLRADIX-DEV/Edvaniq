@@ -28,6 +28,7 @@ public sealed class ReturnTests : BunitContext
 
     public ReturnTests()
     {
+        Services.AddQuietProgress();
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddQuietAnswerSync();
         Services.AddSingleton<IReturnSignal>(signal);

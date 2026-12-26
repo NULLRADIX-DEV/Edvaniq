@@ -29,7 +29,7 @@ Zu jedem Punkt steht, woran du ihn erkennst, was automatisch geprüft wird und w
 
 Jedes Bedienelement ist mit Tab erreichbar, in der Reihenfolge, in der man die Seite liest, und lässt sich mit Enter oder Leertaste auslösen. Was sich öffnet, schließt Escape, und der Fokus kehrt dorthin zurück, wo er herkam. Das Element mit dem Fokus zeigt immer einen sichtbaren Rahmen, die Stile setzen dafür `--focus-ring`.
 
-Automatisch prüft `KeyboardTests` die Shell: Der Skip-Link ist der erste Stopp und setzt den Fokus auf den Inhalt, das Menü öffnet und schließt sich mit Enter, Leertaste und Escape, und jeder Stopp der Startseite zeigt einen Fokusrahmen von mindestens 2 px. `ReflowTests` geht die Ansichten aus M2 mit Tab durch, `FocusTests` prüft, wohin der Fokus geht, wenn sich ihr Inhalt ändert. `CoreViewTests` macht beides für die Ansichten, mit denen man lernt. Ein neues Bedienelement prüfst du manuell: Geh die geänderte Ansicht einmal ganz ohne Maus durch, vorwärts mit Tab und zurück mit Umschalt und Tab.
+Automatisch prüft `KeyboardTests` die Shell: Der Skip-Link ist der erste Stopp und setzt den Fokus auf den Inhalt, „Mehr“ öffnet und schließt sich mit Enter, Leertaste und Escape, und jeder Stopp der Startseite zeigt einen Fokusrahmen von mindestens 2 px. `ReflowTests` geht die Ansichten aus M2 mit Tab durch, `FocusTests` prüft, wohin der Fokus geht, wenn sich ihr Inhalt ändert. `CoreViewTests` macht beides für die Ansichten, mit denen man lernt. Ein neues Bedienelement prüfst du manuell: Geh die geänderte Ansicht einmal ganz ohne Maus durch, vorwärts mit Tab und zurück mit Umschalt und Tab.
 
 ### Kontrast
 

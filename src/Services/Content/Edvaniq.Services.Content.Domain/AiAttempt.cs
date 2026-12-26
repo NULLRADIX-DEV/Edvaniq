@@ -29,6 +29,12 @@ public sealed class AiAttempt : IOwnedByUser
     // The topics of an outline, a call without a document.
     public const string Outline = "outline";
 
+    // The learning text of a main topic without material (#563).
+    public const string Lesson = "lesson";
+
+    // Cards a user asked for on a topic.
+    public const string Cards = "cards";
+
     private AiAttempt(
         Guid callId, int attempt, string ownerId, Guid documentId, string purpose, string model, string promptVersion,
         DateTime calledAt, long durationMs, long inputTokens, long outputTokens, decimal? cost, AiAttemptOutcome outcome,

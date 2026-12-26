@@ -30,6 +30,7 @@ public sealed class LearnCardsTests : BunitContext
     public LearnCardsTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ISources>(new FakeSources());
         Services.AddSingleton<IReturnSignal>(returns);
@@ -74,7 +75,24 @@ public sealed class LearnCardsTests : BunitContext
 
         page.Find(".card-reveal").Click();
 
-        Assert.Contains("Quelle", page.Find(".card-back").TextContent);
+        Assert.Contains("Quelle", page.Find(".card-origin").TextContent);
+    }
+
+    // The line grows with each card that is through, one rated "again" isn't
+    [Fact]
+    public void Track_FollowsTheCardsLeft()
+    {
+        cards.Today(0, First, Second);
+        var page = Open();
+        Assert.Equal(("0", "2"), Track(page));
+
+        page.Find(".card-reveal").Click();
+        page.Find("[data-rating=Good]").Click();
+
+        Assert.Equal(("1", "2"), Track(page));
+
+        static (string?, string?) Track(IRenderedComponent<LearnCards> page) =>
+            (page.Find(".card-track").GetAttribute("value"), page.Find(".card-track").GetAttribute("max"));
     }
 
     [Fact]
@@ -342,13 +360,21 @@ public sealed class LearnCardsTests : BunitContext
 
     // Nothing was done here, so nothing is praised
     [Fact]
-    public void WithoutAnyCards_SaysSo_AndLeadsToTheTopics()
+    public void WithoutAnyCards_SaysSo_AndLeadsToWhereTheyAreMade()
     {
         var page = Open();
 
         Assert.Equal("Du hast noch keine Karten.", page.Find("#cards-done-heading").TextContent);
         Assert.Contains("Karten entstehen aus deinem Material.", page.Find(".cards-done").TextContent);
-        Assert.Equal([("Zu den Themen", "themen"), ("Zum Tagesplan", "")], Ways(page));
+        Assert.Equal([("Karten erstellen", "karten"), ("Zum Tagesplan", "")], Ways(page));
+    }
+
+    [Fact]
+    public void WithoutAnyTopics_LeadsToThem()
+    {
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics());
+
+        Assert.Equal([("Zu den Themen", "themen"), ("Zum Tagesplan", "")], Ways(Open()));
     }
 
     [Fact]
@@ -359,6 +385,22 @@ public sealed class LearnCardsTests : BunitContext
 
         Assert.Equal("Zu diesem Thema gibt es noch keine Karten.", page.Find("#cards-done-heading").TextContent);
         Assert.Equal([("Üben", $"themen/{Topic:D}/ueben"), ("Zum Tagesplan", "")], Ways(page));
+        Assert.StartsWith("Karten erstellen", page.Find(".cards-done .card-request-button").TextContent.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TopicWithoutCards_GoesOnWithTheNewOnes()
+    {
+        Services.AddSingleton(new SummaryPolling(TimeSpan.FromMilliseconds(10), TimeSpan.FromSeconds(10)));
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests().OnGet(new(CallResult.NotFound)).OnGet(FakeCardRequests.Ready(1)));
+        cards.Counts().Counts().Counts(new TopicCardCount(Topic, 1, 0, 0));
+        cards.Today(0).Today(0, Card("Neu?", "Ja."));
+        var page = Open(Topic);
+
+        page.Find(".card-request-button").Click();
+
+        page.WaitForAssertion(() => Assert.Contains("Neu?", page.Markup), TimeSpan.FromSeconds(10));
+        Assert.Empty(page.FindAll(".card-request"));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
     {
         var content = new Content();
         await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
         var keys = page.Page.Keyboard;
         var first = DeleteButton(page.Page, "Skript Biologie");
         await first.FocusAsync();
@@ -50,9 +51,40 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
         await keys.PressAsync("Enter");
 
         await Assertions.Expect(page.Page.Locator(".material-list")).ToHaveCountAsync(0);
-        await Assertions.Expect(page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Radio, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
         await CheckAsync(page.Page, "nothing left");
         Assert.Equal([Material.DocumentId, Other], content.Deleted);
+    }
+
+    // #1220: the question about own cards, answered with the arrow keys
+    [Fact]
+    public async Task OwnCards_AreAskedFor_ByKeyboard()
+    {
+        var content = new Content { OwnCards = 3 };
+        await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
+        var keys = page.Page.Keyboard;
+        await DeleteButton(page.Page, "Skript Biologie").PressAsync("Enter");
+
+        var question = page.Page.GetByRole(AriaRole.Group, new PageGetByRoleOptions { Name = "Zu den Themen, die wegfallen, gibt es 3 Karten von dir." });
+        await Assertions.Expect(question).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".material-delete h3")).ToBeFocusedAsync();
+        await CheckAsync(page.Page, "the question about own cards");
+        foreach (var choice in await question.Locator("label").AllAsync())
+        {
+            Assert.True((await choice.BoundingBoxAsync())!.Height >= 44, "A choice is too small.");
+        }
+
+        await keys.PressAsync("Tab");
+        await Assertions.Expect(page.Page.GetByLabel("Behalten", new PageGetByLabelOptions { Exact = true })).ToBeFocusedAsync();
+        await keys.PressAsync("ArrowDown");
+        await Assertions.Expect(page.Page.GetByLabel("Mitlöschen", new PageGetByLabelOptions { Exact = true })).ToBeCheckedAsync();
+        await keys.PressAsync("Tab");
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Endgültig löschen" })).ToBeFocusedAsync();
+        await keys.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page.Locator(".material-deleted")).ToContainTextAsync("„Skript Biologie“ ist gelöscht.");
+        Assert.Equal(["?deleteOwnCards=true"], content.Choices);
     }
 
     [Fact]
@@ -60,6 +92,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
     {
         var content = new Content { Failing = true };
         await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
         await DeleteButton(page.Page, "Skript Biologie").PressAsync("Enter");
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Endgültig löschen" }).PressAsync("Enter");
 
@@ -71,6 +104,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
         content.Failing = false;
         await page.Page.Keyboard.PressAsync("Enter");
 
+        await Assertions.Expect(page.Page.Locator(".material-deleted")).ToContainTextAsync("„Skript Biologie“ ist gelöscht.");
         await Assertions.Expect(page.Page.Locator(".material-item-title")).ToHaveTextAsync(Material.LongWord);
     }
 
@@ -98,9 +132,16 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
 
         public bool Failing { get; set; }
 
+        public int OwnCards { get; init; }
+
+        public List<string> Choices { get; } = [];
+
         public async Task AnswerAsync(IPage page)
         {
             await page.RouteAsync("**/api/content/documents", route => FulfillAsync(route, Left()));
+            await page.RouteAsync("**/api/knowledge/documents/*/removed-topics", route => FulfillAsync(route, new[] { new { id = Material.TopicId } }));
+            await page.RouteAsync("**/api/flashcards/cards/own-counts", route =>
+                FulfillAsync(route, new { topics = new[] { new { topicId = Material.TopicId, ownCards = OwnCards } } }));
             await page.RouteAsync("**/api/content/documents/*", route =>
             {
                 if (Failing)
@@ -109,11 +150,13 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
                 }
 
                 Assert.Equal("DELETE", route.Request.Method);
-                Deleted.Add(Guid.Parse(route.Request.Url.Split('/')[^1]));
+                var address = new Uri(route.Request.Url);
+                Deleted.Add(Guid.Parse(address.Segments[^1]));
+                Choices.Add(address.Query);
                 return route.FulfillAsync(new RouteFulfillOptions { Status = 204 });
             });
             await page.RouteAsync("**/api/knowledge/topics", route =>
-                FulfillAsync(route, Deleted.Count > 0 && ++topicCalls > 1 ? [] : Material.Topics));
+                FulfillAsync(route, Deleted.Count > 0 && ++topicCalls > 1 ? Array.Empty<object>() : Material.Topics));
         }
 
         private object[] Left()
@@ -123,7 +166,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
                 .Where(document => !Deleted.Contains(document.Id)).Select(document => document.Body)];
         }
 
-        private static Task FulfillAsync(IRoute route, object[] body) =>
+        private static Task FulfillAsync(IRoute route, object body) =>
             route.FulfillAsync(new RouteFulfillOptions
             {
                 ContentType = "application/json",

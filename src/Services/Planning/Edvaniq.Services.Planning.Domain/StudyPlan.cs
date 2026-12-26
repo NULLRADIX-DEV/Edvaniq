@@ -7,4 +7,7 @@ public sealed record StudyPlan(IReadOnlyList<DayPlan> Days)
     public static StudyPlan Empty { get; } = new([]);
 
     public IReadOnlyList<Guid> Shortened { get; init; } = [];
+
+    // what today could have, in the order of the material, Days has what fits
+    public IReadOnlyList<Block> Candidates { get; init; } = [];
 }

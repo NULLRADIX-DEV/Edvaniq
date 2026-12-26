@@ -1,0 +1,40 @@
+@* Older material often has no cards yet, here they can be made topic by topic *@
+@if (Topics.Count > 0)
+{
+    <section class="card-picker" aria-labelledby="card-picker-heading">
+        <h2 id="card-picker-heading">@FeedbackTexts.CardRequest.WithoutCards</h2>
+        <p>@FeedbackTexts.CardRequest.WithoutCardsHint</p>
+        <SelectField Id="card-picker-topic" Label="@FeedbackTexts.CardRequest.TopicLabel" EmptyText="@FeedbackTexts.CardRequest.ChooseTopic"
+                     Options="Options" Value="@Current?.Id.ToString()" ValueChanged="Choose" />
+        @if (Current is { } topic)
+        {
+            <CardRequest @key="topic.Id" TopicId="topic.Id" Name="@topic.Name" Look="@(Main ? "button" : "button-secondary")" OnArrived="() => OnArrived.InvokeAsync(topic.Id)" />
+        }
+    </section>
+}
+
+@code {
+    private Guid? chosen;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TopicChoice> Topics { get; set; } = [];
+
+    // The topic the page was opened for
+    [Parameter]
+    public Guid? Start { get; set; }
+
+    // The main action of the page
+    [Parameter]
+    public bool Main { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnArrived { get; set; }
+
+    private IReadOnlyList<ChoiceOption> Options => [.. Topics.Select(topic => new ChoiceOption(topic.Id.ToString(), topic.Text))];
+
+    private TopicChoice? Current => Topics.FirstOrDefault(topic => topic.Id == chosen) ?? (Topics.Count == 1 ? Topics[0] : null);
+
+    protected override void OnInitialized() => chosen = Start;
+
+    private void Choose(string? value) => chosen = Guid.TryParse(value, out var id) ? id : null;
+}

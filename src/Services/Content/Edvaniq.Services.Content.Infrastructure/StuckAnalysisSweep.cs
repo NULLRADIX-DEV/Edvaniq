@@ -77,15 +77,26 @@ public sealed class StuckAnalysisSweep(
             .Where(document => document.Status == DocumentStatus.Uploaded || document.Status == DocumentStatus.Analyzing)
             .Where(document => (document.RetriedAt ?? document.CreatedAt) < startedBefore)
             .Where(document => document.NextAttemptAt == null || document.NextAttemptAt <= now)
+            // A learning text may wait for days, only writing it and its questions are timed
+            .Where(document => document.Origin != DocumentOrigin.Synthetic
+                || (document.Status == DocumentStatus.Analyzing && document.AnalyzedAt < startedBefore)
+                || (document.Status == DocumentStatus.Uploaded
+                    && db.Lessons.Any(lesson => lesson.DocumentId == document.Id && lesson.StartedAt < startedBefore)))
             .OrderBy(document => document.RetriedAt ?? document.CreatedAt)
             .Take(Batch)
             .ToListAsync(cancellationToken);
+
+        var ids = stuck.Select(document => document.Id).ToList();
+        var lessons = await db.Lessons.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(lesson => ids.Contains(lesson.DocumentId))
+            .ToDictionaryAsync(lesson => lesson.DocumentId, cancellationToken);
 
         var failed = 0;
         foreach (var document in stuck)
         {
             var status = document.Status;
             document.Fail(DocumentFailures.AnalysisTimedOut);
+            lessons.GetValueOrDefault(document.Id)?.Stop();
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -96,6 +107,10 @@ public sealed class StuckAnalysisSweep(
             {
                 // A worker got there first, or the user deleted it: either way it's no longer stuck.
                 db.Entry(document).State = EntityState.Detached;
+                if (lessons.TryGetValue(document.Id, out var lesson))
+                {
+                    db.Entry(lesson).State = EntityState.Detached;
+                }
             }
         }
 

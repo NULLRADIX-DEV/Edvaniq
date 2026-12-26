@@ -1,0 +1,13 @@
+.card-picker {
+    margin-top: var(--space-6);
+}
+
+.card-picker > h2 {
+    margin: 0 0 var(--space-1);
+    font-size: 1.25rem;
+}
+
+.card-picker > p {
+    margin: 0 0 var(--space-3);
+    color: var(--color-ink-muted);
+}

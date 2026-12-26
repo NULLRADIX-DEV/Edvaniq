@@ -65,13 +65,47 @@ public sealed class WeekPlanTests : BunitContext
         Assert.Empty(page.FindAll(".week-shortened"));
     }
 
+    // Only the next day with blocks stands open, the others say how long they are
+    [Fact]
+    public void LaterDays_AreFoldedUp_AndOpenOnTheirOwn()
+    {
+        var page = Render(new FakeWeekPlan()
+            .Answer(Week(
+                [],
+                [new PlanBlock(Respiration, 5, BlockKind.Review), new PlanBlock(Photosynthesis, 25, BlockKind.Learn)],
+                [new PlanBlock(Photosynthesis, 20, BlockKind.Learn)]))
+            .Answer(Week([], [new PlanBlock(Respiration, 5, BlockKind.Review)], [new PlanBlock(Photosynthesis, 20, BlockKind.Learn)])));
+        Assert.Equal([false, true], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+        Assert.Equal(["30 Minuten", "20 Minuten"], page.FindAll(".week-sum").Select(sum => sum.TextContent));
+
+        page.FindAll(".week-date button")[1].Click();
+        page.FindAll(".week-date button")[0].Click();
+        Assert.Equal([true, false], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+        Assert.Equal(["false", "true"], page.FindAll(".week-date button").Select(button => button.GetAttribute("aria-expanded")));
+
+        signal.Return();
+
+        page.WaitForAssertion(() => Assert.Equal("5 Minuten", page.Find(".week-sum").TextContent));
+        Assert.Equal([true, false], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+    }
+
+    [Fact]
+    public void OnlyGoal_IsNotNamedAtEveryBlock()
+    {
+        PlanGoal biology = new(Guid.NewGuid(), "Bio-Klausur");
+        var page = Render(new FakeWeekPlan().Answer(
+            Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn, LearningGoalId: biology.Id)]) with { Goals = [biology] }));
+
+        Assert.Empty(page.FindAll(".block-goal"));
+    }
+
     // Each day's list is named by its heading, so a screen reader says which day a block belongs to.
     [Fact]
     public void EachList_IsNamedByItsDay()
     {
         var page = Render(new FakeWeekPlan().Answer(Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn)])));
 
-        var heading = page.Find(".week-date");
+        var heading = page.Find(".week-date button");
         Assert.Equal(heading.Id, page.Find(".week-blocks").GetAttribute("aria-labelledby"));
     }
 

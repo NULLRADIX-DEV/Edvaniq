@@ -12,7 +12,7 @@ namespace Edvaniq.Services.Content.Application;
 // fixed up: a guessed answer or source would teach something wrong.
 public static class QuestionGeneration
 {
-    // The first line of the system message. The simulated provider tells the task by it.
+    // The simulated provider tells the task by this first line
     public const string Task = "edvaniq:questions";
 
     // Goes with every question. A new prompt needs a new version, QuestionGenerationTests holds them together.
@@ -202,9 +202,9 @@ public static class QuestionGeneration
     public static string User(IEnumerable<string> sections) => PromptMaterial.Of(sections);
 
     // Known questions go escaped like topic names, one per line, none can close the block.
-    public static string User(IEnumerable<string> sections, IEnumerable<string> known)
+    public static string User(IEnumerable<string> sections, IEnumerable<string> known, int maxKnown = MaxKnown)
     {
-        var lines = known.Select(PromptMaterial.Name).Where(line => line.Length > 0).Take(MaxKnown).ToList();
+        var lines = known.Select(PromptMaterial.Name).Where(line => line.Length > 0).Take(maxKnown).ToList();
         return lines.Count == 0
             ? User(sections)
             : $"{User(sections)}\n<known>\n{string.Join('\n', lines)}\n</known>";

@@ -1,9 +1,9 @@
 .block-quiz-done {
-    margin: var(--space-4) 0;
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border-left: 4px solid var(--color-accent);
-    border-radius: 0 var(--radius) var(--radius) 0;
+    margin: 0 0 var(--space-4);
+}
+
+.block-quiz-done h2 {
+    font-size: clamp(2rem, 1.4rem + 2vw, 2.875rem);
 }
 
 .block-quiz-done > :last-child {

@@ -81,6 +81,25 @@ public partial class DemoReplayTests
         }
     }
 
+    // Cards on request get the hand-written ones too, whatever the topic already has
+    [Fact]
+    public void EveryTopic_AnswersTheRequestForCards()
+    {
+        foreach (var (name, texts) in TopicMaterial())
+        {
+            var ids = texts.Select(_ => Guid.NewGuid()).ToList();
+            var system = CardGeneration.System(Profile, CardGeneration.CountFor(texts));
+            var pool = QuestionGeneration.ReadCards(DemoReplay.Answer(NewPool(texts), QuestionGeneration.User(texts))!, ids)!;
+
+            var cards = CardGeneration.Read(Assert.IsType<string>(DemoReplay.Answer(system, CardGeneration.User(texts, [pool[0].Front]))), ids);
+
+            Assert.True(cards is { Count: >= QuestionGeneration.MinCards }, name);
+            Assert.Equal(pool, cards);
+        }
+
+        Assert.Null(DemoReplay.Answer(CardGeneration.System(Profile, 3), CardGeneration.User(["Ein ganz anderer Text."], [])));
+    }
+
     // #342: the numbers of the reference run on the hand-written demo pools, a floor so they don't flag good questions.
     [Fact]
     public void DemoPools_HoldUp_ByTheQualityNumbers()

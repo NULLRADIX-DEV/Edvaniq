@@ -130,7 +130,7 @@ public sealed class Registration(
             return Refuse(InviteInvalid, "Diesen Einladungscode gibt es nicht. Prüf, ob du ihn richtig abgetippt hast.");
         }
 
-        if (AccountEmail.Normalize(request.Email) is null)
+        if (AccountEmail.Normalize(request.Email) is not { } email || !AccountEmail.CanGetMail(email))
         {
             return Refuse(EmailInvalid, "Das ist keine gültige E-Mail-Adresse.");
         }

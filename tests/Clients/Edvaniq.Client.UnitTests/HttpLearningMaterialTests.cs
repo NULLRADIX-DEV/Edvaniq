@@ -423,7 +423,37 @@ public sealed class HttpLearningMaterialTests
     {
         var material = Material(new HttpResponseMessage(code));
 
-        Assert.Equal(result, (await material.DeleteAsync(Guid.Parse(DocumentId), TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(result, (await material.DeleteAsync(Guid.Parse(DocumentId), cancellationToken: TestContext.Current.CancellationToken)).Result);
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(true, "?deleteOwnCards=true")]
+    [InlineData(false, "?deleteOwnCards=false")]
+    public async Task Delete_SendsTheChoiceAboutOwnCards_OnlyWhenThereIsOne(bool? choice, string query)
+    {
+        List<HttpRequestMessage> requests = [];
+        var material = Material(requests, new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        await material.DeleteAsync(Guid.Parse(DocumentId), choice, TestContext.Current.CancellationToken);
+
+        Assert.Equal($"/api/content/documents/{DocumentId}{query}", Assert.Single(requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task RemovedTopics_AreReadAsIds()
+    {
+        List<HttpRequestMessage> requests = [];
+        var topic = Guid.NewGuid();
+        var material = Material(requests, new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""[{"id":"{{topic}}","parentId":null,"name":"Zellen","hidden":true}]""", System.Text.Encoding.UTF8, "application/json"),
+        });
+
+        var outcome = await material.RemovedTopicsAsync(Guid.Parse(DocumentId), TestContext.Current.CancellationToken);
+
+        Assert.Equal($"/api/knowledge/documents/{DocumentId}/removed-topics", Assert.Single(requests).RequestUri!.PathAndQuery);
+        Assert.Equal([topic], outcome.Value!);
     }
 
     [Fact]

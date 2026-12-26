@@ -1,0 +1,66 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Edvaniq.BuildingBlocks.Infrastructure.Export;
+
+internal sealed class JsonExportWriter : IExportWriter, IDisposable
+{
+    // Umlauts stay readable, this is a file and no web page.
+    private static readonly JsonSerializerOptions Values = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    // The writer keeps everything in memory until it is flushed.
+    private const int FlushAt = 64 * 1024;
+
+    private readonly Stream output;
+    private readonly Utf8JsonWriter json;
+
+    public JsonExportWriter(Stream output, ExportHeader header)
+    {
+        this.output = output;
+        json = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true, Encoder = Values.Encoder });
+        json.WriteStartObject();
+        json.WriteString("service", header.Service);
+        json.WriteString("userId", header.UserId);
+        json.WriteString("exportedAt", header.CreatedAt);
+        json.WriteStartObject("tables");
+    }
+
+    public static string NameOf(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
+
+    public void StartTable(ExportTable table) => json.WriteStartArray(NameOf(table.Name));
+
+    public void Row(IEnumerable<ExportValue> values)
+    {
+        json.WriteStartObject();
+        foreach (var (name, value) in values)
+        {
+            json.WritePropertyName(NameOf(name));
+            JsonSerializer.Serialize(json, value, value?.GetType() ?? typeof(object), Values);
+        }
+
+        json.WriteEndObject();
+        if (json.BytesPending > FlushAt)
+        {
+            json.Flush();
+        }
+    }
+
+    public void EndTable() => json.WriteEndArray();
+
+    public void Finish()
+    {
+        json.WriteEndObject();
+        json.WriteEndObject();
+    }
+
+    public void Dispose()
+    {
+        json.Dispose();
+        output.Dispose();
+    }
+}

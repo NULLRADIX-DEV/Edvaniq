@@ -10,6 +10,9 @@ public interface IDeletedLearningGoals
     // Throws MessageNotReadyException if the topics changed meanwhile, try again in a new scope.
     Task<bool> DeleteAsync(string ownerId, Guid learningGoalId, bool deleteOwnCards, CancellationToken cancellationToken);
 
+    // True once the second look is done.
+    Task<bool> IsSweptAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken);
+
     // The second look at a deleted goal. Returns how many topics were still there.
     Task<int> SweepAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken);
 }

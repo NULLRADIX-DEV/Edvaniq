@@ -36,6 +36,9 @@ internal sealed class DocumentDeletion(ContentDbContext db, StoredFiles files, I
             db.TopicSummaries.RemoveRange(await db.TopicSummaries.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
                 .Where(summary => summary.OwnerId == ownerId && summary.Sections.Any(section => section.DocumentId == id))
                 .ToListAsync(cancellationToken));
+            db.CardRequests.RemoveRange(await db.CardRequests.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                .Where(request => request.OwnerId == ownerId && request.Sections.Any(section => section.DocumentId == id))
+                .ToListAsync(cancellationToken));
             outbox.Add(new DocumentDeleted(document.OwnerId, document.Id, document.LearningGoalId, deleteOwnCards));
             try
             {

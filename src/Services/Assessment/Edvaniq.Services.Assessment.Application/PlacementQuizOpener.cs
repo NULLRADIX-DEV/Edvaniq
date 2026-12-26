@@ -78,9 +78,12 @@ public sealed class PlacementQuizOpener(
 
     // Lost questions are never replaced, a test without any left is not there
     private async Task<PlacementQuiz> OfAsync(BlockQuiz quiz, CancellationToken cancellationToken) =>
-        await quizzes.QuestionsLeftAsync(quiz.Id, cancellationToken) is { Count: > 0 } left
-            ? new(PlacementStatus.Started, left)
-            : new(PlacementStatus.Unavailable);
+        (await quizzes.QuestionsLeftAsync(quiz.Id, cancellationToken), quiz.FinishedAt) switch
+        {
+            (var left, not null) => new(PlacementStatus.Finished, left),
+            ({ Count: > 0 } left, null) => new(PlacementStatus.Started, left),
+            _ => new(PlacementStatus.Unavailable),
+        };
 }
 
 public enum PlacementStatus
@@ -88,6 +91,7 @@ public enum PlacementStatus
     Unavailable,
     Available,
     Started,
+    Finished,
 }
 
 public sealed record PlacementQuiz(PlacementStatus Status, IReadOnlyList<(Attempt Attempt, Question Question)>? Questions = null);

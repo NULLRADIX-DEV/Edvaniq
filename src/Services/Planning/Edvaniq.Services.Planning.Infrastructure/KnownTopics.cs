@@ -32,4 +32,6 @@ internal sealed class KnownTopics(PlanningDbContext db) : IKnownTopics
     public void Add(KnownTopic topic) => db.KnownTopics.Add(topic);
 
     public void Remove(KnownTopic topic) => db.KnownTopics.Remove(topic);
+
+    public void Remove(TopicsSnapshot snapshot) => db.TopicsSnapshots.Remove(snapshot);
 }

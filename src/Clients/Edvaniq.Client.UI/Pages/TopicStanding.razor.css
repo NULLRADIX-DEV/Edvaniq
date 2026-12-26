@@ -1,16 +1,18 @@
 .topic-standing {
-    margin-bottom: var(--space-3);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
 }
 
 .topic-standing-bar {
     display: block;
-    box-sizing: border-box;
+    order: 1;
     width: 100%;
     max-width: 20rem;
-    height: 0.75rem;
-    border: 1px solid var(--color-ink-muted);
-    border-radius: var(--radius);
-    background: var(--color-surface);
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--color-line);
 }
 
 .topic-standing-fill {
@@ -18,13 +20,17 @@
 }
 
 .topic-standing-text {
-    margin: var(--space-1) 0 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
     color: var(--color-ink-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 @media (forced-colors: active) {
     .topic-standing-bar {
-        border-color: CanvasText;
+        border: 1px solid CanvasText;
         background: Canvas;
     }
 

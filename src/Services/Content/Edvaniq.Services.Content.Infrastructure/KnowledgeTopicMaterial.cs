@@ -16,7 +16,7 @@ public sealed partial class KnowledgeTopicMaterial(HttpClient http, ILogger<Know
     {
         try
         {
-            using var response = await http.GetAsync(new Uri($"topics/{topicId}/sections", UriKind.Relative), cancellationToken);
+            using var response = await http.GetAsync(new Uri($"topics/{topicId}/sections?orSubtopics=true", UriKind.Relative), cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return null;

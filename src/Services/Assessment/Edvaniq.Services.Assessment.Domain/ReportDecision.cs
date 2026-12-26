@@ -5,6 +5,9 @@ namespace Edvaniq.Services.Assessment.Domain;
 // What the team decided on a report, without any content. Keeps a deleted question from coming back
 public sealed class ReportDecision : IOwnedByUser
 {
+    // Longer than the broker can still deliver the item once more
+    public const int RetentionDays = 30;
+
     private ReportDecision(string ownerId, Guid itemId, ReportVerdict verdict, ReportReason? reason, DateTime flaggedAt, DateTime decidedAt)
     {
         OwnerId = ownerId;

@@ -39,6 +39,22 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(1, ItemsOf(bob));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEverythingOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await CreateItemAsync(alice, "Notiz von Alice");
+        await CreateItemAsync(bob, "Notiz von Bob");
+
+        var export = UserExport.Of(service.Services, alice);
+
+        Assert.Equal(new SortedDictionary<string, int> { ["ExampleItem"] = 1 }, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain("Notiz von Bob", export.Json + export.Html, StringComparison.Ordinal);
+    }
+
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.
     [Fact]
     public async Task DeletedUser_KeepsTheDataOfTheSameNameInOtherCase()

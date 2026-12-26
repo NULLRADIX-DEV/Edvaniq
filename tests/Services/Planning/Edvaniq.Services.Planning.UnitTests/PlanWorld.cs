@@ -14,6 +14,8 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public static readonly Guid DefaultGoal = LearningGoal.DefaultIdFor(Owner);
 
+    public Guid DefaultId { get; set; } = DefaultGoal;
+
     public DateTime Now { get; set; } = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
 
     public List<LearningGoal> Goals { get; } = [];
@@ -139,7 +141,9 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public Task<LearningGoal?> FindWithDefaultAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task SaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<Guid> DefaultIdAsync(CancellationToken cancellationToken) => Task.FromResult(DefaultId);
 
     public Task<TopicsSnapshot?> SnapshotAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -152,6 +156,8 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
     public void Add(KnownTopic topic) => throw new NotSupportedException();
 
     public void Remove(KnownTopic topic) => throw new NotSupportedException();
+
+    public void Remove(TopicsSnapshot snapshot) => throw new NotSupportedException();
 
     public void Add(DoneBlock block) => throw new NotSupportedException();
 

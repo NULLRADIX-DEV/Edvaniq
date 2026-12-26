@@ -112,7 +112,7 @@ public sealed class TopicStandingTests : BunitContext
         Assert.Contains(TraceId, status);
         Assert.Empty(page.FindAll("[role=status] button"));
         Assert.NotNull(Toggle(page, "Photosynthese"));
-        Assert.NotNull(page.Find("#topic-add-heading"));
+        Assert.NotNull(page.Find("#topic-add-toggle"));
 
         page.Find(".state-actions button").Click();
 
@@ -313,6 +313,8 @@ public sealed class TopicStandingTests : BunitContext
         Services.AddSingleton(timing ?? RetryTiming.Default);
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(entries);
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(learning);
         Services.AddSingleton(sync ?? new AnswerSync(learning));

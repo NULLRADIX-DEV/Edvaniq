@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -17,6 +18,10 @@ public static partial class AccountEmail
         var normalized = email?.Trim().ToLowerInvariant();
         return normalized is { Length: <= MaxLength } && Valid().IsMatch(normalized) ? normalized : null;
     }
+
+    // Normalize is looser, but a mail must reach exactly this address
+    public static bool CanGetMail(string normalized) =>
+        MailAddress.TryCreate(normalized, out var address) && address.Address == normalized && Ascii.IsValid(address.User);
 
     // A login name with an @ is an address, a team account's name never has one.
     public static bool IsEmail(string? login) => login?.Contains('@', StringComparison.Ordinal) == true;

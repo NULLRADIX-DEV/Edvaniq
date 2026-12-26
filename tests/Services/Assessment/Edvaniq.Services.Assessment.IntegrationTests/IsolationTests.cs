@@ -28,6 +28,8 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/quizzes", "A's topic in the body.", nameof(OtherUser_CannotUseAForeignTopicInABody))
         .Exempt("GET", "/quizzes/placement", "A's goal in the query.", nameof(PlacementQuizTests.ForeignGoal_LooksLikeAnUnknownOne))
         .Exempt("POST", "/quizzes/placement", "A's goal in the body.", nameof(PlacementQuizTests.ForeignGoal_LooksLikeAnUnknownOne))
+        .Exempt("POST", "/quizzes/placement/questions/{id:guid}/answer", "Only a question of the short test fits.", nameof(PlacementAnswerTests.WhatIsNotTheUsers_IsNotFound))
+        .Exempt("POST", "/quizzes/placement/finish", "A's goal in the body.", nameof(PlacementAnswerTests.WhatIsNotTheUsers_IsNotFound))
         .Exempt("POST", "/quizzes/review", "A's questions and topics in the body.", nameof(ReviewQuizTests.ForeignQuestionsTopicsAndBlocks_LookLikeUnknownOnes))
         .Exempt("POST", "/quizzes/weaknesses", "Topics come from LearningEngine for the caller.", nameof(WeaknessQuizTests.ForeignWeaknessTopics_GiveNoQuestions))
         .Exempt("GET", "/answers", "Block and session ids in the query.", nameof(AnswerTests.ForeignBlockAndSession_GiveNoAnswers))

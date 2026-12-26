@@ -94,13 +94,13 @@ Planning besitzt, was Zeit und Ablauf betrifft: Lernziele, Plan und Sessions. Es
 | [Tagesbudget](glossary.md#tagesbudget) (`DailyBudget`) | `userId` | Kein anderer Service braucht es. |
 | [Block](glossary.md#block) (`Block`) | `blockId` | Kein anderer Service braucht ihn. Ein Block nennt die Themen, um die es geht, als `topicId`. |
 | [Session](glossary.md#session) (`Session`) | `sessionId` | Assessment, Flashcards und LearningEngine speichern die `sessionId` an Antworten und Lern-Nachweisen als Verweis. Endet die Session, sendet Planning `SessionCompleted`, auch bei einem Abbruch (Vorschlag), und LearningEngine erfährt daraus, welche Themen die Session eingeführt hat (Ereignis). |
-| [Aktive Lernzeit](glossary.md#aktive-lernzeit) (`ActiveTime`) | `sessionId`, denn sie zählt je Session | Kein anderer Service braucht sie. Planning zählt sie aus den Signalen der Session selbst, Antworten bei Assessment braucht es dafür nicht. |
+| [Aktive Lernzeit](glossary.md#aktive-lernzeit) (`ActiveTime`) | `sessionId`, denn sie zählt je Session | Kein anderer Service braucht sie. Planning zählt sie aus den Signalen der Session selbst, Antworten bei Assessment braucht es dafür nicht. Dem Client nennt es die Summe von heute und dieser Woche. |
 | [Lerneinheit „Neues Thema“](glossary.md#lerneinheit-neues-thema) (`IntroductionUnit`) | `sessionId`, denn die Einheit ist ein Schritt der Session | Kein anderer Service braucht sie. Die Zusammenfassung kommt von Content, die Checkfragen kommen von Assessment, der Client setzt beides zusammen. |
 | [Wiederholung](glossary.md#wiederholung) (`Review`) | `sessionId`, denn die Wiederholung ist ein Schritt der Session | Kein anderer Service braucht sie. Planning stellt sie beim Start aus Abfragen zusammen: fällige Karten bei Flashcards, zuletzt falsch beantwortete Fragen bei Assessment, Themen mit zerfallener Mastery bei LearningEngine. Es speichert davon nur IDs, Anzahlen und Minuten. |
 
 ### Content
 
-Content besitzt das Material und alles, was direkt aus seinem Text entsteht. Der Worker von Content analysiert die Dokumente und erzeugt im Hintergrund Fragen und Karten. Content sendet `DocumentAnalyzed`, `DocumentDeleted` und `ItemsGenerated`. Weil Planning, Knowledge und Assessment auf Content hören, fragt Content bei ihnen ab, statt auf sie zu hören: bei Planning das Lernziel, bei Knowledge die Themen und bei Assessment den Stand des Fragenpools.
+Content besitzt das Material und alles, was direkt aus seinem Text entsteht. Der Worker von Content analysiert die Dokumente und erzeugt im Hintergrund Fragen und Karten. Content sendet `DocumentAnalyzed`, `DocumentDeleted` und `ItemsGenerated`. Weil Planning, Knowledge und Assessment auf Content hören, fragt Content bei ihnen ab, statt auf sie zu hören: bei Planning das Lernziel, bei Knowledge die Themen und bei Assessment den Stand des Fragenpools. Flashcards hört ebenfalls auf Content, dort fragt es die Karten ab, die ein Thema schon hat.
 
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
@@ -115,7 +115,7 @@ Knowledge besitzt die Gliederung des Materials. Es übernimmt sie aus `DocumentA
 
 | Objekt | Schlüssel | Andere Services |
 |---|---|---|
-| [Thema](glossary.md#thema) (`Topic`) | `topicId` | Planning, Assessment, Flashcards und LearningEngine hören auf `TopicsChanged` und speichern die `topicId` als Verweis, nie Namen oder Reihenfolge. Den Namen zeigt der Client aus Knowledge an. Content speichert die `topicId` an seinen Zusammenfassungen und fragt bei Knowledge die Themen eines Lernziels und die Abschnitte eines Themas ab (Abfrage). Ein Thema gehört zu genau einem Lernziel, und seine `topicId` bleibt beim Umbenennen gleich. |
+| [Thema](glossary.md#thema) (`Topic`) | `topicId` | Planning, Assessment, Flashcards und LearningEngine hören auf `TopicsChanged` und speichern die `topicId` als Verweis, nie Namen oder Reihenfolge. Den Namen zeigt der Client aus Knowledge an. Content speichert die `topicId` an seinen Zusammenfassungen und Kartenaufträgen und fragt bei Knowledge die Themen eines Lernziels und die Abschnitte eines Themas ab (Abfrage). Ein Thema gehört zu genau einem Lernziel, und seine `topicId` bleibt beim Umbenennen gleich. |
 | [Unterthema](glossary.md#unterthema) (`Subtopic`) | `topicId` | Ein Unterthema hat wie jedes Thema eine `topicId`. Ebene und übergeordnetes Thema sind Daten von Knowledge, wer sie braucht, fragt sie ab und speichert sie nicht. |
 | [Kernbegriff](glossary.md#kernbegriff) (`KeyTerm`) | keiner | Kein anderer Service braucht ihn. Content erkennt ihn in der Analyse und meldet ihn mit `DocumentAnalyzed`, Knowledge speichert ihn am Thema. |
 
@@ -163,7 +163,7 @@ LearningEngine besitzt, was aus den Antworten über den Lernstand folgt. Es send
 
 ### Erzeugen heißt nicht besitzen
 
-Der Worker von Content erzeugt Fragen und Karten, besitzen werden sie Assessment und Flashcards. Content hält nach `ItemsGenerated` keine Kopie, sonst hätte jedes Item zwei Owner. Wie viele Fragen ein Pool noch hat, fragt Content bei Assessment ab, wenn es nachgenerieren will.
+Der Worker von Content erzeugt Fragen und Karten, besitzen werden sie Assessment und Flashcards. Content hält nach `ItemsGenerated` keine Kopie, sonst hätte jedes Item zwei Owner. Wie viele Fragen ein Pool noch hat, fragt Content bei Assessment ab, wenn es nachgenerieren will. Welche Karten ein Thema schon hat, fragt es bei Flashcards ab, bevor es weitere erzeugt. Es speichert davon nichts, nur einen kurzen Hash je Karte, die es selbst auf Wunsch gesendet hat.
 
 ### Die Session gehört zu Planning
 
@@ -171,7 +171,7 @@ Planning besitzt den Block, der eine Session startet, und hakt ihn mit deren Abs
 
 ### Die Zuordnung von Abschnitten zu Themen gehört zu Knowledge
 
-Die Analyse in Content schlägt vor, welcher Abschnitt zu welchem Thema gehört. Der Nutzer ändert die Themen aber danach, er benennt sie um, blendet sie aus und fügt neue hinzu. Die Zuordnung ändert sich mit, deshalb liegt sie bei den Themen in Knowledge und nicht bei den Abschnitten in Content. Knowledge speichert dabei nur die `sectionId`. Content kann Knowledge nicht per Ereignis folgen, weil Knowledge auf Content hört, und fragt deshalb die Abschnitte eines Themas ab, wenn es eine Zusammenfassung oder Items erzeugt.
+Die Analyse in Content schlägt vor, welcher Abschnitt zu welchem Thema gehört. Der Nutzer ändert die Themen aber danach, er benennt sie um, blendet sie aus und fügt neue hinzu. Die Zuordnung ändert sich mit, deshalb liegt sie bei den Themen in Knowledge und nicht bei den Abschnitten in Content. Knowledge speichert dabei nur die `sectionId`. Content kann Knowledge nicht per Ereignis folgen, weil Knowledge auf Content hört, und fragt deshalb die Abschnitte eines Themas ab, wenn es eine Zusammenfassung, Karten auf Wunsch oder andere Items erzeugt.
 
 ### Antwort und Lern-Nachweis sind zwei Objekte
 

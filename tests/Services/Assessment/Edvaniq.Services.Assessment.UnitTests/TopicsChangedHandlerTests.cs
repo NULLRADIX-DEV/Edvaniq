@@ -150,6 +150,24 @@ public class TopicsChangedHandlerTests
         Assert.All(store.Topics, topic => Assert.True(topic.IsTopLevel));
     }
 
+    // #550: a goal without any topic loses its short test, late and repeated states don't touch it.
+    [Fact]
+    public async Task OnlyANewerStateWithoutTopics_DeletesTheShortTest()
+    {
+        var store = new FakeKnownTopics();
+        var topic = Guid.NewGuid();
+        await HandleAsync(store, Changed(First, [topic]));
+
+        await HandleAsync(store, Changed(First, []));
+        await HandleAsync(store, Changed(First.AddSeconds(-1), []) with { DeletedTopics = [new(Guid.NewGuid(), false)] });
+        await HandleAsync(store, Changed(First.AddSeconds(1), [], [topic]));
+        Assert.Empty(store.DeletedPlacements);
+
+        await HandleAsync(store, Changed(First.AddSeconds(2), []));
+        await HandleAsync(store, Changed(First.AddSeconds(2), []));
+        Assert.Equal([Goal], store.DeletedPlacements);
+    }
+
     private static TopicsChanged Changed(DateTime changedAt, Guid[] topicIds, Guid[]? hidden = null, Guid? goal = null) =>
         new("alice", goal ?? Goal, changedAt, topicIds, hidden ?? []);
 
@@ -178,6 +196,14 @@ public class TopicsChangedHandlerTests
         public void Add(KnownTopic topic) => Topics.Add(topic);
 
         public void Remove(KnownTopic topic) => Topics.Remove(topic);
+
+        public List<Guid> DeletedPlacements { get; } = [];
+
+        public Task DeletePlacementAsync(string ownerId, Guid learningGoalId, CancellationToken cancellationToken)
+        {
+            DeletedPlacements.Add(learningGoalId);
+            return Task.CompletedTask;
+        }
 
         public List<(string OwnerId, Guid TopicId)> Deleted { get; } = [];
 
