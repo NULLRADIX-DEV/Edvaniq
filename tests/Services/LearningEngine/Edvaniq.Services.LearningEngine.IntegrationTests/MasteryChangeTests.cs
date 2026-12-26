@@ -146,7 +146,7 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
     public async Task SessionLimit_HoldsTwentyAndRejectsMore()
     {
         var alice = NewUser("alice");
-        string Sessions(int count) => string.Concat(Enumerable.Range(0, count).Select(_ => $"&sessionId={Guid.NewGuid()}"));
+        static string Sessions(int count) => string.Concat(Enumerable.Range(0, count).Select(_ => $"&sessionId={Guid.NewGuid()}"));
 
         using var atLimit = await GetAsync(alice, Query([Guid.NewGuid()], []) + Sessions(20));
         using var over = await GetAsync(alice, Query([Guid.NewGuid()], []) + Sessions(21));
