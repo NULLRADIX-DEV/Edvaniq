@@ -6,6 +6,8 @@ using Edvaniq.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.BuildingBlocks.Messaging.IntegrationTests;
 
 // #546: what every service gets from the shared part. Their own tests cover what they delete.
@@ -47,11 +49,38 @@ public sealed class DeletionReplayTests(MySqlTestServer mysql) : IAsyncLifetime
         Assert.Equal(gone.Select(id => $"{id}"), replay.NotFound);
     }
 
+    // 1062 never goes away here, 1048 is no race at all
+    [Theory]
+    [InlineData(1062, 5)]
+    [InlineData(1048, 1)]
+    public async Task ErrorThatStays_StopsTheList(int number, int tries)
+    {
+        var (note, other) = (Guid.NewGuid(), Guid.NewGuid());
+        using var scope = service!.Host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NotesDbContext>();
+        db.Set<Note>().AddRange(new[] { note, other }.Select(id => new Note { Id = id, OwnerId = "alice" }));
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var replay = (NoteReplay)scope.ServiceProvider.GetRequiredKeyedService<IDeletionReplay>("note");
+        replay.AlsoAdd = new Note { Id = number == 1062 ? other : Guid.NewGuid(), OwnerId = number == 1062 ? "alice" : null! };
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(
+            () => replay.RepeatAsync([new DeletionEntry($"{note}", DeletedAt)], dryRun: false, TestContext.Current.CancellationToken));
+
+        Assert.Equal(number, Assert.IsType<MySqlException>(error.InnerException).Number);
+        Assert.Equal(tries, replay.Deletes);
+        Assert.Equal(new[] { note, other }.Order(), Notes(db).Order());
+    }
+
     private static List<Guid> Notes(NotesDbContext db) => db.Set<Note>().IgnoreQueryFilters().Select(note => note.Id).ToList();
 
     private sealed class NoteReplay(NotesDbContext db) : DeletionReplay(db)
     {
         public List<string> NotFound { get; } = [];
+
+        public Note? AlsoAdd { get; set; }
+
+        public int Deletes { get; private set; }
 
         protected override IEnumerable<RememberedDeletion> Remembered() => [];
 
@@ -65,7 +94,14 @@ public sealed class DeletionReplayTests(MySqlTestServer mysql) : IAsyncLifetime
             return Task.CompletedTask;
         }
 
-        protected override async Task DeleteAsync(string ownerId, Guid id, DeletionEntry entry, CancellationToken cancellationToken) =>
+        protected override async Task DeleteAsync(string ownerId, Guid id, DeletionEntry entry, CancellationToken cancellationToken)
+        {
+            Deletes++;
             db.Set<Note>().Remove(await db.Set<Note>().IgnoreQueryFilters().SingleAsync(note => note.Id == id, cancellationToken));
+            if (AlsoAdd is { } extra)
+            {
+                db.Set<Note>().Add(extra);
+            }
+        }
     }
 }

@@ -3,7 +3,9 @@ using Edvaniq.Services.LearningEngine.Domain;
 using Edvaniq.Services.LearningEngine.Infrastructure;
 using Edvaniq.Testing;
 
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.LearningEngine.IntegrationTests;
@@ -65,6 +67,33 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
         Assert.DoesNotContain(erin, export, StringComparison.OrdinalIgnoreCase);
     }
 
+    // An event for the same topic lands between the look at the marker and the save
+    [Fact]
+    public async Task MarkerWrittenMeanwhile_DoesNotStopTheList()
+    {
+        var alice = NewUser("alice");
+        var raced = await service.AddRecordAsync(alice);
+        var next = await service.AddRecordAsync(alice);
+        var kept = await service.AddRecordAsync(alice);
+        var meanwhile = new BeforeFirstMarker(() => SaveAsync(db => db.DeletedTopics.AddRange(
+            DeletedTopic.Of(alice, raced.TopicId, Seed.Now), DeletedTopic.Of(alice, next.TopicId, Seed.Now))));
+        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.ConfigureDbContext<LearningEngineDbContext>(options => options.AddInterceptors(meanwhile))));
+        var list = DeletionLists.Of(
+            ("topic", $"{raced.TopicId}", DeletedAt, false),
+            ("topic", $"{next.TopicId}", DeletedAt, false));
+
+        Assert.Contains("topic: 2 listed, 2 to delete, 0 without a choice", await DeletionLists.RepeatAsync(host.Services, list, dryRun: true));
+        Assert.False(meanwhile.Done);
+        Assert.Contains("topic: 2 listed, 2 deleted, 0 without a choice", await DeletionLists.RepeatAsync(host.Services, list));
+
+        Assert.True(meanwhile.Done);
+        Assert.Equal(kept.AnswerId, Query(db => db.LearningRecords.IgnoreQueryFilters().Single(record => record.OwnerId == alice).AnswerId));
+        Assert.Equal(
+            new[] { raced.TopicId, next.TopicId }.Order(),
+            Query(db => db.DeletedTopics.IgnoreQueryFilters().Where(topic => topic.OwnerId == alice).Select(topic => topic.TopicId).ToList()).Order());
+    }
+
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";
 
     private async Task SaveAsync(Action<LearningEngineDbContext> change)
@@ -79,5 +108,22 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
     {
         using var scope = service.Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>());
+    }
+
+    private sealed class BeforeFirstMarker(Func<Task> other) : SaveChangesInterceptor
+    {
+        public bool Done { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!Done && eventData.Context!.ChangeTracker.Entries<DeletedTopic>().Any())
+            {
+                Done = true;
+                await other();
+            }
+
+            return result;
+        }
     }
 }
