@@ -250,7 +250,10 @@ internal sealed record SessionResultResponse(
     string DailyGoal,
     NextStepResponse NextStep,
     bool TopicRemoved,
-    bool Bonus)
+    bool Bonus,
+
+    // Never part of Answered, null when Flashcards couldn't be asked
+    int? Cards)
 {
     public static SessionResultResponse From(SessionResultLookup lookup)
     {
@@ -275,7 +278,8 @@ internal sealed record SessionResultResponse(
                 ? new NextStepResponse("block", next.Id, next.Block.TopicId, next.Block.Kind == BlockKind.Review ? "review" : "learn", next.Block.Minutes)
                 : new NextStepResponse("bonusReview", null, null, null, null),
             lookup.TopicRemoved,
-            session.IsBonus);
+            session.IsBonus,
+            lookup.Cards);
     }
 }
 

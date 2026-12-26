@@ -75,6 +75,20 @@ public sealed class SimulatedAiTests
     }
 
     [Fact]
+    public async Task Topics_TakeTheirTermsFromDefinitions()
+    {
+        using var host = Build();
+
+        var answer = await AskAsync(host, ContentAi.TopicsTask, TopicAnalysis.User(
+            ["# Osmose\nOsmose ist der Weg des Wassers durch eine Membran. Das Wasser fliesst von selbst. Grüne Pflanzen sind Lebewesen mit Chlorophyll."]));
+
+        var terms = JsonDocument.Parse(answer).RootElement.GetProperty("topics")[0].GetProperty("terms").EnumerateArray();
+        Assert.Equal(
+            [("Osmose", "Osmose ist der Weg des Wassers durch eine Membran."), ("Grüne Pflanzen", "Grüne Pflanzen sind Lebewesen mit Chlorophyll.")],
+            terms.Select(term => (term.GetProperty("term").GetString(), term.GetProperty("definition").GetString())));
+    }
+
+    [Fact]
     public async Task Questions_AreFifteenToTwenty_AndTheSameForTheSameMaterial()
     {
         using var host = Build();

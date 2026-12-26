@@ -43,6 +43,33 @@ public sealed partial class SmtpMailTests(IdentityDatabase database) : IClassFix
         Assert.NotNull((await MailAsync(identity, account)).SentAt);
     }
 
+    // #1280: only the refusal of the address counts against an unused account
+    [Fact]
+    public async Task RefusedAddress_IsNotedForADeletionNotice()
+    {
+        await using var server = new FakeSmtpServer { RefuseRecipient = true };
+        await using var identity = Identity(server);
+        var other = await QueueAsync(identity);
+        var now = DateTime.UtcNow;
+        var unused = Account.CreateUser($"user-{Guid.NewGuid():N}@example.org", "Lernfuchs", 1990, "hash", now.AddYears(-1));
+        unused.Confirm(now.AddYears(-1));
+        using (var scope = identity.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            (await db.OutgoingMails.SingleAsync(mail => mail.AccountId == other.Id, Cancel)).Sent(now);
+            db.Accounts.Add(unused);
+            db.OutgoingMails.Add(OutgoingMail.For(unused, MailKind.DeletionNotice, now));
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        await SendAsync(identity);
+
+        await AssertWaitsAsync(identity, unused, "SmtpException MailboxUnavailable");
+        using var after = identity.Services.CreateScope();
+        var noted = await after.ServiceProvider.GetRequiredService<IdentityDbContext>().Accounts.AsNoTracking().SingleAsync(item => item.Id == unused.Id, Cancel);
+        Assert.Equal((1, (DateTime?)null), (noted.NoticeRefusals, noted.DeletionNoticeAt));
+    }
+
     // The password must never cross an open line
     [Fact]
     public async Task ServerWithoutTls_GetsNoPassword_AndTheMailWaits()

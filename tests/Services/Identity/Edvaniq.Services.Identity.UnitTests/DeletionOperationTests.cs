@@ -6,7 +6,7 @@ public sealed class DeletionOperationTests
 {
     private static readonly DateTime Start = new(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
 
-    private readonly DeletionOperation operation = DeletionOperation.Start("user", "hash", Start, ["planning", "content"]);
+    private readonly DeletionOperation operation = DeletionOperation.Start("user", "hash", Start, DeletionTrigger.User, ["planning", "content"]);
 
     [Fact]
     public void LastConfirmation_CompletesIt_AndDropsTheUser()

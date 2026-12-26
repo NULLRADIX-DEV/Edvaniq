@@ -98,6 +98,26 @@ public sealed partial class SystemMailsTests
         Assert.Null(SystemMails.TokenOf(MailKind.EmailChangeNotice));
     }
 
+    [Fact]
+    public void DeletionNotice_NamesTheDay_AndLinksToTheLogin()
+    {
+        var mail = SystemMails.Write(MailKind.DeletionNotice, Links, null, new DateOnly(2027, 3, 2));
+
+        Assert.Equal([Base + "login"], LinksIn(mail.Body));
+        Assert.Contains("frühestens am 02.03.2027", mail.Body, StringComparison.Ordinal);
+        Assert.Null(SystemMails.TokenOf(MailKind.DeletionNotice));
+    }
+
+    [Fact]
+    public void ApprovalRevoked_NamesTheDay_WithoutALink()
+    {
+        var mail = SystemMails.Write(MailKind.ApprovalRevoked, Links, null, new DateOnly(2027, 3, 2));
+
+        Assert.Empty(LinksIn(mail.Body));
+        Assert.Contains("fehlt die Erlaubnis deiner Eltern. Du kannst dich deshalb nicht mehr anmelden.", mail.Body, StringComparison.Ordinal);
+        Assert.Contains("Am 02.03.2027 löschen wir das Konto", mail.Body, StringComparison.Ordinal);
+    }
+
     // No HTML, no images, no tracking parameters, no pseudonym, a few sentences.
     [Theory]
     [InlineData(MailKind.Confirmation)]
@@ -105,9 +125,11 @@ public sealed partial class SystemMailsTests
     [InlineData(MailKind.PasswordReset)]
     [InlineData(MailKind.EmailChange)]
     [InlineData(MailKind.EmailChangeNotice)]
+    [InlineData(MailKind.DeletionNotice)]
+    [InlineData(MailKind.ApprovalRevoked)]
     public void EveryMail_IsShortPlainTextWithoutTracking(MailKind kind)
     {
-        var mail = SystemMails.Write(kind, Links, "t1");
+        var mail = SystemMails.Write(kind, Links, "t1", new DateOnly(2027, 3, 12));
 
         Assert.StartsWith("Hallo,\n", mail.Body, StringComparison.Ordinal);
         Assert.EndsWith("\n\nDein Edvaniq-Team", mail.Body, StringComparison.Ordinal);

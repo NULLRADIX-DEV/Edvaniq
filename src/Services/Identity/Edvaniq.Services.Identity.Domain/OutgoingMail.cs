@@ -51,6 +51,13 @@ public sealed class OutgoingMail
         Attempts++;
     }
 
+    // No further attempt, the mail expires and tomorrow a new one tries again
+    public void Refuse()
+    {
+        DueAt = ExpiresAt;
+        Attempts++;
+    }
+
     // After a failed attempt: the next one after the next wait.
     public void Postpone(DateTime now)
     {
@@ -75,4 +82,10 @@ public enum MailKind
 
     // Warns the old address about the change.
     EmailChangeNotice,
+
+    // An unused account is about to be deleted (#1280).
+    DeletionNotice,
+
+    // An active account lacks the approval now, it is deleted soon (#1280).
+    ApprovalRevoked,
 }

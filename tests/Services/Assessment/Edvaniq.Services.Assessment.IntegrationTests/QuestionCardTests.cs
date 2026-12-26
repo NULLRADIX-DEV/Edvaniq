@@ -33,6 +33,7 @@ public sealed class QuestionCardTests(ServiceFactory service) : IClassFixture<Se
                 answers = new[] { "4" },
                 explanation = question.Explanation,
                 source = new { documentId = question.DocumentId, sectionId = question.SectionId, model = "simulated", promptVersion = "questions-1" },
+                aiGenerated = true,
             }),
             JsonSerializer.Serialize(body));
         Assert.NotNull(SavedAt(question));

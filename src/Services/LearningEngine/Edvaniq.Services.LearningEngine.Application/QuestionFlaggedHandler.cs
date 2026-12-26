@@ -14,5 +14,6 @@ public sealed class QuestionFlaggedHandler(IFlaggedItems items, IDeletedTopics d
             integrationEvent.TopicId,
             integrationEvent.FlaggedAt,
             integrationEvent.ReleasedAt,
+            resetAt: null,
             cancellationToken);
 }

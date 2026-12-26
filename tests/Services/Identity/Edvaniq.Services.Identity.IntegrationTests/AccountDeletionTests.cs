@@ -37,6 +37,7 @@ public sealed class AccountDeletionTests(IdentityDatabase database) : IClassFixt
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.False(await ExistsAsync(identity, user.Id));
         Assert.Equal(1, await EventsAsync(identity, user.Id));
+        Assert.Equal(DeletionTrigger.User, await TriggerAsync(identity, user.Id));
         using var login = await identity.LoginAsync(user.Email!, Password);
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         using var client = PasswordChangeTests.ClientWith(identity, token);
@@ -220,6 +221,13 @@ public sealed class AccountDeletionTests(IdentityDatabase database) : IClassFixt
     {
         using var client = PasswordChangeTests.ClientWith(identity, token);
         return await client.PostAsJsonAsync(Path, new { currentPassword = password }, Cancel);
+    }
+
+    private static async Task<DeletionTrigger?> TriggerAsync(IdentityFactory identity, Guid accountId)
+    {
+        using var scope = identity.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().DeletionOperations
+            .SingleAsync(operation => operation.UserId == accountId.ToString("D"), Cancel)).Trigger;
     }
 
     private static async Task<Account> AddUserAsync(IdentityFactory identity)

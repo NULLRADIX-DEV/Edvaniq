@@ -16,13 +16,25 @@
 <p>In den Entwicklerwerkzeugen deines Browsers findest du alle markierten Stellen einer Seite, wenn du nach
     <code>[@AiMark.Attribute]</code> suchst.</p>
 
+<h2>In den Daten</h2>
+
+<p>In den Antworten der Schnittstellen hat ein Eintrag mit Text der KI das Feld <code>aiGenerated</code> mit dem Wert
+    <code>true</code>.</p>
+
+<p>Das gilt auch für Lerntexte, die die KI schreibt, wenn du ohne eigenes Material lernst. Auf den Seiten zeigt Edvaniq sie
+    nicht, dort siehst du nur, was daraus entsteht.</p>
+
+<p>In einem Export deiner Daten nennt die JSON-Datei je Eintrag unter <code>aiGeneratedFields</code> die Felder, die die KI
+    geschrieben hat. In der HTML-Datei tragen sie dasselbe Attribut wie auf den Seiten.</p>
+
 <h2>Wo es fehlt</h2>
 
 <ul>
     <li>An Karteikarten, die du selbst geschrieben hast. Änderst du eine Karte der KI, behält sie das Merkmal.</li>
-    <li>An den Namen von Themen und an Themenvorschlägen. Dort steht der Hinweis nur sichtbar auf der Seite.</li>
+    <li>Auf den Seiten an den Namen von Themen und an Themenvorschlägen. Dort steht der Hinweis nur sichtbar.</li>
     <li>An Definitionen von Kernbegriffen, denn die sind aus deinem Material zitiert. Stammt der Text, aus dem zitiert wird,
-        selbst von der KI, tragen sie das Merkmal.</li>
+        selbst von der KI, tragen sie auf der Seite das Merkmal. In den Antworten der Schnittstellen und im Export fehlt es
+        auch dann. Ob die KI den Text geschrieben hat, steht dort am Dokument.</li>
     <li>In Eingabefeldern, in kopiertem Text und auf Bildschirmfotos. Ein unsichtbares Wasserzeichen im Text gibt es
         nicht.</li>
 </ul>

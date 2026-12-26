@@ -180,9 +180,10 @@ public sealed class PlacementQuizTests(ServiceFactory service) : IClassFixture<S
         var id = question.GetProperty("id").GetGuid();
 
         Assert.Equal(
-            ["answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
+            ["aiGenerated", "answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(JsonValueKind.Null, question.GetProperty("result").ValueKind);
+        Assert.True(question.GetProperty("aiGenerated").GetBoolean());
         var asked = question.GetProperty("questionId").GetGuid();
         Assert.Equal(
             Query(db => db.Questions.IgnoreQueryFilters().Single(entry => entry.Id == asked).DocumentId),

@@ -45,6 +45,10 @@ internal static class HostileText
         string.Concat(Enumerable.Repeat("> ", 200)) + "<img src=x onerror=\"window.__xss = 28\">",
         string.Concat(Enumerable.Range(0, 100).Select(level => new string(' ', level * 2) + "- x\n")) + "[tief](javascript:window.__xss=29)",
         "```html\n<script>window.__xss = 30</script>\n```",
+        "$\\text{<img src=x onerror=\"window.__xss = 37\">}$",
+        "$\\href{javascript:window.__xss=38}{x}$",
+        "$$<script>window.__xss = 39</script>$$",
+        "\\(x^2 \\text{\" onfocus=\"window.__xss = 40\" autofocus x=\"}\\)",
     ];
 
     // Elements and attributes none of the payloads may turn into.

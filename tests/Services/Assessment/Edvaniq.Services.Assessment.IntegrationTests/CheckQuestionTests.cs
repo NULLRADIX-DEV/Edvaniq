@@ -33,7 +33,7 @@ public sealed class CheckQuestionTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal([1, 1, 2], questions.Select(question => question.GetProperty("difficulty").GetInt32()));
         Assert.Equal(3, questions.Select(question => question.GetProperty("questionId").GetGuid()).Distinct().Count());
         Assert.All(questions, question => Assert.Equal(
-            ["answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
+            ["aiGenerated", "answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order()));
         Assert.All(questions, question => Assert.False(Stored(question.GetProperty("id").GetGuid()).Answered));
         Assert.All(questions, question => Assert.Equal(

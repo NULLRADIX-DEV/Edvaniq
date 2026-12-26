@@ -70,6 +70,22 @@ public sealed class Account
     // An unconfirmed account doesn't hold its address, unless it is suspended.
     public bool HoldsEmail => Status != AccountStatus.Unconfirmed || SuspendedAt is not null;
 
+    // Day of the last login or change of status (#1280). Null for a team account
+    public DateOnly? UnusedSince { get; private set; }
+
+    // UTC, when the mail about the coming deletion went out
+    public DateTime? DeletionNoticeAt { get; private set; }
+
+    // UTC, since when an account that was active lacks the approval, null once it is let in
+    public DateTime? ApprovalRevokedAt { get; private set; }
+
+    // First and last day the address refused that mail, and on how many days
+    public DateOnly? NoticeRefusedSince { get; private set; }
+
+    public DateOnly? NoticeRefusedOn { get; private set; }
+
+    public int NoticeRefusals { get; private set; }
+
     // An account for automated tests: its tokens carry test_double, and Content analyses its material with the
     // simulated AI. Only the operator's account command sets it.
     public bool UsesTestDouble { get; private set; }
@@ -107,6 +123,7 @@ public sealed class Account
         }
 
         ConfirmedAt = now;
+        UnusedSince = AccountRetention.DayOf(now);
         Status = BirthYear is { } year && !AccountProfile.IsMinor(year, now.Year) ? AccountStatus.Active : AccountStatus.AwaitingApproval;
         return true;
     }
@@ -121,12 +138,12 @@ public sealed class Account
         }
 
         ApprovedAt = now;
-        Status = AccountStatus.Active;
+        LetIn(now);
         return true;
     }
 
     // The operator takes an approval back: the account waits again and can't log in. False if it wasn't approved.
-    public bool Revoke()
+    public bool Revoke(DateTime now)
     {
         if (Status != AccountStatus.Active || ApprovedAt is null)
         {
@@ -134,7 +151,7 @@ public sealed class Account
         }
 
         ApprovedAt = null;
-        Status = AccountStatus.AwaitingApproval;
+        LoseApproval(now);
         return true;
     }
 
@@ -146,22 +163,28 @@ public sealed class Account
     {
         Email = PendingEmail ?? throw new InvalidOperationException("No new address waits.");
         PendingEmail = null;
-        Confirm(now);
+        ForgetNotice();
+        if (!Confirm(now) && Status == AccountStatus.Active)
+        {
+            UnusedSince = AccountRetention.DayOf(now);
+        }
     }
 
     public void CorrectPseudonym(string pseudonym) => Pseudonym = pseudonym;
 
     // Same age rule as Confirm, an approval by the parents stays good.
-    public void CorrectBirthYear(int birthYear, int currentYear)
+    public void CorrectBirthYear(int birthYear, DateTime now)
     {
         BirthYear = birthYear;
-        var minor = AccountProfile.IsMinor(birthYear, currentYear);
-        Status = Status switch
+        var minor = AccountProfile.IsMinor(birthYear, now.Year);
+        if (Status == AccountStatus.Active && minor && ApprovedAt is null)
         {
-            AccountStatus.Active when minor && ApprovedAt is null => AccountStatus.AwaitingApproval,
-            AccountStatus.AwaitingApproval when !minor => AccountStatus.Active,
-            _ => Status,
-        };
+            LoseApproval(now);
+        }
+        else if (Status == AccountStatus.AwaitingApproval && !minor)
+        {
+            LetIn(now);
+        }
     }
 
     // False if it is suspended already, the first date stays.
@@ -176,7 +199,8 @@ public sealed class Account
         return true;
     }
 
-    public bool Unsuspend()
+    // The time for the deletion starts over, nobody could log in.
+    public bool Unsuspend(DateTime now)
     {
         if (SuspendedAt is null)
         {
@@ -184,10 +208,58 @@ public sealed class Account
         }
 
         SuspendedAt = null;
+        ForgetNotice();
+        if (UnusedSince is not null)
+        {
+            UnusedSince = AccountRetention.DayOf(now);
+        }
+
         return true;
     }
 
+    public void DeletionNoticeSent(DateTime now)
+    {
+        ForgetNotice();
+        DeletionNoticeAt = now;
+    }
+
+    public void DeletionNoticeRefused(DateTime now)
+    {
+        var today = AccountRetention.DayOf(now);
+        if (NoticeRefusedSince is not { } first || AccountRetention.NoticeFrom(this) is not { } from || first < AccountRetention.DayOf(from))
+        {
+            // Refusals from before the last login don't count
+            (NoticeRefusedSince, NoticeRefusals) = (today, 1);
+        }
+        else if (NoticeRefusedOn != today)
+        {
+            NoticeRefusals++;
+        }
+
+        NoticeRefusedOn = today;
+    }
+
     public void SetTestDouble(bool usesTestDouble) => UsesTestDouble = usesTestDouble;
+
+    private void LetIn(DateTime now)
+    {
+        ApprovalRevokedAt = null;
+        UnusedSince = AccountRetention.DayOf(now);
+        Status = AccountStatus.Active;
+    }
+
+    private void LoseApproval(DateTime now)
+    {
+        ApprovalRevokedAt = now;
+        UnusedSince = AccountRetention.DayOf(now);
+        Status = AccountStatus.AwaitingApproval;
+    }
+
+    private void ForgetNotice()
+    {
+        DeletionNoticeAt = null;
+        (NoticeRefusedSince, NoticeRefusedOn, NoticeRefusals) = (null, null, 0);
+    }
 }
 
 public enum AccountKind

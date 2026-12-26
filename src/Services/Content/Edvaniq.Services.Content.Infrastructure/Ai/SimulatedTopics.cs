@@ -95,10 +95,10 @@ internal sealed partial class SimulatedTopics : ISimulatedAnswer
         return terms;
     }
 
-    [GeneratedRegex(@"(?<=[.!?])s+")]
+    [GeneratedRegex(@"(?<=[.!?])\s+")]
     private static partial Regex SentenceEnd();
 
-    [GeneratedRegex(@"^(p{Lu}[p{L}p{N}-]*(?: [p{L}p{N}-]+){0,2}) (?:ist|sind) ")]
+    [GeneratedRegex(@"^(\p{Lu}[\p{L}\p{N}-]*(?: [\p{L}\p{N}-]+){0,2}) (?:ist|sind) ")]
     private static partial Regex Definition();
 
     [GeneratedRegex("<section id=\"(\\d+)\">\n(.*?)\n</section>", RegexOptions.Singleline)]

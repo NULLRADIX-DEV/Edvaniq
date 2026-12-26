@@ -50,6 +50,9 @@ public sealed class GoalOutlineTests : BunitContext
     private readonly Drafts drafts = new();
     private readonly SessionWatch watch = new();
 
+    // Only the tests that ask for it have one
+    private FakeTodayPlan? plan;
+
     public GoalOutlineTests()
     {
         goals.Loads.Enqueue(CallOutcome<LearningGoalInfo>.Ok(Bio));
@@ -57,6 +60,7 @@ public sealed class GoalOutlineTests : BunitContext
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicOutlines>(outlines);
         Services.AddSingleton<ILearningMaterial>(material);
+        Services.AddTransient<ITodayPlan>(_ => plan!);
         Services.AddSingleton<IReturnSignal>(comeback);
         Services.AddSingleton(drafts);
         Services.AddSingleton(watch);
@@ -614,6 +618,86 @@ public sealed class GoalOutlineTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Outline.AllLessonsDone, page.Find(".lessons-done").TextContent));
     }
 
+    // #564: the way into the first session, once the plan has something of this goal
+    [Fact]
+    public void LearnNow_ComesWithTheFirstBlockOfTheGoal()
+    {
+        var block = Guid.NewGuid();
+        plan = new FakeTodayPlan()
+            .Answer(PlanOf(new PlanBlock(Guid.NewGuid(), 20, BlockKind.Learn, Id: Guid.NewGuid(), LearningGoalId: Guid.NewGuid())))
+            .Answer(PlanOf(
+                new PlanBlock(Guid.NewGuid(), 20, BlockKind.Learn, Done: true, Id: Guid.NewGuid(), LearningGoalId: Bio.Id),
+                new PlanBlock(Guid.NewGuid(), 20, BlockKind.Learn, Id: block, LearningGoalId: Bio.Id)));
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Ready, LessonStatus.Failed)));
+
+        var page = Open();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ($"lernen/{block}", FeedbackTexts.Plan.LearnNow),
+            (page.Find(".learn-now-button").GetAttribute("href"), page.Find(".learn-now-button").TextContent)));
+        Assert.Equal((2, 1), (plan.Calls, outlines.Looks));
+    }
+
+    [Fact]
+    public void LearnNow_StaysWhileThePageLooksAgain_AndGoesWithTheBlock()
+    {
+        plan = new FakeTodayPlan().Answer(PlanOf(new PlanBlock(Guid.NewGuid(), 20, BlockKind.Learn, Id: Guid.NewGuid(), LearningGoalId: Bio.Id))).Answer(PlanOf());
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Ready, LessonStatus.Ready)));
+        var page = Open();
+        page.WaitForElement(".learn-now-button");
+
+        plan.Gate = new TaskCompletionSource();
+        comeback.Return();
+        page.WaitForAssertion(() => Assert.Equal(2, plan.Calls));
+        Assert.NotNull(page.Find(".learn-now-button"));
+
+        plan.Gate.SetResult();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll(".learn-now-button")));
+    }
+
+    [Fact]
+    public void LearnNow_StaysAway_WithoutABlockOfTheGoal()
+    {
+        plan = new FakeTodayPlan().Answer(PlanOf(new PlanBlock(Guid.NewGuid(), 20, BlockKind.Learn, Id: Guid.NewGuid(), LearningGoalId: Guid.NewGuid())));
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Ready, LessonStatus.Ready)));
+
+        var page = Open();
+
+        var renders = page.RenderCount;
+        Assert.True(SpinWait.SpinUntil(() => plan.Calls > 2, TimeSpan.FromSeconds(5)));
+        Thread.Sleep(300);
+        Assert.InRange(plan.Calls, 3, 10);
+        Assert.Equal(renders, page.RenderCount);
+        Assert.Empty(page.FindAll(".learn-now-button"));
+    }
+
+    [Fact]
+    public void CheckAgain_StaysWhileOnlyThePlanIsAsked()
+    {
+        plan = new FakeTodayPlan { Gate = new TaskCompletionSource() }.Answer(PlanOf());
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Ready, LessonStatus.WaitingForQuota)));
+
+        var page = Open();
+
+        Assert.Equal(1, plan.Calls);
+        Assert.Contains(FeedbackTexts.Outline.CheckAgain, page.Markup);
+        plan.Gate.SetResult();
+    }
+
+    [Fact]
+    public void ThePlan_IsNotAsked_BeforeATextIsReady()
+    {
+        plan = new FakeTodayPlan().Answer(PlanOf());
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.WaitingForQuota, LessonStatus.Failed)));
+
+        var page = Open();
+
+        Assert.NotNull(page.Find(".lessons-list"));
+        Assert.Equal(0, plan.Calls);
+        // the wait can go to the self-assessment
+        Assert.NotNull(page.Find(".assessment-link"));
+    }
+
     // Content names no lesson for a text the user deleted, nothing comes for it any more.
     [Fact]
     public void ADeletedLesson_IsNotWaitedFor()
@@ -761,6 +845,8 @@ public sealed class GoalOutlineTests : BunitContext
     private static OutlineLesson? Lesson(LessonStatus? status) => status is { } known
         ? new(known, Guid.NewGuid(), known == LessonStatus.Failed ? "Der Text passte nicht." : null)
         : null;
+
+    private static TodayPlan PlanOf(params PlanBlock[] blocks) => new(new DateOnly(2026, 12, 26), blocks, null, true, [], []);
 
     private IRenderedComponent<GoalOutline> OpenProposal(TopicOutline? outline = null)
     {

@@ -135,9 +135,15 @@ public sealed class PrivacyTests : BunitContext
     [InlineData("Wer es zu oft falsch versucht, muss bis zu 15 Minuten warten.")]
     [InlineData("Wer in kurzer Zeit zu viele Anfragen schickt, wird für eine Weile gesperrt, beim nächsten Mal länger. Die IP-Adresse steht dann in der Regel bis zu fünf Wochen im Protokoll der Sperren.")]
     [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan und speichert, welche Blöcke du erledigt hast.")]
-    [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast, löscht Edvaniq nach 30 Tagen.")]
+    [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast und wie lange du dafür gebraucht hast, löscht Edvaniq nach 30 Tagen.")]
     [InlineData("Schätzt du ein Thema selbst von 1 bis 5 ein, speichert Edvaniq auch das und berechnet daraus den Startwert deines Lernstands.")]
+    [InlineData("Änderst du den Text einer bewerteten Karte oder löschst du sie, speichert Edvaniq, wann das war. Deine Bewertungen von davor zählen dann nicht mehr für den Lernstand.")]
     [InlineData("Bestätigst du deine E-Mail-Adresse nicht, löscht Edvaniq das Konto nach etwa 7 Tagen.")]
+    [InlineData("Braucht dein Konto die Erlaubnis deiner Eltern und sie kommt nicht innerhalb von 30 Tagen, löscht Edvaniq das Konto.")]
+    [InlineData("Edvaniq speichert auch, an welchem Tag du dich zuletzt angemeldet hast, aber nicht die Uhrzeit. Meldest du dich 12 Monate lang nicht an, löscht Edvaniq dein Konto. Mindestens 30 Tage vorher bekommst du eine Mail. Meldest du dich danach an, bleibt es.")]
+    [InlineData("Fehlt die Erlaubnis später, speichert Edvaniq, seit wann, lässt dich nicht mehr hinein und schickt dir eine Mail. Frühestens 30 Tage danach löscht Edvaniq das Konto.")]
+    [InlineData("Nimmt deine E-Mail-Adresse über mindestens 30 Tage keine Mails mehr an, löscht Edvaniq das Konto auch ohne diese Ankündigung, ein ungenutztes frühestens nach 15 Monaten.")]
+    [InlineData("Sperrt der Betreiber dein Konto, beginnen diese Fristen neu, sobald er es wieder öffnet.")]
     [InlineData("Damit nichts davon versehentlich wieder entsteht, merkt sich Edvaniq noch etwa 30 Tage, dass es das Konto gab, aber ohne Namen, E-Mail-Adresse und Inhalte.")]
     [InlineData("Der KI-Dienst ist OpenRouter in den USA, das Modell führt DeepInfra aus, ebenfalls in den USA. Beide bekommen den Text, aber weder deinen Namen noch deine E-Mail-Adresse oder die Datei. Edvaniq verlangt bei jeder Anfrage, dass sie den Text danach nicht aufbewahren und nicht zum Training nutzen. Eine Ausnahme gibt es: Bei Verdacht auf Missbrauchsdarstellungen von Kindern kann OpenRouter eine Anfrage aufbewahren und melden. Über denselben Dienst prüft Edvaniq Material und Ergebnisse auch auf ungeeignete Inhalte.")]
     [InlineData("auch auf ungeeignete Inhalte. Lehnt ein Programm dabei dein Material ab, speichert Edvaniq den Grund am Dokument, bis du es löschst. Dort steht auch, wie du eine Prüfung durch einen Menschen bekommst. Bittest du um eine Prüfung, liest der Betreiber dafür dein Material in diesem Dokument.")]
@@ -157,7 +163,11 @@ public sealed class PrivacyTests : BunitContext
     {
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("Lern-Nachweise werden 12 Monate nach der Antwort gelöscht", text);
+        Assert.Contains(
+            "Lern-Nachweise werden 12 Monate nach der Antwort gelöscht. Danach bleibt je Thema nur der daraus berechnete Lernstand, "
+            + "wann du zuletzt geantwortet hast, ob deine letzten drei Antworten richtig waren und wie viele Fragen du im Kurztest richtig "
+            + "und wie viele du falsch beantwortet hast.",
+            text);
         Assert.Contains("Fällt ein Thema weg, weil du sein Material löschst, löscht Edvaniq auch seine Lern-Nachweise und seinen Lernstand.", text);
         Assert.Contains("Spätestens mit dem Konto wird alles davon gelöscht.", text);
     }

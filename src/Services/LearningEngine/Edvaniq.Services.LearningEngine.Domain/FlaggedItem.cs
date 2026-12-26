@@ -4,20 +4,23 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.LearningEngine.Domain;
 
-// A reported question or card, its answers stay stored but don't count until it's released
+// A reported item or a card that started over, its answers stay stored but don't all count
 public sealed class FlaggedItem : IOwnedByUser
 {
     // The one rule for flagged, the queries use it too
     public static readonly Expression<Func<FlaggedItem, bool>> IsFlagged =
         item => item.ReleasedAt == null || item.FlaggedAt > item.ReleasedAt;
 
-    private FlaggedItem(string ownerId, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt)
+    private static readonly Func<FlaggedItem, bool> Flagged = IsFlagged.Compile();
+
+    private FlaggedItem(string ownerId, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt, DateTime? resetAt)
     {
         OwnerId = ownerId;
         ItemId = itemId;
         TopicId = topicId;
         FlaggedAt = flaggedAt;
         ReleasedAt = releasedAt;
+        ResetAt = resetAt;
     }
 
     public string OwnerId { get; private set; }
@@ -32,11 +35,20 @@ public sealed class FlaggedItem : IOwnedByUser
     // Null until the team releases the item for the first time
     public DateTime? ReleasedAt { get; private set; }
 
-    public static FlaggedItem Create(string ownerId, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt = null) =>
-        new(ownerId, itemId, topicId, Stored(flaggedAt), releasedAt is { } released ? Stored(released) : null);
+    // When the card last got a new text or was deleted, says nothing about a report
+    public DateTime? ResetAt { get; private set; }
+
+    // Answers up to and including this time don't count
+    public DateTime? ExcludedUntil => Flagged(this) ? DateTime.MaxValue : ResetAt;
+
+    public static FlaggedItem Create(string ownerId, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt = null, DateTime? resetAt = null) =>
+        new(ownerId, itemId, topicId, Stored(flaggedAt), releasedAt is { } released ? Stored(released) : null, resetAt is { } reset ? Stored(reset) : null);
+
+    public static Dictionary<Guid, DateTime> Exclusions(IEnumerable<FlaggedItem> itemsOfOneUser) =>
+        itemsOfOneUser.Where(item => item.ExcludedUntil is not null).ToDictionary(item => item.ItemId, item => item.ExcludedUntil!.Value);
 
     // Only ever moves forward, the order of the events and repeats don't matter
-    public void Take(Guid topicId, DateTime flaggedAt, DateTime? releasedAt)
+    public void Take(Guid topicId, DateTime flaggedAt, DateTime? releasedAt, DateTime? resetAt = null)
     {
         var flagged = Stored(flaggedAt);
         if (flagged > FlaggedAt)
@@ -47,6 +59,11 @@ public sealed class FlaggedItem : IOwnedByUser
         if (releasedAt is { } released && (ReleasedAt is not { } last || Stored(released) > last))
         {
             ReleasedAt = Stored(released);
+        }
+
+        if (resetAt is { } reset && (ResetAt is not { } before || Stored(reset) > before))
+        {
+            ResetAt = Stored(reset);
         }
     }
 

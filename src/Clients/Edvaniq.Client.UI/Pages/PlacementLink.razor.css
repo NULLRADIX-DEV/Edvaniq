@@ -1,0 +1,10 @@
+.placement-link,
+.placement-room {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}
+
+.placement-room {
+    visibility: hidden;
+}

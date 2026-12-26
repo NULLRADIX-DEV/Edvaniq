@@ -182,6 +182,19 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     {
         using var scope = identity.Services.CreateScope();
         Assert.True(await scope.ServiceProvider.GetRequiredService<AccountDeletion>().DeleteAsync(name, cancellationToken));
+        await SendDeletionAsync(cancellationToken);
+    }
+
+    // The user's own way, over the web host.
+    public async Task DeleteOwnAccountAsync(HttpClient browser, CancellationToken cancellationToken)
+    {
+        using var deleted = await browser.PostAsJsonAsync("/api/identity/accounts/deletion", new { currentPassword = Password }, cancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        await SendDeletionAsync(cancellationToken);
+    }
+
+    private async Task SendDeletionAsync(CancellationToken cancellationToken)
+    {
         var waiting = Assert.Single(QueryIdentity(db => db.Set<OutboxMessage>().ToList()));
         await flow.Broker.EnsureStreamAsync(new StreamSpec(EventRoute.StreamOf("identity"), EventRoute.SubjectsOf("identity")), cancellationToken);
         await flow.Broker.PublishAsync(new OutgoingMessage(waiting.Subject, waiting.MessageId, waiting.Payload), cancellationToken);

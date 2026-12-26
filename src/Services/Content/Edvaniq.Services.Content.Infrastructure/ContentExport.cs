@@ -28,6 +28,14 @@ internal sealed class ContentExport : ExportPlan
         Table<DemoGoal>("Demo-Lernziel");
         Table<DeletedLearningGoal>("Gelöschte Lernziele");
 
+        AiTextWhere<Document>(document => document.Origin == DocumentOrigin.Synthetic, nameof(Document.Text));
+        AiText<TopicSummary>(nameof(TopicSummary.Text));
+        AiText<TopicOutline>(nameof(TopicOutline.TopicsJson), nameof(TopicOutline.AreasJson));
+        AiText<PoolQuestion>(nameof(PoolQuestion.Text));
+        AiText<AiAnswer>(nameof(AiAnswer.Answer));
+        NoAiText<Lesson>("the names the user confirmed, the text itself is in Document");
+        NoAiText<AiAttempt>("only model, time and cost of a call");
+
         LeaveOut<AiUsageDay>("AI cost as daily sums without the user");
         LeaveOut<AiSwitch>("the operator's stop and budget for the AI, one row without a user");
         LeaveOutColumn<Document>(nameof(Document.ContentHash), "computed from the text or file, which are in the export");

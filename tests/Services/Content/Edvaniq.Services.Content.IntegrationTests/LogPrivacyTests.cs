@@ -111,7 +111,7 @@ public sealed class LogPrivacyTests(ServiceFactory service) : IClassFixture<Serv
                 .ToList())
                 .Select(attempt => (attempt.Purpose, attempt.TopicId, attempt.SummaryId))
                 .Distinct());
-        Assert.Contains(service.Logs.Entries, entry => entry.EventName == "AiUsage"
+        Assert.Contains(service.Logs.Entries, entry => entry.EventName == "AiUsageSimulated"
             && entry.Message.Contains($"summary {summary.Id}", StringComparison.Ordinal)
             && entry.Message.Contains($"prompt {TopicSummaryGeneration.PromptVersion}", StringComparison.Ordinal));
     }

@@ -183,7 +183,7 @@ Alle Services kennen einen Nutzer nur unter der ID seines Kontos, dem `sub` sein
 dotnet Edvaniq.Services.Identity.Api.dll account delete <name oder email>
 ```
 
-Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. In der [Liste der Löschungen](#stand-der-löschungen) steht danach, dass der Betreiber gelöscht hat, ohne Namen und Adresse. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
 
 ### Stand der Löschungen
 
@@ -191,7 +191,7 @@ Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über 
 dotnet Edvaniq.Services.Identity.Api.dll deletions list
 ```
 
-Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen oder fertig ist, wann das Konto gelöscht wurde und wie oft Identity `UserDeleted` wiederholt hat. Darunter steht je Service `open` oder `confirmed` mit Zeitpunkt in UTC. Offene Löschungen kommen zuerst, fertige bleiben 30 Tage in der Liste. Wessen Konto es war, zeigt der Befehl nicht. Gibt es keine Löschung, schreibt er `no deletions`. Er ändert nichts und endet mit 0, bei einem Fehler mit 1.
+Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen oder fertig ist, wann das Konto gelöscht wurde und wie oft Identity `UserDeleted` wiederholt hat. Am Ende der Zeile steht, wer die Löschung ausgelöst hat: `by user` der Nutzer selbst, `by operator` der Betreiber, `by retention` eine abgelaufene Frist. Bei älteren Löschungen fehlt die Angabe. Darunter steht je Service `open` oder `confirmed` mit Zeitpunkt in UTC. Offene Löschungen kommen zuerst, fertige bleiben 30 Tage in der Liste. Wessen Konto es war, zeigt der Befehl nicht. Gibt es keine Löschung, schreibt er `no deletions`. Er ändert nichts und endet mit 0, bei einem Fehler mit 1.
 
 Bleibt ein Service länger als einen Tag offen, liegt es meist an seinem Consumer ([Wenn ein Ereignis dauerhaft scheitert](service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)). Läuft er wieder, bestätigt er von selbst, eine neue Löschung ist nicht nötig. Konten, die vor dieser Funktion gelöscht wurden, stehen nicht in der Liste.
 
@@ -277,7 +277,7 @@ Der Befehl liest zwei Zeilen von der Standardeingabe: die jetzige Adresse des Ko
 
 Eine neue Adresse gilt erst, wenn jemand den Link öffnet, den Identity an sie schickt. Er führt auf dieselbe Seite wie der bei der [Bestätigung der Adresse](#bestätigung-der-adresse), gilt ebenfalls 24 Stunden und nur einmal. Die alte Adresse bekommt vorher einen Hinweis, dass sich etwas ändern soll, ohne die neue zu nennen. Erst wenn er verschickt ist, geht der Link hinaus. Lehnt der Mail-Dienst die alte Adresse endgültig ab, geht er ohne Hinweis hinaus. Mit dem Klick werden Links ungültig, die noch an die alte Adresse gingen. Hat bis dahin ein anderes bestätigtes Konto die neue Adresse, ergibt der Link `token_invalid`, und alles bleibt, wie es war. Ein weiterer Befehl ersetzt den vorigen samt seinem Link. Klickt niemand, löscht Identity die neue Adresse nach Ablauf des Links, bei einem [gesperrten](#konto-sperren) Konto erst nach dem Öffnen. Ein noch unbestätigtes Konto bestätigt der Klick gleich mit.
 
-Beim Geburtsjahr gilt dieselbe Altersregel wie bei der Bestätigung: Macht das neue Jahr ein aktives Konto minderjährig, wartet es auf die Freigabe, es sei denn, sie liegt schon vor. Ein wartendes Konto, das nach dem neuen Jahr volljährig ist, wird aktiv. Ein Token, das vorher ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.
+Beim Geburtsjahr gilt dieselbe Altersregel wie bei der Bestätigung: Macht das neue Jahr ein aktives Konto minderjährig, wartet es auf die Freigabe, es sei denn, sie liegt schon vor. Der Nutzer bekommt darüber eine Mail ([Ungenutzte Konten](#ungenutzte-konten)). Ein wartendes Konto, das nach dem neuen Jahr volljährig ist, wird aktiv. Ein Token, das vorher ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.
 
 ## Konto sperren
 
@@ -298,7 +298,7 @@ Solange ein Konto gesperrt ist:
 - Ein Token, das vorher ausgestellt wurde, gilt bei den anderen Services bis zu seinem Ablauf weiter, höchstens eine Stunde. Identity selbst lehnt es sofort mit 401 ab. Passwort ändern und Konto löschen gehen damit nicht mehr.
 - Alle Daten bleiben liegen. Löschen kann das Konto nur noch der Betreiber.
 
-Die Sperre steht neben dem Zustand des Kontos und ändert ihn nicht. Nach dem Öffnen ist alles wie vorher, bis auf eine zurückgenommene neue Adresse: Ein Konto, das auf seine Bestätigung oder die [Freigabe](#freigabe-minderjähriger) wartete, wartet wieder. Ein unbestätigtes Konto behält während der Sperre seine Adresse und wird nicht aufgeräumt, danach gilt die Frist wieder ab der Registrierung.
+Die Sperre steht neben dem Zustand des Kontos und ändert ihn nicht. Nach dem Öffnen ist alles wie vorher, bis auf zwei Dinge: Eine zurückgenommene neue Adresse bleibt weg, und die Frist für [ungenutzte Konten](#ungenutzte-konten) beginnt neu. Ein Konto, das auf seine Bestätigung oder die [Freigabe](#freigabe-minderjähriger) wartete, wartet wieder. Ein unbestätigtes Konto behält während der Sperre seine Adresse und wird nicht aufgeräumt, danach gilt die Frist wieder ab der Registrierung.
 
 Hat jemand das Konto übernommen, kennt er das alte Passwort. Mit `--new-password` gilt es nach dem Öffnen nicht mehr, ebenso wenig wie offene Links zum Zurücksetzen. Hinein führt dann nur „Passwort vergessen“ über die Adresse des Kontos. Solange eine neue Adresse auf ihre Bestätigung wartet, bleibt das Konto mit dieser Option gesperrt, weil der Link sonst noch an die alte ginge: `still suspended, a new address waits`, Exit-Code 3. Für ein Teamkonto setzt der Betreiber stattdessen mit `account set` ein neues Passwort, auch während der Sperre.
 
@@ -317,3 +317,17 @@ dotnet Edvaniq.Services.Identity.Api.dll account revoke <email>
 ```
 
 `account pending` listet die wartenden Konten mit Adresse, Geburtsjahr und Datum der Bestätigung, die Adresse nur auf der Konsole, nie im Log. `account approve` gibt ein wartendes Konto frei und schreibt `approved`. `account revoke` nimmt eine Freigabe zurück, das Konto wartet dann wieder, und schreibt `revoked`. Gibt es kein passendes Konto, schreiben beide `no account`. Ein Token, das vor dem Widerruf ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.
+
+## Ungenutzte Konten
+
+Identity löscht Konten, die niemand mehr braucht, auf demselben Weg wie bei der [Löschung durch den Nutzer](#eigenes-konto-löschen): mit `UserDeleted` an alle Services und einem Eintrag im [Stand der Löschungen](#stand-der-löschungen). Teamkonten sind ausgenommen.
+
+- **Warten auf die Freigabe:** Fehlt sie 30 Tage lang, geht das Konto ohne weitere Mail.
+- **Freigabe fehlt nachträglich:** Das gilt nach `account revoke` und wenn ein [berichtigtes Geburtsjahr](#kontodaten-berichtigen) ein aktives Konto minderjährig macht. Der Nutzer bekommt eine Mail mit dem Tag, an dem sein Konto gelöscht wird, frühestens 30 Tage danach und 30 Tage nach dem Versand. Gibt der Betreiber das Konto vorher wieder frei, bleibt es, und eine noch wartende Mail fällt weg.
+- **Keine Anmeldung:** Nach 11 Monaten bekommt der Nutzer eine Mail mit dem Tag, ab dem sein Konto gelöscht wird. Gelöscht wird nach 12 Monaten, aber frühestens 30 Tage nach dem Versand dieser Mail. Eine Anmeldung bis dahin behält das Konto, und die Frist beginnt neu.
+
+Ein [gesperrtes Konto](#konto-sperren) löscht Identity nicht von selbst und kündigt auch nichts an. Öffnet der Betreiber es wieder, beginnt die Frist neu. Nach einem Wechsel der Adresse zählt eine Ankündigung an die alte nicht mehr.
+
+Geht die Mail nicht hinaus, bleibt das Konto. Identity versucht es weiter und schreibt eine Warnung ins Log, wenn eine Ankündigung einen Tag lang nicht zustellbar war. Eine Ausnahme sind Adressen, die der Mail-Dienst selbst ablehnt ([warum](decisions/deletion.md#konten-ohne-erreichbare-adresse)).
+
+Von der letzten Anmeldung speichert Identity nur den Tag. Für Konten, die es schon vor dieser Regel gab, ist er nicht bekannt, ihre Frist beginnt mit dem ersten Lauf danach. Ein Lauf löscht höchstens 50 Konten, eine falsch gestellte Uhr richtet so nur begrenzten Schaden an.

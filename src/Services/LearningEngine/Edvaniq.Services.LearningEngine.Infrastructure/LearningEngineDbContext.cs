@@ -63,6 +63,7 @@ public sealed class LearningEngineDbContext(DbContextOptions<LearningEngineDbCon
         flagged.HasKey(item => new { item.OwnerId, item.ItemId });
         flagged.Property(item => item.FlaggedAt).IsConcurrencyToken();
         flagged.Property(item => item.ReleasedAt).IsConcurrencyToken();
+        flagged.Property(item => item.ResetAt).IsConcurrencyToken();
 
         modelBuilder.Entity<DeletedTopic>().HasKey(item => new { item.OwnerId, item.TopicId });
     }

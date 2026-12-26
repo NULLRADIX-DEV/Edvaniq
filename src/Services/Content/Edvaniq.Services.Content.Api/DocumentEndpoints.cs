@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
@@ -100,16 +102,16 @@ internal static class DocumentEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: FileUploadEndpoint.GoalNotFound);
             }
 
-            return Results.Created($"/documents/{document.Id}", DocumentResponse.From(document));
+            return Results.Created($"/documents/{document.Id}", DocumentResponse.From(document, time.GetUtcNow().UtcDateTime));
         });
 
-        documents.MapGet("/", async (IDocuments documents, CancellationToken cancellationToken) =>
-            (await documents.ListAsync(cancellationToken)).Select(DocumentResponse.From));
+        documents.MapGet("/", async (IDocuments documents, TimeProvider time, CancellationToken cancellationToken) =>
+            (await documents.ListAsync(cancellationToken)).Select(document => DocumentResponse.From(document, time.GetUtcNow().UtcDateTime)));
 
         // Someone else's document and one that does not exist look the same: 404.
-        documents.MapGet("/{id:guid}", async (Guid id, IDocuments documents, CancellationToken cancellationToken) =>
+        documents.MapGet("/{id:guid}", async (Guid id, IDocuments documents, TimeProvider time, CancellationToken cancellationToken) =>
             await documents.FindAsync(id, cancellationToken) is { } document
-                ? Results.Ok(DocumentResponse.From(document))
+                ? Results.Ok(DocumentResponse.From(document, time.GetUtcNow().UtcDateTime))
                 : Results.NotFound());
 
         // Where each section stands (#294): its position in the text and, for a file, its first and last page.
@@ -134,7 +136,7 @@ internal static class DocumentEndpoints
             ?? await QuotaEndpoints.RefusalAsync(pages, generations, user, null, time, cancellationToken, askPages: false)
             ?? await documents.RetryAsync(id, cancellationToken) switch
             {
-                (RetryResult.Started, { } document) => Results.Accepted($"/documents/{document.Id}", DocumentResponse.From(document)),
+                (RetryResult.Started, { } document) => Results.Accepted($"/documents/{document.Id}", DocumentResponse.From(document, time.GetUtcNow().UtcDateTime)),
                 (RetryResult.NotFound, _) => Results.NotFound(),
                 _ => Results.Problem(
                     statusCode: StatusCodes.Status409Conflict,
@@ -177,15 +179,21 @@ internal sealed record SectionResponse(Guid SectionId, int Position, int? PageFr
 // #285: Format is the kind of an uploaded file, Pdf, Docx, Text or Markdown, null for pasted text
 internal sealed record DocumentResponse(
     Guid Id, string Title, string Status, string? FailureReason, DateTime CreatedAt, string Source, string? FailureCode, string Origin, string? Format,
-    Guid? LearningGoalId, bool OffersHelp)
+    Guid? LearningGoalId, bool OffersHelp, [property: JsonIgnore] DocumentProgress Progress)
 {
-    public static DocumentResponse From(Document document) =>
-        new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin), document.FileFormat?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason));
+    public string? Step => Progress.Step;
 
-    public static DocumentResponse From(DocumentSummary document) =>
+    public bool WaitsForAi => Progress.WaitsForAi;
+
+    public static DocumentResponse From(Document document, DateTime now) =>
         new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin), document.Format?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason));
+            Origins.Name(document.Origin), document.FileFormat?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason),
+            DocumentProgress.Of(document.Status, document.AnalyzedAt, document.AiOutages, document.NextAttemptAt, now));
+
+    public static DocumentResponse From(DocumentSummary document, DateTime now) =>
+        new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
+            Origins.Name(document.Origin), document.Format?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason),
+            DocumentProgress.Of(document.Status, document.AnalyzedAt, document.AiOutages, document.NextAttemptAt, now));
 
     private static string SourceOf(bool isFromFile) => isFromFile ? "File" : "Text";
 }

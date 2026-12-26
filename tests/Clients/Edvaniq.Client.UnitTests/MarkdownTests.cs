@@ -232,6 +232,7 @@ public sealed class MarkdownTests
     private static IRenderedComponent<SafeMarkdown> Render(string text, bool inline = false, int headingOffset = 0)
     {
         var context = new BunitContext();
+        context.JSInterop.SetupModule(FormulaView.Module);
         return context.Render<SafeMarkdown>(parameters => parameters
             .Add(p => p.Text, (MarkdownText)text)
             .Add(p => p.Inline, inline)
