@@ -1,10 +1,13 @@
-/* Heading, count and link in one line, they wrap where it gets narrow. */
+/* Heading with the count below it, the way in stands beside both. */
 .due-cards {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0 var(--space-4);
-    min-height: 3.5rem;
+    align-content: center;
+    column-gap: var(--space-4);
+    /* the same in every state, nothing below moves once the answer is there */
+    min-height: 4.125rem;
+    padding: var(--space-2) 0;
     border-bottom: 1px solid var(--color-line);
 }
 
@@ -13,34 +16,78 @@
     font-size: 1.1875rem;
 }
 
+/* Its lines take part in the grid of the section. */
 .due-cards-body {
-    display: flex;
-    flex: 1 1 14rem;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 var(--space-4);
-    min-width: 0;
-    overflow-wrap: anywhere;
+    display: contents;
+}
+
+.due-cards-body > * {
+    grid-column: 1;
 }
 
 .due-cards-body p {
     margin: 0;
     color: var(--color-ink-muted);
     font-size: 0.9375rem;
+    overflow-wrap: anywhere;
 }
 
-/* The count says enough on a phone. */
-.due-cards-hint {
-    flex-basis: 100%;
-    order: 1;
-}
-
-.due-cards-link {
+.due-cards .due-cards-link {
     display: inline-flex;
+    grid-row: 1 / span 3;
+    grid-column: 2;
     align-items: center;
     min-width: 2.75rem;
-    max-width: 100%;
+    max-width: 45vw;
     min-height: 2.75rem;
 }
 
+.due-cards ::deep .loading {
+    margin: 0;
+}
+
+.due-cards-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+}
+
+.due-cards-status:empty {
+    display: none;
+}
+
+/* A line of text to look at, 44 px to hit. */
+.due-cards-status summary {
+    margin: -0.625rem 0;
+    padding: 0.625rem 0;
+    min-width: 2.75rem;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+}
+
+.due-cards-status summary::-webkit-details-marker {
+    display: none;
+}
+
+.due-cards ::deep .state-actions {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    max-width: 45vw;
+    margin: 0;
+}
+
+.due-cards ::deep .state-actions .button {
+    min-height: 2.75rem;
+    padding: var(--space-1) var(--space-4);
+    font-size: 0.9375rem;
+}
+
+@media (max-width: 22rem) {
+    .due-cards {
+        min-height: 7rem;
+    }
+}

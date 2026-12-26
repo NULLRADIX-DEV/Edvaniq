@@ -1258,11 +1258,12 @@ public static class FeedbackTexts
     {
         public const string Heading = "Fällige Karten";
 
-        public const string One = "Heute kannst du 1 Karte lernen.";
+        public const string One = "1 Karte für heute";
 
-        public const string Several = "Heute kannst du {0} Karten lernen.";
+        public const string Several = "{0} Karten für heute";
 
-        public const string MoreDue = "Insgesamt sind {0} fällig, der Rest bleibt für später.";
+        // {0} is today's round, {1} everything that is due.
+        public const string SomeOfThem = "{0} von {1} für heute";
 
         public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder.";
 
@@ -1272,7 +1273,10 @@ public static class FeedbackTexts
 
         public const string ToCards = "Karten ansehen";
 
-        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+        // Below the heading, there is one line for it.
+        public const string LoadFailed = "Nicht geladen.";
+
+        public const string Details = "Details";
     }
 
     // The weaknesses on Home (#454).
@@ -1282,7 +1286,7 @@ public static class FeedbackTexts
 
         public const string Intro = "Bei diesen Themen bringt dir Üben gerade am meisten.";
 
-        public const string NotYet = "Hier siehst du später, welche Themen noch Übung brauchen. Beantworte dafür ein paar Fragen.";
+        public const string NotYet = "Nach ein paar Fragen siehst du hier, was noch Übung braucht.";
 
         public const string None = "Gerade hast du keine Schwächen. Gut gemacht!";
 

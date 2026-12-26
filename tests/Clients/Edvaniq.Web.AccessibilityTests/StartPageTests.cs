@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Edvaniq.Testing;
 
 using Microsoft.Playwright;
@@ -55,6 +57,36 @@ public sealed class StartPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"the start page at {Narrow} px with large text");
     }
 
+    public static TheoryData<int, int> Screens => new() { { 1920, 1000 }, { WebShell.DesktopWidth, 720 }, { WebShell.PhoneWidth, 812 } };
+
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Visitor_SeesItAllOnOneScreen(int width, int height)
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/", width);
+
+        await AssertOneScreenAsync(page.Page, height, "the start page");
+    }
+
+    // Three blocks, an exam, due cards and a weakness, the way an ordinary day looks
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_ShowsTheDayOnOneScreen(int width, int height)
+    {
+        await using var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day());
+            await browser.RouteAsync("**/api/flashcards/cards/today", route =>
+                route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = JsonSerializer.Serialize(DueCardsPageTests.Today(12, 28), JsonSerializerOptions.Web) }));
+            await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        });
+        await Assertions.Expect(page.Page.Locator(".plan-block")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Page.Locator(".due-cards-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToBeVisibleAsync();
+
+        await AssertOneScreenAsync(page.Page, height, "Home");
+    }
+
     // #495: Enter opens, Space closes, the links wait until the answer is open.
     [Fact]
     public async Task Faq_OpensByKeyboard_OnTheNarrowestScreen()
@@ -65,6 +97,7 @@ public sealed class StartPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".start-faq details[open]")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Page.Locator(".start-faq a").First).ToBeHiddenAsync();
 
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Häufige Fragen" }).PressAsync("Enter");
         await questions.First.FocusAsync();
         for (var i = 0; i < 4; i++)
         {
@@ -90,6 +123,7 @@ public sealed class StartPageTests(WebShell shell)
         var page = await shell.OpenWithoutScriptAsync("/", WebShell.PhoneWidth);
         await using var context = page.Context;
 
+        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Häufige Fragen" }).ClickAsync();
         await page.Locator(".start-faq summary").Nth(1).ClickAsync();
         await page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Zum Datenschutzhinweis" }).ClickAsync();
 
@@ -251,6 +285,17 @@ public sealed class StartPageTests(WebShell shell)
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/login?returnUrl=%2Fthemen");
         await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Anmelden");
         await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
+    }
+
+    // Fits with the footer, and the shell still reaches down to the edge.
+    private static async Task AssertOneScreenAsync(IPage page, int height, string where)
+    {
+        await page.SetViewportSizeAsync(page.ViewportSize!.Width, height);
+
+        var below = await page.EvaluateAsync<int>("() => document.documentElement.scrollHeight - window.innerHeight");
+        Assert.True(below <= 0, $"{where} scrolls {below} px at {page.ViewportSize!.Width} x {height} px.");
+        await Assertions.Expect(page.Locator(".shell-footer a").Last).ToBeInViewportAsync(new LocatorAssertionsToBeInViewportOptions { Ratio = 1 });
+        await ReflowTests.AssertFitsAsync(page, $"{where} at {page.ViewportSize!.Width} x {height} px");
     }
 
     private static async Task TabToAsync(IPage page, ILocator target)

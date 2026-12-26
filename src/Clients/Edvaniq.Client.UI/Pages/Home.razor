@@ -9,8 +9,9 @@
         {
             <div class="one-screen home">
                 <SessionEndedNote Reason="@Ended" />
-                <TodayPlanView />
-                <p class="home-links"><a href="plan">@FeedbackTexts.Plan.WeekLink</a></p>
+                <TodayPlanView>
+                    <a class="home-week" href="plan">@FeedbackTexts.Plan.WeekLink</a>
+                </TodayPlanView>
                 <div class="home-more">
                     <DueCards />
                     <WeaknessList />

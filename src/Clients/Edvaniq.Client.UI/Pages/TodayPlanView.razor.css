@@ -1,5 +1,5 @@
 .plan-blocks {
-    margin: 0 0 var(--space-4);
+    margin: 0;
     padding: 0;
     list-style: none;
 }
@@ -13,7 +13,7 @@
     --row-gap: min(0.875rem, 3.6vw);
     column-gap: var(--row-gap);
     margin: 0 calc(-1 * var(--row-gap));
-    padding: 0 var(--row-gap) 0.5rem;
+    padding: var(--space-1) var(--row-gap);
     border-radius: 0.75rem;
     transition: background-color 0.3s;
 }
@@ -63,7 +63,7 @@
 }
 
 .plan-minutes {
-    grid-row: 1;
+    grid-row: 1 / span 2;
     grid-column: 4;
     color: var(--color-ink-muted);
     font-variant-numeric: tabular-nums;
@@ -72,7 +72,7 @@
 
 .plan-block ::deep .practice-link {
     position: relative;
-    grid-row: 1;
+    grid-row: 1 / span 2;
     grid-column: 3;
     margin: 0;
     padding: 0 var(--space-1);
@@ -83,6 +83,39 @@
 
 .plan-block ::deep .practice-link:hover {
     color: var(--color-ink);
+}
+
+/* On a phone the minutes stand below, the name gets the width. */
+@container plan (max-width: 27rem) {
+    .plan-block .plan-minutes {
+        grid-row: 2;
+        grid-column: 3;
+        font-size: 0.9375rem;
+    }
+
+    .plan-block .plan-topic {
+        grid-column: 2 / 4;
+    }
+
+    .plan-block .plan-details {
+        grid-column: 2;
+    }
+
+    .plan-block ::deep .practice-link {
+        grid-column: 4;
+    }
+}
+
+/* Room to breathe where the screen has it. */
+@media (min-width: 50rem) and (min-height: 56rem) {
+    .plan-block {
+        padding-top: 0.625rem;
+        padding-bottom: 0.625rem;
+    }
+
+    .plan-steps {
+        margin: var(--space-6) 0 var(--space-8);
+    }
 }
 
 /* Large text on a phone, one below the other. */
@@ -100,8 +133,23 @@
     }
 }
 
-.plan-more {
-    margin: calc(-1 * var(--space-4)) 0 var(--space-3);
+/* The other blocks and the week, quiet and on one line. */
+.plan-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+}
+
+.plan-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    margin: var(--space-3) 0 var(--space-4);
+}
+
+.plan-steps .learn-now {
+    margin: 0;
 }
 
 .plan-status {
@@ -118,20 +166,29 @@
 }
 
 /* On a phone the way into learning stays above the bar, with large text it takes too much of the screen. */
+@media (max-width: 49.99rem) {
+    .plan-steps {
+        display: contents;
+    }
+}
+
 @media (max-width: 49.99rem) and (min-height: 30.01rem) {
     @container plan (min-width: 16rem) {
-        .plan-blocks + .learn-now {
+        .plan-steps .learn-now {
             position: sticky;
             bottom: calc(min(3.5rem, 14vw) + env(safe-area-inset-bottom, 0px));
             z-index: 2;
-            margin: 0 calc(-1 * var(--page-gap)) var(--space-4);
-            padding: var(--space-3) var(--page-gap);
-            background: linear-gradient(transparent, var(--color-paper) 0.75rem);
+            margin: 0 calc(-1 * var(--page-gap));
+            padding: var(--space-2) var(--page-gap) 0;
+            background: linear-gradient(transparent, var(--color-paper) 0.5rem);
         }
     }
 
     .learn-now .button {
         width: 100%;
+        min-height: 3.125rem;
+        padding-top: var(--space-2);
+        padding-bottom: var(--space-2);
     }
 
     .plan-block ::deep a {

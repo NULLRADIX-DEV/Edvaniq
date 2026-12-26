@@ -7,23 +7,25 @@
     margin-bottom: var(--space-3);
 }
 
-.home-links {
-    margin: 0 0 var(--space-3);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-6);
-}
-
-.home-links a {
+.home-week {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
     color: var(--color-ink-muted);
+    font-size: 0.9375rem;
     overflow-wrap: anywhere;
 }
 
-.home-links a:hover {
+.home-week:hover {
     color: var(--color-ink);
+}
+
+/* The heading gives way first on a laptop. */
+@media (min-width: 50rem) {
+    .home ::deep h1 {
+        margin-bottom: var(--space-2);
+        font-size: clamp(2.5rem, min(1.5rem + 3.4vw, 7vh), 4.25rem);
+    }
 }
 
 @media (max-width: 49.99rem) {
@@ -32,7 +34,13 @@
         font-size: min(2rem, 9vw);
     }
 
-    .home-links {
+    .home ::deep .today-summary {
+        margin-bottom: var(--space-2);
+        font-size: 0.9375rem;
+        line-height: 1.4;
+    }
+
+    .home ::deep .today-exam {
         margin-bottom: 0;
     }
 }

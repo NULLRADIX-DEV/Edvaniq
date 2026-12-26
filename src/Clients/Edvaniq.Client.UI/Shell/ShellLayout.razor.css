@@ -268,10 +268,27 @@
 @media (max-width: 49.99rem) {
     .shell:has(.one-screen) .shell-header {
         min-height: 3rem;
+        padding-top: 0;
+        padding-bottom: 0;
     }
 
+    .shell:has(.one-screen) .shell-footer {
+        padding-right: min(0.75rem, 3.2vw);
+        padding-left: min(0.75rem, 3.2vw);
+    }
+
+    .shell:has(.one-screen) .shell-footer ul {
+        justify-content: center;
+        gap: 0 0.625rem;
+    }
+
+    .shell:has(.one-screen) .shell-footer ::deep a {
+        font-size: 0.75rem;
+    }
+
+    /* The drawing takes what the text leaves. */
     .shell:has(.one-screen) ::deep .thread-shown {
-        height: clamp(6rem, 100vh - 40rem, 18rem);
+        height: clamp(4.5rem, 100vh - 45.5rem, 18rem);
     }
 }
 
@@ -405,6 +422,11 @@
 
     .shell:has(.one-screen) .shell-footer {
         padding-bottom: var(--space-3);
+    }
+
+    /* The footer has to fit below the drawing. */
+    .shell:has(.one-screen) ::deep .thread-shown {
+        height: min(44rem, calc(100vh - 8.5rem));
     }
 
     .shell ::deep .runner-bar {

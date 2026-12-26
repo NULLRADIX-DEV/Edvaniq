@@ -1,19 +1,21 @@
-.weaknesses,
-.weaknesses-status {
+/* Heading and the way to the others on one line, the weaknesses below. */
+.weaknesses {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+    padding: var(--space-1) 0 0;
+    margin: 0;
     overflow-wrap: anywhere;
 }
 
-/* Heading, first weakness and the way to the others in one line, below each other where it gets narrow. */
-.weaknesses {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-4);
-    min-height: 3.5rem;
-    margin: 0;
+.weaknesses > * {
+    grid-column: 1 / -1;
 }
 
 .weaknesses h2 {
+    grid-row: 1;
+    grid-column: 1;
     margin: 0;
     font-size: 1.1875rem;
 }
@@ -28,7 +30,6 @@
 }
 
 .weakness-items {
-    flex: 1 1 16rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -36,15 +37,26 @@
 
 .weakness {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0 var(--space-4);
 }
 
 /* Names from the analysis can be one long word. */
 .weakness-topic {
-    flex: 1 1 12rem;
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
     min-width: 0;
+}
+
+.weakness-topic ::deep .topic-standing {
+    font-size: 0.9375rem;
+}
+
+.weakness-topic ::deep .topic-standing-bar {
+    width: 5rem;
 }
 
 .weakness-link {
@@ -56,7 +68,13 @@
     font-weight: 600;
 }
 
-.weakness-more {
-    max-width: 100%;
-    min-height: 2.75rem;
+.weakness ::deep .practice-link {
+    margin: 0;
+    padding: 0;
+}
+
+.weaknesses .weakness-more {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 45vw;
 }

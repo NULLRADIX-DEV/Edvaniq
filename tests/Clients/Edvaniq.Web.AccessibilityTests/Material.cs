@@ -113,6 +113,26 @@ internal static class Material
         learningGoals = PlannedGoals(daysToExam),
     };
 
+    // An ordinary day of one goal: three blocks with short names and an exam ahead
+    public static object Day()
+    {
+        var blocks = new[] { (Id: ReviewBlockId, Topic: TopicId), (Id: BlockId, Topic: LightReactionId), (Id: LongWordBlockId, Topic: TopicId) };
+        return new
+        {
+            studyDay = new DateOnly(2026, 11, 11),
+            blocks = blocks.Select(block => new { id = block.Id, topicId = block.Topic, minutes = 15, kind = "learn", done = false, learningGoalId = ExamGoalId }).ToArray(),
+            dailyGoal = "open",
+            nextBlockId = ReviewBlockId,
+            masteryAvailable = true,
+            shortenedTopicIds = Array.Empty<Guid>(),
+            questionPoolsAvailable = true,
+            notReadyTopicIds = Array.Empty<Guid>(),
+            examDate = new DateOnly(2027, 3, 1),
+            daysToExam = 110,
+            learningGoals = new[] { new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110 } },
+        };
+    }
+
     private static readonly Guid ExamGoalId = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e");
     private static readonly Guid FreeGoalId = Guid.Parse("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6f");
 

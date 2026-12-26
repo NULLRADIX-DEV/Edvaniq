@@ -32,7 +32,7 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         var page = shown.Page;
         var learn = page.Locator(".learn-now-button");
         await Assertions.Expect(learn).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Deine Karten ließen sich gerade nicht laden.");
+        await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Nicht geladen.");
         await Assertions.Expect(page.Locator(".plan-block")).ToHaveCountAsync(3);
         await Assertions.Expect(page.Locator(".weakness-link")).ToHaveTextAsync("Photosynthese");
         await Assertions.Expect(page.Locator(".notice-error")).ToHaveCountAsync(0);
