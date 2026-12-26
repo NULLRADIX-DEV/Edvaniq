@@ -267,7 +267,7 @@ Fehlt einer der Pflichtwerte, ist `ExtraBody` kein JSON-Objekt oder `SchemaOutpu
 
 Der Schlüssel steht nur im Header `Authorization` der Anfrage. Kein Fehler trägt Header oder den Text einer Antwort mit sich, denn eine Ablehnung kann den Schlüssel zurückspiegeln und eine Antwort Teile des Prompts. Der Client wiederholt keine Anfrage, weil jede Wiederholung eine weitere bezahlte Anfrage wäre, und er setzt selbst kein Zeitlimit. Beides bestimmt der Aufrufer, wie bisher mit seinem Zeitlimit je Antwort. Die Tests laufen gegen einen Stub der API, die CI ruft nie einen echten Anbieter auf.
 
-Ob der Anbieter antwortet, zeigt nach einem Deploy das Kommando `ai-check` des Content-Workers (`dotnet Edvaniq.Services.Content.Worker.dll ai-check`). Es stellt eine kurze Frage und gibt nur Anbieter, Modell, Dauer und Tokens aus, nie die Antwort oder den Schlüssel. Bei Erfolg endet es mit 0, sonst mit 1 und dem Statuscode. Der Content-Worker ist der einzige Prozess, der die KI aufruft, und hängt dafür am Netz `egress` ([Erreichbarkeit](deploy.md#erreichbarkeit)).
+Ob der Anbieter antwortet, zeigt nach einem Deploy das Kommando `ai-check` des Content-Workers (`dotnet Edvaniq.Services.Content.Worker.dll ai-check`). Es stellt eine kurze Frage und gibt nur Anbieter, Modell, Dauer und Tokens aus, nie die Antwort oder den Schlüssel. Bei Erfolg endet es mit 0, sonst mit 1 und dem Statuscode. Im Betrieb fragt der Worker den [Zustand des Anbieters](service-internals.md#zustand-des-ki-anbieters) regelmäßig ab, ohne ein Modell aufzurufen. Der Content-Worker ist der einzige Prozess, der die KI aufruft, und hängt dafür am Netz `egress` ([Erreichbarkeit](deploy.md#erreichbarkeit)).
 
 ### Simulierter Anbieter
 

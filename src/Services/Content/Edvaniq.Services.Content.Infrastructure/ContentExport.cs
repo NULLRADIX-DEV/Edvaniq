@@ -38,6 +38,7 @@ internal sealed class ContentExport : ExportPlan
 
         LeaveOut<AiUsageDay>("AI cost as daily sums without the user");
         LeaveOut<AiSwitch>("the operator's stop and budget for the AI, one row without a user");
+        LeaveOut<AiProviderCheck>("the state of the AI provider, one row without a user");
         LeaveOutColumn<Document>(nameof(Document.ContentHash), "computed from the text or file, which are in the export");
         LeaveOutColumn<TopicOutline>(nameof(TopicOutline.InputHash), "only finds the same input again, says nothing itself");
     }
