@@ -30,6 +30,14 @@
     unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* Loads only once a formula shows. */
+@font-face {
+    font-family: "STIX Two Math";
+    src: url("fonts/stix-two-math.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+
 /* Shared by web and app, ContrastTests checks both color sets against WCAG AA. */
 :root {
     color-scheme: dark;
@@ -434,6 +442,23 @@ input[type="file"]::file-selector-button {
 .markdown-table {
     overflow-x: auto;
     margin-bottom: var(--space-4);
+}
+
+math-formula::part(formula) {
+    font-family: "STIX Two Math", math;
+}
+
+/* The large type of a question or a card leaves a phone too little room. */
+@media (max-width: 30rem) {
+    :is(h1, h2, h3, h4, legend) math-formula {
+        font-size: 0.7em;
+    }
+}
+
+.formula-block {
+    display: block;
+    overflow-x: auto;
+    padding-block: var(--space-1);
 }
 
 .markdown table {
