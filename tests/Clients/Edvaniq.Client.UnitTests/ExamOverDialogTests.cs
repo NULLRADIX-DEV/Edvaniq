@@ -271,6 +271,28 @@ public sealed class ExamOverDialogTests : BunitContext
         Assert.Equal("", Status(view));
     }
 
+    // #522: with the last goal deleted nobody asks what comes after its exam
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADeletedGoal_IsNotAskedAbout(bool deferred)
+    {
+        goals.List(Bio);
+        if (deferred)
+        {
+            RenderDialog().Find(".exam-over-later").Click();
+        }
+
+        await goals.DeleteAsync(Bio.Id, cancellationToken: Xunit.TestContext.Current.CancellationToken);
+        drafts.Claim("jemand anders");
+        var opened = module.Invocations["open"].Count;
+
+        var view = RenderDialog();
+
+        AssertClosed(view);
+        Assert.Equal(opened, module.Invocations["open"].Count);
+    }
+
     // Stays open with the entry, and says a limit in its own words
     [Theory]
     [InlineData(CallResult.Failed, FeedbackTexts.Connection.Advice)]
