@@ -1,0 +1,102 @@
+name: Smoke test
+
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  queue: max
+
+jobs:
+  smoke:
+    name: Check the running release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      deployment: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Smoke test
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+          DEPLOY_ENVIRONMENT: production
+        run: |
+          log="$RUNNER_TEMP/smoke.log"
+          fail() {
+            echo "::error::$1" | tee -a "$log"
+            exit 1
+          }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          creds=$(ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_TARGET" smoke-prepare < /dev/null) \
+            || fail "The smoke account could not be prepared"
+          commit='' account='' password=''
+          while IFS='=' read -r key value; do
+            case $key in
+              commit) commit=$value ;;
+              account) account=$value ;;
+              password) password=$value ;;
+            esac
+          done <<< "$creds"
+          if [ -n "$password" ]; then
+            echo "::add-mask::$password"
+          fi
+
+          [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "The server did not name the running commit"
+          git merge-base --is-ancestor "$commit" origin/main || fail "$commit is not on main"
+          git show "$commit:deploy/smoke-test.sh" > "$RUNNER_TEMP/smoke-test.sh" || fail "$commit has no smoke test"
+          echo "Running release: \`$commit\`" >> "$GITHUB_STEP_SUMMARY"
+          unset DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS DEPLOY_TARGET
+          SMOKE_ACCOUNT="$account" SMOKE_PASSWORD="$password" bash "$RUNNER_TEMP/smoke-test.sh" 2>&1 | tee -a "$log"
+
+      - name: Remove smoke account
+        if: ${{ always() }}
+        env:
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+        run: |
+          if [ ! -s ~/.ssh/deploy_key ] || [ ! -s ~/.ssh/known_hosts ] || [ -z "$DEPLOY_TARGET" ]; then
+            exit 0
+          fi
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_TARGET" smoke-cleanup < /dev/null \
+            || echo "::warning::Smoke account could not be removed"
+
+      - name: Report the result
+        if: ${{ always() }}
+        env:
+          SMOKE_PING_URL: ${{ secrets.SMOKE_PING_URL }}
+          STATUS: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          url=${SMOKE_PING_URL%/}
+          text='Smoke test passed'
+          if [ "$STATUS" != success ]; then
+            url="$url/fail"
+            reason=$(sed -n 's/^::error:://p' "$RUNNER_TEMP/smoke.log" 2> /dev/null | tail -n 1) || true
+            text=${reason:-The smoke test did not finish}
+            text=${text:0:500}
+          fi
+          echo "$text" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$SMOKE_PING_URL" ]; then
+            echo "::notice::SMOKE_PING_URL is not set, the result was not reported"
+            exit 0
+          fi
+          printf '%s\n%s\n' "$text" "$RUN_URL" | curl -fsS --max-time 10 --retry 3 -o /dev/null \
+            -H 'Content-Type: text/plain' --data-binary @- --config <(printf 'url = "%s"\n' "$url") \
+            || echo "::warning::The result could not be reported"
