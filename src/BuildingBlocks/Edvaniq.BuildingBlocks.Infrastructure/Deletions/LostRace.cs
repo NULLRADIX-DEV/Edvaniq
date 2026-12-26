@@ -10,9 +10,11 @@ internal static class LostRace
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
 
-    // A locking read throws the deadlock as it is, a save wraps it
     public static bool Caused(Exception exception) =>
-        exception is DbUpdateConcurrencyException
-            or MySqlException { Number: Deadlock }
-            or DbUpdateException { InnerException: MySqlException { Number: DuplicateKey or Deadlock } };
+        exception is DbUpdateConcurrencyException or DbUpdateException { InnerException: MySqlException { Number: DuplicateKey } }
+        || IsDeadlock(exception);
+
+    // A save wraps it and so does the driver between two rows, without the number
+    private static bool IsDeadlock(Exception? exception) =>
+        exception is not null && (exception is MySqlException { Number: Deadlock } || IsDeadlock(exception.InnerException));
 }

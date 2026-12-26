@@ -109,38 +109,51 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
         Assert.Equal(2, Query(db => db.DeletedTopics.IgnoreQueryFilters().Count(topic => topic.OwnerId == alice)));
     }
 
-    // A change holds the second card and wants the first one, the list does it the other way round
-    [Fact]
-    public async Task DeadlockWithAnotherChange_DoesNotStopTheList()
+    // A change holds the second row and wants the first one, the list does it the other way round
+    [Theory(Timeout = 60_000)]
+    [InlineData("document", "Cards")]
+    [InlineData("document", "ReportDecisions")]
+    [InlineData("topic", "Cards")]
+    public async Task DeadlockWithAnotherChange_DoesNotStopTheList(string kind, string table)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var alice = NewUser("alice");
         var (topic, source) = (Guid.NewGuid(), new CardSource(Guid.NewGuid(), Guid.NewGuid(), "simulated", "questions-9"));
         var kept = await service.AddCardAsync(alice);
+        var cards = Enumerable.Range(0, 4).Select(_ => Card.CreateGenerated(Guid.NewGuid(), alice, topic, "Frage", "Antwort", source, Seed.Now)).ToList();
+        cards.ForEach(card => card.Flag(Seed.Now));
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
-        db.Cards.AddRange(Enumerable.Range(0, 2).Select(_ => Card.CreateGenerated(Guid.NewGuid(), alice, topic, "Frage", "Antwort", source, Seed.Now)));
+        db.Cards.AddRange(cards[..2]);
+        db.ReportDecisions.AddRange(cards[2..].Select(card => ReportDecision.Of(card, ReportVerdict.Deleted, Seed.Now)));
         await db.SaveChangesAsync(cancellation);
-        var ids = await db.Cards.IgnoreQueryFilters().Where(card => card.TopicId == topic).OrderBy(card => card.Id).Select(card => card.Id).ToListAsync(cancellation);
+        var rows = table == "Cards"
+            ? await db.Cards.IgnoreQueryFilters().Where(card => card.TopicId == topic).OrderBy(card => card.Id).Select(card => card.Id).ToListAsync(cancellation)
+            : await db.ReportDecisions.IgnoreQueryFilters().Where(item => item.OwnerId == alice).OrderBy(item => item.Id).Select(item => item.Id).ToListAsync(cancellation);
 
         // MySQL ends the smaller transaction, that has to be the one of the list
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         db.Cards.AddRange(Enumerable.Range(0, 20).Select(_ => Card.Create(Guid.NewGuid(), NewUser("bob"), Guid.NewGuid(), "Frage", "Antwort", Seed.Now)));
         await db.SaveChangesAsync(cancellation);
-        await db.Database.ExecuteSqlAsync($"UPDATE Cards SET Front = 'Neu' WHERE Id = {ids[1]}", cancellation);
+        await LockAsync(rows[1]);
 
         var deadlocks = new Deadlocks();
         await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(
             services => services.ConfigureDbContext<FlashcardsDbContext>(options => options.AddInterceptors(deadlocks))));
-        var list = DeletionLists.Of(("document", $"{source.DocumentId}", DeletedAt, true));
+        var list = DeletionLists.Of((kind, $"{(kind == "topic" ? topic : source.DocumentId)}", DeletedAt, true));
         var repeated = Task.Run(() => DeletionLists.RepeatAsync(host.Services, list), cancellation);
-        await WaitForLockAsync("SELECT * FROM Cards%FOR UPDATE%", cancellation);
-        await db.Database.ExecuteSqlAsync($"UPDATE Cards SET Front = 'Neu' WHERE Id = {ids[0]}", cancellation);
+        await WaitForLockAsync($"SELECT SQL_BUFFER_RESULT * FROM {table}%", cancellation);
+        await LockAsync(rows[0]);
         await transaction.RollbackAsync(cancellation);
 
-        Assert.Contains("document: 1 listed, 1 deleted, 0 without a choice", await repeated);
+        Assert.Contains($"{kind}: 1 listed, 1 deleted, 0 without a choice", await repeated);
         Assert.Equal(1, deadlocks.Count);
         Assert.Equal([kept.Id], CardsOf(alice));
+        Assert.Equal(kind == "topic" ? 2 : 0, Query(context => context.ReportDecisions.IgnoreQueryFilters().Count(item => item.OwnerId == alice)));
+
+        Task LockAsync(Guid id) => table == "Cards"
+            ? db.Database.ExecuteSqlAsync($"UPDATE Cards SET OwnerId = OwnerId WHERE Id = {id}", cancellation)
+            : db.Database.ExecuteSqlAsync($"UPDATE ReportDecisions SET OwnerId = OwnerId WHERE Id = {id}", cancellation);
     }
 
     // The test user may not read the lock tables, but it sees its own statements
