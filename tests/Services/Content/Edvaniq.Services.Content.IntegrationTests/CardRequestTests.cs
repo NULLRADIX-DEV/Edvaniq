@@ -263,23 +263,6 @@ public sealed class CardRequestTests(CardRequestFactory service) : IClassFixture
         Assert.Equal((alice, 1), (Stored(topic).OwnerId, Stored(topic).Round));
     }
 
-    [Fact]
-    public async Task TopicThatOnlyHoldsSubtopics_GetsCardsFromTheirMaterial()
-    {
-        var alice = NewUser();
-        var (subtopic, document, sections) = await TopicAsync(alice);
-        var topic = Guid.NewGuid();
-        service.Material.GiveSubtopics(alice, topic, [.. sections.Select(section => (document, section.Id))]);
-        using var client = ClientFor(alice);
-
-        await RequestAsync(client, topic);
-        await WriteAsync();
-
-        Assert.Equal("ready", (await StateAsync(client, topic)).Status);
-        Assert.Equal((Guid?)topic, Assert.Single(await SentAsync(topic)).TopicId);
-        Assert.Empty(await SentAsync(subtopic));
-    }
-
     // Nothing stored means no charge and no AI call
     [Fact]
     public async Task TopicWithoutMaterial_IsAConflict_AndKnowledgeAway_IsUnavailable()

@@ -22,7 +22,7 @@ internal sealed class CardRequests(
     public async Task<CardRequestOutcome> RequestAsync(Guid topicId, CancellationToken cancellationToken)
     {
         // Knowledge first, only it knows whether the topic is still the user's.
-        if (await material.SectionsOrSubtopicsAsync(topicId, cancellationToken) is not { } named)
+        if (await material.SectionsAsync(topicId, cancellationToken) is not { } named)
         {
             return new(CardRequestResult.TopicNotFound);
         }

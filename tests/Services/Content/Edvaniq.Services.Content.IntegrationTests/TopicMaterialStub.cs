@@ -11,18 +11,10 @@ public sealed class TopicMaterialStub
 {
     private readonly ConcurrentDictionary<Guid, (string Owner, IReadOnlyList<(Guid DocumentId, Guid SectionId)> Sections)> topics = new();
     private readonly ConcurrentDictionary<Guid, bool> down = new();
-    private readonly ConcurrentDictionary<Guid, bool> roofs = new();
 
     public ConcurrentQueue<Guid> Asked { get; } = new();
 
     public void Give(string owner, Guid topicId, IReadOnlyList<(Guid DocumentId, Guid SectionId)> sections) => topics[topicId] = (owner, sections);
-
-    // A topic that only holds subtopics, the sections are theirs
-    public void GiveSubtopics(string owner, Guid topicId, IReadOnlyList<(Guid DocumentId, Guid SectionId)> sections)
-    {
-        Give(owner, topicId, sections);
-        roofs[topicId] = true;
-    }
 
     public void Down(Guid topicId) => down[topicId] = true;
 
@@ -30,13 +22,7 @@ public sealed class TopicMaterialStub
 
     private sealed class Caller(TopicMaterialStub stub, ICurrentUser user) : ITopicMaterial
     {
-        public Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken) =>
-            AnswerAsync(topicId, orSubtopics: false);
-
-        public Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsOrSubtopicsAsync(Guid topicId, CancellationToken cancellationToken) =>
-            AnswerAsync(topicId, orSubtopics: true);
-
-        private Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> AnswerAsync(Guid topicId, bool orSubtopics)
+        public Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken)
         {
             stub.Asked.Enqueue(topicId);
             if (stub.down.ContainsKey(topicId))
@@ -44,12 +30,7 @@ public sealed class TopicMaterialStub
                 throw new TopicMaterialUnavailableException(new HttpRequestException("Knowledge is down."));
             }
 
-            if (!stub.topics.TryGetValue(topicId, out var topic) || topic.Owner != user.Id)
-            {
-                return Task.FromResult<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?>(null);
-            }
-
-            return Task.FromResult<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?>(!orSubtopics && stub.roofs.ContainsKey(topicId) ? [] : topic.Sections);
+            return Task.FromResult(stub.topics.TryGetValue(topicId, out var topic) && topic.Owner == user.Id ? topic.Sections : null);
         }
     }
 }
