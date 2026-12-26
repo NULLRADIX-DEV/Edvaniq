@@ -379,7 +379,6 @@ public sealed class CardListTests : BunitContext
     [Theory]
     [InlineData("counts")]
     [InlineData("topics")]
-    [InlineData("goals")]
     public void AnyPartThatFails_SaysSo_AndCanBeTriedAgain(string part)
     {
         var topics = directory.Topics;
@@ -390,10 +389,6 @@ public sealed class CardListTests : BunitContext
 
         cards.Counts(new TopicCardCount(Photosynthese, 1, 0, 0));
         directory.Topics = part == "topics" ? CallOutcome<IReadOnlyList<TopicInfo>>.Failed(TraceId) : topics;
-        if (part == "goals")
-        {
-            goals.List(CallOutcome<IReadOnlyList<LearningGoalInfo>>.Failed(TraceId));
-        }
 
         goals.List(Biologie);
         var page = Open();
@@ -406,6 +401,139 @@ public sealed class CardListTests : BunitContext
 
         Assert.Equal(["Photosynthese"], GroupNames(page));
         Assert.Empty(page.FindAll(".state-actions"));
+    }
+
+    // #1318: cards of a completed goal take no space until the user asks for them
+    [Fact]
+    public void CompletedGoal_IsHidden_UntilTheSwitchShowsIt()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new(Photosynthese, 1, 0, 0), new(Vererbung, 2, 0, 0));
+        var page = Open();
+        Assert.Equal(["Photosynthese"], GroupNames(page));
+        Assert.Empty(page.FindAll("#cards-goal"));
+        Assert.DoesNotContain(Options(page, ".card-picker"), option => option.Contains("Vererbung", StringComparison.Ordinal));
+        var shown = page.Find("#cards-completed");
+        Assert.Equal(("switch", false), (shown.GetAttribute("role"), shown.HasAttribute("checked")));
+        Assert.Equal("Karten beendeter Lernziele anzeigen", page.Find("label[for=cards-completed]").TextContent);
+
+        shown.Change(true);
+
+        Assert.EndsWith("/karten?beendete=ja", Navigation.Uri);
+        Assert.Equal(["Photosynthese", "Vererbung"], GroupNames(page));
+        Assert.Equal(["Alle Lernziele", "Biologie", "Genetik"], Options(page, "#cards-goal"));
+        Assert.True(page.Find("#cards-completed").HasAttribute("checked"));
+
+        page.Find("#cards-completed").Change(false);
+
+        Assert.EndsWith("/karten", Navigation.Uri);
+        Assert.Equal(["Photosynthese"], GroupNames(page));
+    }
+
+    [Fact]
+    public void Switch_StaysOn_WhileOtherFiltersChange()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new(Photosynthese, 1, 0, 1), new(Vererbung, 2, 0, 2));
+        var page = Open("?beendete=ja");
+
+        page.Find("#cards-goal").Change(Genetik.Id.ToString());
+        page.Find("#cards-origin").Change("fragen");
+
+        Assert.EndsWith($"/karten?lernziel={Genetik.Id}&herkunft=fragen&beendete=ja", Navigation.Uri);
+        Assert.Equal(["Vererbung"], GroupNames(page));
+
+        page.Find("#cards-completed").Change(false);
+
+        Assert.EndsWith("/karten?herkunft=fragen", Navigation.Uri);
+        Assert.Equal(["Photosynthese"], GroupNames(page));
+    }
+
+    // An exam that is over is no decision yet, and a goal that runs again brings its cards back
+    [Theory]
+    [InlineData(LearningGoalValues.Active)]
+    [InlineData(LearningGoalValues.NeedsDecision)]
+    public void GoalThatIsNotCompleted_KeepsItsCardsInSight(string status)
+    {
+        goals.List(Biologie, Completed(Genetik)).List(Biologie, Genetik with { Status = status });
+        cards.Counts(new(Photosynthese, 1, 0, 0), new(Vererbung, 2, 0, 0));
+        Assert.Equal(["Photosynthese"], GroupNames(Open()));
+
+        var page = Open();
+
+        Assert.Equal(["Photosynthese", "Vererbung"], GroupNames(page));
+        Assert.Empty(page.FindAll("#cards-completed"));
+    }
+
+    [Fact]
+    public void LinkToACompletedTopic_OpensIt()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new(Photosynthese, 1, 0, 0), new(Vererbung, 1, 0, 0)).Page(null, Generated("Frage"));
+
+        var page = Open("?thema=" + Vererbung);
+
+        Assert.Equal(["Frage"], Fronts(page));
+        Assert.True(page.Find("#cards-completed").HasAttribute("checked"));
+        Assert.EndsWith("/karten?beendete=ja", Navigation.Uri);
+    }
+
+    [Fact]
+    public void LinkToACompletedGoal_ShowsIt()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new(Photosynthese, 1, 0, 0), new(Vererbung, 1, 0, 0));
+        var page = Open("?lernziel=" + Genetik.Id);
+        Assert.Equal(["Vererbung"], GroupNames(page));
+        Assert.True(page.Find("#cards-completed").HasAttribute("checked"));
+
+        page.Find("#cards-completed").Change(false);
+
+        Assert.Equal(["Photosynthese"], GroupNames(page));
+    }
+
+    [Fact]
+    public void OnlyCompletedGoals_SaysWhereTheCardsAre()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new TopicCardCount(Vererbung, 1, 0, 0));
+
+        var page = Open();
+
+        Assert.Equal("Zu deinen laufenden Lernzielen gibt es gerade keine Karten.", EmptyTitle(page));
+        Assert.Contains("Du kannst sie oben einblenden.", page.Find(".empty-state").TextContent);
+        page.Find("#cards-completed").Change(true);
+        Assert.Equal(["Vererbung"], GroupNames(page));
+        Assert.Empty(page.FindAll(".empty-state"));
+    }
+
+    [Fact]
+    public void CardsWithoutTopic_StayInSight_NextToHiddenOnes()
+    {
+        goals.List(Biologie, Completed(Genetik));
+        cards.Counts(new TopicCardCount(Vererbung, 1, 0, 0));
+        cards.WithoutTopic(Generated("Frage") with { Origin = CardOrigins.Own });
+
+        var page = Open();
+
+        Assert.NotEmpty(page.FindAll(".loose-cards"));
+        Assert.Empty(page.FindAll(".empty-state"));
+        Assert.NotEmpty(page.FindAll("#cards-completed"));
+    }
+
+    // Nothing is hidden on a guess
+    [Theory]
+    [InlineData("")]
+    [InlineData("?beendete=ja")]
+    public void GoalsThatFail_LeaveAllCardsInSight(string query)
+    {
+        goals.List(CallOutcome<IReadOnlyList<LearningGoalInfo>>.Failed(TraceId));
+        cards.Counts(new(Photosynthese, 1, 0, 0), new(Vererbung, 2, 0, 0));
+
+        var page = Open(query);
+
+        Assert.Equal(["Photosynthese", "Vererbung"], GroupNames(page));
+        Assert.Empty(page.FindAll("#cards-completed, #cards-goal, .empty-state"));
     }
 
     [Fact]
@@ -569,6 +697,8 @@ public sealed class CardListTests : BunitContext
 
     private static CardInfo Generated(string front) =>
         new(Guid.NewGuid(), Photosynthese, CardText.Markdown(front), CardText.Markdown("Sauerstoff"), CardOrigins.Generated);
+
+    private static LearningGoalInfo Completed(LearningGoalInfo goal) => goal with { Status = LearningGoalValues.Completed };
 
     private static LearningGoalInfo Goal(string name) =>
         new(Guid.NewGuid(), LearningGoalValues.FreeLearning, name, null, null, null, "de", null, DateTime.UnixEpoch);
