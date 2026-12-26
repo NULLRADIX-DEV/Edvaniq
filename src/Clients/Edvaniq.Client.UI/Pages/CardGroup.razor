@@ -53,6 +53,10 @@
             {
                 <StateActions ActionText="@(failed ? FeedbackTexts.Connection.Retry : FeedbackTexts.CardList.More)" OnAction="MoreAsync" />
             }
+            @if (CanAdd && asked && Origin is null)
+            {
+                <CardRequest TopicId="TopicId" Name="@Name" Look="button-quiet" HasCards="true" OnArrived="ReloadAsync" />
+            }
         </div>
     }
 </div>
@@ -177,6 +181,15 @@
         }
 
         focusNext = cards.FirstOrDefault(card => !before.Contains(card.Id))?.Id;
+    }
+
+    // New cards stand anywhere in the order, so the list starts over
+    private async Task ReloadAsync()
+    {
+        next = null;
+        cards.Clear();
+        await LoadAsync();
+        await OnCountChanged.InvokeAsync(TopicId);
     }
 
     private async Task LoadAsync()

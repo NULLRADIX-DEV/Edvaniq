@@ -43,6 +43,10 @@
                 }
                 <li><CardsLink TopicId="TopicId" Name="@Name" /></li>
             </ul>
+            @if (!Hidden)
+            {
+                <CardRequest TopicId="TopicId" Name="@Name" Look="button-quiet" />
+            }
             @if (Hidden)
             {
                 <p class="topic-paused">@FeedbackTexts.TopicDirectory.HiddenPauses</p>

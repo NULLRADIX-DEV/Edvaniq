@@ -1,0 +1,26 @@
+.card-request {
+    margin: var(--space-2) 0 var(--space-4);
+    overflow-wrap: anywhere;
+}
+
+.card-request-button[aria-disabled="true"] {
+    cursor: default;
+}
+
+.card-request-button:not(.button-quiet)[aria-disabled="true"],
+.card-request-button:not(.button-quiet)[aria-disabled="true"]:hover {
+    background: var(--color-surface);
+    color: var(--color-ink-muted);
+    border: 1px dashed var(--color-ink-muted);
+}
+
+.card-request-status ::deep .loading,
+.card-request-status ::deep .notice {
+    margin: var(--space-3) 0 0;
+}
+
+.card-request-hint {
+    margin: var(--space-1) 0 0;
+    font-size: 0.9375rem;
+    color: var(--color-ink-muted);
+}

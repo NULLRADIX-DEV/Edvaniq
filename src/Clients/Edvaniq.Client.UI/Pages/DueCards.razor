@@ -71,7 +71,7 @@
     private (string Href, string Text) Step => view switch
     {
         View.Round or View.Enough => (LearnCards.Path, FeedbackTexts.LearnCards.Heading),
-        View.NoCards => (Topics.Path, FeedbackTexts.CardList.ToTopics),
+        View.NoCards => (CardList.Path, FeedbackTexts.CardRequest.Button),
         _ => (CardList.Path, FeedbackTexts.DueCards.ToCards),
     };
 
