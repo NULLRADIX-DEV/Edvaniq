@@ -692,6 +692,8 @@ Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch be
 
 `DELETE /learning-goals/{id}?deleteOwnCards=true|false` entfernt das Lernziel mit seinen Themen, Blöcken und Sessions und hinterlässt einen Merker, alles in einem Speichern. Ab da fehlt es in der Liste, im Tagesplan und im Wochenplan. Eine laufende Session des Lernziels gilt als abgebrochen, und `SessionCompleted` geht noch hinaus. Der Aufruf antwortet auch beim zweiten Mal mit 204, solange es den Merker gibt, und die erste Wahl zu den eigenen Karten bleibt. Ein fremdes, ein unbekanntes und das unbenannte Standard-Lernziel ergeben 404. Wie Content, Knowledge und die übrigen Services davon erfahren, steht unter [Löschen](decisions/deletion.md#lernziel-löschen).
 
+Gelöscht wird auf der Seite „Lernziel bearbeiten“, nach einer Warnung, die alles nennt, was mitgeht. Danach steht der Nutzer in der Liste seiner Lernziele. Kommt keine klare Antwort, fragt die Seite das Lernziel noch einmal ab: Ein 404 heißt, das Löschen hat geklappt. Material und Themen sind dort bis zu einer halben Minute länger zu sehen, weil Content und Knowledge erst nachfragen müssen.
+
 Mit den erledigten Blöcken verschwinden auch ihre Minuten. Der Tagesplan verteilt die frei gewordene Zeit noch am selben Tag auf die übrigen Lernziele. War es das letzte, ist der Plan leer und nennt `noTopics`.
 
 Kommt danach noch ein `TopicsChanged` zu diesem Lernziel an, legt Planning kein Thema mehr an und entfernt, was noch da ist, egal wie alt der Stand ist. Wird das Lernziel mit der Id des Standard-Lernziels gelöscht, zählt `DefaultGoalDeletions` hoch, und das nächste bekommt eine neue Id. Der Merker trifft es deshalb nicht.

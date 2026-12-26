@@ -74,6 +74,41 @@ public sealed class HttpLearningGoalsTests
         Assert.Equal(TraceId, outcome.TraceId);
     }
 
+    // #522: gone is gone, whoever deleted it
+    [Theory]
+    [InlineData(HttpStatusCode.NoContent, CallResult.Ok)]
+    [InlineData(HttpStatusCode.NotFound, CallResult.Ok)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Limited)]
+    [InlineData(HttpStatusCode.InternalServerError, CallResult.Failed)]
+    [InlineData(HttpStatusCode.BadGateway, CallResult.Failed)]
+    public async Task Delete_SaysWhetherTheGoalIsGone(HttpStatusCode code, CallResult result)
+    {
+        var outcome = await Goals([], Problem(code)).DeleteAsync(Guid.Parse(Id), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(result, outcome.Result);
+        if (result == CallResult.Failed)
+        {
+            Assert.Equal(TraceId, outcome.TraceId);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData(true, "?deleteOwnCards=true")]
+    [InlineData(false, "?deleteOwnCards=false")]
+    public async Task Delete_SendsTheChoiceAboutOwnCards_OnlyWhenThereIsOne(bool? choice, string query)
+    {
+        var requests = new List<(HttpRequestMessage Request, string Body)>();
+        var goals = Goals(requests, new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        await goals.DeleteAsync(Guid.Parse(Id), choice, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(requests).Request;
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.Equal($"/api/planning/learning-goals/{Id}{query}", request.RequestUri!.PathAndQuery);
+    }
+
     [Fact]
     public async Task List_ReadsTheGoals()
     {
