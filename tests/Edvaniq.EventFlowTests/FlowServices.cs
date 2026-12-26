@@ -296,6 +296,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         settings ??= [];
         settings[$"ConnectionStrings:{database}"] = connectionString;
         settings[$"ConnectionStrings:{MessagingExtensions.NatsConnectionName}"] = nats.Url;
+        settings["WarmUp:Enabled"] = "false";
         var host = new ServiceHost<TEntryPoint>(settings, Keys, services);
         hosts.Add(host);
 
