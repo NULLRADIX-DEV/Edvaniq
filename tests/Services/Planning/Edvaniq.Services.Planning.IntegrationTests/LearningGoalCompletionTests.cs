@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.Services.Planning.Application;
 using Edvaniq.Services.Planning.Domain;
 using Edvaniq.Services.Planning.Infrastructure;
 using Edvaniq.Testing;
@@ -135,6 +136,56 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
         Assert.Equal(completed, await GetAsync<Goal>(client, $"/learning-goals/{goal}"));
     }
 
+    // Also when the deletion comes between reading and saving
+    [Fact]
+    public async Task ADeletedGoal_CantBeCompleted()
+    {
+        var (user, token) = NewUser();
+        var goal = AddGoal(user, "Mathe", Today.AddDays(-1));
+        using var client = ClientFor(token);
+        using var late = service.Services.CreateScope();
+        var (_, loaded) = await LoadAsync(late, goal);
+        using var deleted = await client.DeleteAsync($"/learning-goals/{goal}", Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        using var response = await client.PutAsync($"/learning-goals/{goal}/completed", null, Cancel);
+        Assert.True(loaded.Complete(DateTime.UtcNow));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.False(await late.ServiceProvider.GetRequiredService<ILearningGoals>().TrySaveAsync(Cancel));
+        Assert.Empty(await GetAsync<List<Goal>>(client, "/learning-goals"));
+    }
+
+    // The default goal is planned even when it isn't stored
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheDefaultGoal_StaysOutOfThePlan_OnceCompletedOrDeleted(bool deletedBefore)
+    {
+        var (user, token) = NewUser();
+        using var client = ClientFor(token);
+        if (deletedBefore)
+        {
+            var first = AddGoal(user, "Gelöscht", null, LearningGoal.DefaultIdFor(user));
+            AddTopic(user, token, first);
+            using var deleted = await client.DeleteAsync($"/learning-goals/{first}", Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        }
+
+        var goal = AddGoal(user, "Beendet", Today.AddDays(-1), LearningGoal.DefaultIdFor(user, deletedBefore ? 1 : 0));
+        AddTopic(user, token, goal);
+        await CompleteAsync(client, goal);
+
+        var alone = await GetAsync<Plan>(client, "/plan/today");
+        Assert.Equal((0, 0), (alone.Blocks.Count, alone.LearningGoals.Count));
+
+        var open = AddGoal(user, "Offen", null);
+        AddTopic(user, token, open);
+        var plan = await GetAsync<Plan>(client, "/plan/today");
+        var week = await GetAsync<Week>(client, "/plan/week");
+        Assert.Equal([open], plan.Blocks.Concat(week.Days.SelectMany(day => day.Blocks)).Select(block => block.LearningGoalId).Distinct());
+    }
+
     // Both devices read the goal before either saves
     [Theory]
     [InlineData(true)]
@@ -143,6 +194,7 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
     {
         var (user, token) = NewUser();
         var goal = AddGoal(user, "Mathe", Today.AddDays(-1));
+        AddTopic(user, token, goal);
         using var client = ClientFor(token);
         using var phone = service.Services.CreateScope();
         using var laptop = service.Services.CreateScope();
@@ -159,6 +211,7 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
 
         var stored = await GetAsync<Goal>(client, $"/learning-goals/{goal}");
         Assert.Equal((Today.AddDays(10), "active"), (stored.ExamDate, stored.Status));
+        Assert.Equal([goal], (await GetAsync<Plan>(client, "/plan/today")).Blocks.Select(block => block.LearningGoalId).Distinct());
     }
 
     // Breaking it off is #523
@@ -212,9 +265,9 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
     }
 
     // Straight into the database, the API takes no exam in the past
-    private Guid AddGoal(string user, string name, DateOnly? exam)
+    private Guid AddGoal(string user, string name, DateOnly? exam, Guid? id = null)
     {
-        var goal = LearningGoal.Create(Guid.NewGuid(), user, Fields(name, exam), DateTime.UtcNow);
+        var goal = LearningGoal.Create(id ?? Guid.NewGuid(), user, Fields(name, exam), DateTime.UtcNow);
         Save(db => db.LearningGoals.Add(goal));
         return goal.Id;
     }
