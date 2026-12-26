@@ -248,6 +248,8 @@ public sealed class PlainTextTests
         directory.DocumentSections[DocumentId] = CallOutcome<IReadOnlyList<DocumentSectionInfo>>.Ok([new(section, 0)]);
         context.Services.AddSingleton<ITopicDirectory>(directory);
         context.Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        context.Services.AddSingleton<ICards>(new FakeCards());
+        context.Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         context.Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
         context.Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));

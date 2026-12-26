@@ -122,12 +122,13 @@ public sealed class CardListPageTests(WebShell shell)
     }
 
     [Fact]
-    public async Task WithoutCards_ThePageLeadsToTheTopics()
+    public async Task WithoutCardsAndTopics_ThePageLeadsToTheTopics()
     {
         await using var open = await shell.OpenSignedInAsync("/karten", SmallestPhone, prepare: async browser =>
         {
             await AnswerAsync(browser);
             await browser.RouteAsync("**/api/flashcards/cards/counts", route => FulfillAsync(route, new { topics = Array.Empty<object>() }));
+            await browser.RouteAsync("**/api/knowledge/topics?includeHidden=true", route => FulfillAsync(route, Array.Empty<object>()));
         });
 
         await Assertions.Expect(open.Page.Locator(".card-list-status")).ToContainTextAsync("Du hast noch keine Karten.");

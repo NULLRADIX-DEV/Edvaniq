@@ -18,7 +18,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         { 12, 28, true, "Insgesamt sind 40 fällig, der Rest bleibt für später.", "Karten lernen" },
         { 0, 7, true, "Für heute genug.", "Karten lernen" },
         { 0, 0, true, "Gerade ist keine Karte fällig.", "Karten ansehen" },
-        { 0, 0, false, "Du hast noch keine Karten.", "Zu den Themen" },
+        { 0, 0, false, "Du hast noch keine Karten.", "Karten erstellen" },
     };
 
     [Theory]

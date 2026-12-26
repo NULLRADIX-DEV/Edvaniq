@@ -58,6 +58,7 @@ public sealed class HttpLimitTests
         ["outline taken"] = async http => Of(await new HttpTopicOutlines(http).ConfirmAsync(Id, [new("Zelle", [])])),
         ["card"] = async http => Of(await new HttpCards(http).SaveAnswerAsync(Id)),
         ["summary"] = async http => Of(await new HttpTopicSummaries(http).GetAsync(Id, SummaryLength.Standard)),
+        ["card request"] = async http => Of(await new HttpCardRequests(http).GetAsync(Id)),
     };
 
     public static TheoryData<string> Names => [.. Calls.Keys];

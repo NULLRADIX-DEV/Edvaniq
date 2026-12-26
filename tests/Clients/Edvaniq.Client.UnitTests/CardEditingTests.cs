@@ -28,6 +28,7 @@ public sealed class CardEditingTests : BunitContext
     public CardEditingTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ITopicDirectory>(new FakeTopicDirectory
         {
             Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([new(Topic, "Photosynthese", [])]),
