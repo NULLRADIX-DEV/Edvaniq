@@ -7,7 +7,7 @@
 }
 else
 {
-    <div class="report" role="group" aria-labelledby="@headingId">
+    <div class="report" role="group" aria-labelledby="@headingId" @onkeydown="CloseOnEscape" @onkeydown:stopPropagation>
         <p class="report-heading" id="@headingId" tabindex="-1" @ref="heading">@Heading</p>
         <p>@(BothDirections ? FeedbackTexts.Report.ConsequenceBoth : FeedbackTexts.Report.Consequence)</p>
         <div role="alert">
@@ -115,6 +115,14 @@ else
     {
         open = false;
         focusOpen = true;
+    }
+
+    private void CloseOnEscape(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape" && sending is null)
+        {
+            Cancel();
+        }
     }
 
     private async Task SendAsync(string way, ReportReason? reason)

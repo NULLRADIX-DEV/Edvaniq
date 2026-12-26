@@ -85,6 +85,11 @@ public sealed record GoalToPlan(Guid LearningGoalId, DateOnly? ExamDay, IReadOnl
     public IReadOnlyDictionary<Guid, int>? Sizes { get; init; }
 
     public IReadOnlySet<Guid>? IntroducedToday { get; init; }
+
+    public IReadOnlyDictionary<Guid, TopicPast>? Pasts { get; init; }
+
+    // the topic of today's review once it is started or done
+    public Guid? TodaysReview { get; init; }
 }
 
 // Plan has the blocks of all goals together, Today what the rule may choose from

@@ -13,6 +13,7 @@ public sealed class TodayPlans(
     IDailyBudgets budgets,
     IDoneBlocks doneBlocks,
     IStartedBlocks startedBlocks,
+    ITopicPasts topicPasts,
     ICurrentUser currentUser,
     TimeProvider time)
 {
@@ -54,17 +55,27 @@ public sealed class TodayPlans(
         var now = time.GetUtcNow().UtcDateTime;
         var studyDay = TodayPlanner.TodayOf(now);
         var done = await doneBlocks.OnAsync(studyDay, cancellationToken);
-        goals = [.. goals.Select(goal => goal with { IntroducedToday = DayBlocks.IntroducedToday(goal.LearningGoalId, studyDay, done) })];
-
-        var budget = await budgets.ForUserAsync(owner, cancellationToken);
-        var standings = mastery ?? new Dictionary<Guid, TopicStanding>();
-        var week = GoalsPlanner.Week(goals, standings, budget, now, ready);
 
         // topics that can be learned today, a started block on any other one is dropped
         var usable = TopicsOf(goals.Where(goal => !(goal.ExamDay <= studyDay)), ready);
         var started = (await startedBlocks.OnAsync(studyDay, cancellationToken))
             .Where(block => usable.GetValueOrDefault(block.Block.TopicId) == block.LearningGoalId)
             .ToList();
+
+        var pasts = await topicPasts.OfAllTopicsAsync(cancellationToken);
+        goals =
+        [
+            .. goals.Select(goal => goal with
+            {
+                IntroducedToday = DayBlocks.IntroducedToday(goal.LearningGoalId, studyDay, done),
+                Pasts = pasts,
+                TodaysReview = DayBlocks.TodaysReview(goal.LearningGoalId, studyDay, done, started),
+            }),
+        ];
+
+        var budget = await budgets.ForUserAsync(owner, cancellationToken);
+        var standings = mastery ?? new Dictionary<Guid, TopicStanding>();
+        var week = GoalsPlanner.Week(goals, standings, budget, now, ready);
 
         List<WeekDayBlocks> days =
         [

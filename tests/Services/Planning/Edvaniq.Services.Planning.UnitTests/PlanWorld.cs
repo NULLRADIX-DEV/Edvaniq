@@ -8,7 +8,7 @@ namespace Edvaniq.Services.Planning.UnitTests;
 
 // everything TodayPlans asks for, in memory
 internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, IQuestionPoolSource, IDailyBudgets, IDoneBlocks, IStartedBlocks, ICurrentUser,
-    ICardSource, IMistakeSource, IDecayedTopicSource
+    ICardSource, IMistakeSource, IDecayedTopicSource, ITopicPasts
 {
     public const string Owner = "alice";
 
@@ -30,6 +30,11 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
     public List<DoneBlock> Done { get; } = [];
 
     public List<StartedBlock> Started { get; } = [];
+
+    public Dictionary<Guid, TopicPast> Pasts { get; } = [];
+
+    // runs in the middle of a plan, like another request
+    public Action? WhilePlanning { get; set; }
 
     public DailyBudget Default { get; set; } = DailyBudget.Uniform(30);
 
@@ -54,7 +59,7 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public TimeProvider Time => new FixedTime(Now);
 
-    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, this, Time);
+    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, this, this, Time);
 
     public SessionReviews Reviews() => new(this, this, NullLogger<SessionReviews>.Instance);
 
@@ -133,13 +138,36 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
         return Task.FromResult(Decayed.GetValueOrDefault(learningGoalId, []));
     }
 
-    public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken) => Task.FromResult(Default);
+    public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken)
+    {
+        WhilePlanning?.Invoke();
+        return Task.FromResult(Default);
+    }
 
     Task<IReadOnlyList<DoneBlock>> IDoneBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DoneBlock>>(Done);
 
     Task<IReadOnlyList<StartedBlock>> IStartedBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<StartedBlock>>(Started);
+
+    Task<IReadOnlyDictionary<Guid, TopicPast>> ITopicPasts.OfAllTopicsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, TopicPast>>(Pasts);
+
+    // a finished session on the block
+    public void Finish(DayBlock block)
+    {
+        var today = TodayPlanner.TodayOf(Now);
+        Done.Add(DoneBlock.Create(block.Id, Owner, block.LearningGoalId, today, block.Block, Now));
+        var past = Pasts.GetValueOrDefault(block.Block.TopicId, TopicPast.None);
+        if (block.Block.Kind == BlockKind.Review)
+        {
+            Pasts[block.Block.TopicId] = past with { LastReview = today };
+        }
+        else if (Standings![block.Block.TopicId].State == TopicState.New)
+        {
+            Pasts[block.Block.TopicId] = past with { FirstLearned = past.FirstLearned ?? today };
+        }
+    }
 
     public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();
 
