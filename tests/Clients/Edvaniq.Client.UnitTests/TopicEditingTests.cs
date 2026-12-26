@@ -222,6 +222,30 @@ public sealed class TopicEditingTests : BunitContext
         Assert.Contains(string.Format(FeedbackTexts.TopicEditing.Shown, "Dunkelreaktion"), EditStatus(page));
     }
 
+    // #1403: a list of all buttons tells them apart, what is on the screen stays short
+    [Fact]
+    public void Tools_NameTheirTopic()
+    {
+        var page = RenderPage();
+        Open(page, "Photosynthese");
+        Open(page, "Lichtreaktion");
+        page.Find(".directory-hidden h2 button").Click();
+        Open(page, "Dunkelreaktion");
+
+        Assert.Equal(
+            [
+                ("Umbenennen", "Umbenennen: Photosynthese"),
+                ("Unterthema hinzufügen", "Unterthema hinzufügen: Photosynthese"),
+                ("Ausblenden", "Ausblenden: Photosynthese"),
+                ("Umbenennen", "Umbenennen: Lichtreaktion"),
+                ("Ausblenden", "Ausblenden: Lichtreaktion"),
+                ("Umbenennen", "Umbenennen: Dunkelreaktion"),
+                ("Einblenden", "Einblenden: Dunkelreaktion"),
+            ],
+            page.FindAll(".topic-entry:has(> .topic-panel:not([hidden])) > .topic-panel > .topic-tools .topic-tool-buttons button")
+                .Select(button => (button.TextContent, button.GetAttribute("aria-label"))));
+    }
+
     // A subtopic of a hidden topic comes back only with it, so it offers no way back of its own.
     [Fact]
     public void SubtopicOfAHiddenTopic_CannotComeBackAlone()

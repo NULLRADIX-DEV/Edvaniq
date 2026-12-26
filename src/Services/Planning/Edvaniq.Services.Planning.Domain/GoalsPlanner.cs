@@ -73,7 +73,10 @@ public static class GoalsPlanner
             {
                 Shortened = [.. weeks.SelectMany(entry => entry.Week.Shortened).Order()],
                 NotReady = [.. weeks.SelectMany(entry => entry.Week.NotReady).Order()],
-            });
+            })
+        {
+            Overbooked = weeks.Where(entry => entry.Week.Overbooked is not null).ToDictionary(entry => entry.Goal.LearningGoalId, entry => entry.Week.Overbooked!),
+        };
     }
 }
 
@@ -93,7 +96,11 @@ public sealed record GoalToPlan(Guid LearningGoalId, DateOnly? ExamDay, IReadOnl
 }
 
 // Plan has the blocks of all goals together, Today what the rule may choose from
-public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, IReadOnlyList<GoalCandidates> Today, WeekPlan Plan);
+public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, IReadOnlyList<GoalCandidates> Today, WeekPlan Plan)
+{
+    // only the goals short of time
+    public IReadOnlyDictionary<Guid, Overbooked> Overbooked { get; init; } = new Dictionary<Guid, Overbooked>();
+}
 
 public sealed record GoalsDay(DateOnly StudyDay, IReadOnlyList<GoalDay> Goals);
 

@@ -84,6 +84,11 @@ internal static partial class ContentLog
         ILogger logger, string task, Guid outlineId, Guid callId, int attempts, long inputTokens, long outputTokens, decimal cost,
         int unpricedAttempts, long durationMs, string promptVersion, string model);
 
+    [LoggerMessage(EventId = 33977, Level = LogLevel.Information, Message = "Simulated AI usage for the {Task} of outline {OutlineId}: call {CallId}, {Attempts} attempts, {InputTokens} input tokens, {OutputTokens} output tokens, {DurationMs} ms, prompt {PromptVersion}, model {Model}")]
+    public static partial void AiUsageOfOutlineSimulated(
+        ILogger logger, string task, Guid outlineId, Guid callId, int attempts, long inputTokens, long outputTokens, long durationMs,
+        string promptVersion, string model);
+
     [LoggerMessage(EventId = 33949, Level = LogLevel.Warning, Message = "The AI usage for the {Task} of outline {OutlineId} could not be stored")]
     public static partial void AiUsageOfOutlineNotStored(ILogger logger, Exception exception, string task, Guid outlineId);
 

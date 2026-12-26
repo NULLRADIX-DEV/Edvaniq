@@ -81,7 +81,7 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         await FinishGoalAsync(bob, bob.Goal);
         await CreateDemoAsync(alice, goal);
         await CreateDemoAsync(bob, bob.Goal);
-        await QuietAsync(alice, bob);
+        await EventsOnTheWay.HandledAsync(services, alice.Id, bob.Id);
         var ofBob = RowsOf(bob);
         AssertFilled("Bob's data", ofBob, [.. OutOfReach, .. Markers]);
         AssertFiles(ofBob, ofBob);
@@ -94,7 +94,7 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         AssertUnchanged(ofBob, RowsOf(bob));
 
         await CreateDemoAsync(alice, laterGoal);
-        await QuietAsync(alice, bob);
+        await EventsOnTheWay.HandledAsync(services, alice.Id, bob.Id);
         var ofAlice = RowsOf(alice);
         AssertFilled("Alice's data before the account goes", ofAlice, OutOfReach);
         AssertExports(alice, bob, ofAlice);
@@ -128,6 +128,7 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
 
         List<string> Left() => [.. RowsOf(user).Where(row => !outlive.Contains(row.Table) && Names(row, ids)).Select(row => row.Name)];
         await FlowServices.WaitForAsync(() => Task.FromResult(Left().Count == 0), () => Listed($"Left after {path}", Left()), TimeSpan.FromSeconds(90));
+        await EventsOnTheWay.HandledAsync(services, user.Id);
 
         var after = RowsOf(user);
         var lost = before.Except(rows).Select(row => row.Name).Except(after.Select(row => row.Name)).ToList();
@@ -405,25 +406,6 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Where(card => card.TopicId == topic).OrderBy(card => card.Id).Select(card => card.Id).ToList());
 
     private List<OwnedRow> RowsOf(User user) => OwnedData.RowsOf(services, user.Id);
-
-    // Everything is sent and two reads a second apart find the same rows
-    private async Task QuietAsync(params User[] users)
-    {
-        List<string> Read() => [.. users.SelectMany(RowsOf).Select(row => $"{row.Service} {row.Text}").Order(StringComparer.Ordinal)];
-        var before = Read();
-        await WaitForAsync(
-            async () =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(1), Cancel);
-                var now = Read();
-                var quiet = now.SequenceEqual(before)
-                    && users.All(user => OwnedData.InEach(services, db =>
-                        db.Set<OutboxMessage>().Any(message => message.SentAt == null && message.Payload.Contains(user.Id))).Values.All(waiting => !waiting));
-                before = now;
-                return quiet;
-            },
-            "The rows of the users kept changing.");
-    }
 
     private static string Listed(string what, IEnumerable<string> lines) => $"{what}:{Environment.NewLine}{string.Join(Environment.NewLine, lines)}";
 
