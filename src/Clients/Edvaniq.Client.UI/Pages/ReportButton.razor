@@ -14,10 +14,7 @@ else
             @if (failure is { Result: CallResult.Limited })
             {
                 <Notice Kind="NoticeKind.Warning" class="report-limited">
-                    @foreach (var message in FeedbackTexts.Limit.Or(failure.Messages))
-                    {
-                        <p>@message</p>
-                    }
+                    <p>@failure.Problem!.Limit</p>
                 </Notice>
             }
             else if (failure is not null)

@@ -1342,6 +1342,8 @@ public static class FeedbackTexts
         // Below the heading, there is one line for it.
         public const string LoadFailed = "Nicht geladen.";
 
+        public const string Limited = "Warte einen Moment.";
+
         public const string Details = "Details";
     }
 

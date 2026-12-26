@@ -268,6 +268,150 @@ public sealed class LimitedPagesTests : BunitContext
         Assert.Equal(2, progress.Calls);
     }
 
+    // #488: only the part a limit hit says so and loads again
+    [Fact]
+    public void CardList_SaysWhy_AndTheRetryBringsIt()
+    {
+        AddCards(new FakeCards()
+            .Counts(Limited<IReadOnlyList<TopicCardCount>>(Pause))
+            .Counts(new TopicCardCount(Topic, 1, 0, 0)));
+        var page = Show<CardListView>();
+
+        AssertExplained(page.Find(".card-list-status").TextContent, FeedbackTexts.CardList.LoadFailed);
+
+        page.Find(".state-actions button").Click();
+
+        Assert.Equal("Photosynthese", page.Find(".card-group .disclosure").TextContent.Trim());
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void CardsOfATopic_SayWhy_AndTheListStays()
+    {
+        AddCards(new FakeCards()
+            .Counts(new TopicCardCount(Topic, 1, 0, 0))
+            .Page(Limited<CardPage>(Pause))
+            .Page(null, Card));
+        var page = Show<CardListView>();
+        page.Find(".card-group .disclosure").Click();
+
+        AssertExplained(page.Find(".card-group [role=status]").TextContent, FeedbackTexts.CardList.TopicLoadFailed);
+        Assert.Empty(page.FindAll(".card-list-status .connection-problem"));
+
+        page.Find(".card-group .state-actions button").Click();
+
+        Assert.Single(page.FindAll(".card-entry"));
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void LearningCards_SaysWhy_AndTheRetryBringsTheRound()
+    {
+        AddCards(new FakeCards().Today(Limited<TodaysCards>(Pause)).Today(0, Card));
+        var page = Show<LearnCardsView>();
+
+        AssertExplained(page.Find(".cards-status").TextContent, FeedbackTexts.LearnCards.LoadFailed);
+
+        page.Find(".state-actions button").Click();
+
+        Assert.Single(page.FindAll(".learn-card"));
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void Directory_SaysWhy_AndTheRetryBringsIt()
+    {
+        var directory = AddDirectory();
+        var topics = directory.Topics;
+        directory.Topics = Limited<IReadOnlyList<TopicInfo>>(Pause);
+        var page = Show<TopicDirectoryView>();
+
+        AssertExplained(page.Find(".directory-status").TextContent, FeedbackTexts.TopicDirectory.LoadFailed);
+
+        directory.Topics = topics;
+        page.Find(".state-actions button").Click();
+
+        Assert.Single(page.FindAll(".topic-entry"));
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void Directory_KeepsItsTopics_WhenOnlyTheirStandingIsLimited()
+    {
+        var directory = AddDirectory();
+        Services.AddSingleton<ILearningProgress>(new FakeLearningProgress()
+            .Answer(Limited<IReadOnlyList<TopicProgress>>(Pause))
+            .Answer(new TopicProgress(Topic, 62, TopicState.Building, null)));
+        var page = Show<TopicDirectoryView>();
+
+        AssertExplained(page.Find(".standings-status").TextContent, FeedbackTexts.Progress.LoadFailed);
+        Assert.Single(page.FindAll(".topic-entry"));
+
+        page.Find(".state-actions button").Click();
+
+        Assert.Contains("62 %", page.Find(".topic-entry").TextContent);
+        Assert.Empty(page.FindAll(".connection-problem"));
+        Assert.Equal(1, directory.TopicCalls);
+    }
+
+    [Fact]
+    public void TopicDetails_SayWhy_AndOnlyTheyLoadAgain()
+    {
+        var directory = AddDirectory().WithTerms(
+            Topic,
+            Limited<IReadOnlyList<KeyTermInfo>>(Pause),
+            CallOutcome<IReadOnlyList<KeyTermInfo>>.Ok([new KeyTermInfo("Chlorophyll", "Farbstoff.")]));
+        var page = Show<TopicDirectoryView>();
+        page.Find(".topic-entry .disclosure").Click();
+
+        AssertExplained(page.Find(".topic-panel [role=status]").TextContent, FeedbackTexts.TopicDirectory.DetailsFailed);
+
+        page.Find(".topic-panel .state-actions button").Click();
+
+        Assert.Equal("Chlorophyll", page.Find(".topic-terms dt").TextContent);
+        Assert.Equal(1, directory.TopicCalls);
+    }
+
+    [Fact]
+    public void HidingATopic_SaysWhy_AndCanBeTriedAgain()
+    {
+        AddDirectory();
+        var entries = new FakeTopicEntries().Edit(Limited<TopicEdit>(Pause));
+        Services.AddSingleton<ITopicEntries>(entries);
+        var page = Show<TopicDirectoryView>();
+        page.Find(".topic-entry .disclosure").Click();
+        page.Find(".topic-hide").Click();
+
+        AssertExplained(page.Find(".directory-edit-status").TextContent, FeedbackTexts.TopicEditing.NotThrough);
+        Assert.Single(page.FindAll(".topic-entry"));
+
+        page.Find(".directory-edit-actions button").Click();
+
+        Assert.Equal([$"Hide {Topic}", $"Hide {Topic}"], entries.Changes);
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    private static CardInfo Card { get; } =
+        new(Attempt, Topic, CardText.Own("Frage"), CardText.Own("Antwort"), CardOrigins.Own);
+
+    private FakeTopicDirectory AddDirectory()
+    {
+        var directory = new FakeTopicDirectory { Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([Photosynthesis]) };
+        Services.AddSingleton<ITopicDirectory>(directory);
+        Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
+        return directory;
+    }
+
+    private void AddCards(FakeCards cards)
+    {
+        AddDirectory();
+        Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(Photosynthesis));
+        Services.AddSingleton<ISources>(new FakeSources());
+    }
+
     private void AddRunner(FakeSessions sessions)
     {
         Services.AddQuietAnswerSync();
