@@ -42,13 +42,32 @@ public sealed class TopicsTests : BunitContext
     [Fact]
     public void WithoutADocument_ShowsTheNextStep()
     {
+        Services.AddSingleton<ILearningGoals>(FakeLearningGoals.WithOne());
         var page = RenderPage(new FakeLearningMaterial());
 
-        Assert.Contains("Du hast noch keinen Text eingefügt.", Status(page));
+        Assert.Contains(FeedbackTexts.Material.GoalEmpty, Status(page));
+        Assert.Empty(page.FindAll("a[href='lernziele/neu']"));
         Assert.False(page.Find("#material-add").HasAttribute("hidden"));
         Assert.Empty(page.FindAll("#material-add-toggle"));
         Assert.NotNull(page.Find("textarea#paste-text"));
         Assert.Empty(page.FindAll(".topic-list"));
+    }
+
+    // #558: without a goal the wizard is the main step, the form stays within reach
+    [Fact]
+    public void WithoutAGoal_LeadsToTheWizard_AndFoldsTheForm()
+    {
+        var page = RenderPage(new FakeLearningMaterial());
+
+        Assert.Contains(FeedbackTexts.Plan.NoGoal, Status(page));
+        Assert.Contains(FeedbackTexts.GoalStart.NoGoalHint, Status(page));
+        var next = page.Find(".state-actions a.button");
+        Assert.Equal(("lernziele/neu", FeedbackTexts.Plan.NoGoalLink), (next.GetAttribute("href"), next.TextContent));
+        Assert.True(page.Find("#material-add").HasAttribute("hidden"));
+
+        page.Find("#material-add-toggle").Click();
+
+        Assert.False(page.Find("#material-add").HasAttribute("hidden"));
     }
 
     // AC2 and AC3: while the text is analyzed the page says so, and the topics come without a click.

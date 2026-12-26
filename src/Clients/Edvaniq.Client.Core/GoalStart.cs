@@ -14,10 +14,15 @@ public sealed record GoalStartState
 
     public int Topics { get; init; }
 
-    // Not rated yet and still open for it, none once the user skipped them
+    // Open for a rating and without one
     public int Unrated { get; init; }
 
+    // Some are rated or skipped, leaving out the others was a choice
+    public bool AssessmentSeen { get; init; }
+
     public bool PlacementOffered { get; init; }
+
+    public bool PlacementSeen { get; init; }
 
     // Today's first open block of this goal
     public Guid? BlockId { get; init; }
@@ -51,8 +56,8 @@ public static class GoalStart
         { HasSessions: true } => GoalStartStep.Over,
         { BlockId: not null } => GoalStartStep.Session,
         { HasMaterial: false } => GoalStartStep.Material,
-        { Topics: > 0, Unrated: > 0 } => GoalStartStep.Assessment,
-        { PlacementOffered: true } => GoalStartStep.Placement,
+        { Unrated: > 0, AssessmentSeen: false } => GoalStartStep.Assessment,
+        { PlacementOffered: true, PlacementSeen: false } => GoalStartStep.Placement,
         { Analyzing: true } => GoalStartStep.Analysis,
         // Material without a single topic failed or taught nothing, the user needs another one
         { Topics: 0 } => GoalStartStep.Material,

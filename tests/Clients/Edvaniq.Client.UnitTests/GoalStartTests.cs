@@ -35,6 +35,7 @@ public sealed class GoalStartTests
 
         Assert.Equal(GoalStartStep.Placement, GoalStart.StepOf(rated));
         Assert.Equal(GoalStartStep.NotToday, GoalStart.StepOf(rated with { PlacementOffered = false }));
+        Assert.Equal(GoalStartStep.NotToday, GoalStart.StepOf(rated with { PlacementSeen = true }));
     }
 
     [Fact]

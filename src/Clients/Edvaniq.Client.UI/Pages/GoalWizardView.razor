@@ -5,6 +5,7 @@
 @inject ILearningGoals Goals
 @inject ITopicEntries TopicEntries
 @inject IServiceProvider Services
+@inject NavigationManager Navigation
 
 @* Leaving the page would throw away what was entered, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unsaved" />
@@ -69,24 +70,10 @@
 @if (saved is not null)
 {
     <section class="goal-step" aria-labelledby="goal-step-heading">
-        <h2 id="goal-step-heading" tabindex="-1" @ref="stepHeading">@FeedbackTexts.Goal.MaterialStep</h2>
-        <p>@FeedbackTexts.Goal.MaterialHint</p>
-
-        @* Skip goes first, the keyboard shouldn't have to cross the whole material *@
-        <StateActions Href="@GoalList.MaterialLaterHref" LinkText="@FeedbackTexts.Goal.MaterialSkip" ActionText="@TopicsRetryText"
-                      OnAction="AddTopicsAsync">
-            <a href="@Topics.LinkTo(saved.Id)">@FeedbackTexts.Goal.ToTopics</a>
-        </StateActions>
-
-        @if (!IsExam)
-        {
-            <div class="goal-outline">
-                <p>@FeedbackTexts.Outline.EntryHint</p>
-                <a href="@GoalOutline.PathOf(saved.Id)">@FeedbackTexts.Outline.EntryLink</a>
-            </div>
-        }
-
-        <MaterialView FixedGoal="saved.Id" />
+        @* Only stays here when a topic didn't make it, else GoalStartPage goes on *@
+        <h2 id="goal-step-heading" tabindex="-1" @ref="stepHeading">@FeedbackTexts.Goal.TopicsStep</h2>
+        <StateActions Href="@GoalStartPage.PathOf(saved.Id)" LinkText="@FeedbackTexts.Goal.Next" ActionText="@TopicsRetryText"
+                      OnAction="AddTopicsAsync" />
     </section>
 }
 else
@@ -568,6 +555,11 @@ else
         {
             saving = false;
             topicsDone = true;
+        }
+
+        if (pendingTopics.Count == 0 && rejectedTopics.Count == 0)
+        {
+            Navigation.NavigateTo(GoalStartPage.PathOf(saved.Id), replace: true);
         }
     }
 

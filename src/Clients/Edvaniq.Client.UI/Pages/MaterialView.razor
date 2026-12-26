@@ -59,8 +59,11 @@ else if (FixedGoal is null && goals is [var only])
                 }
             </ConnectionProblem>
             break;
+        case ViewState.Empty when NoGoals:
+            <EmptyState Title="@FeedbackTexts.Plan.NoGoal" Hint="@FeedbackTexts.GoalStart.NoGoalHint" />
+            break;
         case ViewState.Empty:
-            <EmptyState Title="@(goalId is null ? FeedbackTexts.Material.Empty : FeedbackTexts.Material.GoalEmpty)" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
+            <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Analyzing or ViewState.AnalysisSlow when latest!.WaitsForAi:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.AiDown" class="material-ai-down">
@@ -120,6 +123,9 @@ else if (FixedGoal is null && goals is [var only])
 
 @switch (State)
 {
+    case ViewState.Empty when NoGoals:
+        <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.Plan.NoGoalLink" />
+        break;
     case ViewState.AnalysisSlow:
         <StateActions ActionText="@FeedbackTexts.Material.KeepWaiting" OnAction="StartFollowing" />
         break;
@@ -145,11 +151,11 @@ else if (FixedGoal is null && goals is [var only])
 @* Stays while signed out to keep a typed text, and waits until the goal is known. *@
 @if (answered && GoalsKnown)
 {
-    @* Without any material the form stands open, there is nothing to unfold. *@
-    @if (State != ViewState.Empty)
+    @* Without any material the form stands open. Without a goal the wizard comes first. *@
+    @if (State != ViewState.Empty || NoGoals)
     {
         <div class="material-bar">
-            <button id="material-add-toggle" type="button" class="button unfold" aria-expanded="@(AddOpen ? "true" : "false")" aria-controls="material-add"
+            <button id="material-add-toggle" type="button" class="@(NoGoals ? "button-secondary unfold" : "button unfold")" aria-expanded="@(AddOpen ? "true" : "false")" aria-controls="material-add"
                     @ref="addToggle" @onclick="() => addOpen = !AddOpen">
                 <span class="unfold-mark" aria-hidden="true"></span>@FeedbackTexts.Material.Add
             </button>
@@ -255,7 +261,7 @@ else if (FixedGoal is null && goals is [var only])
             @(uploading ? FeedbackTexts.Upload.Sending : FeedbackTexts.Upload.Button)
         </button>
     </section>
-    @if (State == ViewState.Empty)
+    @if (State == ViewState.Empty && !NoGoals)
     {
         <div class="material-bar">@TopicLinks</div>
     }
@@ -270,7 +276,7 @@ else if (FixedGoal is null && goals is [var only])
             <h2 id="topics-heading" tabindex="-1" @ref="topicsHeading">@FeedbackTexts.Progress.Heading</h2>
             <TopicRows Topics="topics" Drawn="true" />
             @* #548: as soon as there are topics, also while the next text is analysed *@
-            @if (goalId is { } assessed && State is not (ViewState.Loading or ViewState.LoadFailed))
+            @if (FixedGoal is null && goalId is { } assessed && State is not (ViewState.Loading or ViewState.LoadFailed))
             {
                 <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="State" />
             }
@@ -313,9 +319,13 @@ else if (FixedGoal is null && goals is [var only])
     [Parameter]
     public string? Goal { get; set; }
 
-    // The assistant's new goal: no choice, and nothing but its material.
+    // The start page's goal: no choice, and nothing but its material.
     [Parameter]
     public Guid? FixedGoal { get; set; }
+
+    // Something is analysed from here on, for a page that waits as well
+    [Parameter]
+    public EventCallback OnFollow { get; set; }
 
     private readonly CancellationTokenSource life = new();
     private CancellationTokenSource? follow;
@@ -498,7 +508,10 @@ else if (FixedGoal is null && goals is [var only])
     private bool AnyRunning => allDocuments.Any(Running);
 
     // Open while it is the only thing to do, else as the user left it.
-    private bool AddOpen => State == ViewState.Empty || (addOpen ?? FixedGoal is not null);
+    private bool AddOpen => addOpen ?? (State == ViewState.Empty && !NoGoals);
+
+    // Then there is nothing the material would go into yet
+    private bool NoGoals => FixedGoal is null && State == ViewState.Empty && goals is { Count: 0 };
 
     // A failed document shows its reason in the list, the newest one says it above.
     private bool ListOpen => listOpen ?? documents.Any(document => document.Status == DocumentStatus.Failed && document.Id != latest?.Id);
@@ -812,6 +825,7 @@ else if (FixedGoal is null && goals is [var only])
 
         follow = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         following = FollowAsync(follow.Token);
+        _ = OnFollow.InvokeAsync();
     }
 
     // Back on the page, it asks for the server's state like on opening, but quietly: no loading hint, the live region

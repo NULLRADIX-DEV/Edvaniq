@@ -296,7 +296,7 @@ public sealed class DemoStartTests : BunitContext
 
     private static string Status(IRenderedComponent<GoalWizard> page) => page.Find(".demo-status").TextContent;
 
-    private void AssertAt(Guid goal) => Assert.EndsWith(Topics.LinkTo(goal), Address, StringComparison.Ordinal);
+    private void AssertAt(Guid goal) => Assert.EndsWith(GoalStartPage.PathOf(goal), Address, StringComparison.Ordinal);
 
     private static LearningGoalInfo Goal() =>
         new(Guid.NewGuid(), LearningGoalValues.FreeLearning, "Demo: Suchen und Sortieren", null, null, null, "de", null, DateTime.UnixEpoch);
