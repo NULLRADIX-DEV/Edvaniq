@@ -11,6 +11,7 @@ using Edvaniq.Testing;
 using Microsoft.EntityFrameworkCore;
 
 using CardFlagged = Edvaniq.Services.Flashcards.Contracts.ItemFlagged;
+using PlanningDomain = Edvaniq.Services.Planning.Domain;
 using QuestionFlagged = Edvaniq.Services.Assessment.Contracts.ItemFlagged;
 
 namespace Edvaniq.EventFlowTests;
@@ -159,7 +160,8 @@ public sealed class CardFlowTests(FlowServices services)
     // Mastery only moves once the unit of the topic is done.
     private async Task<Guid> IntroducedTopicAsync()
     {
-        await PublishAsync("content", new DocumentAnalyzed(_alice, Guid.NewGuid(), [new TopicSuggestion("Zelle", null, [Guid.NewGuid()])]));
+        await PublishAsync("content", new DocumentAnalyzed(
+            _alice, Guid.NewGuid(), [new TopicSuggestion("Zelle", null, [Guid.NewGuid()])], PlanningDomain.LearningGoal.DefaultIdFor(_alice)));
         await WaitForAsync(() => Task.FromResult(Topics().Count == 1), "Knowledge did not take the topic over.");
         var topic = Topics()[0];
         foreach (var receiver in services.Receivers)
@@ -179,9 +181,13 @@ public sealed class CardFlowTests(FlowServices services)
 
     private async Task<Guid> StartReviewAsync(Guid topic)
     {
+        // The plan leaves out a topic without enough questions
+        await AddQuestionAsync(topic, count: 2);
         using var planning = Client(services.Planning.CreateClient());
         var plan = await planning.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
-        var block = plan.GetProperty("blocks").EnumerateArray().First(entry => entry.GetProperty("topicId").GetGuid() == topic).GetProperty("id").GetGuid();
+        var block = plan.GetProperty("blocks").EnumerateArray()
+            .First(entry => entry.GetProperty("topicId").GetGuid() == topic && entry.GetProperty("kind").GetString() == "review")
+            .GetProperty("id").GetGuid();
         using var started = await planning.PostAsJsonAsync("/sessions", new { blockId = block }, Cancel);
         Assert.Equal(HttpStatusCode.Created, started.StatusCode);
         var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
@@ -251,12 +257,13 @@ public sealed class CardFlowTests(FlowServices services)
         return card;
     }
 
-    private async Task AddQuestionAsync(Guid topic)
+    private async Task AddQuestionAsync(Guid topic, int count = 1)
     {
         var document = Guid.NewGuid();
-        var question = new GeneratedQuestion("Was spaltet Licht?", ["Wasser", "Zucker", "Sauerstoff"], 0, "Licht spaltet Wasser.", 2);
-        await PublishAsync("content", new ItemsGenerated(
-            _alice, document, 0, [new GeneratedItem(Guid.NewGuid(), ItemKind.Question, document, Guid.NewGuid(), "sim", "questions-1", question)], topic));
+        var items = Enumerable.Range(1, count).Select(number => new GeneratedItem(
+            Guid.NewGuid(), ItemKind.Question, document, Guid.NewGuid(), "sim", "questions-1",
+            new GeneratedQuestion($"Was spaltet Licht in Versuch {number}?", ["Wasser", "Zucker", "Sauerstoff"], 0, "Licht spaltet Wasser.", 2)));
+        await PublishAsync("content", new ItemsGenerated(_alice, document, 0, [.. items], topic));
         await WaitForAsync(
             () => Task.FromResult(services.QueryAssessment(db => db.Questions.IgnoreQueryFilters().Any(entry => entry.OwnerId == _alice))),
             "Assessment did not take the question over.");
