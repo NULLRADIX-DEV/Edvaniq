@@ -44,6 +44,14 @@ Im Code: `ExamDate`
 
 Nicht: Zieldatum, Prüfungsdatum
 
+### Beendetes Lernziel
+
+Ein Lernziel, das der Nutzer nach dem Prüfungstermin abgeschlossen hat. Es bekommt keine Lernzeit mehr und steht nicht mehr im Tagesplan. Mit einem neuen Prüfungstermin wird es wieder aktiv.
+
+Im Code: `Completed`
+
+Nicht: archiviertes Lernziel
+
 ### Material
 
 Alles, was ein Nutzer zu einem Lernziel hinzufügt, damit Edvaniq daraus Themen und Items ableitet. Es besteht aus den Dokumenten des Lernziels.
