@@ -108,7 +108,13 @@ public sealed class DemoFlowTests(FlowServices services) : IDisposable
     {
         using var content = Client(
             services.Content.CreateClient(), TestTokens.Create(alice, claims: [new Claim("test_double", "true", ClaimValueTypes.Boolean)]));
-        return await AnalyzeAsync(await SendAsync(content, "/demo/reset", new { }, HttpStatusCode.OK, Cancel));
+        var demo = await SendAsync(content, "/demo/reset", new { }, HttpStatusCode.OK, Cancel);
+
+        // An analysis before that would join the old topics
+        await WaitForAsync(
+            () => Task.FromResult(!services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Any(topic => topic.OwnerId == alice))),
+            "Knowledge did not remove the topics of the old demo.");
+        return await AnalyzeAsync(demo);
     }
 
     // Until every service has the topics, with their questions and cards
