@@ -1,3 +1,5 @@
+using Edvaniq.BuildingBlocks.Domain;
+
 using Microsoft.Extensions.Configuration;
 
 namespace Edvaniq.ArchitectureTests;
@@ -12,6 +14,19 @@ public sealed class DeletionServicesTests
 
         Assert.NotEmpty(handling);
         Assert.Equal(handling, Asked().Keys.Order(StringComparer.Ordinal));
+    }
+
+    // #544: a service missing in both lists above would keep its data unnoticed
+    [Fact]
+    public void EveryServiceWithUserData_DeletesUsers()
+    {
+        var owning = ServiceProject.ReadAll(Repository.Root)
+            .Where(project => project.Load() is { } assembly && HasUserData(assembly.GetTypes()))
+            .Select(project => project.Service.ToLowerInvariant())
+            .Distinct()
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(owning, ServicesWith("*.Infrastructure", "AddIntegrationEventHandler<UserDeleted,"));
     }
 
     [Fact]
@@ -32,6 +47,13 @@ public sealed class DeletionServicesTests
 
         Assert.All(Asked().Keys, service => Assert.Contains(service, receivers));
     }
+
+    private static bool HasUserData(IEnumerable<Type> types) =>
+        DesignTimeContexts.Find(types).Create.Any(create =>
+        {
+            using var context = create();
+            return context.Model.GetEntityTypes().Any(entity => typeof(IOwnedByUser).IsAssignableFrom(entity.ClrType));
+        });
 
     private static Dictionary<string, string?> Asked() =>
         new ConfigurationBuilder()
