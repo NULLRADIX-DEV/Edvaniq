@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Assessment.Contracts;
+using Edvaniq.Services.Flashcards.Contracts;
 using Edvaniq.Services.Planning.Contracts;
 using Edvaniq.Testing;
 
@@ -112,7 +114,7 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
         await WaitForAsync(async () => await StandingAsync(items.Topic) == reviewed, "The released items don't count again.");
 
         // The late flag comes last and must not win over the release
-        await SendAgainNewestFirstAsync();
+        await SendAgainNewestFirstAsync(6);
         Assert.Equal(reviewed, await StandingAsync(items.Topic));
         Assert.Equal(2, FlaggedInLearningEngine());
         Assert.Equal(0, StillFlaggedInLearningEngine());
@@ -124,6 +126,32 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, await GetCardAsync(items.Card));
         await WaitForAsync(async () => await StandingAsync(items.Topic) == introduced, "The items reported once more still count.");
         Assert.Equal(2, StillFlaggedInLearningEngine());
+    }
+
+    // #481: the team's deletion sends no event, the earlier flag keeps the answers out for good
+    [Fact(Timeout = 180_000)]
+    public async Task ItemsTheTeamDeleted_NeverCountAgain()
+    {
+        var items = await ItemsAsync(TestContext.Current.CancellationToken);
+        var introduced = await StandingAsync(items.Topic);
+        items = await AnswerWrongAsync(items);
+        await ReviewAsync(items.Card, "again");
+        await WaitForAsync(() => Task.FromResult(Records() == 2), "LearningEngine has no learning records of the two answers.");
+        Assert.NotEqual(introduced, await StandingAsync(items.Topic));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagQuestionAsync(alice, items));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagCardAsync(alice, items));
+        await WaitForAsync(async () => await StandingAsync(items.Topic) == introduced, "The reported items still count.");
+
+        Assert.True(await services.QuestionReportsAsync(reports => reports.DeleteAsync(items.Question, Cancel)));
+        Assert.Equal(
+            FlashcardsApplication.DeleteResult.Deleted, await services.CardReportsAsync(reports => reports.DeleteAsync(items.Card, Cancel)));
+
+        Assert.False(IsPlayable(items.Question));
+        Assert.Equal(HttpStatusCode.NotFound, await GetCardAsync(items.Card));
+        await SendAgainNewestFirstAsync(4);
+        Assert.Equal(introduced, await StandingAsync(items.Topic));
+        Assert.Equal(2, StillFlaggedInLearningEngine());
+        Assert.Equal(2, Records());
     }
 
     [Fact(Timeout = 180_000)]
@@ -261,15 +289,17 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
     private bool IsPlayable(Guid question) =>
         services.QueryAssessment(db => db.PlayableQuestions.IgnoreQueryFilters().Any(entry => entry.Id == question));
 
-    // Every flag and release of the user, under new ids or the broker would drop them
-    private async Task SendAgainNewestFirstAsync()
+    // Every answer, flag and release of the user, under new ids or the broker would drop them
+    private async Task SendAgainNewestFirstAsync(int expected)
     {
         List<OutboxMessage> messages =
         [
+            .. services.QueryAssessment(db => Messages(db, typeof(AnswerRecorded), alice).ToList()),
             .. services.QueryAssessment(db => Messages(db, typeof(QuestionFlagged), alice).ToList()),
+            .. services.QueryFlashcards(db => Messages(db, typeof(CardReviewed), alice).ToList()),
             .. services.QueryFlashcards(db => Messages(db, typeof(CardFlagged), alice).ToList()),
         ];
-        Assert.Equal(4, messages.Count);
+        Assert.Equal(expected, messages.Count);
         foreach (var message in messages.OrderByDescending(message => message.Id))
         {
             var id = Guid.NewGuid();
