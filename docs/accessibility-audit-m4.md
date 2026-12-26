@@ -6,7 +6,7 @@ Stand: 26.12.2026, mit dem Pull Request, der diese Datei angelegt hat. Geprüft 
 
 ## Was geprüft ist
 
-`CoreViewTests` öffnet jede Ansicht in den Zuständen der Tabelle darunter und prüft dort alles aus dieser Liste. Die Startseite ohne Login prüfen `ReflowTests`, `ShellScanTests`, `ReducedMotionTests` und `StartPageTests` mit denselben Regeln.
+`CoreViewTests` öffnet jede Ansicht in den Zuständen der Tabelle darunter und prüft dort alles aus dieser Liste. Die Startseite ohne Login prüfen `ReflowTests`, `ShellScanTests`, `ReducedMotionTests` und `StartPageTests` mit denselben Regeln, den Dialog nach einer Prüfung `ExamOverPageTests`.
 
 | Prüfung | Was gilt |
 |---|---|
@@ -29,7 +29,7 @@ Die Abläufe von einem Zustand zum nächsten haben eigene Tests. Die meisten dav
 | Themenseite | `/themen` | mehrere Analysen zugleich, eine wartet auf die KI | `TopicsPageTests` |
 | Formeln | in Quiz und Zusammenfassung | Frage und Optionen mit Formeln, Zusammenfassung mit einer Formel, die breiter ist als der Bildschirm | `FormulaPageTests` |
 | Startseite | `/` ohne Login | Seite, geöffnete Fragen | `StartPageTests`, `KeyboardTests` |
-| Home | `/` mit Login | Plan mit fälligen Karten und Schwächen, Plan ohne abrufbare Karten | `StartPageTests`, `DueCardsPageTests`, `WeaknessListPageTests`, `TodayPlanPageTests`, `LearnNowPageTests` |
+| Home | `/` mit Login | Plan mit fälligen Karten und Schwächen, Plan ohne abrufbare Karten, Dialog nach einer Prüfung | `ExamOverPageTests`, `StartPageTests`, `DueCardsPageTests`, `WeaknessListPageTests`, `TodayPlanPageTests`, `LearnNowPageTests` |
 | Melde-Dialog | in Quiz, Zusammenfassung und Karten | offener Dialog an Frage, Zusammenfassung und Karte | `ReportPageTests`, `CardListPageTests`, `CoreViewTests` |
 
 Die Zeichnung neben dem Text bewegt sich per Skript, das sieht die Prüfung der reduzierten Bewegung nicht. `ThreadPageTests` prüft deshalb eigens, dass jede Form dann sofort steht.
@@ -43,6 +43,8 @@ Der Melde-Dialog und die Frage vor dem Löschen einer Karte ließen sich nur üb
 Eine Karte in Bearbeitung schließt Escape weiterhin nicht, sonst wäre der getippte Text mit einem Tastendruck weg. Der Weg hinaus ist „Abbrechen“.
 
 ## Offen
+
+Knöpfe wie „Umbenennen“ im Wissensbaum und „Karte bearbeiten“ in der Kartenliste heißen bei jedem offenen Eintrag gleich. In der Knopfliste eines Screenreaders ist so nicht zu erkennen, wozu sie gehören. Beim Lesen der Seite gibt die Überschrift davor den Bezug ([#1403](https://github.com/NULLRADIX-DEV/Edvaniq/issues/1403)).
 
 Diese Prüfungen braucht ein Mensch, kein Test ersetzt sie:
 
