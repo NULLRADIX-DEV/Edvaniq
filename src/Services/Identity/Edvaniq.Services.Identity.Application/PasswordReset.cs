@@ -23,7 +23,7 @@ public sealed class PasswordReset(
             await using var transaction = await transactions.BeginAsync(cancellationToken);
             await accounts.LockByEmailAsync(normalized, cancellationToken);
             var account = await accounts.FindByEmailAsync(normalized, cancellationToken);
-            if (await mails.TryAsync(account is { Status: not AccountStatus.Unconfirmed } ? account : null, MailKind.PasswordReset, cancellationToken))
+            if (await mails.TryAsync(account is { Status: not AccountStatus.Unconfirmed, SuspendedAt: null } ? account : null, MailKind.PasswordReset, cancellationToken))
             {
                 await accounts.SaveAsync(cancellationToken);
             }
@@ -62,7 +62,8 @@ public sealed class PasswordReset(
             return new ResetOutcome(result);
         }
 
-        if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { } account)
+        // Without a commit the link stays unused, for the time after a suspension
+        if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { SuspendedAt: null } account)
         {
             return new ResetOutcome(ResetResult.Invalid);
         }

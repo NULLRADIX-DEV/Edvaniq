@@ -66,6 +66,7 @@ internal static partial class AccountCommand
         CorrectionOutcome.Withdrawn => (Ok, "kept, no new address waits"),
         CorrectionOutcome.AwaitsApproval => (Ok, "corrected, waits for approval"),
         CorrectionOutcome.Taken => (Unknown, "address in use"),
+        CorrectionOutcome.Suspended => (Unknown, "account is suspended"),
         CorrectionOutcome.NoAccount => (Unknown, "no account"),
         CorrectionOutcome.TooYoung => (Invalid, $"Younger than {AccountProfile.MinAge}, such an account must be deleted."),
         _ => (Invalid, field switch

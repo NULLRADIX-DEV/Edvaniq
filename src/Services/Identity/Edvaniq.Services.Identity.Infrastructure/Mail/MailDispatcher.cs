@@ -97,7 +97,8 @@ public sealed partial class MailDispatcher(
 
         var due = db.OutgoingMails.Where(mail => mail.SentAt == null && mail.DueAt <= now).OrderBy(mail => mail.DueAt).Take(Batch).ToList();
         var sent = 0;
-        foreach (var mail in due)
+        // The notice to the old address goes before the link to the new one
+        foreach (var mail in due.OrderBy(mail => mail.Kind == MailKind.EmailChange))
         {
             if (await SendAsync(db, mail, cancellationToken))
             {
@@ -115,7 +116,7 @@ public sealed partial class MailDispatcher(
         var account = db.Accounts.Single(item => item.Id == mail.AccountId);
         if (IsObsolete(mail, account))
         {
-            // Confirmed by hand or a new address withdrawn in the meantime
+            // Confirmed by hand, suspended or a new address withdrawn in the meantime
             db.OutgoingMails.Remove(mail);
             return false;
         }
@@ -138,6 +139,13 @@ public sealed partial class MailDispatcher(
                     transaction.Commit();
                     return false;
                 }
+
+                if (db.OutgoingMails.Any(item =>
+                    item.AccountId == account.Id && item.Kind == MailKind.EmailChangeNotice && item.SentAt == null))
+                {
+                    // The old address must hear of the change before anyone can confirm it
+                    return false;
+                }
             }
 
             // Saved first, a mail that arrives despite an error still has a working link
@@ -155,6 +163,14 @@ public sealed partial class MailDispatcher(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
+            if (mail.Kind == MailKind.EmailChangeNotice && IsRefusedForGood(exception))
+            {
+                // The old mailbox is gone, often the very reason for the change
+                db.OutgoingMails.Remove(mail);
+                LogRefused(logger, mail.Id, mail.Kind, ReasonOf(exception));
+                return false;
+            }
+
             mail.Postpone(now);
             LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, ReasonOf(exception), mail.DueAt);
             return false;
@@ -177,6 +193,7 @@ public sealed partial class MailDispatcher(
 
     private static bool IsObsolete(OutgoingMail mail, Account account) => mail.Kind switch
     {
+        _ when account.SuspendedAt is not null && SystemMails.TokenOf(mail.Kind) is not null => true,
         MailKind.Confirmation => account.Status != AccountStatus.Unconfirmed,
         MailKind.EmailChange or MailKind.EmailChangeNotice => account.PendingEmail is null,
         _ => false,
@@ -193,6 +210,13 @@ public sealed partial class MailDispatcher(
         SmtpException smtp => $"SmtpException {smtp.StatusCode}",
         _ => exception.GetType().Name,
     };
+
+    // A 5xx to the recipient, another attempt gets the same answer.
+    private static bool IsRefusedForGood(Exception exception) =>
+        exception is SmtpFailedRecipientException { StatusCode: >= SmtpStatusCode.MailboxUnavailable };
+
+    [LoggerMessage(EventId = 34105, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) is refused for good ({Error}) and dropped")]
+    private static partial void LogRefused(ILogger logger, Guid mailId, MailKind kind, string error);
 
     [LoggerMessage(EventId = 34101, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) failed {Attempts} times ({Error}), next attempt at {DueAt:o}")]
     private static partial void LogFailed(ILogger logger, Guid mailId, MailKind kind, int attempts, string error, DateTime dueAt);

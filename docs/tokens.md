@@ -272,12 +272,33 @@ Der Befehl liest zwei Zeilen von der Standardeingabe: die jetzige Adresse des Ko
 | `waits for confirmation` | 0 | Der Link an die neue Adresse ist beauftragt, bis zum Klick gilt die alte. |
 | `kept, no new address waits` | 0 | Der neue Wert ist die jetzige Adresse. Eine Änderung, die noch auf ihren Klick wartet, ist damit zurückgenommen. |
 | `address in use` | 3 | Ein anderes Konto hat die Adresse. Nichts ist geändert, niemand bekommt eine Mail. |
+| `account is suspended` | 3 | Das Konto ist [gesperrt](#konto-sperren), für eine neue Adresse muss es offen sein. |
 | `no account` | 3 | Es gibt kein Nutzerkonto mit der jetzigen Adresse. |
 | ein Satz mit der Regel | 2 | Der Wert ist ungültig, nichts ist geändert. |
 
-Eine neue Adresse gilt erst, wenn jemand den Link öffnet, den Identity an sie schickt. Er führt auf dieselbe Seite wie der bei der [Bestätigung der Adresse](#bestätigung-der-adresse), gilt ebenfalls 24 Stunden und nur einmal. Die alte Adresse bekommt gleich beim Befehl einen Hinweis, dass sich etwas ändern soll, ohne die neue zu nennen. Mit dem Klick werden Links ungültig, die noch an die alte Adresse gingen. Hat bis dahin ein anderes bestätigtes Konto die neue Adresse, ergibt der Link `token_invalid`, und alles bleibt, wie es war. Ein weiterer Befehl ersetzt den vorigen samt seinem Link. Klickt niemand, löscht Identity die neue Adresse nach Ablauf des Links. Ein noch unbestätigtes Konto bestätigt der Klick gleich mit.
+Eine neue Adresse gilt erst, wenn jemand den Link öffnet, den Identity an sie schickt. Er führt auf dieselbe Seite wie der bei der [Bestätigung der Adresse](#bestätigung-der-adresse), gilt ebenfalls 24 Stunden und nur einmal. Die alte Adresse bekommt vorher einen Hinweis, dass sich etwas ändern soll, ohne die neue zu nennen. Erst wenn er verschickt ist, geht der Link hinaus. Lehnt der Mail-Dienst die alte Adresse endgültig ab, geht er ohne Hinweis hinaus. Mit dem Klick werden Links ungültig, die noch an die alte Adresse gingen. Hat bis dahin ein anderes bestätigtes Konto die neue Adresse, ergibt der Link `token_invalid`, und alles bleibt, wie es war. Ein weiterer Befehl ersetzt den vorigen samt seinem Link. Klickt niemand, löscht Identity die neue Adresse nach Ablauf des Links. Ein noch unbestätigtes Konto bestätigt der Klick gleich mit.
 
 Beim Geburtsjahr gilt dieselbe Altersregel wie bei der Bestätigung: Macht das neue Jahr ein aktives Konto minderjährig, wartet es auf die Freigabe, es sei denn, sie liegt schon vor. Ein wartendes Konto, das nach dem neuen Jahr volljährig ist, wird aktiv. Ein Token, das vorher ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.
+
+## Konto sperren
+
+Der Betreiber kann jedes Konto sperren und wieder öffnen, Teamkonten eingeschlossen:
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll account suspend
+dotnet Edvaniq.Services.Identity.Api.dll account unsuspend
+```
+
+Der Befehl liest den Namen oder die Adresse von der Standardeingabe und schreibt `suspended` oder `unsuspended`. War das Konto schon gesperrt oder gar nicht gesperrt, schreibt er `already suspended` oder `not suspended` und ändert nichts. Alle vier enden mit 0, `no account` mit 3. Im Log steht nur die Konto-ID.
+
+Solange ein Konto gesperrt ist:
+
+- Die Anmeldung antwortet wie bei einem falschen Passwort, auch mit dem richtigen. Ob es das Konto gibt, verrät sie nicht.
+- Passwort zurücksetzen und erneutes Bestätigen antworten wie immer, schicken aber keine Mail. Links aus früheren Mails ergeben `token_invalid`, sind damit aber nicht verbraucht. Mails mit einem Link, die noch warten, fallen weg.
+- Ein Token, das vorher ausgestellt wurde, gilt bei den anderen Services bis zu seinem Ablauf weiter, höchstens eine Stunde. Identity selbst lehnt es sofort mit 401 ab. Passwort ändern und Konto löschen gehen damit nicht mehr.
+- Alle Daten bleiben liegen. Löschen kann das Konto nur noch der Betreiber.
+
+Die Sperre steht neben dem Zustand des Kontos und ändert ihn nicht. Nach dem Öffnen ist alles wie vorher: Ein Konto, das auf seine Bestätigung oder die [Freigabe](#freigabe-minderjähriger) wartete, wartet wieder. Ein unbestätigtes Konto behält während der Sperre seine Adresse und wird nicht aufgeräumt, danach gilt die Frist wieder ab der Registrierung.
 
 ## Freigabe Minderjähriger
 

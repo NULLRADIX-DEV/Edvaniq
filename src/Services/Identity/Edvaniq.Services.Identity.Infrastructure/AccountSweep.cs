@@ -57,7 +57,8 @@ public sealed partial class AccountSweep(
         var now = time.GetUtcNow().UtcDateTime;
 
         var accounts = db.Accounts
-            .Where(account => account.Kind == AccountKind.User && account.Status == AccountStatus.Unconfirmed && account.CreatedAt <= now - UnconfirmedFor)
+            .Where(account => account.Kind == AccountKind.User && account.Status == AccountStatus.Unconfirmed
+                && account.SuspendedAt == null && account.CreatedAt <= now - UnconfirmedFor)
             .ExecuteDelete();
         if (accounts > 0)
         {

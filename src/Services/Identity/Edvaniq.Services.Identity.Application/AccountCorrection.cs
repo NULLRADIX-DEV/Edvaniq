@@ -27,7 +27,12 @@ public sealed class AccountCorrection(
         }
 
         var withdraws = email == account.Email;
-        if (!withdraws && await accounts.FindByEmailAsync(email, cancellationToken) is { Status: not AccountStatus.Unconfirmed })
+        if (!withdraws && account.SuspendedAt is not null)
+        {
+            return new CorrectionResult(CorrectionOutcome.Suspended, account.Id);
+        }
+
+        if (!withdraws && await accounts.FindByEmailAsync(email, cancellationToken) is { HoldsEmail: true })
         {
             return new CorrectionResult(CorrectionOutcome.Taken, account.Id);
         }
@@ -84,15 +89,15 @@ public sealed class AccountCorrection(
     // A waiting mail goes to the newest address anyway, an address never confirmed hears nothing.
     private async Task QueueAsync(Account account, CancellationToken cancellationToken)
     {
-        if (!await outbox.AnyWaitingForAsync(account.Id, MailKind.EmailChange, cancellationToken))
-        {
-            mails.EmailChange(account);
-        }
-
         if (account.Status != AccountStatus.Unconfirmed
             && !await outbox.AnyWaitingForAsync(account.Id, MailKind.EmailChangeNotice, cancellationToken))
         {
             mails.EmailChangeNotice(account);
+        }
+
+        if (!await outbox.AnyWaitingForAsync(account.Id, MailKind.EmailChange, cancellationToken))
+        {
+            mails.EmailChange(account);
         }
     }
 
@@ -121,6 +126,9 @@ public enum CorrectionOutcome
 
     // Another confirmed account has the address.
     Taken,
+
+    // No link goes to a suspended account.
+    Suspended,
 
     NoAccount,
 }
