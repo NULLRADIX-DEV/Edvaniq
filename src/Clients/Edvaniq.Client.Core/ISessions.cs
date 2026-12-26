@@ -9,7 +9,7 @@ public interface ISessions
     // #408: bonus review or the running session, Rejected without a practised topic
     Task<CallOutcome<SessionInfo>> StartBonusAsync(CancellationToken cancellationToken = default);
 
-    // The session as it is now, NotFound if missing or another user's, only here with TopicRemoved and GoalCompleted
+    // NotFound if missing or another user's, only here with TopicRemoved and GoalCompleted
     Task<CallOutcome<SessionInfo>> GetAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     // Only forward. Rejected once ended, a topic gone from the goal ends it
