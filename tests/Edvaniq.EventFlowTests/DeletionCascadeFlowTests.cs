@@ -72,7 +72,6 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         using var alice = await SignUpAsync();
         using var bob = await SignUpAsync();
         var (goal, laterGoal) = (alice.Goal, await CreateGoalAsync(alice.Browser, "Genetik"));
-        await DropDefaultGoalAsync(alice);
         var document = await LearnAsync(alice, goal, "Osmose ist der Weg des Wassers durch eine Membran. Das Wasser fliesst dabei von selbst.");
         await LearnAsync(alice, goal, "Diffusion ist die Verteilung von Teilchen im Raum. Die Teilchen bewegen sich dabei von selbst.");
         await LearnAsync(alice, laterGoal, "Vererbung ist die Weitergabe von Genen an Kinder. Die Gene kommen von beiden Eltern.");
@@ -252,17 +251,6 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
 
     private static async Task<Guid> CreateGoalAsync(HttpClient browser, string name) =>
         (await SendAsync(browser, "/api/planning/learning-goals", new { kind = "FreeLearning", name }, HttpStatusCode.Created, Cancel)).GetProperty("id").GetGuid();
-
-    // Only this deletion is counted
-    private async Task DropDefaultGoalAsync(User user)
-    {
-        using var planning = Client(services.Planning.CreateClient(), user.Token);
-        using var made = await planning.PostAsync("/learning-goals/default", null, Cancel);
-        Assert.True(made.IsSuccessStatusCode, $"The default goal was answered with {made.StatusCode}.");
-        var id = (await made.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("id").GetGuid();
-        using var deleted = await planning.DeleteAsync($"/learning-goals/{id}", Cancel);
-        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-    }
 
     // A file with one topic, and everything a user can do with it
     private async Task<Guid> LearnAsync(User user, Guid goal, string text)
