@@ -99,6 +99,41 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         Assert.Equal(before, await AnswersAsync(heidi, [$"/mastery/{topic}"]));
     }
 
+    // The run cuts through one test and takes all of another, neither topic may jump
+    [Fact]
+    public async Task ExpiredShortTestAnswers_StillCorrectTheStart()
+    {
+        var kim = NewUser("kim");
+        var (cut, gone, practised) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var cutoff = Now.AddMonths(-1);
+        await SeedAsync(
+            [Topic(kim, cut, Guid.NewGuid()), Topic(kim, gone, Guid.NewGuid()), Topic(kim, practised, Guid.NewGuid())],
+            [
+                Placement(kim, cut, cutoff.AddMinutes(-1), true),
+                Placement(kim, cut, cutoff.AddMinutes(1), false),
+                Placement(kim, cut, cutoff.AddMinutes(2), true),
+                Placement(kim, gone, cutoff.AddMinutes(-3), false),
+                Placement(kim, gone, cutoff.AddMinutes(-2), false),
+                Placement(kim, practised, cutoff.AddMinutes(-2), true),
+                Placement(kim, practised, cutoff.AddMinutes(-1), true),
+                Record(kim, practised, Now.AddDays(-1), true, 2),
+            ]);
+        Query(db =>
+        {
+            db.SelfAssessments.Add(SelfAssessment.Create(kim, cut, 2, cutoff.AddDays(-1)));
+            return db.SaveChanges();
+        });
+        var paths = new[] { "/mastery", $"/mastery/{cut}", $"/mastery/{gone}", $"/mastery/{practised}" };
+        var before = await AnswersAsync(kim, paths);
+        Assert.Contains("\"mastery\":56,\"state\":\"new\"", before[1], StringComparison.Ordinal);
+        Assert.Contains("\"mastery\":45,\"state\":\"new\"", before[2], StringComparison.Ordinal);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, Query(db => Records(db, kim).Count()));
+        Assert.Equal(before, await AnswersAsync(kim, paths));
+    }
+
     // Flagged items stay out of the carry, a topic with nothing else stays new
     [Fact]
     public async Task ExpiredAnswersOnFlaggedItems_StayUncounted()
@@ -311,6 +346,10 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, int difficulty, Guid? itemId = null) =>
         LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
+
+    private static LearningRecord Placement(string owner, Guid topicId, DateTime answeredAt, bool correct) =>
+        LearningRecord.Create(
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, 2, null, Mode.Placement, answeredAt);
 
     private static LearningRecord Card(string owner, Guid topicId, DateTime answeredAt, CardRating rating) =>
         LearningRecord.Create(

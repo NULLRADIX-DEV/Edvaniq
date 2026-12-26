@@ -251,6 +251,12 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                     b.Property<bool?>("LastCorrect")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<int>("PlacementRight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlacementWrong")
+                        .HasColumnType("int");
+
                     b.Property<bool?>("PreviousCorrect")
                         .HasColumnType("tinyint(1)");
 
