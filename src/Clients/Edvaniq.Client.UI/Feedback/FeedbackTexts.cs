@@ -881,7 +881,7 @@ public static class FeedbackTexts
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
 
-        // #402, #523: on Home, sent there because the session's topic or goal is gone or the goal is completed
+        // #402, #523: on Home, sent there because the session's topic or goal is gone or completed
         public const string EndedFromOutside = "Deine Session ist beendet.";
 
         public const string TopicGoneHint = "Zu diesem Thema wurde etwas gelöscht, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
