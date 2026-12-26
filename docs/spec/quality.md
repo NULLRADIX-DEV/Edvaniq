@@ -49,7 +49,7 @@ Der Test spielt eine Schulklasse nach: 30 Konten, von denen 20 gleichzeitig lern
 - **Startseite:** Alle 30 öffnen sie zusammen und danach immer wieder.
 - **Sessions:** Erst 5, dann 10, dann 20 Nutzer arbeiten Blöcke aus ihrem Plan durch, mit Bedenkzeit vor jeder Antwort. Danach lernen sie Karten.
 - **Analysen:** Neben den 20 Sessions laufen große Dokumente durch die Analyse, je drei gleichzeitig.
-- **Neuplanung:** Alle 30 rufen ihren Wochenplan gleichzeitig ab. Die nächtliche Neuplanung kommt dazu, sobald es sie gibt (#525).
+- **Neuplanung:** Alle 30 rufen ihren Wochenplan gleichzeitig ab.
 
 Die KI ist simuliert ([Teamkonto für Tests](../tokens.md#teamkonto-für-tests)), der Test kostet also nichts und sagt nichts über die Wartezeit auf die echte KI. Jeder Lauf beginnt mit neuen Konten und löscht sie am Ende samt ihren Daten. Bestanden ist er, wenn Q1, Q2, Q15 und Q16 eingehalten sind und keine Anfrage scheitert.
 
