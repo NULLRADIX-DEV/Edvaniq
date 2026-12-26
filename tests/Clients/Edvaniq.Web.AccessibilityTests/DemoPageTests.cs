@@ -45,7 +45,11 @@ public sealed class DemoPageTests(WebShell shell)
             id = Material.GoalId,
             kind = "FreeLearning",
             name = Name,
+            examType = (string?)null,
+            examDate = (string?)null,
+            level = (string?)null,
             outputLanguage = "de",
+            goal = (string?)null,
             createdAt = new DateTime(2026, 12, 26, 9, 0, 0, DateTimeKind.Utc),
             inPlan = true,
         };
