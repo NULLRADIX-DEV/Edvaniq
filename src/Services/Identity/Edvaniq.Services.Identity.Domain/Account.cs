@@ -64,6 +64,12 @@ public sealed class Account
     // UTC, when the operator let a minor in (#256).
     public DateTime? ApprovedAt { get; private set; }
 
+    // UTC, since when the operator keeps the account shut. Not a Status, that one must survive it.
+    public DateTime? SuspendedAt { get; private set; }
+
+    // An unconfirmed account doesn't hold its address, unless it is suspended.
+    public bool HoldsEmail => Status != AccountStatus.Unconfirmed || SuspendedAt is not null;
+
     // An account for automated tests: its tokens carry test_double, and Content analyses its material with the
     // simulated AI. Only the operator's account command sets it.
     public bool UsesTestDouble { get; private set; }
@@ -156,6 +162,29 @@ public sealed class Account
             AccountStatus.AwaitingApproval when !minor => AccountStatus.Active,
             _ => Status,
         };
+    }
+
+    // False if it is suspended already, the first date stays.
+    public bool Suspend(DateTime now)
+    {
+        if (SuspendedAt is not null)
+        {
+            return false;
+        }
+
+        SuspendedAt = now;
+        return true;
+    }
+
+    public bool Unsuspend()
+    {
+        if (SuspendedAt is null)
+        {
+            return false;
+        }
+
+        SuspendedAt = null;
+        return true;
     }
 
     public void SetTestDouble(bool usesTestDouble) => UsesTestDouble = usesTestDouble;

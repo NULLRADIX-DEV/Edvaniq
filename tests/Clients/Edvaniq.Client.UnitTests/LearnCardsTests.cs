@@ -22,6 +22,9 @@ public sealed class LearnCardsTests : BunitContext
     private static readonly CardInfo First = Card(FirstFront, FirstBack) with { Explanation = CardText.Markdown(FirstExplanation) };
     private static readonly CardInfo Second = Card(SecondFront, SecondBack);
 
+    private const string LimitHint =
+        "Du hast die neuen Karten für heute geschafft. In kleinen Portionen bleiben sie besser im Kopf, morgen kommen wieder neue dazu.";
+
     private readonly FakeCards cards = new();
     private readonly FakeTopicDirectory directory = new();
     private readonly FakeReturnSignal returns = new();
@@ -100,7 +103,15 @@ public sealed class LearnCardsTests : BunitContext
     {
         cards.Today(0, First with { Origin = CardOrigins.Own });
 
-        Assert.Empty(Open().FindAll(".ai-note"));
+        Assert.Empty(Open().FindAll(".ai-note, [data-ai-generated]"));
+    }
+
+    [Fact]
+    public void QuestionFromTheAi_CarriesTheMark()
+    {
+        cards.Today(0, First);
+
+        Assert.Equal(FirstFront, Assert.Single(Open().FindAll("[data-ai-generated=true]")).TextContent.Trim());
     }
 
     [Theory]
@@ -438,9 +449,77 @@ public sealed class LearnCardsTests : BunitContext
         page.Find(".cards-done button").Click();
 
         Assert.Equal([(null, null), (null, 20), (null, null), (null, 20)], cards.Listed);
-        Assert.Contains("Morgen kommen wieder neue Karten dazu.", page.Find(".cards-done").TextContent);
+        Assert.Contains(LimitHint, page.Find(".cards-done").TextContent);
         Assert.Empty(page.FindAll(".cards-done button"));
         Assert.Equal(focused + 1, FocusCalls().Count());
+    }
+
+    // #445: the reviews come although the limit is reached, then the hint says why nothing new does
+    [Fact]
+    public void NewCardLimitReached_SaysSo_AfterTheLastReview()
+    {
+        cards.TodayAtTheLimit(6, First).TodayAtTheLimit(6).TodayAtTheLimit(6);
+        var page = Open();
+        Assert.Contains(FirstFront, page.Markup);
+        Rate(page, "Good");
+
+        var focused = FocusCalls().Count();
+        page.Find(".cards-done button").Click();
+
+        Assert.Equal("Für heute genug.", page.Find("#cards-done-heading").TextContent);
+        Assert.Contains(LimitHint, page.Find(".cards-done").TextContent);
+        Assert.Empty(page.FindAll(".cards-done button"));
+        Assert.Equal([("Zum Tagesplan", "")], Ways(page));
+        Assert.Equal(focused + 1, FocusCalls().Count());
+        Assert.Equal([(null, null), (null, null), (null, 20)], cards.Listed);
+    }
+
+    // Budget and limit both used up, the reviews still due stay in reach
+    [Fact]
+    public void NewCardLimitReached_WithReviewsLeft_OffersThem()
+    {
+        cards.TodayAtTheLimit(7).TodayAtTheLimit(6, First).TodayAtTheLimit(6, First);
+        var page = Open(Topic);
+
+        Assert.DoesNotContain(LimitHint, page.Markup);
+        Assert.Contains("Die übrigen Karten bleiben fällig", page.Find(".cards-done").TextContent);
+        page.Find(".cards-done button").Click();
+
+        Assert.Contains(FirstFront, page.Markup);
+        Assert.Equal([(Topic, null), (Topic, 20), (Topic, 20)], cards.Listed);
+    }
+
+    // Nobody knows what is left then, so the limit isn't claimed
+    [Fact]
+    public void NewCardLimitReached_AskingFails_KeepsTheWayOn()
+    {
+        cards.TodayAtTheLimit(7).Today(CallOutcome<TodaysCards>.Failed(TraceId));
+        var page = Open();
+
+        Assert.DoesNotContain(LimitHint, page.Markup);
+        Assert.Equal("Weiterlernen", page.Find(".cards-done button").TextContent);
+        Assert.Empty(page.FindAll(".connection-problem"));
+    }
+
+    [Fact]
+    public void NewCardLimitReached_WaitsForTheAnswer_BeforeItSaysAnything()
+    {
+        TaskCompletionSource first = new(), second = new();
+        cards.TodayAtTheLimit(7).TodayAtTheLimit(7);
+        cards.ListGates.Enqueue(first);
+        cards.ListGates.Enqueue(second);
+        var page = Open();
+
+        first.SetResult();
+        page.WaitForAssertion(() => Assert.Equal(2, cards.Listed.Count));
+        page.Render();
+
+        Assert.Contains("Karten werden geladen …", page.Find(".cards-status").TextContent);
+        Assert.Empty(page.FindAll(".cards-done"));
+
+        second.SetResult();
+        page.WaitForAssertion(() => Assert.Contains(LimitHint, page.Find(".cards-done").TextContent));
+        Assert.Empty(page.FindAll(".loading"));
     }
 
     [Fact]

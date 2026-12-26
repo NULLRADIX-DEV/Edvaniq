@@ -36,7 +36,7 @@
 @code {
     private TodayPlanView? plan;
 
-    // #402: only SessionEndedNote reads it, and only its one fixed value
+    // #402: only SessionEndedNote reads it, and only its fixed values
     [SupplyParameterFromQuery(Name = SessionEndedNote.Query)]
     public string? Ended { get; set; }
 }

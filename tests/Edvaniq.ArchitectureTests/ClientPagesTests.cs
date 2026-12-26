@@ -20,6 +20,7 @@ public class ClientPagesTests
         ["/konto/loeschung"] = "after the deletion there is no account left to sign in with",
         ["/nutzungsbedingungen"] = "terms, the same for everyone",
         ["/datenschutz"] = "privacy notice, the same for everyone",
+        ["/ki-kennzeichnung"] = "how to spot text of the AI, the same for everyone",
         ["/open-source"] = "license list, the same for everyone",
         ["/bausteine"] = "the design system's parts with sample text",
         ["/not-found"] = "says only that a page is missing",

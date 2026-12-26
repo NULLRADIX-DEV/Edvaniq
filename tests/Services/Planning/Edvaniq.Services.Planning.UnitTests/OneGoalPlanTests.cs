@@ -14,10 +14,10 @@ public class OneGoalPlanTests
         Mon R2:5/d876de L2:15/a9b506 L3:15/3abdae L1:10/81e7b3
         Tue R3:5 L2:15 L2:10
         Wed R1:5 L3:5
-        Thu R2:10 L2:15 L3:15 L2:15 L2:5
-        Fri R3:7 L2:15 L3:5
-        Sat R1:10 L2:15 L3:15 L1:5 L2:15 L2:15 L3:5 L2:10
-        Sun R2:3
+        Thu R5:10 L2:15 L3:15 L2:15 L2:5
+        Fri R2:7 L2:15 L3:5
+        Sat R3:10 L2:15 L3:15 L1:5 L2:15 L2:15 L3:5 L2:10
+        Sun R1:3
         short
         notReady 4
         next d876de
@@ -63,9 +63,9 @@ public class OneGoalPlanTests
         Tue R4:5 L1:10 L2:15
         Wed R3:5 L3:5
         Thu R1:10 L2:15 L4:15 L3:15 L2:5
-        Fri R2:7 L2:15 L2:5
-        Sat R4:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
-        Sun R3:3
+        Fri R5:7 L2:15 L2:5
+        Sat R2:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sun R4:3
         short
         notReady
         next d876de
@@ -75,9 +75,9 @@ public class OneGoalPlanTests
         Tue R4:5 L1:10 L2:15
         Wed R3:5 L3:5
         Thu R1:10 L2:15 L4:15 L3:15 L2:5
-        Fri R2:7 L2:15 L2:5
-        Sat R4:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
-        Sun R3:3
+        Fri R5:7 L2:15 L2:5
+        Sat R2:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sun R4:3
         short
         notReady
         next d876de

@@ -25,7 +25,7 @@ else if (round?.Current is { } card)
     <ThreadScene Shape="new ThreadShape(ThreadKind.Card) { Small = true, Picked = revealed }" />
     <section class="learn-card" aria-labelledby="card-front-heading" @key="(card.Id, card.NextReviewNumber)">
         <h2 id="card-front-heading" class="visually-hidden" tabindex="-1" @ref="frontHeading">@FeedbackTexts.LearnCards.Front</h2>
-        <div class="card-question"><CardTextView Text="card.Front" HeadingOffset="2" /></div>
+        <div class="card-question" @attributes="AiMark.Of(card)"><CardTextView Text="card.Front" HeadingOffset="2" /></div>
 
         @* Not even hidden: answer, source or topic could give it away *@
         @if (!revealed)

@@ -70,7 +70,7 @@ public sealed class HttpCards(HttpClient http) : ICards
         var outcome = await GetAsync(TodayPath(topicIds, limit, sessionIds), CardJson.Default.SentToday, cancellationToken);
         return outcome is { Result: CallResult.Ok, Value.Cards: null }
             ? CallOutcome<TodaysCards>.Failed()
-            : Map(outcome, today => new TodaysCards([.. today.Cards.Select(ToCard)], today.RemainingDue));
+            : Map(outcome, today => new TodaysCards([.. today.Cards.Select(ToCard)], today.RemainingDue, today.NewCardLimitReached));
     }
 
     public Task<CallOutcome<ReviewedCard>> ReviewAsync(CardReview review, CancellationToken cancellationToken = default) =>
@@ -349,7 +349,7 @@ internal sealed record OwnCardCounts(IReadOnlyList<OwnCardsOfTopic> Topics);
 
 internal sealed record SentCardPage(IReadOnlyList<SentCard> Cards, string? NextCursor = null);
 
-internal sealed record SentToday(IReadOnlyList<SentCard> Cards, int RemainingDue);
+internal sealed record SentToday(IReadOnlyList<SentCard> Cards, int RemainingDue, bool NewCardLimitReached = false);
 
 internal sealed record ReviewToSend(int Number, string Rating, int ResponseTimeMs, Guid? SessionId);
 

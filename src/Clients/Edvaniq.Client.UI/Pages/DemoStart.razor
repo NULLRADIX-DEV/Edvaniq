@@ -1,0 +1,191 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IDemo Demo
+@inject ILearningGoals Goals
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+@* #557: a look around with the team's own material *@
+<div class="demo-start">
+    <p>@FeedbackTexts.Demo.Question @FeedbackTexts.Demo.Intro</p>
+    @* One button for both keeps the focus when the text changes. *@
+    <button type="button" class="button-secondary demo-open" aria-describedby="demo-source" @onclick="StartAsync">
+        @(starting ? FeedbackTexts.Demo.Creating : exists ? FeedbackTexts.Demo.Open : FeedbackTexts.Demo.Create)
+    </button>
+    <p id="demo-source" class="demo-source">@FeedbackTexts.Demo.Source</p>
+
+    <div class="demo-status" role="status">
+        @if (problem is { Result: CallResult.Limited })
+        {
+            <Notice Kind="NoticeKind.Warning" class="demo-limited">
+                @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                {
+                    <p>@sentence</p>
+                }
+            </Notice>
+        }
+        else if (problem is not null)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.Demo.Failed" Problem="@problem.Trace" />
+        }
+    </div>
+</div>
+
+@code {
+    private const string DraftKey = nameof(DemoStart);
+
+    private readonly CancellationTokenSource life = new();
+    private bool exists;
+    private bool starting;
+    private bool signedOut;
+    private Problem? problem;
+
+    // Saved, but without the demo in it yet. The next try uses it again.
+    private Guid? goal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        goal = Services.GetService<Drafts>()?.Take<Kept>(DraftKey)?.Goal;
+        try
+        {
+            exists = await FindAsync() is { Result: CallResult.Ok, Value: not null };
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (starting)
+        {
+            return;
+        }
+
+        (problem, signedOut, starting) = (null, false, true);
+        try
+        {
+            switch (await FindAsync())
+            {
+                case { Result: CallResult.Ok, Value: { } found }:
+                    Open(found);
+                    break;
+                case { Result: CallResult.Ok }:
+                    exists = false;
+                    await CreateAsync();
+                    break;
+                case var failed:
+                    Fail(failed);
+                    break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            starting = false;
+        }
+    }
+
+    // Content names a demo a while longer than its goal lives, Planning has the last word
+    private async Task<CallOutcome<Guid?>> FindAsync()
+    {
+        var demo = await Demo.FindAsync(life.Token);
+        if (demo is not { Result: CallResult.Ok, Value: { } found })
+        {
+            return demo.Result == CallResult.NotFound ? CallOutcome<Guid?>.Ok(null) : new(demo.Result, null, demo.TraceId, demo.Messages);
+        }
+
+        if (!found.HasMaterial)
+        {
+            return CallOutcome<Guid?>.Ok(null);
+        }
+
+        var there = await Goals.GetAsync(found.LearningGoalId, life.Token);
+        return there.Result switch
+        {
+            CallResult.Ok => CallOutcome<Guid?>.Ok(found.LearningGoalId),
+            CallResult.NotFound => CallOutcome<Guid?>.Ok(null),
+            _ => new(there.Result, null, there.TraceId, there.Messages),
+        };
+    }
+
+    private async Task CreateAsync()
+    {
+        // The goal of an earlier try may be gone, the second round takes a new one
+        for (var round = 0; round < 2; round++)
+        {
+            var made = goal is null;
+            if (made)
+            {
+                var saved = await Goals.CreateAsync(
+                    new NewLearningGoal(
+                        LearningGoalValues.FreeLearning, FeedbackTexts.Demo.GoalName, null, null, null, LearningGoalValues.DefaultOutputLanguage, null),
+                    life.Token);
+                if (saved is not { Result: CallResult.Ok, Value: { } stored })
+                {
+                    Fail(saved);
+                    return;
+                }
+
+                goal = stored.Id;
+            }
+
+            var mine = goal!.Value;
+            var outcome = await Demo.CreateAsync(mine, life.Token);
+            switch (outcome)
+            {
+                case { Result: CallResult.Ok, Value: { } demo }:
+                    // Another tab was faster. Only a goal made by this very click is surely empty.
+                    if (demo.LearningGoalId != mine && made)
+                    {
+                        await Goals.DeleteAsync(mine, cancellationToken: life.Token);
+                    }
+
+                    Open(demo.LearningGoalId);
+                    return;
+                case { Result: CallResult.NotFound }:
+                    goal = null;
+                    break;
+                case { Result: CallResult.Failed } when await FindAsync() is { Result: CallResult.Ok, Value: { } arrived }:
+                    // The answer got lost, the demo is there
+                    Open(arrived);
+                    return;
+                default:
+                    Fail(outcome);
+                    return;
+            }
+        }
+
+        problem = new Problem(CallResult.Limited, [FeedbackTexts.Demo.TryAgain], null);
+    }
+
+    private void Open(Guid id)
+    {
+        goal = null;
+        Navigation.NavigateTo(Topics.LinkTo(id));
+    }
+
+    // The shell says that the login ran out.
+    private void Fail<T>(CallOutcome<T> outcome)
+    {
+        signedOut = outcome.Result == CallResult.SignedOut;
+        problem = signedOut ? null : new Problem(outcome.Result, outcome.Messages, outcome.Problem);
+    }
+
+    private sealed record Problem(CallResult Result, IReadOnlyList<string>? Messages, CallProblem? Trace);
+
+    private sealed record Kept(Guid Goal);
+
+    public void Dispose()
+    {
+        if (signedOut && goal is { } id)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, new Kept(id));
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -35,6 +35,7 @@ public sealed class SummaryTests : BunitContext
         Assert.Equal("Länge", page.Find("[role=group]").GetAttribute("aria-label"));
         Assert.Equal(["Standardtext."], Paragraphs(page));
         Assert.Equal([SummaryLength.Standard], summaries.Requested);
+        Assert.Equal("Standardtext.", Assert.Single(page.FindAll("[data-ai-generated=true]")).TextContent.Trim());
     }
 
     // AK1: each length shows its own summary. One loaded before comes from the page, without a second POST.

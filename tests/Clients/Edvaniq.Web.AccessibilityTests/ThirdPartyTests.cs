@@ -8,7 +8,7 @@ public sealed class ThirdPartyTests(WebShell shell)
     public static readonly string[] PublicPages =
     [
         "/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung",
-        "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", "/there-is-no-such-page",
+        "/nutzungsbedingungen", "/datenschutz", "/ki-kennzeichnung", "/open-source", "/bausteine", "/there-is-no-such-page",
     ];
 
     public static TheoryData<string> Pages { get; } = [.. PublicPages];

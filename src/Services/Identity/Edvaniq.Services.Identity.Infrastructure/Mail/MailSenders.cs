@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net.Mail;
 
 namespace Edvaniq.Services.Identity.Infrastructure.Mail;
 
@@ -18,6 +19,9 @@ public sealed class RecordingMailSender : IMailSender
 
     public bool Outage { get; set; }
 
+    // An address without a mailbox.
+    public string? Refuses { get; set; }
+
     public IReadOnlyList<MailMessage> Sent => [.. sent];
 
     public Task SendAsync(MailMessage message, CancellationToken cancellationToken)
@@ -25,6 +29,11 @@ public sealed class RecordingMailSender : IMailSender
         if (Outage)
         {
             throw new IOException("The mail service is away.");
+        }
+
+        if (message.To == Refuses)
+        {
+            throw new SmtpFailedRecipientException(SmtpStatusCode.MailboxUnavailable, message.To);
         }
 
         sent.Enqueue(message);

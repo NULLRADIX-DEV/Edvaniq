@@ -640,7 +640,9 @@ public static class FeedbackTexts
 
         public const string KeepLearning = "Weiterlernen";
 
-        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+        // #445: the limit of new cards a day
+        public const string OnlyNewHint =
+            "Du hast die neuen Karten für heute geschafft. In kleinen Portionen bleiben sie besser im Kopf, morgen kommen wieder neue dazu.";
 
         public const string ToPlan = "Zum Tagesplan";
     }
@@ -887,10 +889,14 @@ public static class FeedbackTexts
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
 
-        // #402: on Home, sent there because the session's topic or its questions are gone
-        public const string TopicGone = "Deine Session ist beendet.";
+        // #402, #523: on Home, sent there because the session's topic or goal is gone or completed
+        public const string EndedFromOutside = "Deine Session ist beendet.";
 
         public const string TopicGoneHint = "Zu diesem Thema wurde etwas gelöscht, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
+
+        public const string GoalDeletedHint = "Das Lernziel dazu gibt es nicht mehr, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
+
+        public const string GoalCompletedHint = "Du hast das Lernziel dazu beendet. Was du beantwortet hast, zählt. Hier siehst du deinen aktuellen Plan.";
 
         public const string ToHome = "Zur Startseite";
 
@@ -2287,6 +2293,37 @@ public static class FeedbackTexts
         public const string Failed = "Das hat gerade nicht geklappt. Dein Thema steht noch da.";
 
         public const string Or = "Oder leg dein Lernziel Schritt für Schritt an.";
+    }
+
+    // #557: the demo learning goal, author and license as in docs/licenses.md
+    public static class Demo
+    {
+        public const string Question = "Erst mal umsehen?";
+
+        public const string Intro = "Das Demo-Lernziel zeigt dir Edvaniq mit fertigem Material zu Suchen und Sortieren.";
+
+        public const string GoalName = "Demo: Suchen und Sortieren";
+
+        public const string Create = "Demo-Lernziel anlegen";
+
+        public const string Creating = "Wird angelegt …";
+
+        public const string Open = "Zum Demo-Lernziel";
+
+        public const string Source = "Material: Edvaniq-Team, Lizenz CC0 1.0 (gemeinfrei).";
+
+        public const string Failed = "Das Demo-Lernziel ließ sich gerade nicht anlegen.";
+
+        public const string TryAgain = "Das Demo-Lernziel ließ sich gerade nicht anlegen. Versuch es gleich noch einmal.";
+
+        public const string Mark = "Das ist ein Demo-Lernziel.";
+
+        public const string EditLink = "Bearbeiten oder löschen";
+
+        // No AI and no long wait here
+        public const string AnalyzingHint = "Die Themen erscheinen hier von selbst.";
+
+        public const string Kind = "Demo-Text";
     }
 
     // #562: a topic outline for a goal without material

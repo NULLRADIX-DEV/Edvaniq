@@ -27,7 +27,8 @@ public sealed class AccountService(IAccounts accounts, TimeProvider time)
             account = await accounts.FindAsync(name, cancellationToken);
         }
 
-        if (!PasswordHasher.Verify(password, account?.PasswordHash) || account is null)
+        // A suspended account costs the same hash and gets the same answer
+        if (!PasswordHasher.Verify(password, account?.PasswordHash) || account is null or { SuspendedAt: not null })
         {
             return new LoginResult(null, LoginRefusal.InvalidCredentials);
         }
@@ -77,7 +78,7 @@ public sealed record LoginResult(Account? Account, LoginRefusal? Refusal);
 
 public enum LoginRefusal
 {
-    // Unknown login or wrong password, never told apart.
+    // Unknown login, wrong password or a suspended account, never told apart.
     InvalidCredentials,
 
     Unconfirmed,

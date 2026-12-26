@@ -1,11 +1,11 @@
 @* What's behind a card: the answer, then explanation and source if there are any. *@
 <div class="card-answer">
     @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Card.Answer</text>)
-    <CardTextView Text="Card.Back" HeadingOffset="Level" />
+    <div @attributes="AiMark.Of(Card)"><CardTextView Text="Card.Back" HeadingOffset="Level" /></div>
     @if (Card.Explanation is { } explanation)
     {
         @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Card.Explanation</text>)
-        <CardTextView Text="explanation" HeadingOffset="Level" />
+        <div @attributes="AiMark.Of(Card)"><CardTextView Text="explanation" HeadingOffset="Level" /></div>
     }
     @if (WithSource)
     {

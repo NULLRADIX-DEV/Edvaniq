@@ -47,13 +47,20 @@ public sealed class Confirmation(
             };
         }
 
-        var confirmed = await accounts.FindByIdAsync(accountId, cancellationToken) is { } account && account.Confirm(now);
+        // Without a commit the link stays unused, for the time after a suspension
+        var account = await accounts.FindByIdAsync(accountId, cancellationToken);
+        if (account is { SuspendedAt: not null })
+        {
+            return ConfirmResult.Invalid;
+        }
+
+        var confirmed = account?.Confirm(now) ?? false;
         await accounts.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return confirmed ? ConfirmResult.Confirmed : ConfirmResult.Used;
     }
 
-    // Keeps nothing if the address is taken, the unique index decides between two at once.
+    // Works while suspended too. Keeps nothing if the address is taken, the unique index decides.
     private async Task<ConfirmResult> TakeNewEmailAsync(
         Guid accountId, IIdentityTransaction transaction, DateTime now, CancellationToken cancellationToken)
     {
@@ -65,7 +72,7 @@ public sealed class Confirmation(
         if (await accounts.FindByEmailAsync(email, cancellationToken) is { } holder)
         {
             // Like at registration, an unconfirmed account doesn't hold the address.
-            if (holder.Status != AccountStatus.Unconfirmed)
+            if (holder.HoldsEmail)
             {
                 return ConfirmResult.Invalid;
             }
@@ -100,7 +107,7 @@ public sealed class Confirmation(
         {
             await using var transaction = await transactions.BeginAsync(cancellationToken);
             await accounts.LockByEmailAsync(normalized, cancellationToken);
-            var account = await accounts.FindByEmailAsync(normalized, cancellationToken) is { Status: AccountStatus.Unconfirmed } found
+            var account = await accounts.FindByEmailAsync(normalized, cancellationToken) is { Status: AccountStatus.Unconfirmed, SuspendedAt: null } found
                 ? found
                 : null;
             var waiting = await outbox.AnyWaitingForAsync(account?.Id ?? Guid.Empty, MailKind.Confirmation, cancellationToken);
