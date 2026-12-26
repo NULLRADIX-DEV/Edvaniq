@@ -99,6 +99,22 @@ public sealed class AiUsageReportTests(ServiceFactory service) : IClassFixture<S
             && entry.EventName?.StartsWith("AiUsage", StringComparison.Ordinal) == true);
         Assert.Equal((id, name), (line.EventId, line.EventName));
     }
+
+    [Theory]
+    [InlineData("vendor/model-1", 33948, "AiUsageOfOutline")]
+    [InlineData(SimulatedChatClient.Provider, 33977, "AiUsageOfOutlineSimulated")]
+    public async Task Log_TellsPaidAndSimulatedOutlinesApart(string model, int id, string name)
+    {
+        var outline = TopicOutline.Request($"alice-{Guid.NewGuid():N}", Guid.NewGuid(), "Chemie", null, 2, usesTestDouble: false, DateTime.UtcNow);
+        var answered = new AiTry(1, DateTime.UtcNow, TimeSpan.FromSeconds(1), model, 10, 3, 0m, AiTryOutcome.Answered);
+
+        await service.Services.GetRequiredService<AiUsageLog>().RecordOutlineAsync(
+            outline, AiAttempt.Outline, "outline-1", [answered], "fallback", TestContext.Current.CancellationToken);
+
+        var line = Assert.Single(service.Logs.Entries, entry => entry.Text.Contains(outline.Id.ToString(), StringComparison.Ordinal)
+            && entry.EventName?.StartsWith("AiUsage", StringComparison.Ordinal) == true);
+        Assert.Equal((id, name), (line.EventId, line.EventName));
+    }
 }
 
 // Attempts written straight to the database, 10 input and 3 output tokens and 1.5 s each, one call per AddAsync.
