@@ -70,6 +70,35 @@ public class NextBlockTests
         Assert.Equal(planned[1].Id, next?.Id);
     }
 
+    // #1316, in both directions: whichever of the two runs goes first, the broken off one is next after it
+    [Theory]
+    [InlineData(BlockKind.Learn)]
+    [InlineData(BlockKind.Review)]
+    public void RunningBlock_GoesBeforeABrokenOffOne(BlockKind running)
+    {
+        Block[] fresh = [new(B, 5, BlockKind.Review), new(A, 10), new(C, 10)];
+        var planned = DayBlocks.WithIds(Alice, Goal, Today, fresh);
+        var (runs, brokenOff) = running == BlockKind.Learn ? (planned[1], planned[0]) : (planned[0], planned[1]);
+        var started = new HashSet<Guid> { runs.Id, brokenOff.Id };
+
+        var next = NextBlock.Of(planned, started, runs.Id);
+        var after = NextBlock.Of([.. planned.Select(block => block with { Done = block.Id == runs.Id })], started, runs.Id);
+
+        Assert.Equal(runs.Id, next?.Id);
+        Assert.Equal(brokenOff.Id, after?.Id);
+    }
+
+    [Fact]
+    public void NothingRunning_TheBrokenOffReviewGoesFirst()
+    {
+        Block[] fresh = [new(B, 5, BlockKind.Review), new(A, 10), new(C, 10)];
+        var planned = DayBlocks.WithIds(Alice, Goal, Today, fresh);
+        var started = new HashSet<Guid> { planned[0].Id, planned[1].Id };
+
+        Assert.Equal(planned[0].Id, NextBlock.Of(planned, started)?.Id);
+        Assert.Equal(planned[0].Id, NextBlock.Of(planned, started, Guid.NewGuid())?.Id);
+    }
+
     // A session on a block the plan no longer has changes nothing, and a started block that is done is not next.
     [Fact]
     public void StartedIds_NotOpenInThePlan_AreIgnored()

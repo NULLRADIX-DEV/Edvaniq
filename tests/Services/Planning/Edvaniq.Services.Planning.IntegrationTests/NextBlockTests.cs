@@ -67,6 +67,28 @@ public sealed class NextBlockTests(ServiceFactory service) : IClassFixture<Servi
         Assert.Equal(plan.Blocks[1].Id, (await PlanAsync(token)).NextBlockId);
     }
 
+    // #1316: the broken off review waits while a learn block runs, then it is next again
+    [Fact]
+    public async Task RunningLearnBlock_GoesBeforeABrokenOffReview()
+    {
+        var (_, token) = await NewUserAsync("alice");
+        var plan = await PlanAsync(token);
+        var review = plan.Blocks.First(block => block.Kind == "review");
+        var learn = plan.Blocks.First(block => block.Kind == "learn");
+        await AbortAsync(token, await StartAsync(token, review.Id));
+        Assert.Equal(review.Id, (await PlanAsync(token)).NextBlockId);
+
+        var running = await StartAsync(token, learn.Id);
+        Assert.Equal(learn.Id, (await PlanAsync(token)).NextBlockId);
+
+        await AbortAsync(token, running);
+        Assert.Equal(review.Id, (await PlanAsync(token)).NextBlockId);
+
+        await AbortAsync(token, await StartAsync(token, learn.Id));
+        await StartAsync(token, review.Id);
+        Assert.Equal(review.Id, (await PlanAsync(token)).NextBlockId);
+    }
+
     // Three topics and a budget with room for all of them.
     private async Task<(string User, string Token)> NewUserAsync(string name)
     {
@@ -107,11 +129,19 @@ public sealed class NextBlockTests(ServiceFactory service) : IClassFixture<Servi
             return db.SaveChanges();
         });
 
-    private async Task StartAsync(string token, Guid blockId)
+    private async Task<Guid> StartAsync(string token, Guid blockId)
     {
         using var client = Client(token);
         using var response = await client.PostAsJsonAsync("/sessions", new { blockId }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<Started>(TestContext.Current.CancellationToken))!.Id;
+    }
+
+    private async Task AbortAsync(string token, Guid sessionId)
+    {
+        using var client = Client(token);
+        using var response = await client.PostAsJsonAsync($"/sessions/{sessionId}/abort", new { }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private async Task<Plan> PlanAsync(string token)
@@ -134,6 +164,8 @@ public sealed class NextBlockTests(ServiceFactory service) : IClassFixture<Servi
         using var scope = service.Services.CreateScope();
         return action(scope.ServiceProvider.GetRequiredService<PlanningDbContext>());
     }
+
+    private sealed record Started(Guid Id);
 
     private sealed record Plan(DateOnly StudyDay, List<PlannedBlock> Blocks, string DailyGoal, Guid? NextBlockId);
 

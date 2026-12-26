@@ -7,7 +7,11 @@ namespace Edvaniq.Services.Planning.Domain;
 public sealed record DayBlock(Guid Id, Guid LearningGoalId, Block Block, bool Done);
 
 // an open block with a session on it, as that session has it
-public sealed record StartedBlock(Guid Id, Guid LearningGoalId, Block Block);
+public sealed record StartedBlock(Guid Id, Guid LearningGoalId, Block Block)
+{
+    // false once its session was broken off
+    public bool Running { get; init; }
+}
 
 // The blocks of one study day: the ones done that day stay as they were, the open ones come from the fresh plan (#375).
 // A pure function, the same input always gives the same blocks with the same ids.

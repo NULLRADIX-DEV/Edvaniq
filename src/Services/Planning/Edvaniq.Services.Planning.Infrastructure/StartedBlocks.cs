@@ -14,6 +14,9 @@ internal sealed class StartedBlocks(PlanningDbContext db) : IStartedBlocks
             .OrderByDescending(session => session.StartedAt)
             .ThenBy(session => session.Id)
             .Select(session => new StartedBlock(
-                session.BlockId, session.LearningGoalId, new Block(session.TopicId, session.Minutes, session.Kind)))
+                session.BlockId, session.LearningGoalId, new Block(session.TopicId, session.Minutes, session.Kind))
+            {
+                Running = session.EndedAt == null,
+            })
             .ToListAsync(cancellationToken);
 }
