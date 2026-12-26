@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -60,6 +61,8 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         Assert.True(exitCode == 0, output);
         Assert.Contains("Walkthrough step 18/18: reviewed", output, StringComparison.Ordinal);
         Assert.Contains("Walkthrough passed", output, StringComparison.Ordinal);
+        var took = Regex.Match(output, @"Walkthrough took (\d+) s");
+        Assert.True(took.Success && int.Parse(took.Groups[1].Value, CultureInfo.InvariantCulture) <= 120, $"Too close to the limit of the script. {output}");
         Assert.True(dueCalls > Refused, $"The walkthrough gave up on the due cards after {dueCalls} calls.");
 
         // #618: an outage of the real provider is told, the deploy stays

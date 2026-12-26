@@ -43,7 +43,8 @@ import urllib.request
 base = sys.argv[1]
 account = os.environ.get("SMOKE_ACCOUNT", "")
 password = os.environ.get("SMOKE_PASSWORD", "")
-deadline = time.monotonic() + 180
+started = time.monotonic()
+deadline = started + 180
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 # The text of FlowSteps in the event flow tests: with the simulated AI every topic of it gets questions.
 text = """# Photosynthese
@@ -72,13 +73,27 @@ def call(method, path, body=None):
             raw = response.read()
             return response.status, json.loads(raw) if raw else None
     except urllib.error.HTTPError as error:
-        return error.code, error.read()[:300].decode(errors="replace")
+        return error.code, reason(error.read())
+
+
+# the log is public, only the title, the trace id and the names of the wrong fields go in
+def reason(raw):
+    try:
+        problem = json.loads(raw)
+        fields = f", fields {sorted(problem['errors'])}" if problem.get("errors") else ""
+        return f"{problem.get('title')} (trace {problem.get('traceId')}{fields})"
+    except (ValueError, AttributeError, TypeError):
+        return "no problem in the body"
+
+
+def unexpected(method, path, code, answer):
+    return Failed(f"{method} {path} answered {code}" + (f": {answer}" if code >= 400 else ""))
 
 
 def expect(step, method, path, status, body=None):
     code, answer = call(method, path, body)
     if code != status:
-        raise Failed(f"{method} {path} answered {code}, expected {status}: {answer}")
+        raise unexpected(method, path, code, answer)
     return answer
 
 
@@ -110,7 +125,7 @@ step = steps[0]
 def go(name):
     global step
     step = name
-    print(f"Walkthrough step {steps.index(name) + 1}/{len(steps)}: {name}", flush=True)
+    print(f"Walkthrough step {steps.index(name) + 1}/{len(steps)}: {name} ({time.monotonic() - started:.0f} s)", flush=True)
 
 
 def today():
@@ -145,11 +160,11 @@ distractors = ["Nichts aus dem Material", "Ein Thema außerhalb des Materials", 
 def answer_right(attempt):
     right = [index for index, option in enumerate(attempt["options"]) if option not in distractors]
     if not right:
-        raise Failed(f"no option of the {attempt['type']} question is right: {attempt['options']}")
+        raise Failed(f"no option of the {attempt['type']} question is right, it has {len(attempt['options'])}")
     choice = {"options": right} if attempt["type"] == "multipleChoice" else {"option": right[0]}
     graded = expect(step, "POST", f"/api/assessment/attempts/{attempt['id']}/answer", 200, {**choice, "responseTimeMs": 5000})
     if not graded["correct"]:
-        raise Failed(f"the {attempt['type']} answer {choice} was not right, answers {graded['answers']}")
+        raise Failed(f"the {attempt['type']} answer {choice} was not right")
 
 
 def answer_and_replan():
@@ -178,7 +193,7 @@ def answer_and_replan():
             elif code == 409:
                 time.sleep(2)
             else:
-                raise Failed(f"POST /api/assessment/attempts answered {code}: {answer}")
+                raise unexpected("POST", "/api/assessment/attempts", code, answer)
         if attempt is not None:
             break
     if attempt is None:
@@ -234,7 +249,7 @@ def session_to_result():
         if code == 200:
             expect(step, "POST", f"/api/planning/sessions/{answer['id']}/abort", 200)
         elif code != 404:
-            raise Failed(f"POST /api/planning/sessions answered {code}: {answer}")
+            raise unexpected("POST", "/api/planning/sessions", code, answer)
         return None
 
     session = wait(step, start)
@@ -266,7 +281,7 @@ def session_to_result():
     def complete_result():
         code, answer = call("GET", f"{path}/result")
         if code not in (200, 503):
-            raise Failed(f"GET {path}/result answered {code}: {answer}")
+            raise unexpected("GET", f"{path}/result", code, answer)
         return answer if code == 200 and answer["complete"] else None
 
     result = wait(step, complete_result, interval=1)
@@ -307,7 +322,7 @@ def cards_and_review():
     def saved():
         code, answer = call("POST", "/api/flashcards/cards/from-answer", {"answerId": attempt["id"]})
         if code not in (200, 201, 503):
-            raise Failed(f"POST /api/flashcards/cards/from-answer answered {code}: {answer}")
+            raise unexpected("POST", "/api/flashcards/cards/from-answer", code, answer)
         return None if code == 503 else answer["card"]
 
     mistake = wait(step, saved)
@@ -323,7 +338,7 @@ def cards_and_review():
         if code == 200:
             expect(step, "POST", f"/api/planning/sessions/{answer['id']}/abort", 200)
         elif code not in (201, 503):
-            raise Failed(f"POST /api/planning/sessions/bonus answered {code}: {answer}")
+            raise unexpected("POST", "/api/planning/sessions/bonus", code, answer)
         return answer if code == 201 else None
 
     session = wait(step, start)
@@ -363,7 +378,7 @@ def cards_and_review():
     def result():
         code, answer = call("GET", f"{path}/result")
         if code not in (200, 503):
-            raise Failed(f"GET {path}/result answered {code}: {answer}")
+            raise unexpected("GET", f"{path}/result", code, answer)
         return answer if code == 200 and answer["cards"] is not None else None
 
     reviewed = wait(step, result, interval=1)["cards"]
@@ -438,6 +453,7 @@ try:
     within_one_day(session_to_result)
     within_one_day(cards_and_review)
     report_provider()
+    print(f"Walkthrough took {time.monotonic() - started:.0f} s")
     print("Walkthrough passed")
 except Failed as failure:
     if step != "login":
