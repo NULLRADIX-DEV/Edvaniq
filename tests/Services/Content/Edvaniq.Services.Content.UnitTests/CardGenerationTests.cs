@@ -9,6 +9,7 @@ public sealed class CardGenerationTests
     private static readonly Dictionary<string, string> Prompts = new()
     {
         ["cards-1"] = "da4513938f2e5da2b177952c2424e7598b37ae8f2835e5a1e6f680dc47fa0d41",
+        ["cards-2"] = "f6c48b1317be3a15cbef587428546cbc0fad816de8f014658d6edbdbfa9db06c",
     };
 
     private static readonly IReadOnlyList<Guid> Sections = [Guid.NewGuid(), Guid.NewGuid()];

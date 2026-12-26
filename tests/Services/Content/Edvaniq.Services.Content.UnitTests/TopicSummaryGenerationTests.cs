@@ -15,6 +15,7 @@ public sealed class TopicSummaryGenerationTests
     {
         ["summary-1"] = "b814e52d092a57d5fdb331472420287db0bb317fbef5d32711f90baf8eae0b17",
         ["summary-2"] = "90a056846c5be229738dd57d3d5b59b908d28eefd58bd417ef82df516d83a4ca",
+        ["summary-3"] = "5f7ee656b468e28cb45118f640b4e11afd2258c1597074b3828766b9d0679187",
     };
 
     [Fact]

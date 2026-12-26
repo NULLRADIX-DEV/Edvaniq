@@ -156,9 +156,21 @@ public sealed class StartPageTests(WebShell shell)
 
         await ReflowTests.AssertFitsAsync(page.Page, $"the open questions at {Narrow} px");
         await AxeScan.AssertNoViolationsAsync(page.Page, $"the open questions at {Narrow} px");
+        await ReducedMotionTests.AssertStandsStillAsync(page.Page, "the open questions", Narrow);
 
         await page.Page.Keyboard.PressAsync("Space");
         await Assertions.Expect(page.Page.Locator(".start-faq details[open]")).ToHaveCountAsync(3);
+
+        await page.Page.SetViewportSizeAsync(WebShell.DesktopWidth, 800);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"the open questions at {WebShell.DesktopWidth} px");
+        await page.Page.EvaluateAsync("() => { document.documentElement.style.fontSize = '200%'; }");
+        await ReflowTests.AssertFitsAsync(page.Page, $"the open questions at {WebShell.DesktopWidth} px with large text");
+        await page.Page.SetViewportSizeAsync(WebShell.PhoneWidth, 800);
+        await ReflowTests.AssertFitsAsync(page.Page, $"the open questions at {WebShell.PhoneWidth} px with large text");
+
+        await page.Page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.Page.Locator(".start-faq")).ToBeHiddenAsync();
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Häufige Fragen" })).ToBeFocusedAsync();
     }
 
     [Fact]

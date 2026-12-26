@@ -17,7 +17,7 @@ public static partial class TopicSummaryGeneration
     public const string Task = "edvaniq:summary";
 
     // Goes with every summary. A new prompt needs a new version, TopicSummaryGenerationTests holds them together.
-    public const string PromptVersion = "summary-2";
+    public const string PromptVersion = "summary-3";
 
     public const int TextMaxLength = 8_000;
 
@@ -78,6 +78,7 @@ public static partial class TopicSummaryGeneration
             Nimm nur auf, was im Material steht, und erfinde nichts dazu.
             Schreib auf {{profile.LanguageName}}, auch wenn das Material in einer anderen Sprache ist.
             Fachbegriffe übernimmst du so, wie sie im Material stehen.
+            {{FormulaText.Rule}}
             {{profile.LevelInstruction}}
             Nenne in "sections" die Nummern der Abschnitte, auf denen deine Zusammenfassung beruht.
             Antworte nur mit JSON in dieser Form:
@@ -114,6 +115,11 @@ public static partial class TopicSummaryGeneration
                 return new(null, SummaryRefusal.NoJson, 0, frame);
             }
 
+            if (FormulaText.IsDamaged(summary.GetString()!))
+            {
+                return new(null, SummaryRefusal.DamagedFormula, 0, frame);
+            }
+
             var text = Clean(summary.GetString()!);
             var words = WordCount(text);
             if (text.Length > TextMaxLength)
@@ -139,7 +145,7 @@ public static partial class TopicSummaryGeneration
         }
     }
 
-    public static int WordCount(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    public static int WordCount(string text) => FormulaText.AsWords(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
     // Paragraphs stay, each on one line. Code between fences keeps its lines.
     internal static string Clean(string text)
@@ -215,6 +221,7 @@ public enum SummaryRefusal
     TooShort,
     TooLong,
     NoSection,
+    DamagedFormula,
 }
 
 // What the check made of one answer: the summary, or why not, with its words and the frame it was held to.
