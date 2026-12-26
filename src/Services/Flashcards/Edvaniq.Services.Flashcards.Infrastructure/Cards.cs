@@ -63,10 +63,21 @@ internal sealed class Cards(
         return new AssignedCards(cards.Count, null);
     });
 
-    public async Task<IReadOnlyList<DueCard>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DueCard>> FindDueAsync(
+        DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, IReadOnlyCollection<Guid> withoutGoals, CancellationToken cancellationToken)
     {
         var due = db.DueCards(studyDay);
-        return await (topicIds.Count == 0 ? due : due.Where(card => topicIds.Contains(card.TopicId)))
+        if (topicIds.Count > 0)
+        {
+            due = due.Where(card => topicIds.Contains(card.TopicId));
+        }
+
+        if (withoutGoals.Count > 0)
+        {
+            due = due.Where(card => !db.KnownTopics.Any(topic => topic.TopicId == card.TopicId && withoutGoals.Contains(topic.LearningGoalId)));
+        }
+
+        return await due
             .Select(card => new DueCard(card.Id, card.TopicId, card.DueOn, card.CreatedAt))
             .ToListAsync(cancellationToken);
     }

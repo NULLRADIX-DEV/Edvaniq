@@ -50,6 +50,10 @@ internal static class LearningGoalEndpoints
             return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, defaultId, now));
         });
 
+        // Flashcards asks this for today's cards. Only ids, and it must never ask Flashcards back.
+        goals.MapGet("/completed", async (ILearningGoals goals, CancellationToken cancellationToken) =>
+            (await goals.ListAsync(cancellationToken)).Where(goal => goal.IsCompleted).Select(goal => goal.Id));
+
         // Someone else's goal and one that does not exist look the same: 404.
         goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
             await goals.FindAsync(id, cancellationToken) is { } goal

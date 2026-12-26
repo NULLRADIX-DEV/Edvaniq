@@ -159,8 +159,14 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 FlashcardsInfra.InfrastructureExtensions.AddReports(services);
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicSource, FlashcardsInfra.KnowledgeTopicSource>()
                     .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IExamDates, FlashcardsInfra.PlanningExamDates>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IDailyMinutes, FlashcardsInfra.PlanningDailyMinutes>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ICompletedGoals, FlashcardsInfra.PlanningCompletedGoals>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
             },
-            new() { ["services:knowledge-api:http:0"] = "http://knowledge-api" });
+            new() { ["services:knowledge-api:http:0"] = "http://knowledge-api", ["services:planning-api:http:0"] = "http://planning-api" });
 
         Receivers =
         [

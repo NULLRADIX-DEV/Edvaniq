@@ -467,25 +467,28 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 
 `GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }], newCardsLeft }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. `newCardsLeft` sagt, wie viele neue Karten heute über alle Themen zusammen noch dazukommen dürfen, nach derselben Rechnung wie bei den [Karten für heute](#karten-für-heute). Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
 
+Karten beendeter Lernziele zählen hier mit. Die einzige Abnehmerin ist Planning, und Planning weiß selbst, welche Lernziele beendet sind, und lässt deren Karten weg. Würde Flashcards filtern, müsste es mitten in der Abfrage bei Planning zurückfragen.
+
 ## Karten für heute
 
 `GET /cards/today` schlägt die Karten für den laufenden Lerntag vor, in der Reihenfolge, in der sie dran sind: `{ cards, remainingDue, newCardLimitReached, masteryAvailable }`. Die Abfrage speichert nichts. Was nicht mehr hineinpasst, bleibt fällig (`remainingDue`) und lässt sich trotzdem bewerten.
 
 - **Wie viele:** Das Tagesbudget des Wochentags kommt aus Planning (`GET /daily-budget`). Eine Karte zählt 30 Sekunden, 30 Minuten sind also 60 Karten. Jede Bewertung des Lerntags geht davon ab, auch jedes „Nochmal“.
 - **Neue Karten:** Höchstens 20 am Lerntag, über alle Lernziele zusammen. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
+- **Beendete Lernziele:** Ihre Karten bleiben draußen und nehmen den anderen weder Zeit noch neue Karten weg. Welche Lernziele beendet sind, fragt Flashcards bei Planning ab (`GET /learning-goals/completed`), zusammen mit dem Tagesbudget. An den Karten ändert sich nichts: [Läuft das Lernziel wieder](#nach-dem-prüfungstermin), sind sie mit ihrem alten Verlauf wieder da. Antwortet Planning nicht, kommen sie mit.
 - **Reihenfolge:** Erst die Wiederholungen, die am längsten überfälligen zuerst, bei gleichem Termin die aus dem Thema mit der niedrigeren Mastery. Danach die neuen Karten, die ältesten zuerst.
 
 30 Sekunden und 20 Karten sind ein Vorschlag, beide stehen in `DailyCards`. Planning rechnet mit derselben [Zeit je Karte](#zeitbedarf).
 
-Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
+Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht nach dem Tagesbudget und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
 
-Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig.
+Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle außer denen beendeter Lernziele, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig.
 
 Mit `?sessionId=` (bis zu 20-mal) gilt `limit` für alle genannten Sessions zusammen (#459). Wer nach 4 von 10 Karten neu lädt, bekommt also noch 6, und andere fällige Karten rücken nicht nach. Abgezogen wird jede Karte, die der Nutzer dort bewertet hat und die nicht mehr fällig ist. Mit „Nochmal“ bewertete kommen zuerst wieder. Es zählen nur Bewertungen des Nutzers aus dem Token, unbekannte und fremde IDs ändern nichts. Das Limit für neue Karten gilt unverändert.
 
 `GET /cards/learned?sessionId=` (1- bis 20-mal) zählt für das Ergebnis einer Session die Karten, die der Nutzer dort bewertet hat: `{ cards }`. Eine mehrmals bewertete Karte zählt einmal, auch über mehrere Sessions.
 
-`cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt.
+`cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt. Ohne `topicId` fehlen darin die Karten beendeter Lernziele.
 
 In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{id}/karten/lernen` (`LearnCardsView`). Die Karten selbst zeigt `CardRun`. Es lädt nichts, bekommt seine Karten von außen und meldet am Ende, wie viele gelernt sind:
 
@@ -585,7 +588,7 @@ Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rat
 
 Kein Termin reicht über die Prüfung hinaus: Hat das Lernziel der Karte einen Prüfungstermin, ist sie spätestens am Tag davor wieder fällig. Den Termin fragt Flashcards vor dem Speichern bei Planning ab (`GET /learning-goals/{id}/profile`), mit dem Token des Nutzers und bei jeder Bewertung neu. Ein geänderter Prüfungstermin gilt deshalb ab der nächsten Bewertung, schon gesetzte Termine bleiben. Ab dem Tag vor der Prüfung gibt es keinen Deckel mehr, sonst käme die Karte am selben Tag immer wieder. Antwortet Planning nicht, zählt die Bewertung trotzdem, der Termin entsteht ohne Deckel, und das Log hält den Ausfall fest.
 
-Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin und das Tagesbudget, Planning die fälligen Karten (`GET /cards/due`) und die gelernten einer Session (`GET /cards/learned`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nie ab: Ohne `?minutes=` oder `?limit=` fragt Flashcards dafür bei Planning nach dem Tagesbudget, die Abfrage liefe also im Kreis.
+Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin, das Tagesbudget und die beendeten Lernziele, Planning die fälligen Karten (`GET /cards/due`) und die gelernten einer Session (`GET /cards/learned`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nie ab: Flashcards fragt dafür selbst bei Planning nach, die Abfrage liefe also im Kreis.
 
 Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 
@@ -711,7 +714,7 @@ Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder 
 | `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
 | `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
 
-`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben.
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf, und seine Karten fehlen bei den [Karten für heute](#karten-für-heute). Themen, Material, Karten und Mastery bleiben.
 
 Eine laufende Session des Lernziels gilt mit dem Beenden als abgebrochen, im selben Speichern, und `SessionCompleted` geht noch hinaus. Was der Nutzer beantwortet hat, zählt also. Fortsetzen lässt sie sich nicht mehr, auch nicht, wenn das Lernziel danach einen neuen Termin bekommt. `GET /sessions/{id}` nennt den Grund in `goalCompleted`, solange das Lernziel beendet ist. Die App führt dann auf Home und sagt, warum die Session vorbei ist. Dasselbe macht sie, wenn das Lernziel gelöscht wurde.
 
@@ -850,7 +853,7 @@ Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört z
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 
-`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
+`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt, und ein beendetes Lernziel zählt nie. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
 
 ## Wiederholung zusammenstellen
 

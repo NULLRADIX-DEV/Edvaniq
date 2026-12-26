@@ -5,11 +5,12 @@ using System.Text.Json;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
-// The two queries to Planning, only the owner's token finds a goal.
+// The three queries to Planning, only the owner's token finds a goal.
 public sealed class PlanningStub : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<Guid, (string Owner, DateOnly? ExamDate)> goals = new();
     private readonly ConcurrentDictionary<string, Func<DayOfWeek, int>> budgets = new();
+    private readonly ConcurrentDictionary<string, Guid[]> completed = new();
     private readonly ConcurrentDictionary<string, HttpStatusCode> down = new();
     private readonly ConcurrentDictionary<string, bool> hanging = new();
 
@@ -18,6 +19,8 @@ public sealed class PlanningStub : HttpMessageHandler
     public void Set(string owner, Guid goal, DateOnly? examDate) => goals[goal] = (owner, examDate);
 
     public void SetBudget(string user, Func<DayOfWeek, int> minutes) => budgets[user] = minutes;
+
+    public void SetCompleted(string user, params Guid[] goals) => completed[user] = goals;
 
     public void Down(string user, HttpStatusCode status) => down[user] = status;
 
@@ -48,6 +51,11 @@ public sealed class PlanningStub : HttpMessageHandler
             var body = Enum.GetValues<DayOfWeek>().ToDictionary(day => JsonNamingPolicy.CamelCase.ConvertName($"{day}"), day => (object)minutes(day));
             body["isDefault"] = !budgets.ContainsKey(user);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
+        }
+
+        if (request.RequestUri.AbsolutePath == "/learning-goals/completed")
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(completed.GetValueOrDefault(user) ?? []) };
         }
 
         if (request.RequestUri.AbsolutePath.Split('/') is not ["", "learning-goals", var text, "profile"]
