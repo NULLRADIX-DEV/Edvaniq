@@ -10,7 +10,8 @@ public interface ITopicOutlines
     Task<OutlineView?> NewestAsync(Guid learningGoalId, CancellationToken cancellationToken);
 
     // A new outline for the worker, or the user's pending one. The caller checked the goal is the user's.
-    Task<TopicOutline> RequestAsync(Guid learningGoalId, string subject, string? goal, int weeks, CancellationToken cancellationToken);
+    Task<TopicOutline> RequestAsync(
+        Guid learningGoalId, string subject, string? goal, int weeks, bool direct, CancellationToken cancellationToken);
 
     // All or nothing, the same topics again change nothing. The view is null unless confirmed
     Task<(OutlineConfirmResult Result, OutlineView? Outline)> ConfirmAsync(

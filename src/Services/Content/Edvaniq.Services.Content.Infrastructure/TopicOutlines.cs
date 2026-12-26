@@ -32,7 +32,7 @@ internal sealed class TopicOutlines(
             cancellationToken);
 
     public async Task<TopicOutline> RequestAsync(
-        Guid learningGoalId, string subject, string? goal, int weeks, CancellationToken cancellationToken)
+        Guid learningGoalId, string subject, string? goal, int weeks, bool direct, CancellationToken cancellationToken)
     {
         await db.RefuseDeletedGoalAsync(learningGoalId, cancellationToken);
 
@@ -43,7 +43,7 @@ internal sealed class TopicOutlines(
         }
 
         var outline = TopicOutline.Request(
-            currentUser.Id, learningGoalId, subject, goal, weeks, testDouble.UsesTestDouble, time.GetUtcNow().UtcDateTime);
+            currentUser.Id, learningGoalId, subject, goal, weeks, testDouble.UsesTestDouble, time.GetUtcNow().UtcDateTime, direct);
         db.TopicOutlines.Add(outline);
         await db.SaveChangesAsync(cancellationToken);
         return outline;
@@ -65,7 +65,7 @@ internal sealed class TopicOutlines(
                 return await RepeatedAsync(outline, topics, cancellationToken);
             }
 
-            if (outline.Status != OutlineStatus.Ready)
+            if (outline.Status != OutlineStatus.Ready || outline.AreasJson is not null)
             {
                 return (OutlineConfirmResult.NotReady, null);
             }
@@ -88,7 +88,7 @@ internal sealed class TopicOutlines(
                 return (OutlineConfirmResult.GoalHasLessons, null);
             }
 
-            Confirm(outline, topics);
+            Confirm(db, outbox, outline, topics, time.GetUtcNow().UtcDateTime);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -109,9 +109,9 @@ internal sealed class TopicOutlines(
             : (OutlineConfirmResult.AlreadyConfirmed, null);
 
     // The topics go out now, the texts fill the announced sections later
-    private void Confirm(TopicOutline outline, IReadOnlyList<OutlineTopic> topics)
+    internal static void Confirm(
+        ContentDbContext db, IEventOutbox outbox, TopicOutline outline, IReadOnlyList<OutlineTopic> topics, DateTime now)
     {
-        var now = time.GetUtcNow().UtcDateTime;
         outline.Confirm(topics, now);
         foreach (var (topic, position) in topics.Select((topic, position) => (topic, position)))
         {

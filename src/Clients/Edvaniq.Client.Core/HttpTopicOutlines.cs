@@ -147,9 +147,11 @@ internal sealed record OutlineBody(
     IReadOnlyList<OutlineTopicBody>? Topics = null,
     string? FailureCode = null,
     string? FailureReason = null,
-    DateTimeOffset? ConfirmedAt = null)
+    DateTimeOffset? ConfirmedAt = null,
+    bool Direct = false,
+    IReadOnlyList<string>? Areas = null)
 {
-    // Null for a status this version doesn't know, and for a ready one without topics.
+    // Null for a status this version doesn't know, and for one with nothing to show.
     public TopicOutline? ToOutline()
     {
         OutlineStatus? status = Status switch
@@ -157,9 +159,11 @@ internal sealed record OutlineBody(
             "pending" => OutlineStatus.Pending,
             "ready" => OutlineStatus.Ready,
             "failed" => OutlineStatus.Failed,
+            "unclear" => OutlineStatus.Unclear,
             _ => null,
         };
         return status is null || (status == OutlineStatus.Ready && Topics is not { Count: > 0 })
+            || (status == OutlineStatus.Unclear && Areas is not { Count: > 0 })
             ? null
             : new TopicOutline(
                 Id,
@@ -171,7 +175,9 @@ internal sealed record OutlineBody(
                 [.. (Topics ?? []).Select(topic => new OutlineTopic(topic.Name, topic.Subtopics ?? [], topic.Lesson?.ToLesson()))],
                 string.IsNullOrWhiteSpace(FailureReason) ? null : FailureReason.Trim(),
                 FailureCode == "Inappropriate",
-                ConfirmedAt is not null);
+                ConfirmedAt is not null,
+                Direct,
+                Areas ?? []);
     }
 }
 

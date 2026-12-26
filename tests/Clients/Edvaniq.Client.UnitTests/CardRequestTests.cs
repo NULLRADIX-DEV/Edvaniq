@@ -77,6 +77,7 @@ public sealed class CardRequestTests : BunitContext
         view.Find("button").Click();
 
         view.WaitForAssertion(() => Assert.Equal(sentence, Status(view)), Wait);
+        SpinWait.SpinUntil(() => arrivals > 0, Wait);
         Assert.Equal(1, arrivals);
         Assert.StartsWith("Weitere Karten erstellen", Button(view), StringComparison.Ordinal);
         Assert.Null(view.Find("button").GetAttribute("aria-disabled"));

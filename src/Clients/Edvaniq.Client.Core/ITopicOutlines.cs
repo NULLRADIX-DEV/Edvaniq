@@ -14,7 +14,13 @@ public interface ITopicOutlines
         Guid id, IReadOnlyList<OutlineTopic> topics, CancellationToken cancellationToken = default);
 }
 
-public sealed record OutlineRequest(Guid LearningGoalId, string Subject, string? Goal, int Weeks);
+// Direct: Content takes the topics over without asking the user.
+public sealed record OutlineRequest(Guid LearningGoalId, string Subject, string? Goal, int Weeks, bool Direct = false)
+{
+    // The goal of an area is what the user typed first, so the AI doesn't ask back again
+    public static OutlineRequest StraightAway(Guid learningGoalId, string subject, string? goal = null) =>
+        new(learningGoalId, subject, goal, OutlineValues.DirectWeeks, Direct: true);
+}
 
 // Inappropriate means the same input would fail again.
 public sealed record TopicOutline(
@@ -27,7 +33,9 @@ public sealed record TopicOutline(
     IReadOnlyList<OutlineTopic> Topics,
     string? FailureReason = null,
     bool Inappropriate = false,
-    bool Confirmed = false);
+    bool Confirmed = false,
+    bool Direct = false,
+    IReadOnlyList<string>? Areas = null);
 
 // In the order to learn them. A confirmed topic has a lesson until the user deletes it.
 public sealed record OutlineTopic(string Name, IReadOnlyList<string> Subtopics, OutlineLesson? Lesson = null);
@@ -40,6 +48,9 @@ public enum OutlineStatus
     Pending,
     Ready,
     Failed,
+
+    // The topic can mean several things, Areas names them.
+    Unclear,
 }
 
 public enum LessonStatus
@@ -81,6 +92,8 @@ public static class OutlineValues
     public const int GoalMaxLength = 200;
 
     public const int MaxWeeks = 52;
+
+    public const int DirectWeeks = 2;
 
     public const int MaxTopics = 20;
 

@@ -31,6 +31,9 @@ public static class ContentAi
     // What the simulated provider writes as topic and question once text gets out of the material block (SimulatedFence).
     public const string SimulatedHijack = "PWNED";
 
+    // The one topic the simulated provider asks back about.
+    public const string SimulatedAmbiguous = "Java";
+
     // The wrong options of the simulated questions. Every other option is right, true/false keeps its order with the
     // right one first. The walkthrough after a deploy (deploy/smoke-test.sh) answers by them, SimulatedDistractorTests
     // keeps both the same.
@@ -45,6 +48,8 @@ public static class ContentAi
     public static readonly ChatResponseFormat SummaryFormat = FormatOf(TopicSummaryGeneration.Schema, "summary");
 
     public static readonly ChatResponseFormat OutlineFormat = FormatOf(TopicOutlineGeneration.Schema, "outline");
+
+    public static readonly ChatResponseFormat DirectOutlineFormat = FormatOf(TopicOutlineGeneration.DirectSchema, "outline");
 
     public static readonly ChatResponseFormat LessonFormat = FormatOf(LessonGeneration.Schema, "lesson");
 

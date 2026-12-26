@@ -319,6 +319,7 @@ public sealed class CardListTests : BunitContext
         Assert.Equal([Zellatmung], requests.Requested);
         Assert.Equal("true", Toggle(page, "Zellatmung").GetAttribute("aria-expanded"));
         Assert.DoesNotContain(Options(page, "#card-picker-topic"), text => text.StartsWith("Zellatmung", StringComparison.Ordinal));
+        SpinWait.SpinUntil(() => JSInterop.Invocations.Any(call => call.Identifier.EndsWith(".focus", StringComparison.Ordinal)), Wait);
         JSInterop.VerifyFocusAsyncInvoke();
     }
 

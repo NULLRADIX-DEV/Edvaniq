@@ -1,0 +1,209 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ILearningGoals Goals
+@inject ITopicOutlines Outlines
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+@* #564: one topic is enough, the goal and its texts come from it. *@
+<section class="quick-start" aria-labelledby="quick-start-heading">
+    <h2 id="quick-start-heading">@FeedbackTexts.QuickStart.Heading</h2>
+    <form @onsubmit="StartAsync" novalidate>
+        <TextField @ref="topicField" Id="quick-start-topic" Label="@FeedbackTexts.QuickStart.TopicLabel" Hint="@FeedbackTexts.QuickStart.TopicHint"
+                   Required="true" Immediate="true" Value="@topic" ValueChanged="Set" Error="@error" AlsoDescribedBy="quick-start-note" autocomplete="off" />
+        <FieldNote Id="quick-start-note" Text="@FeedbackTexts.PersonalData.Note" />
+        @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
+        <button type="submit" class="button">@(sending ? FeedbackTexts.QuickStart.Starting : FeedbackTexts.QuickStart.Start)</button>
+    </form>
+
+    <div class="quick-start-status" role="status">
+        @if (otherGoal)
+        {
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Outline.OtherGoal" class="quick-start-other">
+                <p>@FeedbackTexts.Outline.OtherGoalHint</p>
+            </Notice>
+        }
+        else if (signedOut)
+        {
+            <Notice Kind="NoticeKind.Info" class="quick-start-kept"><p>@FeedbackTexts.Goal.Kept</p></Notice>
+        }
+        else if (problem is { Result: CallResult.Limited })
+        {
+            <Notice Kind="NoticeKind.Warning" class="quick-start-limited">
+                @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
+                {
+                    <p>@sentence</p>
+                }
+            </Notice>
+        }
+        else if (problem is not null)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.QuickStart.Failed" Problem="@problem.Trace" />
+        }
+    </div>
+</section>
+
+@code {
+    private const string DraftKey = nameof(QuickStart);
+
+    private readonly CancellationTokenSource life = new();
+    private string topic = "";
+    private string? error;
+    private TextField? topicField;
+    private bool focusTopic;
+    private bool sending;
+    private bool signedOut;
+    private bool otherGoal;
+    private Problem? problem;
+
+    // Saved, but without an outline yet. The next try uses it again.
+    private LearningGoalInfo? goal;
+
+    protected override void OnInitialized()
+    {
+        if (Services.GetService<Drafts>()?.Take<Kept>(DraftKey) is { } kept)
+        {
+            (topic, goal) = (kept.Topic, kept.Goal);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusTopic || topicField is null)
+        {
+            return;
+        }
+
+        focusTopic = false;
+        try
+        {
+            await topicField.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    private void Set(string value)
+    {
+        topic = value;
+        error = null;
+    }
+
+    private async Task StartAsync()
+    {
+        if (sending)
+        {
+            return;
+        }
+
+        (problem, otherGoal, signedOut) = (null, false, false);
+        var subject = topic.Trim();
+        if (subject.Length is 0 or > OutlineValues.SubjectMaxLength)
+        {
+            Refuse(subject.Length == 0 ? FeedbackTexts.QuickStart.TopicMissing : FeedbackTexts.Outline.TooLong);
+            return;
+        }
+
+        sending = true;
+        try
+        {
+            if (await SaveGoalAsync(subject) is { } saved)
+            {
+                await RequestAsync(saved, subject);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    // Another topic after a failed try renames the goal instead of leaving it behind
+    private async Task<LearningGoalInfo?> SaveGoalAsync(string subject)
+    {
+        if (goal?.Name == subject)
+        {
+            return goal;
+        }
+
+        var outcome = goal is null
+            ? await Goals.CreateAsync(
+                new NewLearningGoal(LearningGoalValues.FreeLearning, subject, null, null, null, LearningGoalValues.DefaultOutputLanguage, null), life.Token)
+            : await Goals.ChangeAsync(
+                goal.Id, new EditedLearningGoal(subject, null, null, goal.Level, goal.OutputLanguage, goal.Goal, goal.ChangedAt), life.Token);
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { } saved }:
+                return goal = saved;
+            case { Result: CallResult.SignedOut }:
+                signedOut = true;
+                return null;
+            case { Result: CallResult.Rejected, FieldErrors: { } fields } when fields.TryGetValue(LearningGoalValues.Fields.Name, out var refused):
+                Refuse(refused);
+                return null;
+            case { Result: CallResult.NotFound or CallResult.Conflict }:
+                // Deleted or edited elsewhere, the next try starts with a goal of its own
+                goal = null;
+                break;
+        }
+
+        problem = new Problem(outcome.Result, outcome.Messages, outcome.Problem);
+        return null;
+    }
+
+    private async Task RequestAsync(LearningGoalInfo saved, string subject)
+    {
+        var outcome = await Outlines.RequestAsync(OutlineRequest.StraightAway(saved.Id, subject), life.Token);
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { } outline } when outline.LearningGoalId == saved.Id:
+                Navigation.NavigateTo(GoalOutline.PathOf(saved.Id));
+                break;
+            case { Result: CallResult.Ok }:
+                otherGoal = true;
+                break;
+            case { Result: CallResult.SignedOut }:
+                signedOut = true;
+                break;
+            case { Result: CallResult.Rejected, FieldErrors: { } fields } when fields.TryGetValue(OutlineValues.Fields.Subject, out var refused):
+                Refuse(refused);
+                break;
+            default:
+                if (outcome.Result == CallResult.NotFound)
+                {
+                    goal = null;
+                }
+
+                problem = new Problem(outcome.Result, outcome.Messages, outcome.Problem);
+                break;
+        }
+    }
+
+    private void Refuse(string message)
+    {
+        error = message;
+        focusTopic = true;
+    }
+
+    private sealed record Problem(CallResult Result, IReadOnlyList<string>? Messages, CallProblem? Trace);
+
+    private sealed record Kept(string Topic, LearningGoalInfo? Goal);
+
+    // Leaving for the login keeps the topic, for the same account only.
+    public void Dispose()
+    {
+        if (signedOut)
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, new Kept(topic, goal));
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+}

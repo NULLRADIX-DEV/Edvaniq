@@ -26,6 +26,23 @@ public sealed class GoalOutlineTests : BunitContext
 
     private static readonly TopicOutline Pending = Proposal with { Status = OutlineStatus.Pending, Topics = [] };
 
+    private static readonly TopicOutline Direct = WithLessons(LessonStatus.Waiting, LessonStatus.Waiting) with
+    {
+        Subject = "Java",
+        Goal = null,
+        Weeks = OutlineValues.DirectWeeks,
+        Direct = true,
+        Confirmed = true,
+    };
+
+    private static readonly TopicOutline Unclear = Direct with
+    {
+        Status = OutlineStatus.Unclear,
+        Topics = [],
+        Confirmed = false,
+        Areas = ["Java (Programmiersprache)", "Java (Insel)"],
+    };
+
     private readonly FakeLearningGoals goals = new();
     private readonly FakeTopicOutlines outlines = new();
     private readonly FakeLearningMaterial material = new();
@@ -198,6 +215,67 @@ public sealed class GoalOutlineTests : BunitContext
         page.Find(".outline-change-input").Click();
 
         Assert.Equal("6", Value(page, "#outline-weeks"));
+    }
+
+    // #564: the one thing the AI may ask back
+    [Fact]
+    public void AnUnclearTopic_OffersItsAreas_AndThePickedOneStartsAtOnce()
+    {
+        outlines.Latest.Enqueue(Ok(Unclear));
+        outlines.Requests.Enqueue(Ok(Direct with { Subject = "Java (Insel)", Status = OutlineStatus.Pending, Topics = [], Confirmed = false }));
+        goals.Loads.Clear();
+        goals.Loads.Enqueue(CallOutcome<LearningGoalInfo>.Ok(Bio with { Name = "Java" }));
+        var page = Open();
+        Assert.Contains("Was meinst du mit „Java“?", page.Find("h2[data-focus-rescue]").TextContent);
+        Assert.Equal(["Java (Programmiersprache)", "Java (Insel)"], page.FindAll(".outline-area").Select(area => area.TextContent));
+        outlines.Latest.Clear();
+        outlines.Latest.Enqueue(Ok(Direct));
+
+        page.FindAll(".outline-area")[1].Click();
+
+        Assert.Equal(new OutlineRequest(Bio.Id, "Java (Insel)", "Java", OutlineValues.DirectWeeks, Direct: true), Assert.Single(outlines.Requested));
+        Assert.Equal("Java (Insel)", Assert.Single(goals.Changed).Goal.Name);
+        page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".lessons-list li").Count));
+        Assert.Contains(FeedbackTexts.Sources.AiWithoutMaterial, page.Find(".ai-note").TextContent);
+    }
+
+    [Fact]
+    public void AGoalTheUserRenamed_KeepsItsName()
+    {
+        outlines.Latest.Enqueue(Ok(Unclear));
+        outlines.Requests.Enqueue(Ok(Direct));
+
+        Open().Find(".outline-area").Click();
+
+        Assert.Single(outlines.Requested);
+        Assert.Empty(goals.Changed);
+    }
+
+    [Fact]
+    public void ALimitWhilePicking_IsSaid_AndTheAreasStay()
+    {
+        outlines.Latest.Enqueue(Ok(Unclear));
+        outlines.Requests.Enqueue(new CallOutcome<TopicOutline>(CallResult.Limited, Messages: ["Dein Kontingent ist aufgebraucht."]));
+        var page = Open();
+
+        page.Find(".outline-area").Click();
+
+        Assert.Contains("Dein Kontingent ist aufgebraucht.", page.Find(".outline-request-status").TextContent);
+        Assert.Equal(2, page.FindAll(".outline-area").Count);
+        Assert.Empty(goals.Changed);
+    }
+
+    [Fact]
+    public void AFailedDirectOne_StaysDirect()
+    {
+        outlines.Latest.Enqueue(Ok(Direct with { Status = OutlineStatus.Failed, Topics = [], Confirmed = false }));
+        outlines.Requests.Enqueue(Ok(Direct));
+        var page = Open();
+
+        page.Find(".outline-again").Click();
+
+        Assert.True(Assert.Single(outlines.Requested).Direct);
+        Assert.Equal(2, page.FindAll(".lessons-list li").Count);
     }
 
     // AC1 and AC3: everything can be changed, and only the last button sends it.

@@ -38,6 +38,9 @@
                 }
             </Notice>
             break;
+        case ViewState.Unclear:
+            <span class="visually-hidden">@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.WhichArea, current!.Subject)</span>
+            break;
         case ViewState.Proposal:
             <span class="visually-hidden">@FeedbackTexts.Outline.Ready</span>
             break;
@@ -69,10 +72,21 @@
         <div class="outline-failed-ways">
             @if (!current!.Inappropriate)
             {
-                <button type="button" class="button outline-again" @onclick="RequestAsync">@(requesting ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Outline.TryAgain)</button>
+                <button type="button" class="button outline-again" @onclick="AgainAsync">@(requesting ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Outline.TryAgain)</button>
             }
             <button type="button" class="button-secondary outline-change-input" @onclick="ChangeInputAsync">@FeedbackTexts.Outline.ChangeInput</button>
         </div>
+        break;
+    case ViewState.Unclear:
+        <h2 tabindex="-1" data-focus-rescue>@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.WhichArea, current!.Subject)</h2>
+        <p>@FeedbackTexts.Outline.WhichAreaHint</p>
+        <ul class="outline-areas" role="list">
+            @foreach (var area in current.Areas ?? [])
+            {
+                <li><button type="button" class="button-secondary outline-area" @onclick="() => ChooseAsync(area)">@area</button></li>
+            }
+        </ul>
+        <button type="button" class="button-secondary outline-change-input" @onclick="ChangeInputAsync">@FeedbackTexts.Outline.OtherArea</button>
         break;
     case ViewState.Form:
         <p>@FeedbackTexts.Outline.Intro</p>
@@ -84,7 +98,7 @@
                 <p class="outline-replaces">@FeedbackTexts.Outline.ReplacesChanges</p>
             }
         }
-        <OutlineInputForm Input="input" InputChanged="value => input = value" Refused="refused" Sending="requesting" OnSubmit="RequestAsync" />
+        <OutlineInputForm Input="input" InputChanged="value => input = value" Refused="refused" Sending="requesting" OnSubmit="() => RequestAsync()" />
         break;
     case ViewState.Proposal:
         <h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Outline.Ready</h2>
@@ -94,13 +108,17 @@
                        OnConfirmed="ConfirmedAsync" OnOutdated="OutdatedAsync" OnChangeInput="ChangeInputAsync" />
         break;
     case ViewState.Lessons:
+        @if (current!.Direct)
+        {
+            <AiNote WithoutMaterial="true" />
+        }
         <OutlineLessons @key="current!.Id" Outline="current" />
         break;
 }
 
 @* What asking said stands below the button, always there for screen readers. *@
 <div class="outline-request-status" role="status">
-    @if (state == ViewState.Form)
+    @if (state is ViewState.Form or ViewState.Unclear)
     {
         @if (otherGoal)
         {
@@ -281,6 +299,10 @@
 
                 Show(ViewState.Proposal);
                 break;
+            case { Status: OutlineStatus.Unclear }:
+                draft = null;
+                Show(ViewState.Unclear);
+                break;
             case { Status: OutlineStatus.Failed }:
                 draft = null;
                 Show(ViewState.Failed);
@@ -295,11 +317,45 @@
         return Task.CompletedTask;
     }
 
-    private async Task RequestAsync()
+    // A direct one stays direct, unless the user changes the input
+    private Task AgainAsync() =>
+        RequestAsync(current is { Direct: true } ? OutlineRequest.StraightAway(Id, current.Subject, current.Goal) : null);
+
+    private async Task ChooseAsync(string area)
     {
+        if (!requesting && current is { } unclear && await RequestAsync(OutlineRequest.StraightAway(Id, area, unclear.Subject)))
+        {
+            await RenameGoalAsync(unclear.Subject, area);
+        }
+    }
+
+    // Only while the goal is still named after the topic. A failure stays quiet
+    private async Task RenameGoalAsync(string from, string to)
+    {
+        try
+        {
+            if (await Goals.GetAsync(Id, life.Token) is { Result: CallResult.Ok, Value: { } goal } && goal.Name == from)
+            {
+                await Goals.ChangeAsync(
+                    Id,
+                    new EditedLearningGoal(
+                        to, goal.ExamType, goal.ExamDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), goal.Level, goal.OutputLanguage,
+                        goal.Goal, goal.ChangedAt),
+                    life.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    // True once it runs. Without a request the form counts
+    private async Task<bool> RequestAsync(OutlineRequest? request = null)
+    {
+        var asking = state == ViewState.Unclear ? ViewState.Unclear : ViewState.Form;
         if (requesting)
         {
-            return;
+            return false;
         }
 
         requesting = true;
@@ -307,11 +363,11 @@
         CallOutcome<TopicOutline> outcome;
         try
         {
-            outcome = await Outlines.RequestAsync(input.ToRequest(Id), life.Token);
+            outcome = await Outlines.RequestAsync(request ?? input.ToRequest(Id), life.Token);
         }
         catch (OperationCanceledException)
         {
-            return;
+            return false;
         }
         finally
         {
@@ -321,13 +377,13 @@
         switch (outcome)
         {
             case { Result: CallResult.Ok, Value: { } outline } when outline.LearningGoalId == Id:
-                untouched = input;
+                untouched = input = request is null ? input : OutlineInput.Of(outline);
                 draft = null;
                 await TakeAsync(outline);
-                break;
+                return true;
             case { Result: CallResult.Ok }:
                 otherGoal = true;
-                Show(ViewState.Form);
+                Show(asking);
                 break;
             case { Result: CallResult.NotFound }:
                 draft = null;
@@ -342,9 +398,11 @@
                 break;
             default:
                 problem = outcome;
-                Show(ViewState.Form);
+                Show(asking);
                 break;
         }
+
+        return false;
     }
 
     private async Task CheckAgainAsync()
@@ -485,6 +543,7 @@
         Waiting,
         Slow,
         Failed,
+        Unclear,
         Proposal,
         Lessons,
     }

@@ -14,6 +14,9 @@ public sealed class TopicOutline : IOwnedByUser
 
     public const int MaxWeeks = 52;
 
+    // A direct one asks for no time
+    public const int DirectWeeks = 2;
+
     public const string Unusable = "Die KI hat kein brauchbares Themengerüst geliefert. Versuch es noch einmal.";
 
     public const string RequestInappropriate = "Dieses Thema eignet sich hier nicht zum Lernen. Gib ein anderes Fach oder Ziel an.";
@@ -22,7 +25,7 @@ public sealed class TopicOutline : IOwnedByUser
         "Das Themengerüst eignet sich nicht zum Lernen und wurde nicht gespeichert. Versuch es mit einem anderen Fach oder Ziel.";
 
     private TopicOutline(
-        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime createdAt)
+        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, bool direct, DateTime createdAt)
     {
         OwnerId = ownerId;
         LearningGoalId = learningGoalId;
@@ -30,6 +33,7 @@ public sealed class TopicOutline : IOwnedByUser
         Goal = goal;
         Weeks = weeks;
         UsesTestDouble = usesTestDouble;
+        Direct = direct;
         CreatedAt = createdAt;
     }
 
@@ -48,6 +52,12 @@ public sealed class TopicOutline : IOwnedByUser
 
     // Taken from the caller's token like a document's.
     public bool UsesTestDouble { get; private set; }
+
+    // From a single topic: the worker takes its topics over without asking the user.
+    public bool Direct { get; private set; }
+
+    // What an ambiguous topic could mean, as JSON, read them with AreaList.
+    public string? AreasJson { get; private set; }
 
     public OutlineStatus Status { get; private set; } = OutlineStatus.Pending;
 
@@ -80,14 +90,14 @@ public sealed class TopicOutline : IOwnedByUser
     public DateTime? NextAttemptAt { get; private set; }
 
     public static TopicOutline Request(
-        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime now)
+        string ownerId, Guid learningGoalId, string subject, string? goal, int weeks, bool usesTestDouble, DateTime now, bool direct = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(weeks, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(weeks, MaxWeeks);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(subject.Length, SubjectMaxLength);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(goal?.Length ?? 0, GoalMaxLength);
-        return new TopicOutline(ownerId, learningGoalId, subject, goal, weeks, usesTestDouble, now);
+        return new TopicOutline(ownerId, learningGoalId, subject, goal, weeks, usesTestDouble, direct, now);
     }
 
     // Whole weeks from today's study day to the exam, at least one and at most MaxWeeks.
@@ -96,6 +106,9 @@ public sealed class TopicOutline : IOwnedByUser
 
     // The confirmed topics, before that the AI's
     public IReadOnlyList<OutlineTopic> TopicList() => Read(ConfirmedTopicsJson ?? TopicsJson);
+
+    public IReadOnlyList<string> AreaList() =>
+        AreasJson is null ? [] : JsonSerializer.Deserialize<List<string>>(AreasJson, JsonSerializerOptions.Web) ?? [];
 
     // The names of a topic the user changed or added, no check has seen them
     public IReadOnlyList<string> NewNamesOf(OutlineTopic topic)
@@ -112,7 +125,7 @@ public sealed class TopicOutline : IOwnedByUser
 
     public void Confirm(IReadOnlyList<OutlineTopic> topics, DateTime now)
     {
-        if (Status != OutlineStatus.Ready || ConfirmedAt is not null)
+        if (Status != OutlineStatus.Ready || AreasJson is not null || ConfirmedAt is not null)
         {
             throw new InvalidOperationException($"Outline {Id} is {Status}, only a ready one can be confirmed once.");
         }
@@ -125,16 +138,29 @@ public sealed class TopicOutline : IOwnedByUser
     public void Finish(IReadOnlyList<OutlineTopic> topics, string model, string promptVersion, string inputHash, DateTime now) =>
         Finish(JsonSerializer.Serialize(topics, JsonSerializerOptions.Web), model, promptVersion, inputHash, now);
 
+    // Ready too, but the user has to pick an area first
+    public void AskBack(IReadOnlyList<string> areas, string model, string promptVersion, string inputHash, DateTime now)
+    {
+        if (!Direct || areas.Count == 0)
+        {
+            throw new InvalidOperationException($"Outline {Id} can't ask back.");
+        }
+
+        Finish("[]", model, promptVersion, inputHash, now);
+        AreasJson = JsonSerializer.Serialize(areas, JsonSerializerOptions.Web);
+    }
+
     // The topics of an earlier outline with the same input, without asking the AI
     public void Reuse(TopicOutline earlier, DateTime now)
     {
         if (earlier is not { Status: OutlineStatus.Ready, TopicsJson: { } topics, Model: { } model, PromptVersion: { } version, InputHash: { } hash }
-            || earlier.OwnerId != OwnerId || earlier.UsesTestDouble != UsesTestDouble)
+            || earlier.OwnerId != OwnerId || earlier.UsesTestDouble != UsesTestDouble || earlier.Direct != Direct)
         {
             throw new InvalidOperationException($"Outline {earlier.Id} can't be reused for {Id}.");
         }
 
         Finish(topics, model, version, hash, now);
+        AreasJson = earlier.AreasJson;
     }
 
     private void Finish(string topicsJson, string model, string promptVersion, string inputHash, DateTime now)
