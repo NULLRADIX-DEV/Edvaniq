@@ -684,7 +684,9 @@ Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder 
 | `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
 | `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
 
-`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben, und eine laufende Session geht normal zu Ende.
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben.
+
+Eine laufende Session des Lernziels gilt mit dem Beenden als abgebrochen, im selben Speichern, und `SessionCompleted` geht noch hinaus. Was der Nutzer beantwortet hat, zählt also. Fortsetzen lässt sie sich nicht mehr, auch nicht, wenn das Lernziel danach einen neuen Termin bekommt. `GET /sessions/{id}` nennt den Grund in `goalCompleted`, solange das Lernziel beendet ist. Die App führt dann auf Home und sagt, warum die Session vorbei ist. Dasselbe macht sie, wenn das Lernziel gelöscht wurde.
 
 Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch bei einem schon beendeten Lernziel. Ohne Termin geht es ebenso. Planning merkt sich nämlich nicht nur, dass ein Lernziel beendet ist, sondern für welchen Termin (`CompletedExamDate`). Jeder andere Termin öffnet es wieder, und ist auch der vorbei, muss der Nutzer neu entscheiden.
 

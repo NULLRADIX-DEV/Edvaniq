@@ -80,6 +80,10 @@ public static partial class PlanningLog
         Message = "Session {SessionId} broken off, its learning goal {LearningGoalId} was deleted")]
     public static partial void SessionAbortedGoalDeleted(ILogger logger, Guid sessionId, Guid learningGoalId);
 
+    [LoggerMessage(EventId = 53902, EventName = "SessionAbortedGoalCompleted", Level = LogLevel.Information,
+        Message = "Session {SessionId} broken off, its learning goal {LearningGoalId} was completed")]
+    public static partial void SessionAbortedGoalCompleted(ILogger logger, Guid sessionId, Guid learningGoalId);
+
     // Event ids of the queries to other services, each logs where it fails.
     public static class Queries
     {
