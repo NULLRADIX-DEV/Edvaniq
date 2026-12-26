@@ -45,7 +45,7 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         "Lesson",
 
         // belongs to the account
-        "DailyBudgetSetting",
+        "DailyBudgetSetting", "PlanMemory",
     ];
 
     private static readonly string[] WithoutGoal = [.. OutOfReach, .. Markers, "DailyBudgetSetting"];
@@ -72,8 +72,11 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         using var alice = await SignUpAsync();
         using var bob = await SignUpAsync();
         var (goal, laterGoal) = (alice.Goal, await CreateGoalAsync(alice.Browser, "Genetik"));
-        var document = await LearnAsync(alice, goal, "Osmose ist der Weg des Wassers durch eine Membran. Das Wasser fliesst dabei von selbst.");
-        await LearnAsync(alice, goal, "Diffusion ist die Verteilung von Teilchen im Raum. Die Teilchen bewegen sich dabei von selbst.");
+        var document = await LearnAsync(
+            alice,
+            goal,
+            "Osmose ist der Weg des Wassers durch eine Membran. Das Wasser fliesst dabei von selbst.",
+            "Diffusion ist die Verteilung von Teilchen im Raum. Die Teilchen bewegen sich dabei von selbst.");
         await LearnAsync(alice, laterGoal, "Vererbung ist die Weitergabe von Genen an Kinder. Die Gene kommen von beiden Eltern.");
         await LearnAsync(bob, bob.Goal, "Osmose ist der Weg des Wassers durch eine Membran. Das Wasser fliesst dabei von selbst.");
         await FinishGoalAsync(alice, goal);
@@ -253,8 +256,25 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
     private static async Task<Guid> CreateGoalAsync(HttpClient browser, string name) =>
         (await SendAsync(browser, "/api/planning/learning-goals", new { kind = "FreeLearning", name }, HttpStatusCode.Created, Cancel)).GetProperty("id").GetGuid();
 
-    // A file with one topic, and everything a user can do with it
-    private async Task<Guid> LearnAsync(User user, Guid goal, string text)
+    // Files with one topic each, and everything a user can do with them, gives the first one
+    private async Task<Guid> LearnAsync(User user, Guid goal, params string[] texts)
+    {
+        // all of them before the first session, what comes later isn't planned for today
+        var added = new List<(Guid Document, Guid Topic)>();
+        foreach (var text in texts)
+        {
+            added.Add(await AddAsync(user, goal, text));
+        }
+
+        foreach (var (_, topic) in added)
+        {
+            await UseAsync(user, topic);
+        }
+
+        return added[0].Document;
+    }
+
+    private async Task<(Guid Document, Guid Topic)> AddAsync(User user, Guid goal, string text)
     {
         var document = await UploadAsync(user, goal, text);
         var topic = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Single(item => item.DocumentId == document)).Id;
@@ -272,7 +292,11 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
         using var learningEngine = Client(services.LearningEngine.CreateClient(), user.Token);
         using var rated = await learningEngine.PutAsJsonAsync("/self-assessments", new { ratings = new[] { new { topicId = topic, rating = 3 } } }, Cancel);
         Assert.Equal(HttpStatusCode.OK, rated.StatusCode);
+        return (document, topic);
+    }
 
+    private async Task UseAsync(User user, Guid topic)
+    {
         var answer = await PassSessionAsync(user, topic);
         var card = await UseCardsAsync(user, topic);
         await WriteForTopicAsync(user, topic);
@@ -285,7 +309,6 @@ public sealed class DeletionCascadeFlowTests(FlowServices services, BrowserServi
                 && db.TopicIntroductions.IgnoreQueryFilters().Any(entry => entry.TopicId == topic)
                 && db.FlaggedItems.IgnoreQueryFilters().Count(item => item.TopicId == topic && item.ReleasedAt != null) == 2)),
             "LearningEngine did not take the answers, the introduction or the reports over.");
-        return document;
     }
 
     private async Task<Guid> UploadAsync(User user, Guid goal, string text)

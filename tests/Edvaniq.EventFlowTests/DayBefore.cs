@@ -13,6 +13,7 @@ internal static class DayBefore
         services.QueryPlanning(db => MoveBlocks(db, user));
         services.QueryPlanning(db => MovePlan(db, user));
         services.QueryPlanning(db => MoveDates(db, user));
+        services.QueryPlanning(db => MoveMemory(db, user));
         services.QueryLearningEngine(db => MoveDates(db, user));
         services.QueryAssessment(db => MoveDates(db, user));
         services.QueryFlashcards(db => MoveDates(db, user));
@@ -71,12 +72,17 @@ internal static class DayBefore
                 .ExecuteUpdate(update => update.SetProperty(entry => entry.Id, moved));
         }
 
-        // its dates are json, MoveDates only knows columns
+        return planned.Count;
+    }
+
+    // its dates are json, MoveDates only knows columns
+    private static int MoveMemory(DbContext db, string user)
+    {
         var memory = db.Set<PlanMemory>().IgnoreQueryFilters().AsTracking().Single(entry => entry.OwnerId == user);
         memory.Update(new KeptPlan(
             memory.Version,
             [.. memory.Goals.Select(goal => goal with { Since = goal.Since.AddDays(-1), ReplannedFor = goal.ReplannedFor?.AddDays(-1) })],
             [.. memory.Days.Select(day => new KeptDay(day.StudyDay.AddDays(-1), day.FreeMinutes, []))]));
-        return db.SaveChanges() + planned.Count;
+        return db.SaveChanges();
     }
 }
