@@ -15,6 +15,7 @@ internal static class CardEndpoints
     public static readonly string TooManyTopics = $"Gib höchstens {DailyCards.MaxTopics} Themen an.";
 
     public static readonly string TooManySessions = $"Gib höchstens {DailyCards.MaxSessions} Sessions an.";
+    public const string SessionMissing = "Gib mindestens eine Session an.";
     public const string KnowledgeUnavailable = "Die Themen sind gerade nicht erreichbar. Versuch es gleich noch einmal.";
 
     public const string AnswerMissing = "Es fehlt die Antwort, aus der die Karte entstehen soll.";
@@ -42,6 +43,9 @@ internal static class CardEndpoints
             new DueCardsResponse(await cards.CountDueAsync(cancellationToken), await today.CountNewCardsLeftAsync(cancellationToken)));
 
         app.MapGet("/cards/today", TodayAsync);
+
+        // Planning asks this for a session's result, never ask it back
+        app.MapGet("/cards/learned", LearnedAsync);
 
         app.MapGet("/cards/own-counts", async (ICards cards, CancellationToken cancellationToken) =>
             new OwnCardsResponse([.. (await cards.CountOwnAsync(cancellationToken)).Select(topic => new OwnCardsOfTopic(topic.TopicId, topic.Count))]));
@@ -118,6 +122,18 @@ internal static class CardEndpoints
         var picked = await today.PickAsync(new CardsWanted(topicIds, minutes, limit) { SessionIds = sessionIds }, cancellationToken);
         return Results.Ok(new TodaysCardsResponse(
             [.. picked.Cards.Select(CardResponse.From)], picked.RemainingDue, picked.NewCardLimitReached, picked.MasteryAvailable));
+    }
+
+    // counts cards, a card rated twice is still one
+    private static async Task<IResult> LearnedAsync(
+        [FromQuery(Name = "sessionId")] Guid[] sessionIds, ICards cards, CancellationToken cancellationToken)
+    {
+        var error = sessionIds.Length > DailyCards.MaxSessions ? TooManySessions
+            : sessionIds.Length == 0 || sessionIds.Contains(Guid.Empty) ? SessionMissing
+            : null;
+        return error is null
+            ? Results.Ok(new LearnedCardsResponse((await cards.FindRatedInAsync(sessionIds, cancellationToken)).Count))
+            : Results.ValidationProblem(new Dictionary<string, string[]> { ["sessionId"] = [error] });
     }
 
     private static async Task<IResult> CreateAsync(NewCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
@@ -319,6 +335,8 @@ internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics, int NewC
 
 internal sealed record TodaysCardsResponse(
     IReadOnlyList<CardResponse> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
+
+internal sealed record LearnedCardsResponse(int Cards);
 
 internal sealed record OwnCardsResponse(IReadOnlyList<OwnCardsOfTopic> Topics);
 

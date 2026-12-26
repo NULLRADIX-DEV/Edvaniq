@@ -86,7 +86,8 @@ internal sealed record ResultBody(
     string? DailyGoal,
     NextStepBody? NextStep,
     bool TopicRemoved = false,
-    bool Bonus = false)
+    bool Bonus = false,
+    int? Cards = null)
 {
     public SessionReport ToReport() => new(
         SessionId,
@@ -113,7 +114,8 @@ internal sealed record ResultBody(
             }, minutes)
             : null,
         TopicRemoved,
-        Bonus);
+        Bonus,
+        Cards);
 }
 
 internal sealed record TopicBody(Guid TopicId, StandingBody? Before, StandingBody? After)

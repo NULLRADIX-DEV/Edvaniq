@@ -64,6 +64,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddHttpClient<IMasteryChanges, LearningEngineMasteryChanges>().ConfigurePrimaryHttpMessageHandler(LearningEngine.Handler);
                 services.AddHttpClient<ISessionAnswers, AssessmentAnswers>().ConfigurePrimaryHttpMessageHandler(Assessment.Handler);
                 services.AddHttpClient<ICardSource, FlashcardsDueCards>().ConfigurePrimaryHttpMessageHandler(Flashcards.Handler);
+                services.AddHttpClient<ILearnedCards, FlashcardsLearnedCards>().ConfigurePrimaryHttpMessageHandler(Flashcards.Handler);
                 services.AddHttpClient<IMistakeSource, AssessmentMistakes>().ConfigurePrimaryHttpMessageHandler(Assessment.Handler);
                 services.AddHttpClient<IDecayedTopicSource, LearningEngineDecayedTopics>().ConfigurePrimaryHttpMessageHandler(LearningEngine.Handler);
                 services.AddTestResilience();

@@ -100,5 +100,7 @@ public static partial class PlanningLog
         public const int MistakesUnavailable = 41721;
 
         public const int DecayedUnavailable = 41722;
+
+        public const int LearnedCardsUnavailable = 41723;
     }
 }

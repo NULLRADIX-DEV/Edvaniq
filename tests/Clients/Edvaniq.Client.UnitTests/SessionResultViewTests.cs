@@ -25,7 +25,7 @@ public sealed class SessionResultViewTests : BunitContext
 
         Assert.Equal(FeedbackTexts.For(SessionResult.ManyMistakes).Title, page.Find(".session-result-title").TextContent);
         Assert.Equal(FeedbackTexts.For(SessionResult.ManyMistakes).Body, page.Find(".session-result-body").TextContent);
-        Assert.Equal("1 von 5 richtig, 4 diesmal nicht richtig", page.Find(".session-result-counts").TextContent);
+        Assert.Equal("1 von 5 Fragen richtig, 4 diesmal nicht richtig", page.Find(".session-result-counts").TextContent);
         Assert.Equal("Photosynthese: von 50 % auf 42 %, weniger als vorher. Stand: im Aufbau", page.Find(".session-result-topic").TextContent);
         Assert.Equal(FeedbackTexts.SessionReport.GoalOpen, page.Find(".session-result-goal").TextContent);
         var next = page.Find(".session-result-next a.learn-now-button");
@@ -67,15 +67,78 @@ public sealed class SessionResultViewTests : BunitContext
 
     // All right leaves the second part out, a rise and an unknown start are said in words too.
     [Theory]
-    [InlineData(5, 50, 62, "5 von 5 richtig", "Photosynthese: von 50 % auf 62 %, mehr als vorher. Stand: im Aufbau")]
-    [InlineData(4, 62, 62, "4 von 5 richtig, 1 diesmal nicht richtig", "Photosynthese: von 62 % auf 62 %, so viel wie vorher. Stand: im Aufbau")]
-    [InlineData(3, null, 40, "3 von 5 richtig, 2 diesmal nicht richtig", "Photosynthese: jetzt 40 %. Stand: im Aufbau")]
+    [InlineData(5, 50, 62, "5 von 5 Fragen richtig", "Photosynthese: von 50 % auf 62 %, mehr als vorher. Stand: im Aufbau")]
+    [InlineData(4, 62, 62, "4 von 5 Fragen richtig, 1 diesmal nicht richtig", "Photosynthese: von 62 % auf 62 %, so viel wie vorher. Stand: im Aufbau")]
+    [InlineData(3, null, 40, "3 von 5 Fragen richtig, 2 diesmal nicht richtig", "Photosynthese: jetzt 40 %. Stand: im Aufbau")]
     public void CountsAndChange_InWords(int correct, int? before, int after, string counts, string topic)
     {
         var page = Render(Ok(Report(correct, before, after)));
 
         Assert.Equal(counts, page.Find(".session-result-counts").TextContent);
         Assert.Equal(topic, page.Find(".session-result-topic").TextContent);
+    }
+
+    // #1317: users rate cards themselves, the hit rate leaves them out
+    [Theory]
+    [InlineData(1, "Du hast 1 Karte gelernt.")]
+    [InlineData(4, "Du hast 4 Karten gelernt.")]
+    public void Cards_HaveTheirOwnLine(int cards, string line)
+    {
+        var page = Render(Ok(Report(correct: 5) with { Cards = cards }));
+
+        Assert.Equal("5 von 5 Fragen richtig", page.Find(".session-result-counts").TextContent);
+        Assert.Equal(line, page.Find(".session-result-cards").TextContent);
+        Assert.Equal(FeedbackTexts.For(SessionResult.AllRight).Title, page.Find(".session-result-title").TextContent);
+    }
+
+    [Fact]
+    public void NoCards_SaysNothingAboutThem() =>
+        Assert.Empty(Render(Ok(Report())).FindAll(".session-result-cards"));
+
+    [Fact]
+    public void OnlyCards_IsAResultWithoutQuestions()
+    {
+        var page = Render(Ok(WithoutAnswers(cards: 3)));
+
+        Assert.Equal("Karten geschafft.", page.Find(".session-result-title").TextContent);
+        Assert.Equal("Mit jeder Wiederholung bleiben sie länger im Kopf.", page.Find(".session-result-body").TextContent);
+        Assert.Equal("Du hast 3 Karten gelernt.", page.Find(".session-result-cards").TextContent);
+        Assert.Empty(page.FindAll(".session-result-counts"));
+        Assert.Single(page.FindAll(".session-result-topic"));
+        Assert.Single(page.FindAll(".session-result-next a"));
+    }
+
+    [Fact]
+    public void CardsUnknown_SaysSo_AndTheRestIsThere()
+    {
+        var page = Render(Ok(Report() with { Cards = null }));
+
+        Assert.Equal(FeedbackTexts.SessionReport.CardsUnknown, page.Find(".session-result-cards").TextContent);
+        Assert.Equal("3 von 5 Fragen richtig, 2 diesmal nicht richtig", page.Find(".session-result-counts").TextContent);
+        Assert.Single(page.FindAll(".session-result-topic"));
+        Assert.Single(page.FindAll(".session-result-next a"));
+        Assert.Empty(page.FindAll(".state-actions"));
+    }
+
+    // maybe there were only cards, claim nothing about the questions
+    [Fact]
+    public void CardsUnknownWithoutAnswers_KeepsThePlainTitle()
+    {
+        var page = Render(Ok(WithoutAnswers(cards: null)));
+
+        Assert.Equal(FeedbackTexts.Runner.Completed, page.Find(".session-result-title").TextContent);
+        Assert.Equal(FeedbackTexts.SessionReport.CardsUnknown, page.Find(".session-result-cards").TextContent);
+        Assert.Empty(page.FindAll(".session-result-counts"));
+    }
+
+    [Fact]
+    public void BrokenOffAfterCards_IsAPauseThatNamesThem()
+    {
+        var page = Render(Ok(WithoutAnswers(cards: 2) with { Completed = false }), aborted: true);
+
+        Assert.Equal(FeedbackTexts.For(SessionResult.Cancelled).Title, page.Find(".session-result-title").TextContent);
+        Assert.Equal("Du hast 2 Karten gelernt.", page.Find(".session-result-cards").TextContent);
+        Assert.Empty(page.FindAll(".session-result-counts"));
     }
 
     // Without names from Knowledge the line is still there.
@@ -113,7 +176,7 @@ public sealed class SessionResultViewTests : BunitContext
         var results = new FakeSessionResults { Gate = gate }.Round(Ok(Report()), Report(complete: false));
         var page = Render(results);
 
-        page.WaitForAssertion(() => Assert.Equal("3 von 5 richtig, 2 diesmal nicht richtig", page.Find(".session-result-counts").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("3 von 5 Fragen richtig, 2 diesmal nicht richtig", page.Find(".session-result-counts").TextContent));
         Assert.Contains(FeedbackTexts.SessionReport.Evaluating, page.Find("[role=status]").TextContent);
         Assert.Empty(page.FindAll(".session-result-topic"));
         Assert.Single(page.FindAll(".session-result-next a"));
@@ -182,9 +245,13 @@ public sealed class SessionResultViewTests : BunitContext
     [InlineData(true, 10, 3, SessionResult.ManyMistakes)]
     [InlineData(true, 3, 0, SessionResult.ManyMistakes)]
     [InlineData(true, 0, 0, SessionResult.NoQuestions)]
+    [InlineData(true, 0, 0, SessionResult.OnlyCards, 1)]
+    [InlineData(true, 10, 3, SessionResult.ManyMistakes, 50)]
+    [InlineData(false, 0, 0, SessionResult.Cancelled, 5)]
     [InlineData(false, 10, 10, SessionResult.Cancelled)]
-    public void StateOf_FollowsTheShareOfRightAnswers(bool completed, int answered, int correct, SessionResult expected) =>
-        Assert.Equal(expected, SessionResults.StateOf(Report() with { Completed = completed, Answered = answered, Correct = correct, Wrong = answered - correct }));
+    public void StateOf_FollowsTheShareOfRightAnswers(bool completed, int answered, int correct, SessionResult expected, int cards = 0) =>
+        Assert.Equal(expected, SessionResults.StateOf(
+            Report() with { Completed = completed, Answered = answered, Correct = correct, Wrong = answered - correct, Cards = cards }));
 
     public static TheoryData<int, DailyGoalState, bool, bool> Cases()
     {
@@ -218,6 +285,8 @@ public sealed class SessionResultViewTests : BunitContext
         {
             new FakeSessionResults().Round(Ok(Report(complete: false))),
             new FakeSessionResults().Round(Ok(Report(complete: false) with { TopicRemoved = true })),
+            new FakeSessionResults().Round(Ok(WithoutAnswers(cards: 3))),
+            new FakeSessionResults().Round(Ok(WithoutAnswers(cards: null))),
             new FakeSessionResults().Round(CallOutcome<SessionReport>.Failed()),
             new FakeSessionResults().Round(new CallOutcome<SessionReport>(CallResult.NotFound)),
         })
@@ -246,6 +315,8 @@ public sealed class SessionResultViewTests : BunitContext
         new FakeLearningMaterial().Topics(new TopicInfo(Topic, "Photosynthese", []), new TopicInfo(NextTopic, "Zellatmung", []));
 
     private static CallOutcome<SessionReport> Ok(SessionReport report) => CallOutcome<SessionReport>.Ok(report);
+
+    private static SessionReport WithoutAnswers(int? cards) => Report() with { Answered = 0, Correct = 0, Wrong = 0, Cards = cards };
 
     private static SessionReport Report(int correct = 3, int? before = 50, int after = 62, bool complete = true) => new(
         Session,

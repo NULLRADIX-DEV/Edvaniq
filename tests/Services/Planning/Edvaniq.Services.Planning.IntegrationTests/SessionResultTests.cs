@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -218,6 +219,54 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.NotFound), (running, unknown));
     }
 
+    [Fact]
+    public async Task Cards_ComeFromFlashcards_BesideTheAnswers()
+    {
+        var (token, session) = await ReviewWithCardsAsync();
+        service.Flashcards.SetLearned(token, 4);
+
+        var (status, result) = await ResultAsync(token, session);
+
+        Assert.Equal((HttpStatusCode.OK, 1, 1, 4), (status, result!.Answered, result.Correct, result.Cards));
+        Assert.Contains($"{FlashcardsStub.LearnedPath}?sessionId={session}", service.Flashcards.RequestsWith(token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FlashcardsDownOrSlow_LeavesOnlyTheCardsOut(bool slow)
+    {
+        var (token, session) = await ReviewWithCardsAsync();
+        if (slow)
+        {
+            service.Calls.Hang(token, FlashcardsStub.LearnedPath);
+        }
+        else
+        {
+            service.Calls.Refuse(token, FlashcardsStub.LearnedPath);
+        }
+
+        var watch = Stopwatch.StartNew();
+        var (status, result) = await ResultAsync(token, session);
+
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+        Assert.Equal((HttpStatusCode.OK, 1, true, null), (status, result!.Answered, result.Complete, result.Cards));
+        Assert.Contains(service.Logs.Entries, entry => entry.EventName == "LearnedCardsUnavailable");
+    }
+
+    // An ended session with a card in its review and one right answer
+    private async Task<(string Token, Guid Session)> ReviewWithCardsAsync()
+    {
+        var (token, topics) = Seed(1);
+        service.Flashcards.Set(token, topics[0], 5);
+        var block = (await PlanAsync(token)).Blocks[0];
+        var session = await StartAsync(token, block.Id);
+        await PostAsync(token, $"/sessions/{session}/complete");
+        service.Assessment.SetAnswers(token, block.Id, Answer(block.TopicId, true));
+        service.LearningEngine.SetChange(token, block.TopicId, Before, After);
+        return (token, session);
+    }
+
     private static StubAnswer Answer(Guid topic, bool correct) => new(Guid.NewGuid(), topic, correct, DateTime.UtcNow);
 
     // A user with this many topics in building, each with a ready pool.
@@ -329,7 +378,8 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
         List<Change>? Topics,
         string DailyGoal,
         NextStep NextStep,
-        bool TopicRemoved = false);
+        bool TopicRemoved = false,
+        int? Cards = null);
 
     private sealed record Change(Guid TopicId, Standing? Before, Standing? After);
 

@@ -416,7 +416,8 @@ internal static class Material
     // #396: Lichtreaktion is a new topic with unit and two-question quiz, others go straight to quiz
     // checks: what each check-questions call did, none, made or same
     public static async Task AnswerSessionAsync(
-        IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false, bool withReview = false)
+        IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false, bool withReview = false,
+        int? cards = 0)
     {
         Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), secondCheck = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e04"),
             first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
@@ -531,6 +532,7 @@ internal static class Material
                     nextStep = new { kind = "block", blockId = LongWordBlockId, topicId = LongWordTopicId, blockKind = "learn", minutes = 15 },
                     topicRemoved = false,
                     bonus,
+                    cards,
                 });
             }
         });

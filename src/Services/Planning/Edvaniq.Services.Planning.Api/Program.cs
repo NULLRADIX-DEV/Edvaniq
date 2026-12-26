@@ -24,8 +24,9 @@ builder.Services.AddHttpClient<IMasteryChanges, LearningEngineMasteryChanges>(cl
 builder.Services.AddHttpClient<ISessionAnswers, AssessmentAnswers>(client => client.BaseAddress = AssessmentAnswers.Address)
     .AddHttpMessageHandler<ForwardUserToken>();
 
-// The review of a session goes on without a source that takes too long.
+// A review and a result go on without a source that takes too long.
 builder.Services.AddQuickQuery<ICardSource, FlashcardsDueCards>(FlashcardsDueCards.Address);
+builder.Services.AddQuickQuery<ILearnedCards, FlashcardsLearnedCards>(FlashcardsDueCards.Address);
 builder.Services.AddQuickQuery<IMistakeSource, AssessmentMistakes>(AssessmentQuestionPools.Address);
 builder.Services.AddQuickQuery<IDecayedTopicSource, LearningEngineDecayedTopics>(LearningEngineMastery.Address);
 
