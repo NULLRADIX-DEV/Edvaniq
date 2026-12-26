@@ -252,6 +252,33 @@ public class FixedDaysTests
         Assert.Empty(Assert.Single(week.Days).Blocks);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    public async Task ExamMovedClose_ShowsTheDaysBeforeIt(int days, bool learned)
+    {
+        var goal = world.AddGoal("Bio", Start.AddDays(30));
+        world.AddTopic(goal, 50, TopicState.New);
+        world.AddTopic(goal, 50, TopicState.New);
+        var weeks = new WeekPlans(world.Plans());
+        var before = await weeks.ShownAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(7, before.Days.Count);
+        if (learned)
+        {
+            world.Finish(before.Today.Blocks[0]);
+        }
+
+        MoveExam(goal, days);
+        var after = await new WeekPlans(world.Plans()).ShownAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(days, after.Days.Count);
+        Assert.All(after.Days, day => Assert.NotEmpty(day.Blocks));
+    }
+
     [Fact]
     public async Task TheSamePlanAgain_StoresNothing()
     {
