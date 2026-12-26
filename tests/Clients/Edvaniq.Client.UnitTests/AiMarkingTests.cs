@@ -15,6 +15,14 @@ public sealed class AiMarkingTests : BunitContext
         Assert.Equal("true", Assert.Single(AiMark.Always).Value);
     }
 
+    // The footer has no room for it on a phone
+    [Fact]
+    public void PublicPages_LeadThere()
+    {
+        Assert.Single(Render<Privacy>().FindAll("a[href=ki-kennzeichnung]"));
+        Assert.Single(Render<OpenSource>().FindAll("a[href=ki-kennzeichnung]"));
+    }
+
     [Fact]
     public void Page_SaysThereIsNoWatermark()
     {
