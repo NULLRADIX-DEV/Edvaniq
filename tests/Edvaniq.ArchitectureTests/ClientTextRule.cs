@@ -60,6 +60,7 @@ internal static class ClientTextRule
         "ConfirmOutcome.TraceId",
         "DocumentInfo.Format",
         "DocumentInfo.Origin",
+        "DocumentInfo.Step",
         "LearningGoalInfo.ExamType",
         "LearningGoalInfo.Kind",
         "LearningGoalInfo.Level",

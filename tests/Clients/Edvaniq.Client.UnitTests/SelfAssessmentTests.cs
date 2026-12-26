@@ -459,8 +459,10 @@ public sealed class SelfAssessmentTests : BunitContext
 
     private static string Name(Guid topic, int rating) => $"rating-{topic:N}-{rating}";
 
+    // On the renderer, a poll in between would replace the handler just found
     private static void Choose(IRenderedComponent<SelfAssessment> page, Guid topic, int rating) =>
-        page.Find("#" + Name(topic, rating)).Change(rating.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        page.InvokeAsync(() => page.Find("#" + Name(topic, rating)).Change(rating.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .GetAwaiter().GetResult();
 
     private static void Save(IRenderedComponent<SelfAssessment> page) => page.Find("form").Submit();
 

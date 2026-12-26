@@ -141,6 +141,39 @@ public sealed class TopicsPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen while analyzing at {width} px");
     }
 
+    // #555: several at once, the newest one waits for the AI and the oldest one failed
+    [Theory]
+    [InlineData(320)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task SeveralAnalyses_ShowTheirSteps_AndTheCount(int width)
+    {
+        static object Running(int number, string status, string? step, bool waitsForAi = false) => new
+        {
+            id = Guid.NewGuid(),
+            title = $"Mitschrift {number} {Material.LongWord}",
+            status,
+            failureReason = status == "Failed" ? "Das Material enthält keinen Text zum Lernen." : null,
+            createdAt = new DateTime(2026, 12, 26, 9, 10 - number, 0, DateTimeKind.Utc),
+            learningGoalId = Material.GoalId,
+            step,
+            waitsForAi,
+        };
+        object newest = Running(1, "Analyzing", "topics", waitsForAi: true);
+        object second = Running(2, "Analyzing", "questions");
+        await using var page = await shell.OpenSignedInAsync("/themen", width, prepare: browser =>
+            Material.AnswerAsync(browser, documents: [new[] { newest, second, Running(3, "Failed", null) }], topics: [Array.Empty<object>()]));
+
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Die KI ist gerade nicht verfügbar.");
+        await Assertions.Expect(page.Page.Locator(".material-progress")).ToHaveTextAsync("0 von 2 fertig");
+        var items = page.Page.Locator(".material-list > li");
+        await Assertions.Expect(items.Nth(0)).ToContainTextAsync("Wartet auf die KI");
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Fragen werden erstellt");
+        await Assertions.Expect(items.Nth(2)).ToBeVisibleAsync();
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with several analyses at {width} px");
+    }
+
     // The hint after a failed analysis is in the red pen colors.
     [Theory]
     [InlineData(WebShell.PhoneWidth)]

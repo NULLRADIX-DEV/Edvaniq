@@ -91,7 +91,7 @@ internal sealed class Documents(
         await db.Documents.OrderByDescending(document => document.CreatedAt)
             .Select(document => new DocumentSummary(
                 document.Id, document.Title, document.Status, document.FailureReason, document.FailureCode, document.CreatedAt, document.FileId != null,
-                document.Origin, document.FileFormat, document.LearningGoalId))
+                document.Origin, document.FileFormat, document.LearningGoalId, document.AnalyzedAt, document.AiOutages, document.NextAttemptAt))
             .ToListAsync(cancellationToken);
 
     public Task<Document?> FindAsync(Guid id, CancellationToken cancellationToken) =>
