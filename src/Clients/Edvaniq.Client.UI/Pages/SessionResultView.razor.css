@@ -13,6 +13,7 @@
 }
 
 .session-result-counts,
+.session-result-cards,
 .session-result-goal,
 .session-result-topics {
     margin: 0 0 var(--space-2);

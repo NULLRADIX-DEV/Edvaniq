@@ -5,13 +5,16 @@ using System.Text.Json;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// knows only GET /cards/due, anything else is a 404 and shows up in Requests
+// knows GET /cards/due and /cards/learned, anything else is a 404 and shows up in Requests
 public sealed class FlashcardsStub(OutgoingCalls calls)
 {
     public const string DuePath = "/cards/due";
 
+    public const string LearnedPath = "/cards/learned";
+
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, (int Due, int New)>> cards = new();
     private readonly ConcurrentDictionary<string, int> newCardsLeft = new();
+    private readonly ConcurrentDictionary<string, int> learned = new();
 
     public ConcurrentQueue<(string? Token, string PathAndQuery)> Requests { get; } = new();
 
@@ -20,6 +23,8 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
         cards.GetOrAdd(token, _ => new())[topicId] = (due, unseen);
 
     public void SetNewCardsLeft(string token, int count) => newCardsLeft[token] = count;
+
+    public void SetLearned(string token, int count) => learned[token] = count;
 
     public IReadOnlyList<string> RequestsWith(string token) =>
         [.. Requests.Where(request => request.Token == token).Select(request => request.PathAndQuery)];
@@ -33,6 +38,14 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
             var token = request.Headers.Authorization is { Scheme: "Bearer", Parameter: { } parameter } ? parameter : null;
             flashcards.Requests.Enqueue((token, request.RequestUri!.PathAndQuery));
             using var open = await calls.EnterAsync(token, request.RequestUri.AbsolutePath, cancellationToken);
+            if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == LearnedPath && token is not null)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { cards = flashcards.learned.GetValueOrDefault(token) }, options: JsonSerializerOptions.Web),
+                };
+            }
+
             if (request.Method != HttpMethod.Get || request.RequestUri.PathAndQuery != DuePath || token is null)
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);

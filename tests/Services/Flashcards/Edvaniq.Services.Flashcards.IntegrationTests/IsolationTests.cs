@@ -22,6 +22,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("GET", "/cards/without-topic", "The seeded card has a topic.", nameof(CardsWithoutTopicTests.OtherUser_NeitherSeesNorMovesThem))
         .Exempt("PUT", "/cards/without-topic/topic", "A's topic in the body.", nameof(CardsWithoutTopicTests.OtherUser_NeitherSeesNorMovesThem))
         .List("GET", "/cards/today")
+        .Exempt("GET", "/cards/learned", "A's session in the query.", nameof(LearnedCardsTests.ForeignSession_CountsNothing))
         .Item("PUT", "/cards/{id:guid}", new { front = "Von Bob", back = "Von Bob" })
         .Item("DELETE", "/cards/{id:guid}")
         .Item("PUT", "/cards/{id:guid}/suspended")

@@ -48,6 +48,18 @@ public sealed class HttpSessionResultsTests
         Assert.Null(outcome.Value.Next);
     }
 
+    // #1317: null is an outage, 0 a session without cards
+    [Theory]
+    [InlineData("4", 4)]
+    [InlineData("0", 0)]
+    [InlineData("null", null)]
+    public async Task Get_ReadsTheCards(string json, int? cards)
+    {
+        var outcome = await Results([], Fast, Answer(Body(complete: true) + $",\"cards\":{json}}}")).GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        Assert.Equal((CallResult.Ok, cards, 5), (outcome.Result, outcome.Value!.Cards, outcome.Value.Answered));
+    }
+
     // #405: a bonus review says so, the closing screen leaves the daily goal out for it
     [Theory]
     [InlineData(",\"bonus\":true}", true)]

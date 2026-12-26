@@ -26,6 +26,9 @@ public static class FeedbackTexts
         SessionResult.Cancelled => new(
             "Pause gemacht.",
             "Deine Antworten bis hierhin zählen. Wenn du weitermachst, geht es mit den übrigen Fragen weiter."),
+        SessionResult.OnlyCards => new(
+            "Karten geschafft.",
+            "Mit jeder Wiederholung bleiben sie länger im Kopf."),
         SessionResult.NoQuestions => new(
             "Für diese Session gibt es gerade keine Fragen.",
             "Fragen entstehen nach dem Einfügen eines Textes im Hintergrund. Schau später noch einmal vorbei oder wähl ein anderes Thema."),
@@ -377,9 +380,20 @@ public static class FeedbackTexts
 
         public const string StateLabel = "Stand";
 
-        // "3 von 5 richtig, 2 diesmal nicht richtig", the second part only when there is one.
+        public const string CardsUnknown = "Wie viele Karten du gelernt hast, lässt sich gerade nicht abrufen. Deine Bewertungen sind gespeichert.";
+
+        // "3 von 5 Fragen richtig, 2 diesmal nicht richtig", the second part only when there is one.
         public static string Counts(int correct, int answered, int wrong = 0) =>
-            wrong > 0 ? $"{correct} von {answered} richtig, {wrong} diesmal nicht richtig" : $"{correct} von {answered} richtig";
+            wrong > 0 ? $"{correct} von {answered} Fragen richtig, {wrong} diesmal nicht richtig" : $"{correct} von {answered} Fragen richtig";
+
+        // Null without a card, there is nothing to say then
+        public static string? Cards(int? learned) => learned switch
+        {
+            null => CardsUnknown,
+            <= 0 => null,
+            1 => LearnCards.OneLearned,
+            { } count => string.Format(CultureInfo.InvariantCulture, LearnCards.Learned, count),
+        };
 
         // A drop is said in words like a rise, never only by colour.
         public static string? Direction(int? before, int after) => before switch
@@ -2399,5 +2413,6 @@ public enum SessionResult
     Mixed,
     ManyMistakes,
     Cancelled,
+    OnlyCards,
     NoQuestions,
 }

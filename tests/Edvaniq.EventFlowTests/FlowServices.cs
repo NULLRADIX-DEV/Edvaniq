@@ -87,9 +87,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<IDecayedTopicSource, PlanningInfra.LearningEngineDecayedTopics>()
                     .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
 
-                // The result of a session (#403, #406) asks the same two.
+                // The result of a session (#403, #406, #1317) asks the same three.
                 services.AddHttpClient<ISessionAnswers, PlanningInfra.AssessmentAnswers>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+                services.AddHttpClient<ILearnedCards, PlanningInfra.FlashcardsLearnedCards>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards.Server.CreateHandler());
                 services.AddHttpClient<IMasteryChanges, PlanningInfra.LearningEngineMasteryChanges>()
                     .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
             },

@@ -31,7 +31,10 @@ public sealed record SessionReport(
     DailyGoalState? DailyGoal,
     NextBlock? Next,
     bool TopicRemoved,
-    bool Bonus = false)
+    bool Bonus = false,
+
+    // Cards learned, never part of Answered. Null when nobody could say how many
+    int? Cards = 0)
 {
     // Nothing more will change it by waiting.
     public bool IsSettled => Complete || TopicRemoved;
