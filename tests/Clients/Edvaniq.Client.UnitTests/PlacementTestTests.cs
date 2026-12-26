@@ -437,7 +437,8 @@ public sealed class PlacementTestTests : BunitContext
         placement.Found.Enqueue(CallOutcome<PlacementQuiz>.Failed());
         placement.Found.Enqueue(Quiz(PlacementStatus.Available));
         var link = Render<PlacementLink>(parameters => parameters.Add(link => link.GoalId, Goal).Add(link => link.State, 1));
-        Assert.Empty(link.FindAll("*"));
+        Assert.Empty(link.FindAll("a"));
+        Assert.Equal("true", Assert.Single(link.FindAll("*")).GetAttribute("aria-hidden"));
 
         link.Render(parameters => parameters.Add(link => link.State, 1));
         Assert.Single(placement.Calls);

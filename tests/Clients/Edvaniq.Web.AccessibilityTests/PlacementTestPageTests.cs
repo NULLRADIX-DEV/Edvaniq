@@ -82,6 +82,11 @@ public sealed class PlacementTestPageTests(WebShell shell)
         });
         await Assertions.Expect(page.Page.Locator(".assessment-link")).ToBeVisibleAsync();
         await Assertions.Expect(page.Page.Locator(".placement-link")).ToHaveCountAsync(status == "available" ? 1 : 0);
+        if (status == "available" && width == WebShell.DesktopWidth)
+        {
+            Assert.Equal((await page.Page.Locator(".assessment-link").BoundingBoxAsync())!.Y, (await page.Page.Locator(".placement-link").BoundingBoxAsync())!.Y);
+        }
+
         await ReflowTests.AssertFitsAsync(page.Page, $"{Directory} with a short test {status} at {width} px");
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Directory} with a short test {status} at {width} px");
         return (await page.Page.Locator(".directory-list").First.BoundingBoxAsync())!.Y;

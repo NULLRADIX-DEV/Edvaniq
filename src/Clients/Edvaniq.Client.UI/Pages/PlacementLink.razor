@@ -9,6 +9,11 @@
 {
     <a class="placement-link" href="@PlacementTest.PathOf(GoalId, FromDirectory)">@FeedbackTexts.Placement.Take</a>
 }
+else
+{
+    @* The page would jump if the link needed new room when it arrives. *@
+    <span class="placement-room" aria-hidden="true">@FeedbackTexts.Placement.Take</span>
+}
 
 @code {
     private readonly CancellationTokenSource life = new();
