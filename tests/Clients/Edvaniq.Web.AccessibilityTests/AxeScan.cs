@@ -24,9 +24,21 @@ public static class AxeScan
         RunOnly = new RunOnlyOptions { Type = "rule", Values = ["heading-order"] },
     };
 
+    // axe takes a link half under a sticky bar for a small one. ReflowTests checks that none hides there with the focus.
+    private const string Unstick = """
+        () => {
+            window.unstuck = [...document.querySelectorAll(".shell-nav, .learn-now")].filter(e => getComputedStyle(e).position === "sticky");
+            window.unstuck.forEach(e => e.style.position = "static");
+        }
+        """;
+
+    private const string Stick = "() => window.unstuck.forEach(e => e.style.position = '')";
+
     public static async Task<IReadOnlyList<AxeResultItem>> ViolationsAsync(IPage page)
     {
+        await page.EvaluateAsync(Unstick);
         var result = await page.RunAxe(Options);
+        await page.EvaluateAsync(Stick);
         return result.Violations;
     }
 

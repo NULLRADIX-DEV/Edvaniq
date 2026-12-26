@@ -5,6 +5,8 @@ const TAU = Math.PI * 2;
 const AWAKE_SECONDS = 4.6;
 const FALL_ASLEEP_SECONDS = 1.4;
 const STEP_SECONDS = 1 / 60;
+const NUMBERS = [12, 5, 31, 8, 19, 3, 27];
+const WANTED = 4;
 
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -75,6 +77,52 @@ const scenes = {
         const finished = steps.length > 0 && steps.every(step => step === 'done');
         const [x, y] = line[Math.round((next?.at ?? (finished ? 1 : 0)) * (N - 1))];
         return { line, nodes, dot: [x, y], field: [x, y - size * 0.04, size * 0.3], color: finished ? 'sage' : 'clay', pulse: !!next };
+    },
+
+    // lines of a text, the dot reads along once
+    reading(_, w, h, seconds, calm) {
+        const size = Math.min(w, h);
+        const [half, gap] = [size * 0.36, size * 0.13];
+        const [cx, top] = [w / 2, h / 2 - gap * 2];
+        const points = [];
+        for (let row = 0; row < 5; row++) {
+            const side = row % 2 ? -1 : 1;
+            const length = row === 4 ? 0.2 : 1;
+            points.push([cx - side * half, top + row * gap], [cx + side * half * (row === 4 ? length - 0.4 : 1), top + row * gap]);
+            for (let i = 1; row < 4 && i < 12; i++) {
+                const angle = Math.PI * i / 12;
+                points.push([cx + side * (half + Math.sin(angle) * gap / 2), top + row * gap + (1 - Math.cos(angle)) * gap / 2]);
+            }
+        }
+
+        const line = even(points);
+        const read = calm ? 1 : smooth(0.5, 4.2, seconds);
+        const [x, y] = line[Math.round(read * (N - 1))];
+        return { line, dot: [x, y], field: [mix(cx, x, 0.45), mix(h / 2, y, 0.6), size * 0.27], color: 'sky', stiff: true };
+    },
+
+    // a linear search, once and only until the value is found
+    search(_, w, h, seconds, calm) {
+        const cell = Math.min(w / 8, h * 0.3, 74);
+        const [left, bottom] = [w / 2 - cell * NUMBERS.length / 2, h / 2 + cell / 2];
+        const points = [[left, bottom], [left + NUMBERS.length * cell, bottom]];
+        for (let i = NUMBERS.length; i > 0; i--) {
+            points.push([left + i * cell, bottom - cell], [left + (i - 1) * cell, bottom - cell], [left + (i - 1) * cell, bottom]);
+        }
+
+        const passed = calm ? Infinity : (seconds - 0.8) / 0.68;
+        const at = clamp(Math.floor(passed), 0, WANTED);
+        const found = passed > WANTED + 0.6;
+        const step = calm || at === 0 ? 1 : clamp((passed - at) / 0.6, 0, 1);
+        const x = left + (mix(Math.max(0, at - 1), at, smooth(0, 1, step)) + 0.5) * cell;
+        return {
+            line: even(points),
+            dot: [x, bottom - cell - 18 - (at === 0 ? 0 : Math.sin(Math.PI * step) * cell * 0.5)],
+            field: [x, bottom - cell / 2, cell * (found ? 0.78 : 0.56)],
+            color: found ? 'sage' : 'clay',
+            stiff: true,
+            cells: { left, bottom, cell, at, found },
+        };
     },
 
     question({ picked }, w, h) {
@@ -168,11 +216,14 @@ export function attach(canvas) {
         colors = {
             ink: read('--color-ink'),
             paper: read('--color-paper'),
+            muted: read('--color-ink-muted'),
             font: style.getPropertyValue('--font-display'),
+            small: style.getPropertyValue('--font-body'),
             clay: channels('--color-field-clay'),
             sage: channels('--color-field-sage'),
             ocher: channels('--color-field-ocher'),
             lilac: channels('--color-field-lilac'),
+            sky: channels('--color-field-sky'),
         };
     }
 
@@ -268,9 +319,28 @@ export function attach(canvas) {
             g.globalAlpha = 1;
         }
 
+        if (scene.cells) {
+            const { left, bottom, cell, at, found } = scene.cells;
+            const write = (text, x, y, size, color, alpha) => {
+                g.globalAlpha = alpha * shown;
+                g.fillStyle = color;
+                g.font = `500 ${Math.round(size)}px ${colors.small}`;
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.fillText(text, x, y);
+                g.globalAlpha = 1;
+            };
+            NUMBERS.forEach((number, i) =>
+                write(number, left + (i + 0.5) * cell, bottom - cell / 2 + 1, cell * 0.38, colors.ink, i < at ? 0.38 : 1));
+            write(`Gesucht: ${NUMBERS[WANTED]}`, w / 2, bottom - cell * 1.5 - 50, 16, colors.muted, 1);
+            write(found ? `Gefunden nach ${WANTED + 1} Vergleichen` : `Vergleich ${at + 1}`,
+                w / 2, bottom + cell * 0.45 + 12, 16, found ? colors.ink : colors.muted, 1);
+        }
+
         // on the first page the thread draws itself
         const drawn = calm ? N : Math.max(2, Math.ceil(N * (1 - Math.pow(1 - clamp((sinceStart - 0.15) / 1.5, 0, 1), 3))));
-        const sway = i => [points[i].x + Math.sin(i * 0.034 + phase * 0.9) * 1.3, points[i].y + Math.cos(i * 0.029 + phase * 0.8) * 1.3];
+        const swing = scene.cells ? 0 : 1.3;
+        const sway = i => [points[i].x + Math.sin(i * 0.034 + phase * 0.9) * swing, points[i].y + Math.cos(i * 0.029 + phase * 0.8) * swing];
         g.beginPath();
         g.moveTo(...sway(0));
         for (let i = 1; i < drawn - 1; i++) {

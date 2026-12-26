@@ -5,6 +5,7 @@
 <PageTitle>Anmelden – Edvaniq</PageTitle>
 
 <h1>Anmelden</h1>
+<ThreadScene Shape="@(new ThreadShape(ThreadKind.Path) { Steps = [ThreadStep.Next, ThreadStep.Open] })" />
 
 @* Only the client can send the login. While the page is prerendered on the server, there is no IWebSession to send it
    with. *@

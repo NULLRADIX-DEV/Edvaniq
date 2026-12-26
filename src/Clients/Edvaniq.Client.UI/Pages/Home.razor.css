@@ -8,5 +8,10 @@
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
+    color: var(--color-ink-muted);
     overflow-wrap: anywhere;
+}
+
+.home-links a:hover {
+    color: var(--color-ink);
 }

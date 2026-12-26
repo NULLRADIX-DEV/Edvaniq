@@ -169,7 +169,7 @@ public sealed class StartPageTests(WebShell shell)
         });
 
         var headings = await page.Page.EvaluateAsync<string[]>("() => window.headings");
-        Assert.Contains("Start", headings);
+        Assert.Contains("Heute", headings);
         Assert.DoesNotContain(Heading, headings);
     }
 
@@ -187,7 +187,7 @@ public sealed class StartPageTests(WebShell shell)
 
         await page.LoadAsync(shell.Address + "/");
 
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
         await Assertions.Expect(page.Page.Locator(".plan-blocks")).ToBeVisibleAsync();
     }
 
@@ -200,16 +200,16 @@ public sealed class StartPageTests(WebShell shell)
         await page.Page.FillAsync("#login-name", StubService.UserName);
         await page.Page.FillAsync("#login-password", StubService.Password);
         await page.Page.Locator("form button[type=submit]").ClickAsync();
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
 
         await page.Page.GoBackAsync();
         await page.Page.GoBackAsync();
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/");
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
 
         await page.Page.ReloadAsync();
         await page.WaitUntilInteractiveAsync();
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
     }
 
     // The visitor's page lies in the history while another tab signs in.
@@ -224,7 +224,7 @@ public sealed class StartPageTests(WebShell shell)
         await page.Page.GoBackAsync();
 
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/");
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
     }
 
     [Theory]
@@ -246,7 +246,7 @@ public sealed class StartPageTests(WebShell shell)
     {
         await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.DesktopWidth);
 
-        await page.Page.Locator("#shell-nav a[href=themen]").ClickAsync();
+        await page.Page.EvaluateAsync("() => Blazor.navigateTo('themen')");
 
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/login?returnUrl=%2Fthemen");
         await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Anmelden");

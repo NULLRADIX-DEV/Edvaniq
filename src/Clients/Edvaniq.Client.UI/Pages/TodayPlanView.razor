@@ -9,21 +9,12 @@
 <ThreadScene Shape="Path" />
 
 <section class="plan" aria-labelledby="plan-heading">
-    <h2 id="plan-heading">Dein Plan für heute</h2>
+    <h1 id="plan-heading">@Heading</h1>
 
-    @* Minutes, blocks and the exam countdown of the plan shown (#382). A reload replaces the plan, the summary follows. *@
+    @* The exam countdown and the progress of the plan shown (#382). A reload replaces the plan, the summary follows. *@
     @if (state == ViewState.Shown)
     {
         <TodaySummary Plan="plan!" />
-    }
-
-    @* #409: main step as a link, block on top, bonus after the goal, wizard after the hint *@
-    @if (state == ViewState.Shown && Next is { Kind: LearnNowKind.Block, BlockId: { } nextBlock })
-    {
-        var nextName = NameOf(plan!.Blocks.First(block => block.Id == nextBlock).TopicId);
-        <div class="learn-now">
-            <a class="button learn-now-button" href="lernen/@nextBlock.ToString("D")">@FeedbackTexts.Plan.LearnNow<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(nextName)}")</span></a>
-        </div>
     }
 
     @* What the plan is about to say lives in one live region. Topic names come from the analysis, Razor writes them as
@@ -115,7 +106,7 @@
             @foreach (var (block, index) in plan.Blocks.Select((block, index) => (block, index)))
             {
                 var name = NameOf(block.TopicId);
-                <li @key="index" class="@(block.Done ? "plan-block plan-block-done" : "plan-block")">
+                <li @key="index" class="plan-block @(StepOf(block) switch { ThreadStep.Done => "plan-block-done", ThreadStep.Next => "plan-block-next", _ => null })">
                     <span class="plan-topic">@name</span>
                     <span class="plan-details">
                         @if (block.Done)
@@ -126,18 +117,27 @@
                         {
                             <span class="plan-kind">@kind</span>
                         }
-                        <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
                         <BlockGoal Goals="plan.Goals" GoalId="block.LearningGoalId" />
                     </span>
-                    @* #396: into the block's session while it is open *@
+                    @* #396: the whole row leads into the block's session while it is open *@
                     @if (!block.Done && block.Id is { } blockId)
                     {
                         <LearnLink BlockId="blockId" Name="@name" />
                     }
                     <PracticeLink TopicId="block.TopicId" Name="@name" />
+                    <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
                 </li>
             }
         </ol>
+    }
+
+    @* #409: main step as a link, block on top, bonus after the goal, wizard after the hint *@
+    @if (state == ViewState.Shown && Next is { Kind: LearnNowKind.Block, BlockId: { } nextBlock })
+    {
+        var nextName = NameOf(plan!.Blocks.First(block => block.Id == nextBlock).TopicId);
+        <div class="learn-now">
+            <a class="button learn-now-button" href="lernen/@nextBlock.ToString("D")">@FeedbackTexts.Plan.LearnNow<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(nextName)}")</span></a>
+        </div>
     }
 
     @if (state == ViewState.Shown)
@@ -373,6 +373,11 @@
         BlockKind.Review => FeedbackTexts.Plan.Review,
         _ => null,
     };
+
+    // The number stays with its word when the line breaks
+    private string Heading => state == ViewState.Shown && plan!.Blocks.Count > 0
+        ? $"{FeedbackTexts.Plan.Today} {MinutesOf(plan.Blocks.Sum(block => block.Minutes)).Replace(' ', '\u00a0')}"
+        : FeedbackTexts.Plan.Today;
 
     private static string MinutesOf(int minutes) =>
         $"{minutes} {(minutes == 1 ? FeedbackTexts.Plan.Minute : FeedbackTexts.Plan.Minutes)}";

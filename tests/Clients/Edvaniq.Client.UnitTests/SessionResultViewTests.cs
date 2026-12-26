@@ -3,6 +3,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,6 +34,7 @@ public sealed class SessionResultViewTests : BunitContext
         Assert.Equal(" zu „Zellatmung“", next.QuerySelector(".visually-hidden")!.TextContent);
         Assert.Single(page.FindAll(".session-result-next a"));
         Assert.Empty(page.FindAll(".state-actions"));
+        Assert.Equal(new ThreadShape(ThreadKind.Ring) { Percent = 42 }, page.FindComponent<ThreadScene>().Instance.Shape);
     }
 
     // AC: one click to the next step, without another block a new bonus review

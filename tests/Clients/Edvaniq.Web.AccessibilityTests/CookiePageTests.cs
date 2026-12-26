@@ -54,6 +54,7 @@ public sealed class CookiePageTests(WebShell shell)
         Assert.Empty(Unneeded(cookies));
 
         await page.LoadAsync(shell.Address + "/");
+        await page.Page.Locator(".shell-menu-button").ClickAsync();
         await page.Page.GetByRole(AriaRole.Button, new() { Name = "Abmelden" }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Lernen mit deinem eigenen Material");
 

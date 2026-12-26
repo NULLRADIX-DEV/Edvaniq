@@ -50,6 +50,9 @@
     --color-right: #a3c49b;
     --color-right-surface: #3d4b3b;
     --color-on-right-surface: #f3f0e8;
+    --color-wrong-surface: #4d4129;
+    --color-on-wrong-surface: #f3f0e8;
+    --color-picked: #3a3733;
     --color-code-keyword: #cdb0dc;
     --color-code-text: #a3c49b;
     --color-code-comment: #aca79b;
@@ -58,6 +61,7 @@
     --color-field-sage: #7a9976;
     --color-field-ocher: #c79e54;
     --color-field-lilac: #9c82ad;
+    --color-field-sky: #688fb2;
 }
 
 :root[data-theme="light"] {
@@ -79,6 +83,9 @@
     --color-right: #3c6a38;
     --color-right-surface: #e3ecdf;
     --color-on-right-surface: #22401f;
+    --color-wrong-surface: #f3e6c8;
+    --color-on-wrong-surface: #4a3608;
+    --color-picked: #e8e3d6;
     --color-code-keyword: #6d3f86;
     --color-code-text: #3c6a38;
     --color-code-comment: #5f5b51;
@@ -87,6 +94,7 @@
     --color-field-sage: #7a9976;
     --color-field-ocher: #c79e54;
     --color-field-lilac: #9c82ad;
+    --color-field-sky: #688fb2;
 }
 
 :root {
@@ -118,6 +126,13 @@
 html {
     -webkit-text-size-adjust: 100%;
     background: var(--color-paper);
+}
+
+/* Nothing with the focus hides behind the bar at the bottom. */
+@media (max-width: 49.99rem) and (min-height: 30.01rem) {
+    html {
+        scroll-padding-bottom: 6rem;
+    }
 }
 
 body {
@@ -265,6 +280,7 @@ a.button,
 a.button-secondary {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     text-decoration: none;
 }
 
@@ -526,6 +542,9 @@ a.button:not(.button-secondary):hover {
         --color-right: CanvasText;
         --color-right-surface: Canvas;
         --color-on-right-surface: CanvasText;
+        --color-wrong-surface: Canvas;
+        --color-on-wrong-surface: CanvasText;
+        --color-picked: Canvas;
         --color-code-keyword: CanvasText;
         --color-code-text: CanvasText;
         --color-code-comment: CanvasText;
@@ -534,6 +553,7 @@ a.button:not(.button-secondary):hover {
         --color-field-sage: Canvas;
         --color-field-ocher: Canvas;
         --color-field-lilac: Canvas;
+        --color-field-sky: Canvas;
     }
 
     .button,

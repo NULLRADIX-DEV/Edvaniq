@@ -13,7 +13,7 @@
 @* A new element for each step, read out as new. *@
 @if (State is not ViewState.Opening and not ViewState.Gone and not ViewState.SignedOut)
 {
-    <p class="unit-step" tabindex="-1" @key="StepText" @ref="stepText">@StepText</p>
+    <p class="unit-step @(SessionId is null ? null : "visually-hidden")" tabindex="-1" @key="StepText" @ref="stepText">@StepText</p>
 }
 
 <div class="quiz-status" role="status">

@@ -41,7 +41,7 @@ public sealed class DueCardsTests : BunitContext
         var page = Render<DueCards>();
 
         AssertSays(page, count, hint, "Karten lernen", "karten/lernen");
-        Assert.Contains("button", page.Find("a").ClassList);
+        Assert.Contains("button-secondary", page.Find("a").ClassList);
     }
 
     // The learn page asks without a limit too, so both mean the same round
@@ -137,7 +137,7 @@ public sealed class DueCardsTests : BunitContext
         Assert.Equal("", Status(page));
 
         gate.SetResult();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("a.button")), Wait);
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("a.button-secondary")), Wait);
     }
 
     [Fact]

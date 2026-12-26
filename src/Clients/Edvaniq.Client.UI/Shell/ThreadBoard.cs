@@ -3,7 +3,7 @@ namespace Edvaniq.Client.UI.Shell;
 // Carries the shape from a page to the drawing in the shell.
 public sealed class ThreadBoard
 {
-    private object? owner;
+    private readonly List<(object Page, ThreadShape? Shape)> shown = [];
 
     public event Action? Changed;
 
@@ -11,22 +11,30 @@ public sealed class ThreadBoard
 
     public void Show(object page, ThreadShape? shape)
     {
-        owner = page;
-        Set(shape);
+        var at = shown.FindIndex(entry => ReferenceEquals(entry.Page, page));
+        if (at < 0)
+        {
+            shown.Add((page, shape));
+        }
+        else
+        {
+            shown[at] = (page, shape);
+        }
+
+        Update();
     }
 
     // The next page shows its shape before the old one is gone.
     public void Leave(object page)
     {
-        if (ReferenceEquals(owner, page))
-        {
-            owner = null;
-            Set(null);
-        }
+        shown.RemoveAll(entry => ReferenceEquals(entry.Page, page));
+        Update();
     }
 
-    private void Set(ThreadShape? shape)
+    // The latest wins, a question in a session over the session itself.
+    private void Update()
     {
+        var shape = shown.LastOrDefault(entry => entry.Shape is not null).Shape;
         if (Shape != shape)
         {
             Shape = shape;

@@ -18,6 +18,8 @@ public sealed record ThreadShape(ThreadKind Kind)
 public enum ThreadKind
 {
     Path,
+    Reading,
+    Search,
     Question,
     Right,
     Wrong,

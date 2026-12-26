@@ -93,7 +93,7 @@ public sealed class NewTopicUnitPageTests(WebShell shell)
     {
         await Assertions.Expect(page.Locator("h1")).ToHaveTextAsync("Neues Thema");
         await Assertions.Expect(page.Locator(".unit-step")).ToHaveTextAsync("Schritt 1 von 3: Zusammenfassung");
-        await Assertions.Expect(page.Locator("h2").First).ToHaveTextAsync("Zusammenfassung zu „Photosynthese“");
+        await Assertions.Expect(page.Locator("h2").First).ToHaveTextAsync("Photosynthese");
         await Assertions.Expect(page.Locator(".summary-text p").First).ToHaveTextAsync("Die Photosynthese wandelt Licht in chemische Energie um.");
         await AssertCleanAsync(page, "summary");
     }

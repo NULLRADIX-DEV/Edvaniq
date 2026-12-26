@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Client.UnitTests;
 
-// The shell has to work with the keyboard alone: a skip link to the content, a menu button that says whether the
+// The shell has to work with the keyboard alone: a skip link to the content, a button that says whether the rest of the
 // navigation is open, Escape to close it again.
 public sealed class ShellLayoutTests : BunitContext
 {
@@ -37,6 +37,7 @@ public sealed class ShellLayoutTests : BunitContext
     {
         var shell = RenderShell();
 
+        Assert.Equal(["Start", "Registrieren", "Anmelden"], shell.FindAll("nav#shell-nav a").Select(link => link.TextContent));
         Assert.Equal("Anmelden", shell.Find("nav#shell-nav a[href='login']").TextContent);
         Assert.Empty(shell.FindAll("nav#shell-nav button"));
     }
@@ -147,11 +148,13 @@ public sealed class ShellLayoutTests : BunitContext
     }
 
     [Fact]
-    public void MenuButton_OpensAndClosesTheNavigation()
+    public void MenuButton_OpensAndClosesTheRest()
     {
+        authorization.SetAuthorized("signed-in");
         var shell = RenderShell();
         var button = shell.Find("button.shell-menu-button");
-        Assert.Equal("shell-nav", button.GetAttribute("aria-controls"));
+        Assert.Equal("Mehr", button.TextContent);
+        Assert.Equal("shell-more", button.GetAttribute("aria-controls"));
         Assert.Equal("false", button.GetAttribute("aria-expanded"));
         Assert.DoesNotContain("open", shell.Find("nav#shell-nav").ClassList);
 
@@ -171,6 +174,7 @@ public sealed class ShellLayoutTests : BunitContext
     [InlineData("nav#shell-nav a")]
     public void Escape_ClosesTheMenu_AndPutsTheFocusBackOnTheButton(string focused)
     {
+        authorization.SetAuthorized("signed-in");
         var shell = RenderShell();
         shell.Find("button.shell-menu-button").Click();
 
@@ -181,8 +185,23 @@ public sealed class ShellLayoutTests : BunitContext
     }
 
     [Fact]
+    public void AClickBesideTheMenu_ClosesIt()
+    {
+        authorization.SetAuthorized("signed-in");
+        var shell = RenderShell();
+        Assert.Empty(shell.FindAll(".shell-backdrop"));
+        shell.Find("button.shell-menu-button").Click();
+
+        shell.Find(".shell-backdrop").Click();
+
+        Assert.Equal("false", shell.Find("button.shell-menu-button").GetAttribute("aria-expanded"));
+        Assert.Empty(shell.FindAll(".shell-backdrop"));
+    }
+
+    [Fact]
     public void Navigating_ClosesTheMenu()
     {
+        authorization.SetAuthorized("signed-in");
         var shell = RenderShell();
         shell.Find("button.shell-menu-button").Click();
 
@@ -202,34 +221,18 @@ public sealed class ShellLayoutTests : BunitContext
         Assert.Contains("active", start.ClassList);
     }
 
+    // What one needs every day stands in the bar, the rest one step away (#281, #471).
     [Fact]
-    public void Navigation_LeadsToTheSystemStatus()
+    public void Navigation_LeadsToEveryPart()
     {
+        authorization.SetAuthorized("signed-in");
         var shell = RenderShell();
 
-        Assert.Equal("Systemstatus", shell.Find("nav#shell-nav a[href='systemstatus']").TextContent);
-    }
-
-    // #281: the goals have their own place, right after the start.
-    [Fact]
-    public void Navigation_LeadsToTheGoals()
-    {
-        var shell = RenderShell();
-
-        var links = shell.FindAll("nav#shell-nav a").Select(link => link.GetAttribute("href")).ToList();
-        Assert.Equal("Lernziele", shell.Find("nav#shell-nav a[href='lernziele']").TextContent);
-        Assert.Equal(links.IndexOf("") + 1, links.IndexOf("lernziele"));
-    }
-
-    // #471
-    [Fact]
-    public void Navigation_LeadsToTheTopicDirectory_RightAfterTheTopics()
-    {
-        var shell = RenderShell();
-
-        var links = shell.FindAll("nav#shell-nav a").Select(link => link.GetAttribute("href")).ToList();
+        Assert.Equal(["", "plan", "themen", "karten"], Links(".shell-tabs a"));
+        Assert.Equal(["lernziele", "themen/verzeichnis", "einstellungen", "systemstatus"], Links("#shell-more a"));
         Assert.Equal("Themenverzeichnis", shell.Find("nav#shell-nav a[href='themen/verzeichnis']").TextContent);
-        Assert.Equal(links.IndexOf("themen") + 1, links.IndexOf("themen/verzeichnis"));
+
+        IEnumerable<string?> Links(string selector) => shell.FindAll(selector).Select(link => link.GetAttribute("href"));
     }
 
     // The directory lies below the topics, only one of them is the current page
@@ -244,6 +247,7 @@ public sealed class ShellLayoutTests : BunitContext
     [InlineData("karten/lernen", "karten")]
     public void OnlyOneEntry_IsTheCurrentPage(string path, string entry)
     {
+        authorization.SetAuthorized("signed-in");
         var shell = RenderShell();
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(path);
@@ -285,17 +289,19 @@ public sealed class ShellLayoutTests : BunitContext
         Assert.Equal(1, backend.Checks);
     }
 
-    // On a phone the runtime may take seconds to load. A menu button would do nothing until then, so there is none and
-    // the navigation stays reachable.
+    // On a phone the runtime may take seconds to load. A button would do nothing until then, a link to the list does.
     [Fact]
-    public void WhilePrerendering_TheNavigationIsOpenWithoutAButton()
+    public void WhilePrerendering_ALinkOpensTheRest()
     {
+        authorization.SetAuthorized("signed-in");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/plan");
         SetRendererInfo(new RendererInfo("Static", isInteractive: false));
 
         var shell = RenderShell();
 
         Assert.Empty(shell.FindAll("button.shell-menu-button"));
-        Assert.Contains("open", shell.Find("nav#shell-nav").ClassList);
+        Assert.Equal("plan#shell-more", shell.Find("a.shell-menu-link").GetAttribute("href"));
+        Assert.DoesNotContain("ready", shell.Find(".shell").ClassList);
     }
 
     [Fact]

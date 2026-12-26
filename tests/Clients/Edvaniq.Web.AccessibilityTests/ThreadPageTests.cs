@@ -69,7 +69,7 @@ public sealed class ThreadPageTests(WebShell shell)
         await RestAsync(page.Page);
 
         var before = await PaintedAsync(page.Page);
-        foreach (var shape in (string[])["question", "picked", "right", "wrong", "ring", "path"])
+        foreach (var shape in (string[])["reading", "search", "question", "picked", "right", "wrong", "ring", "path"])
         {
             await page.Page.Locator("#sample-shape").SelectOptionAsync(shape);
             await page.Page.WaitForTimeoutAsync(200);

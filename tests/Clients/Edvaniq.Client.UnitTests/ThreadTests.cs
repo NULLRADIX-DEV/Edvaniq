@@ -29,6 +29,23 @@ public sealed class ThreadTests : BunitContext
         Assert.Null(board.Shape);
     }
 
+    // A question in a session draws over the session, and gives the place back.
+    [Fact]
+    public void LatestShape_Wins_AndGivesThePlaceBack()
+    {
+        object session = new(), question = new();
+        board.Show(session, Ring);
+        board.Show(question, new ThreadShape(ThreadKind.Question));
+        board.Show(session, Ring with { Percent = 70 });
+        Assert.Equal(ThreadKind.Question, board.Shape?.Kind);
+
+        board.Show(question, null);
+        Assert.Equal(70, board.Shape?.Percent);
+
+        board.Leave(question);
+        Assert.Equal(70, board.Shape?.Percent);
+    }
+
     [Fact]
     public void Show_TellsOnlyAboutANewShape()
     {

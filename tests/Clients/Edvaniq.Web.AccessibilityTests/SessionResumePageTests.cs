@@ -186,7 +186,7 @@ public sealed class SessionResumePageTests(WebShell shell)
 
         var note = page.Page.Locator(".session-ended-status");
         await Assertions.Expect(note).ToContainTextAsync("Deine Session ist beendet.");
-        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Start");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("^Heute"));
         await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
         await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex("^https?://[^/]+/$"));
         await Assertions.Expect(page.Page.Locator("#plan-heading")).ToBeVisibleAsync();
