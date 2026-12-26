@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Edvaniq.Services.Content.Domain;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,25 @@ public sealed class CardRequestFlowTests(FlowServices services) : IDisposable
 
         await WaitForAsync(() => FrontsOf(topic).Count > first.Count, "Flashcards did not take the new cards over.");
         Assert.Equal(FrontsOf(topic).Count, FrontsOf(topic).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TopicThatOnlyHoldsSubtopics_GetsASummaryOfTheirMaterial()
+    {
+        var token = TestTokens.Create(alice);
+        var topic = (await steps.TopicsWithQuestionsAsync(token, alice)).First(id => !HasMaterial(id));
+        var below = services.QueryKnowledge(db => db.TopicSections.IgnoreQueryFilters()
+            .Where(section => db.Topics.IgnoreQueryFilters().Any(child => child.Id == section.TopicId && child.ParentId == topic))
+            .Select(section => section.SectionId).Distinct().ToList());
+        using var content = FlowSteps.Client(services.Content.CreateClient(), token);
+
+        using var requested = await content.PostAsync($"/topics/{topic}/summaries/short", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        await steps.WriteSummariesAsync(Cancel);
+
+        var summary = services.QueryContent(db => db.TopicSummaries.IgnoreQueryFilters().Include(item => item.Sections).AsNoTracking().Single(item => item.TopicId == topic));
+        Assert.Equal(SummaryStatus.Ready, summary.Status);
+        Assert.Equal(below.Order(), summary.Sections.Select(section => section.SectionId).Order());
     }
 
     // A topic that only holds subtopics has no sections of its own

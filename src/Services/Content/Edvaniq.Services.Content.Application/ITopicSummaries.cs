@@ -7,12 +7,9 @@ namespace Edvaniq.Services.Content.Application;
 // so Knowledge only answers for that user's topics.
 public interface ITopicMaterial
 {
-    // The sections of the topic, null if the user has no such topic. Throws TopicMaterialUnavailableException if
-    // Knowledge can't be asked.
+    // The sections of the topic, null if the user has no such topic. A topic that only holds subtopics has theirs.
+    // Throws TopicMaterialUnavailableException if Knowledge can't be asked.
     Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken);
-
-    // The same, but a topic that only holds subtopics gets their sections
-    Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsOrSubtopicsAsync(Guid topicId, CancellationToken cancellationToken);
 }
 
 public sealed class TopicMaterialUnavailableException(Exception innerException)
