@@ -12,13 +12,23 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
 // #1357: which stored sessions count as a review, seen by the topic of today's review
-public sealed class ReviewRotationTests(StudyDayBoundaryTests.ClockedService service) : IClassFixture<StudyDayBoundaryTests.ClockedService>
+public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.ClockedService>
 {
     private static readonly DateOnly Today = new(2026, 11, 18);
 
+    private readonly StudyDayBoundaryTests.ClockedService service;
     private readonly string user = $"alice-{Guid.NewGuid():N}";
+
+    // the stubs go by the token, a new one differs from the next second on
+    private readonly string token;
     private readonly Guid heavy = Guid.NewGuid();
     private readonly Guid light = Guid.NewGuid();
+
+    public ReviewRotationTests(StudyDayBoundaryTests.ClockedService service)
+    {
+        this.service = service;
+        token = TestTokens.Create(user);
+    }
 
     [Fact]
     public async Task FinishedReview_Counts_BrokenOffDoesNot()
@@ -47,6 +57,27 @@ public sealed class ReviewRotationTests(StudyDayBoundaryTests.ClockedService ser
             session => session.Complete(start.AddMinutes(5)));
 
         Assert.Equal(heavy, await ReviewTopicAsync());
+    }
+
+    [Fact]
+    public async Task BonusOnTheTopicOfTodaysOpenReview_ChangesOnlyTheTopic()
+    {
+        AddTopics();
+        Add(Review(user, heavy, Today.AddDays(-2)), session => session.Complete(session.StartedAt.AddMinutes(5)));
+        Add(Review(user, light, Today.AddDays(-3)), session => session.Complete(session.StartedAt.AddMinutes(5)));
+        var before = await PlanAsync();
+        Assert.Equal(light, ReviewOf(before).TopicId);
+
+        var start = Noon(Today).AddHours(-1);
+        Add(
+            Session.StartBonus(Guid.NewGuid(), user, LearningGoal.DefaultIdFor(user), Guid.NewGuid(), Today, light, start),
+            session => session.Complete(start.AddMinutes(5)));
+        var after = await PlanAsync();
+
+        Assert.Equal(heavy, ReviewOf(after).TopicId);
+        Assert.Equal("open", before.DailyGoal);
+        Assert.Equal(before.DailyGoal, after.DailyGoal);
+        Assert.Equal(before.Blocks.Select(block => (block.Kind, block.Minutes, block.Done)), after.Blocks.Select(block => (block.Kind, block.Minutes, block.Done)));
     }
 
     // 03:50 to 04:10 in Berlin belongs to the day that ended
@@ -105,7 +136,6 @@ public sealed class ReviewRotationTests(StudyDayBoundaryTests.ClockedService ser
     private void AddTopics()
     {
         AddGoal(user);
-        var token = TestTokens.Create(user);
         foreach (var (topic, sections) in new[] { (heavy, 5), (light, 1) })
         {
             Execute(db =>
@@ -134,15 +164,18 @@ public sealed class ReviewRotationTests(StudyDayBoundaryTests.ClockedService ser
         });
     }
 
-    private async Task<Guid> ReviewTopicAsync()
+    private static PlannedBlock ReviewOf(Plan plan) => plan.Blocks.Single(block => block.Kind == "review");
+
+    private async Task<Guid> ReviewTopicAsync() => ReviewOf(await PlanAsync()).TopicId;
+
+    private async Task<Plan> PlanAsync()
     {
         service.Clock.Now = new DateTimeOffset(Noon(Today));
         using var client = service.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(user));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await client.GetAsync("/plan/today", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var plan = await response.Content.ReadFromJsonAsync<Plan>(TestContext.Current.CancellationToken);
-        return plan!.Blocks.Single(block => block.Kind == "review").TopicId;
+        return (await response.Content.ReadFromJsonAsync<Plan>(TestContext.Current.CancellationToken))!;
     }
 
     private T Execute<T>(Func<PlanningDbContext, T> action)
@@ -151,7 +184,7 @@ public sealed class ReviewRotationTests(StudyDayBoundaryTests.ClockedService ser
         return action(scope.ServiceProvider.GetRequiredService<PlanningDbContext>());
     }
 
-    private sealed record Plan(List<PlannedBlock> Blocks);
+    private sealed record Plan(List<PlannedBlock> Blocks, string DailyGoal);
 
-    private sealed record PlannedBlock(Guid TopicId, string Kind);
+    private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, bool Done);
 }
