@@ -1,0 +1,171 @@
+name: Android bundle
+
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full hash of a commit on main (empty = latest)
+        required: false
+        default: ''
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/android.yml
+      - src/Clients/Edvaniq.App/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  commit:
+    name: Find commit
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          DEPLOY_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          case $GITHUB_EVENT_NAME in
+            pull_request)
+              echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            workflow_run)
+              job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEPLOY_RUN/jobs" --jq '.jobs[0]')
+              if [ "$(jq -r '.steps[] | select(.name == "Resolve commit") | .conclusion' <<< "$job")" != success ]; then
+                echo "Rollback, no new bundle" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$(jq -r .id <<< "$job")/logs" > "$RUNNER_TEMP/deploy.log"
+              sha=$(tr -d '\r' < "$RUNNER_TEMP/deploy.log" | sed -nE 's/^[^ ]+ Deployed ([0-9a-f]{40})$/\1/p' | tail -n 1)
+              ;;
+            *)
+              [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Start this workflow on main"; exit 1; }
+              sha=${COMMIT:-$GITHUB_SHA}
+              ;;
+          esac
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No full commit hash found"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  bundle:
+    name: Build bundle
+    needs: commit
+    if: ${{ needs.commit.outputs.sha != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: ${{ github.event_name != 'pull_request' && 'production' || '' }}
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+      BUNDLE: src/Clients/Edvaniq.App/bin/Release/net10.0-android/publish/com.nullradix.edvaniq-Signed.aab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.commit.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install Android workload
+        run: |
+          dotnet workload install maui-android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Restore signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE or ANDROID_KEYSTORE_PASSWORD is missing in the environment production"; exit 1
+          fi
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.keystore"
+
+      - name: Create test key
+        if: github.event_name == 'pull_request'
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          PASSWORD=$password "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/upload.keystore" -storetype PKCS12 \
+            -alias upload -keyalg RSA -keysize 2048 -validity 1 -storepass:env PASSWORD -dname CN=Test
+
+      - name: Build bundle
+        env:
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || env.TEST_PASSWORD }}
+        run: |
+          dotnet publish src/Clients/Edvaniq.App/Edvaniq.App.csproj -c Release -f net10.0-android \
+            -p:AndroidPackageFormats=aab \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:JavaSdkDirectory="$JAVA_HOME_21_X64" \
+            -p:ApplicationVersion="$GITHUB_RUN_NUMBER" \
+            -p:ApplicationDisplayVersion="$VERSION" \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/upload.keystore" \
+            -p:AndroidSigningKeyAlias=upload \
+            -p:AndroidSigningStorePass=env:PASSWORD \
+            -p:AndroidSigningKeyPass=env:PASSWORD
+
+      - name: Check signature
+        env:
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || env.TEST_PASSWORD }}
+        run: |
+          fingerprint() { sed -n 's/^.*SHA256: //p' | head -n 1; }
+          tools="$JAVA_HOME_21_X64/bin"
+          "$tools/jarsigner" -verify "$BUNDLE" | grep -q '^jar verified' || { echo "::error::The bundle is not signed"; exit 1; }
+          expected=$("$tools/keytool" -list -v -keystore "$RUNNER_TEMP/upload.keystore" -alias upload -storepass:env PASSWORD | fingerprint)
+          actual=$("$tools/keytool" -printcert -jarfile "$BUNDLE" | fingerprint)
+          [ -n "$expected" ] && [ "$expected" = "$actual" ] || { echo "::error::The bundle is signed with another key"; exit 1; }
+          mv "$BUNDLE" "$RUNNER_TEMP/edvaniq-$VERSION.aab"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+      - name: Upload bundle
+        if: github.event_name != 'pull_request'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/edvaniq-${{ env.VERSION }}.aab
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        env:
+          SHA: ${{ needs.commit.outputs.sha }}
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          echo "### [edvaniq-$VERSION.aab]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version $VERSION, version code $GITHUB_RUN_NUMBER, commit \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"

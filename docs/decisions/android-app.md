@@ -18,6 +18,35 @@ dotnet build src/Clients/Edvaniq.App/Edvaniq.App.csproj -t:Run -f net10.0-androi
 
 Der Build signiert die APK mit dem Debug-Schlüssel des SDK, eine eigene Signierung braucht es dafür nicht. Der erste Lauf dauert etwa zwei Minuten.
 
+## Signiertes Bundle für den Play Store
+
+Nach jedem grünen Deploy baut der Workflow „Android bundle“ aus demselben Commit eine signierte AAB. Sie heißt `edvaniq-1.0.<Nummer>.aab`, der Link steht in der Zusammenfassung des Laufs, und nach 90 Tagen verschwindet sie. Nach einem Rollback entsteht keine. Willst du ein Bundle ohne Deploy, startest du den Workflow auf `main` von Hand. „commit“ bleibt leer für den aktuellen Stand.
+
+Der Play Store nimmt jeden Versionscode nur einmal. Der Workflow nimmt dafür die Nummer seines Laufs, sie steigt also von selbst. Lädst du ein Bundle von einem erneut gestarteten Lauf hoch, hat es denselben Versionscode wie das erste.
+
+In die Play Console lädst du die Datei selbst hoch. Das Repo ist öffentlich, deshalb kann jeder mit einem GitHub-Konto das Bundle herunterladen. Es enthält nur, was auch in der App steckt, und keinen Schlüssel.
+
+Ändert ein Pull Request die App oder den Workflow, baut dieser das Bundle zur Probe mit einem Wegwerf-Schlüssel und lädt nichts hoch. Eine Änderung nur an `Client.UI` löst das nicht aus.
+
+### Upload-Schlüssel
+
+Der Workflow signiert mit dem Upload-Schlüssel. Den Schlüssel, mit dem die App beim Nutzer ankommt, verwaltet Google (Play App Signing). Geht der Upload-Schlüssel verloren, lässt er sich deshalb in der Play Console ersetzen.
+
+Du legst ihn einmal auf deinem Rechner an, `keytool` gehört zum JDK. Der Alias muss `upload` heißen, und das Passwort gilt für Datei und Schlüssel:
+
+```
+keytool -genkeypair -keystore edvaniq-upload.keystore -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Danach kommen zwei Secrets in das Environment `production`:
+
+| Secret | Inhalt |
+|---|---|
+| `ANDROID_KEYSTORE` | die Datei `edvaniq-upload.keystore` als Base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | ihr Passwort |
+
+Die Datei und ihr Passwort gehören in den Passwortmanager und nie ins Repo. Fehlt eines der Secrets, ist der Lauf rot und nennt den Grund. Den Deploy betrifft das nicht.
+
 ## Hindernisse
 
 Die Kopfzeile der Shell liegt unter der Statusleiste von Android, Benachrichtigungen und Akkustand stehen also über dem Logo und dem Menü. Seit Android 15 zeichnet eine App, die für API 35 oder höher gebaut ist, immer bis an den Bildschirmrand. Platz für die Statusleiste hält `wwwroot/app.css` der App aber nur auf iOS frei (`.status-bar-safe-area`). Bedienbar bleibt die Shell trotzdem.
@@ -28,4 +57,4 @@ Icon und Splash-Screen sind noch die lila Vorlage von MAUI.
 
 Die App spricht immer mit dem öffentlichen Web-Host `https://edvaniq.nullradix.de`, die Adresse steht fest in `MauiProgram.cs`. Die Seiten stammen aus dem lokalen Build, alle Daten aber vom Stand auf dem Server. Ein lokal gestartetes Backend erreicht die App nicht, denn `localhost` ist auf dem Gerät das Gerät selbst.
 
-Die CI baut die App nicht, weil ihr Runner keine MAUI-Workload hat und sie das Projekt vor dem Build aus der Solution nimmt. Ob die App noch baut, zeigt also nur ein lokaler Build. Eine einstellbare Backend-Adresse, Login, eine signierte APK und ein Build in der CI kommen erst mit der Android-Test-APK nach dem MVP-Kern.
+Der Workflow „CI“ baut die App nicht, weil sein Runner keine MAUI-Workload hat und er das Projekt vor dem Build aus der Solution nimmt. Ob die App noch baut, zeigt also erst der Workflow „Android bundle“ oder ein lokaler Build. Eine einstellbare Backend-Adresse und Login kommen erst mit der Android-Test-APK nach dem MVP-Kern.
