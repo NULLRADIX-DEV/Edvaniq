@@ -59,7 +59,6 @@ public sealed class GoalMaterialTests : BunitContext
         Assert.Equal(["Schleifen"], Titles(page));
         Assert.Contains("For", page.Find(".topic-list").TextContent);
         Assert.DoesNotContain("Mitose", page.Markup);
-        Assert.Contains("„Schleifen“", page.Find(".material-status").TextContent);
         Assert.Equal(["Biologie", "C# lernen"], page.FindAll("#material-goal option").Select(option => option.TextContent));
         Assert.Equal(Csharp.Id.ToString(), page.Find("#material-goal").GetAttribute("value"));
         Assert.Equal(FeedbackTexts.Material.GoalHint, page.Find("#material-goal-hint").TextContent);
@@ -210,17 +209,17 @@ public sealed class GoalMaterialTests : BunitContext
         var status = page.Find(".material-status").TextContent;
         Assert.Contains(FeedbackTexts.Material.GoalEmpty, status);
         Assert.Contains(FeedbackTexts.Material.GoalEmptyHint, status);
-        var links = page.FindAll(".state-actions a");
-        Assert.Equal(
-            [
-                ($"themen?lernziel={empty.Id}#paste-text", FeedbackTexts.Material.ToPaste),
-                ($"themen?lernziel={empty.Id}#upload-file", FeedbackTexts.Material.ToUpload),
-            ],
-            links.Select(link => (link.GetAttribute("href")!, link.TextContent)));
+        Assert.False(page.Find("#material-add").HasAttribute("hidden"));
+        Assert.Empty(page.FindAll("#material-add-toggle"));
+        Assert.Equal((false, true), Hidden(page));
 
-        links[0].Click();
+        page.Find("#material-kind-file").Change(true);
 
-        JSInterop.VerifyFocusAsyncInvoke();
+        Assert.Equal((true, false), Hidden(page));
+        Assert.Equal($"themen/verzeichnis?lernziel={empty.Id}&neu=1", page.Find(".material-new-topic").GetAttribute("href"));
+
+        static (bool Text, bool File) Hidden(IRenderedComponent<Topics> page) =>
+            (page.Find("#paste-form").HasAttribute("hidden"), page.Find(".upload-form").HasAttribute("hidden"));
     }
 
     // Older than the default goal or of a goal that is gone, it shows whatever goal is chosen.
@@ -360,7 +359,7 @@ public sealed class GoalMaterialTests : BunitContext
     {
         page.Confirm();
         page.FindComponent<InputFile>().UploadFiles(InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.txt"));
-        return page.Find("#upload-heading ~ button").ClickAsync(new());
+        return page.Find("#upload-send").ClickAsync(new());
     }
 
     private static IEnumerable<string> Titles(IRenderedComponent<Topics> page) =>

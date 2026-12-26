@@ -7,6 +7,8 @@
             @(" ")<span class="rating-parent">@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.TopicDirectory.SubtopicOf, Parent)</span>
         }
     </legend>
+    @* The radio button says it already. *@
+    <p class="rating-word" aria-hidden="true">@(Value is { } chosen ? FeedbackTexts.SelfAssessment.Level(chosen) : null)</p>
     <div class="rating-choices">
         @for (var i = SelfAssessmentValues.Lowest; i <= SelfAssessmentValues.Highest; i++)
         {
@@ -19,8 +21,6 @@
             </label>
         }
     </div>
-    @* The radio button says it already. *@
-    <p class="rating-word" aria-hidden="true">@(Value is { } chosen ? FeedbackTexts.SelfAssessment.Level(chosen) : FeedbackTexts.SelfAssessment.NotRated)</p>
 </fieldset>
 
 @code {

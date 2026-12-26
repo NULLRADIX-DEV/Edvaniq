@@ -49,7 +49,7 @@ public sealed class MaterialListTests : BunitContext
     {
         var page = RenderPage(new FakeLearningMaterial().Documents(Script, Essay, Notes));
 
-        Assert.Equal(FeedbackTexts.MaterialList.Heading, page.Find("#material-list-heading").TextContent);
+        Assert.Equal("Dein Material (3)", page.Find("#material-list-heading").TextContent.Trim());
         var items = Items(page);
         Assert.Equal(["Skript", "Aufsatz", "Mitschrift"], items.Select(item => item.QuerySelector(".material-item-title")!.TextContent));
         Assert.Equal(["PDF", "Word-Dokument", "Eingefügter Text"], items.Select(item => item.QuerySelector(".material-item-kind")!.TextContent));

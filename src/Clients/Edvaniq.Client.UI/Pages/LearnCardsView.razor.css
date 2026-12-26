@@ -14,9 +14,38 @@
     min-height: 2.75rem;
 }
 
+/* What it is and how far on one quiet line, the track below it. */
+.cards-round {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+}
+
+.cards-round > *,
+.cards-round > ::deep * {
+    grid-column: 1 / -1;
+}
+
+.cards-round > .cards-title {
+    grid-area: 1 / 1;
+}
+
+.cards-round > ::deep .card-left {
+    grid-area: 1 / 2;
+}
+
+.cards-plan {
+    margin: 0;
+}
+
+.cards-plan a {
+    display: inline-flex;
+    align-items: center;
+}
+
 /* During a round the question is the headline. */
 .cards-title {
-    margin-bottom: var(--space-1);
+    margin: 0;
     color: var(--color-ink-muted);
     font-family: var(--font-body);
     font-size: 1.0625rem;

@@ -134,7 +134,7 @@ public sealed class SessionExpiryTests : BunitContext
 
         Assert.Equal("Fotosynthese", after.Find("#paste-title").GetAttribute("value"));
         Assert.Equal("Die Lichtreaktion läuft in den Thylakoiden ab.", after.Find("#paste-text").GetAttribute("value"));
-        Assert.Contains(FeedbackTexts.Session.TextBack, after.Find(".paste-form [role=alert]").TextContent);
+        Assert.Contains(FeedbackTexts.Session.TextBack, after.Find(".paste-status[role=alert]").TextContent);
 
         // Never sent by itself: only the user's own click sends it, once.
         Assert.Single(material.Pasted);
@@ -159,7 +159,7 @@ public sealed class SessionExpiryTests : BunitContext
 
         Assert.Equal("", after.Find("#paste-text").GetAttribute("value") ?? "");
         Assert.DoesNotContain("Text von A", after.Markup);
-        Assert.Empty(after.FindAll(".paste-form [role=alert] p"));
+        Assert.Empty(after.FindAll(".paste-status[role=alert] p"));
     }
 
     [Fact]

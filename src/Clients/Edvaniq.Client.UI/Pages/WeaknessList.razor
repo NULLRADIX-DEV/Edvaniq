@@ -35,7 +35,7 @@
 
     @if (view == View.List)
     {
-        <p>@FeedbackTexts.Weaknesses.Intro</p>
+        <p class="visually-hidden">@FeedbackTexts.Weaknesses.Intro</p>
         <ul class="weakness-items">
             @foreach (var (topic, index) in (all ? shown : shown.Take(Short)).Select((topic, index) => (topic, index)))
             {
@@ -51,13 +51,14 @@
         </ul>
         @if (shown.Count > Short)
         {
-            <button type="button" class="button-secondary weakness-more" @onclick="Toggle">@(all ? FeedbackTexts.Weaknesses.Less : string.Format(FeedbackTexts.Weaknesses.More, shown.Count - Short))</button>
+            <button type="button" class="button-quiet weakness-more" @onclick="Toggle">@(all ? FeedbackTexts.Weaknesses.Less : string.Format(FeedbackTexts.Weaknesses.More, shown.Count - Short))</button>
         }
     }
 </section>
 
 @code {
-    private const int Short = 3;
+    // One line on Home, the rest opens in place
+    private const int Short = 1;
 
     private readonly CancellationTokenSource life = new();
     private TopicStandings? standings;

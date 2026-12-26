@@ -27,7 +27,11 @@
     padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* Always in view, like the bar at the bottom of a phone. */
 .shell-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -35,6 +39,7 @@
     gap: var(--space-2) var(--space-4);
     min-height: 4.25rem;
     padding: var(--space-2) var(--page-gap);
+    background: var(--color-paper);
 }
 
 .shell-brand {
@@ -159,8 +164,6 @@
 /* With a warning on top the session stays below it, in the normal flow. */
 @media (max-width: 49.99rem) {
     .shell:has(.runner-bar):not(:has(.backend-banner .button, .session-ended a)) .shell-header {
-        position: relative;
-        z-index: 2;
         width: fit-content;
     }
 
@@ -169,8 +172,9 @@
     }
 
     .shell:not(:has(.backend-banner .button, .session-ended a)) ::deep .runner-bar {
-        position: relative;
-        z-index: 1;
+        position: sticky;
+        top: 0;
+        z-index: 2;
         min-height: 4.25rem;
         margin: -4.25rem 0 0 5.75rem;
         background: var(--color-paper);
@@ -194,6 +198,13 @@
 }
 
 /* On a low screen the bar would take the room of the page. */
+@media (max-height: 30rem) {
+    .shell .shell-header,
+    .shell .shell-nav {
+        position: relative;
+    }
+}
+
 @media (max-height: 30rem) and (max-width: 49.99rem) {
     .shell-nav {
         position: relative;
@@ -235,6 +246,52 @@
     outline: none;
 }
 
+/* The two start pages fit on one screen, so everything around them gets out of the way. */
+.shell:has(.one-screen) .shell-main {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.shell:has(.one-screen) .shell-footer {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.shell:has(.one-screen) .shell-footer ul {
+    gap: 0 min(1rem, 4vw);
+}
+
+.shell:has(.one-screen) .shell-footer ::deep a {
+    font-size: 0.8125rem;
+}
+
+@media (max-width: 49.99rem) {
+    .shell:has(.one-screen) .shell-header {
+        min-height: 3rem;
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+
+    .shell:has(.one-screen) .shell-footer {
+        padding-right: min(0.75rem, 3.2vw);
+        padding-left: min(0.75rem, 3.2vw);
+    }
+
+    .shell:has(.one-screen) .shell-footer ul {
+        justify-content: center;
+        gap: 0 0.625rem;
+    }
+
+    .shell:has(.one-screen) .shell-footer ::deep a {
+        font-size: 0.75rem;
+    }
+
+    /* The drawing takes what the text leaves. */
+    .shell:has(.one-screen) ::deep .thread-shown {
+        height: clamp(4.5rem, 100vh - 45.5rem, 18rem);
+    }
+}
+
 .shell-footer {
     padding: var(--space-4) var(--page-gap);
 }
@@ -274,13 +331,14 @@
     }
 
     .shell-nav {
-        position: relative;
+        position: sticky;
+        top: 0;
+        bottom: auto;
         order: 0;
         display: flex;
         align-items: center;
         justify-content: flex-end;
         padding: 0 4rem 0 0;
-        background: none;
     }
 
     .shell-tabs {
@@ -355,8 +413,25 @@
         padding-right: 0;
     }
 
+    .shell:has(.one-screen) .shell-main {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding-top: 0;
+    }
+
+    .shell:has(.one-screen) .shell-footer {
+        padding-bottom: var(--space-3);
+    }
+
+    /* The footer has to fit below the drawing. */
+    .shell:has(.one-screen) ::deep .thread-shown {
+        height: min(44rem, calc(100vh - 8.5rem));
+    }
+
     .shell ::deep .runner-bar {
-        position: absolute;
+        position: fixed;
+        z-index: 4;
         top: 0;
         right: 4rem;
         left: 12rem;
@@ -364,9 +439,17 @@
     }
 
     .shell ::deep .runner-track {
-        position: absolute;
+        position: fixed;
+        z-index: 4;
         top: 5.5rem;
         left: 0;
+    }
+
+    @media (max-height: 30rem) {
+        .shell ::deep .runner-bar,
+        .shell ::deep .runner-track {
+            position: absolute;
+        }
     }
 
     .shell-footer {

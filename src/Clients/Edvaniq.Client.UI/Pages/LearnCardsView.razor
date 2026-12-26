@@ -8,66 +8,68 @@
 @* Cards may have become due meanwhile. A round under way stays as it is. *@
 <RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
 
-<h1 class="@(view == View.Round ? "cards-title" : null)" tabindex="-1" @ref="pageHeading">@Heading</h1>
+<div class="@(view == View.Round ? "cards-round" : null)">
+    <h1 class="@(view == View.Round ? "cards-title" : null)" tabindex="-1" @ref="pageHeading">@Heading</h1>
 
-<div class="cards-status" role="status">
-    @if (loading)
+    <div class="cards-status" role="status">
+        @if (loading)
+        {
+            <Loading Text="@FeedbackTexts.LearnCards.Loading" />
+        }
+        else if (view == View.Failed)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem" />
+        }
+    </div>
+
+    @switch (view)
     {
-        <Loading Text="@FeedbackTexts.LearnCards.Loading" />
-    }
-    else if (view == View.Failed)
-    {
-        <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem" />
+        case View.Failed:
+            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => LoadAsync(limit)" Href="" LinkText="@FeedbackTexts.LearnCards.ToPlan" />
+            break;
+        case View.Round:
+            <CardRun Round="cards!" Documents="documents" Sections="sections" TopicNames="@(TopicId is null ? topicNames : null)" FocusOnShow="focusRound" OnFinished="Finished" />
+            <p class="cards-plan"><a class="button-quiet" href="">@FeedbackTexts.LearnCards.ToPlan</a></p>
+            break;
+        case View.Done or View.AllDone or View.NoCards or View.Enough or View.OnlyNew:
+            <ThreadScene Shape="new ThreadShape(view is View.Done or View.AllDone ? ThreadKind.Right : ThreadKind.Card) { Small = true }" />
+            <section class="cards-done" aria-labelledby="cards-done-heading">
+                <h2 id="cards-done-heading" tabindex="-1" @ref="doneHeading">@DoneTitle</h2>
+                @if (DoneHint is { } hint)
+                {
+                    <p>@hint</p>
+                }
+                @if (view == View.NoCards && TopicId is { } without)
+                {
+                    <CardRequest TopicId="without" Name="@topicNames?.GetValueOrDefault(without)" Look="button" OnArrived="() => LoadAsync(null)" />
+                }
+                <div class="state-actions">
+                    @if (view == View.Done)
+                    {
+                        <button type="button" class="button" @onclick="() => LoadAsync(null)">@FeedbackTexts.LearnCards.GoOn</button>
+                    }
+                    else if (view == View.Enough)
+                    {
+                        <button type="button" class="button" @onclick="() => LoadAsync(ExtraCards)">@FeedbackTexts.LearnCards.KeepLearning</button>
+                    }
+                    else if (view == View.NoCards && TopicId is { } empty)
+                    {
+                        <a href="themen/@empty.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a>
+                    }
+                    else if (view == View.NoCards && topicNames is { Count: > 0 })
+                    {
+                        <a href="@CardList.Path">@FeedbackTexts.CardRequest.Button</a>
+                    }
+                    else if (view == View.NoCards)
+                    {
+                        <a href="@Topics.Path">@FeedbackTexts.CardList.ToTopics</a>
+                    }
+                    @ToPlan
+                </div>
+            </section>
+            break;
     }
 </div>
-
-@switch (view)
-{
-    case View.Failed:
-        <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => LoadAsync(limit)" Href="" LinkText="@FeedbackTexts.LearnCards.ToPlan" />
-        break;
-    case View.Round:
-        <CardRun Round="cards!" Documents="documents" Sections="sections" TopicNames="@(TopicId is null ? topicNames : null)" FocusOnShow="focusRound" OnFinished="Finished" />
-        <p class="cards-plan">@ToPlan</p>
-        break;
-    case View.Done or View.AllDone or View.NoCards or View.Enough or View.OnlyNew:
-        <ThreadScene Shape="new ThreadShape(view is View.Done or View.AllDone ? ThreadKind.Right : ThreadKind.Card)" />
-        <section class="cards-done" aria-labelledby="cards-done-heading">
-            <h2 id="cards-done-heading" tabindex="-1" @ref="doneHeading">@DoneTitle</h2>
-            @if (DoneHint is { } hint)
-            {
-                <p>@hint</p>
-            }
-            @if (view == View.NoCards && TopicId is { } without)
-            {
-                <CardRequest TopicId="without" Name="@topicNames?.GetValueOrDefault(without)" Look="button" OnArrived="() => LoadAsync(null)" />
-            }
-            <div class="state-actions">
-                @if (view == View.Done)
-                {
-                    <button type="button" class="button" @onclick="() => LoadAsync(null)">@FeedbackTexts.LearnCards.GoOn</button>
-                }
-                else if (view == View.Enough)
-                {
-                    <button type="button" class="button" @onclick="() => LoadAsync(ExtraCards)">@FeedbackTexts.LearnCards.KeepLearning</button>
-                }
-                else if (view == View.NoCards && TopicId is { } empty)
-                {
-                    <a href="themen/@empty.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a>
-                }
-                else if (view == View.NoCards && topicNames is { Count: > 0 })
-                {
-                    <a href="@CardList.Path">@FeedbackTexts.CardRequest.Button</a>
-                }
-                else if (view == View.NoCards)
-                {
-                    <a href="@Topics.Path">@FeedbackTexts.CardList.ToTopics</a>
-                }
-                @ToPlan
-            </div>
-        </section>
-        break;
-}
 
 @code {
     // One helping beyond the daily budget

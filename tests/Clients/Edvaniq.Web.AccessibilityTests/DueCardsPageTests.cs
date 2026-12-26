@@ -14,8 +14,8 @@ public sealed class DueCardsPageTests(WebShell shell)
 
     public static TheoryData<int, int, bool, string, string> States => new()
     {
-        { 1, 0, true, "Heute kannst du 1 Karte lernen.", "Karten lernen" },
-        { 12, 28, true, "Insgesamt sind 40 fällig, der Rest bleibt für später.", "Karten lernen" },
+        { 1, 0, true, "1 Karte für heute", "Karten lernen" },
+        { 12, 28, true, "12 von 40 für heute", "Karten lernen" },
         { 0, 7, true, "Für heute genug.", "Karten lernen" },
         { 0, 0, true, "Gerade ist keine Karte fällig.", "Karten ansehen" },
         { 0, 0, false, "Du hast noch keine Karten.", "Karten erstellen" },
@@ -77,7 +77,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         await using var open = await OpenHomeAsync(SmallestPhone, browser => browser.RouteAsync("**/api/flashcards/cards/today", route =>
             fails ? FailAsync(route) : FulfillAsync(route, Today(cards: 2, remaining: 0))));
         var page = open.Page;
-        await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Deine Karten ließen sich gerade nicht laden.");
+        await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Nicht geladen.");
         var retry = page.Locator(".due-cards button");
         await AssertLargeEnoughAsync(retry);
         await CheckAsync(page, "a failure", SmallestPhone);
@@ -85,7 +85,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         fails = false;
         await retry.PressAsync("Enter");
 
-        await Assertions.Expect(page.Locator(".due-cards-count")).ToHaveTextAsync("Heute kannst du 2 Karten lernen.");
+        await Assertions.Expect(page.Locator(".due-cards-count")).ToHaveTextAsync("2 Karten für heute");
         await Assertions.Expect(page.Locator("main h1")).ToBeFocusedAsync();
     }
 

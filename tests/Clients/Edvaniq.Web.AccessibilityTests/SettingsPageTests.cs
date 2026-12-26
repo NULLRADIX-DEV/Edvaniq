@@ -62,6 +62,10 @@ public sealed class SettingsPageTests(WebShell shell)
             });
         });
         var current = page.Page.Locator("#password-current");
+        var heading = page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Passwort ändern", Expanded = false });
+        await AssertLargeEnoughAsync(heading);
+        await Assertions.Expect(current).ToBeHiddenAsync();
+        await heading.PressAsync("Enter");
         await Assertions.Expect(current).ToBeVisibleAsync();
 
         await current.PressAsync("Enter");

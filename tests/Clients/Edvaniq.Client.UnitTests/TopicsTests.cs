@@ -45,12 +45,10 @@ public sealed class TopicsTests : BunitContext
         var page = RenderPage(new FakeLearningMaterial());
 
         Assert.Contains("Du hast noch keinen Text eingefügt.", Status(page));
-        Assert.Equal("Ersten Text einfügen", page.Find("#paste-heading").TextContent);
+        Assert.False(page.Find("#material-add").HasAttribute("hidden"));
+        Assert.Empty(page.FindAll("#material-add-toggle"));
         Assert.NotNull(page.Find("textarea#paste-text"));
         Assert.Empty(page.FindAll(".topic-list"));
-        Assert.Equal(
-            [("#paste-text", FeedbackTexts.Material.ToPaste), ("#upload-file", FeedbackTexts.Material.ToUpload)],
-            page.FindAll(".state-actions a").Select(link => (link.GetAttribute("href")!, link.TextContent)));
     }
 
     // AC2 and AC3: while the text is analyzed the page says so, and the topics come without a click.
@@ -72,7 +70,7 @@ public sealed class TopicsTests : BunitContext
         Assert.Equal(2, material.TopicCalls);
 
         // #294: right after the analysis the directory is one step away.
-        Assert.Equal("themen/verzeichnis", page.Find("#topics-heading ~ p a").GetAttribute("href"));
+        Assert.Equal("themen/verzeichnis", page.Find(".material-directory").GetAttribute("href"));
     }
 
     // #295 AC3: after the analysis the page offers to review the topics, never blocks practising, and can skip it. The hint
@@ -80,18 +78,18 @@ public sealed class TopicsTests : BunitContext
     [Fact]
     public void AfterTheAnalysis_TheReviewIsOffered_AndCanBeSkipped()
     {
-        var material = new FakeLearningMaterial().Documents(Document(DocumentStatus.Ready)).Topics(NewTopic);
+        var material = new FakeLearningMaterial().Documents(Document(DocumentStatus.Analyzing)).Documents(Document(DocumentStatus.Ready)).Topics(NewTopic);
         var page = RenderPage(material);
 
-        Assert.Contains(FeedbackTexts.Material.Review, Status(page));
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Material.Review, Status(page)), Wait);
         var review = page.Find(".material-review a");
         Assert.Equal(("themen/verzeichnis", FeedbackTexts.Material.ReviewLink), (review.GetAttribute("href"), review.TextContent));
         Assert.NotEmpty(page.FindAll(".topic-list a"));
 
         page.Find(".material-review button").Click();
 
-        Assert.Contains(FeedbackTexts.Material.ReviewSkipped, Status(page));
-        Assert.Contains($"„Themen“ im „{FeedbackTexts.TopicDirectory.Link}“", FeedbackTexts.Material.ReviewSkipped);
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Material.ReviewSkipped, Status(page)), Wait);
+        Assert.Contains($"„{page.Find(".material-directory").TextContent}“", FeedbackTexts.Material.ReviewSkipped);
         Assert.Empty(page.FindAll(".material-review"));
         Assert.Equal(["Photosynthese", "Lichtreaktion"], page.FindAll(".topic-list li").Select(Name));
         Assert.NotEmpty(page.FindAll(".topic-list a"));
@@ -113,6 +111,71 @@ public sealed class TopicsTests : BunitContext
         Assert.Equal("Zellatmung", Name(page.Find(".topic-list li")));
         await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
         Assert.Equal((2, 2), (material.DocumentCalls, material.TopicCalls));
+    }
+
+    // The form stays in the page while it is folded up, so nothing typed is lost.
+    [Fact]
+    public void AddingMaterial_FoldsUp_AndKeepsWhatWasTyped()
+    {
+        var page = RenderPage(new FakeLearningMaterial().Documents(Document(DocumentStatus.Ready)).Topics(NewTopic));
+        AssertOpen(page, false);
+        Assert.Empty(page.FindAll(".material-draft"));
+
+        page.Find("#material-add-toggle").Click();
+        AssertOpen(page, true);
+        page.Find("#paste-text").Change("Mein Text");
+        page.Find("#material-kind-file").Change(true);
+        page.Find("#material-kind-text").Change(true);
+        page.Find("#material-add-toggle").Click();
+
+        AssertOpen(page, false);
+        Assert.Equal(FeedbackTexts.Material.DraftKept, page.Find(".material-draft").TextContent);
+        Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void SentText_FoldsTheFormUp_AFailedOneDoesNot()
+    {
+        var material = new FakeLearningMaterial().Documents(Document(DocumentStatus.Ready, id: Older)).Topics(OldTopic)
+            .Paste(CallOutcome<DocumentInfo>.Failed())
+            .Paste(CallOutcome<DocumentInfo>.Ok(Document(DocumentStatus.Analyzing)));
+        var page = RenderPage(material);
+        page.Find("#material-add-toggle").Click();
+        page.Find("#paste-text").Change("Mein Text");
+        page.Find("#material-confirm").Change(true);
+
+        page.Find(".paste-form").Submit();
+        AssertOpen(page, true);
+
+        page.Find(".paste-form").Submit();
+        AssertOpen(page, false);
+        Assert.Empty(page.FindAll(".material-draft"));
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void MaterialList_IsFoldedUp()
+    {
+        var page = RenderPage(new FakeLearningMaterial().Documents(Document(DocumentStatus.Ready)).Topics(NewTopic));
+        Assert.True(page.Find("#material-list").HasAttribute("hidden"));
+
+        page.Find("#material-list-heading").Click();
+        Assert.False(page.Find("#material-list").HasAttribute("hidden"));
+    }
+
+    // The newest one says so above, of an older one only the list tells.
+    [Fact]
+    public void MaterialList_StandsOpen_WhenAnOlderOneFailed()
+    {
+        var page = RenderPage(new FakeLearningMaterial()
+            .Documents(Document(DocumentStatus.Ready), Document(DocumentStatus.Failed, id: Older)).Topics(NewTopic));
+        Assert.False(page.Find("#material-list").HasAttribute("hidden"));
+    }
+
+    private static void AssertOpen(IRenderedComponent<Topics> page, bool open)
+    {
+        Assert.Equal(!open, page.Find("#material-add").HasAttribute("hidden"));
+        Assert.Equal(open ? "true" : "false", page.Find("#material-add-toggle").GetAttribute("aria-expanded"));
     }
 
     // Every topic and subtopic leads to a question of its own, the link names it for a screen reader.
@@ -161,7 +224,7 @@ public sealed class TopicsTests : BunitContext
 
         Assert.Contains("wird analysiert", Status(page));
         Assert.Equal("Zellatmung", Name(page.Find(".topic-list li")));
-        Assert.Equal("Weiteren Text einfügen", page.Find("#paste-heading").TextContent);
+        Assert.True(page.Find("#material-add").HasAttribute("hidden"));
     }
 
     // Opened again after the analysis, the page shows the topics at once and asks no more.
@@ -174,7 +237,8 @@ public sealed class TopicsTests : BunitContext
 
         var page = RenderPage(material);
 
-        Assert.Contains("sind da", Status(page));
+        Assert.DoesNotContain("sind da", Status(page));
+        Assert.Empty(page.FindAll(".material-review"));
         Assert.Equal(["Photosynthese", "Lichtreaktion", "Zellatmung"], page.FindAll(".topic-list li").Select(Name));
         Assert.Equal(1, material.DocumentCalls);
         Assert.Equal(1, material.TopicCalls);
@@ -281,7 +345,7 @@ public sealed class TopicsTests : BunitContext
         page.Find("#paste-text").Change("Text");
         page.Find("form").Submit();
 
-        Assert.Equal("Grund von Content.", page.Find("form [role=alert] p").TextContent);
+        Assert.Equal("Grund von Content.", page.Find(".paste-status[role=alert] p").TextContent);
     }
 
     // A text that did not get through stays in the form, sending it again is the retry.
@@ -297,14 +361,14 @@ public sealed class TopicsTests : BunitContext
         page.Find("#paste-text").Change("Mein Text");
         page.Find("form").Submit();
 
-        Assert.Contains("Der Text ist nicht angekommen.", page.Find("form [role=alert]").TextContent);
-        Assert.Equal(TraceId, page.Find("form [role=alert] .request-id code").TextContent);
+        Assert.Contains("Der Text ist nicht angekommen.", page.Find(".paste-status[role=alert]").TextContent);
+        Assert.Equal(TraceId, page.Find(".paste-status[role=alert] .request-id code").TextContent);
         Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
 
         page.Find("form").Submit();
 
         Assert.Equal(["Mein Text", "Mein Text"], material.Pasted.Select(paste => paste.Text));
-        Assert.Empty(page.FindAll("form [role=alert] p"));
+        Assert.Empty(page.FindAll(".paste-status[role=alert] p"));
     }
 
     // AC2: a failed analysis says why and offers a retry. The retry starts the same document again, nothing is sent
@@ -383,8 +447,8 @@ public sealed class TopicsTests : BunitContext
         page.Find("#paste-text").Change("Mein Text");
         page.Find("form").Submit();
 
-        Assert.Equal(shown, page.Find("form [role=alert] .notice-warning p").TextContent);
-        Assert.DoesNotContain("nicht erreichbar", page.Find("form [role=alert]").TextContent);
+        Assert.Equal(shown, page.Find(".paste-status[role=alert] .notice-warning p").TextContent);
+        Assert.DoesNotContain("nicht erreichbar", page.Find(".paste-status[role=alert]").TextContent);
         Assert.Empty(page.FindAll(".request-id"));
         Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
         Assert.Equal("Skript", page.Find("#paste-title").GetAttribute("value"));
@@ -455,7 +519,7 @@ public sealed class TopicsTests : BunitContext
 
         page.Find("button.button:not([type=submit])").Click();
 
-        page.WaitForAssertion(() => Assert.Contains("sind da", Status(page)), Wait);
+        page.WaitForAssertion(() => Assert.Contains("Photosynthese", page.Find(".topic-list").TextContent), Wait);
     }
 
     // #325: connection back mid-analysis, the state returns without a click
@@ -540,7 +604,7 @@ public sealed class TopicsTests : BunitContext
 
         material.ListGate.SetResult();
 
-        page.WaitForAssertion(() => Assert.Contains("sind da", Status(page)), Wait);
+        page.WaitForAssertion(() => Assert.Contains("Photosynthese", page.Find(".topic-list").TextContent), Wait);
         Assert.Equal("Kapitel 3", page.Find("#paste-title").GetAttribute("value"));
         Assert.Equal("Mein Text", page.Find("#paste-text").GetAttribute("value"));
     }

@@ -20,10 +20,11 @@
 else if (round?.Current is { } card)
 {
     <p class="card-left">@LeftText</p>
+    <progress class="card-track" max="@Math.Max(1, Round.Count)" value="@(Round.Count - round.Left)" aria-hidden="true"></progress>
     @* The drawing turns its card over along with this one *@
-    <ThreadScene Shape="new ThreadShape(ThreadKind.Card) { Picked = revealed }" />
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Card) { Small = true, Picked = revealed }" />
     <section class="learn-card" aria-labelledby="card-front-heading" @key="(card.Id, card.NextReviewNumber)">
-        <h2 id="card-front-heading" tabindex="-1" @ref="frontHeading">@FeedbackTexts.LearnCards.Front</h2>
+        <h2 id="card-front-heading" class="visually-hidden" tabindex="-1" @ref="frontHeading">@FeedbackTexts.LearnCards.Front</h2>
         <div class="card-question"><CardTextView Text="card.Front" HeadingOffset="2" /></div>
 
         @* Not even hidden: answer, source or topic could give it away *@
@@ -34,11 +35,7 @@ else if (round?.Current is { } card)
         else
         {
             <div class="card-back" role="group" aria-label="@FeedbackTexts.Card.Answer" tabindex="-1" @ref="back">
-                <CardAnswer Card="card" Documents="Documents" Sections="Sections" Level="2" />
-                @if (TopicNames?.GetValueOrDefault(card.TopicId) is { } topic)
-                {
-                    <p class="card-topic">@topic</p>
-                }
+                <CardAnswer Card="card" Documents="Documents" Sections="Sections" Level="2" WithSource="false" />
             </div>
 
             <div class="card-rating" role="group" aria-labelledby="card-rating-label">
@@ -47,7 +44,8 @@ else if (round?.Current is { } card)
                     @foreach (var (rating, text) in Ratings)
                     {
                         <button type="button" class="card-rate" data-rating="@rating" @key="rating" @onclick="() => RateAsync(rating)">
-                            @(sending == rating ? FeedbackTexts.LearnCards.Saving : text)
+                            <span class="card-rate-mark" aria-hidden="true"></span>
+                            <span>@(sending == rating ? FeedbackTexts.LearnCards.Saving : text)</span>
                         </button>
                     }
                 </div>
@@ -66,6 +64,16 @@ else if (round?.Current is { } card)
             </div>
         }
         <div class="card-note">
+            @if (revealed)
+            {
+                <div class="card-origin">
+                    @if (TopicNames?.GetValueOrDefault(card.TopicId) is { } topic)
+                    {
+                        <p class="card-topic">@topic</p>
+                    }
+                    <CardOrigin Card="card" Documents="Documents" Sections="Sections" Level="2" />
+                </div>
+            }
             <CardAiNote Card="card" Documents="Documents" />
             @if (card.CanReport)
             {

@@ -160,6 +160,24 @@ public sealed class GoalEditTests : BunitContext
     }
 
     [Fact]
+    public void LevelAndLanguage_AreFoldedUp_UntilTheyHoldAMessage()
+    {
+        var page = Open(Bio);
+        Assert.True(page.Find("#goal-level-panel").HasAttribute("hidden"));
+        Assert.Equal(
+            $"{FeedbackTexts.Goal.Levels["UpperSecondary"]}, {FeedbackTexts.Goal.OutputLanguages["de"]}",
+            page.Find(".goal-edit-now").TextContent);
+
+        var levelField = ReferenceId(page.Find("#goal-level"));
+        goals.Changes.Enqueue(new(
+            CallResult.Rejected, FieldErrors: new Dictionary<string, string> { [LearningGoalValues.Fields.Level] = "Diese Stufe gibt es nicht." }));
+        Save(page);
+
+        Assert.False(page.Find("#goal-level-panel").HasAttribute("hidden"));
+        AssertFocused(levelField);
+    }
+
+    [Fact]
     public void RejectedWithoutAKnownField_SaysItDidNotWork()
     {
         var page = Open(Csharp);

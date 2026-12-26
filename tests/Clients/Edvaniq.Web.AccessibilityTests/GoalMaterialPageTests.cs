@@ -28,12 +28,8 @@ public sealed class GoalMaterialPageTests(WebShell shell)
         await CheckAsync(page.Page, "/themen with a goal without material");
 
         await keys.PressAsync("Tab");
-        await Assertions.Expect(page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Radio, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
         await keys.PressAsync("Tab");
-        await Assertions.Expect(page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Datei hochladen" })).ToBeFocusedAsync();
-        await keys.PressAsync("Enter");
-        await Assertions.Expect(page.Page.Locator("#upload-file")).ToBeFocusedAsync();
-        await page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Text einfügen" }).PressAsync("Enter");
         await Assertions.Expect(page.Page.Locator("#paste-text")).ToBeFocusedAsync();
         await keys.TypeAsync("Eine Schleife wiederholt Anweisungen.");
         await Material.Confirmation(page.Page).FocusAsync();

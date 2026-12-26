@@ -30,6 +30,7 @@ public sealed class PersonalDataNotePageTests(WebShell shell)
             await Material.AnswerGoalListAsync(browser, Material.Goals);
         });
 
+        await page.Page.Locator("#topic-add-toggle").PressAsync("Enter");
         var name = page.Page.Locator("#topic-add-name");
         await Assertions.Expect(name).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex(Note));
         await Assertions.Expect(page.Page.Locator("#topic-add-note")).ToBeVisibleAsync();

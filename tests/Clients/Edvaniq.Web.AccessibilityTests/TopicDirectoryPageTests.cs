@@ -123,6 +123,7 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
         await keys.PressAsync("Enter");
         await Assertions.Expect(status).ToContainTextAsync("„Photosynthese“ ist wieder eingeblendet.");
 
+        await page.Page.Locator("#topic-add-toggle").PressAsync("Enter");
         await page.Page.Locator("#topic-add-name").FocusAsync();
         await keys.TypeAsync("Zellteilung");
         await keys.PressAsync("Enter");

@@ -41,6 +41,23 @@ public sealed class PasswordChangeTests : BunitContext
     }
 
     [Fact]
+    public void Fields_AreFoldedUp_AndKeepWhatWasTyped()
+    {
+        var page = Render<Settings>();
+        Assert.True(page.Find("#password-panel").HasAttribute("hidden"));
+
+        page.Find("#password-heading").Click();
+        page.Find("#password-current").Input("the old password");
+        Assert.False(page.Find("#password-panel").HasAttribute("hidden"));
+        Assert.Equal("true", page.Find("#password-heading").GetAttribute("aria-expanded"));
+
+        page.Find("#password-heading").Click();
+
+        Assert.True(page.Find("#password-panel").HasAttribute("hidden"));
+        Assert.Equal("the old password", page.Find("#password-current").GetAttribute("value"));
+    }
+
+    [Fact]
     public void Success_ConfirmsAndClearsTheFields()
     {
         var page = Render<Settings>();

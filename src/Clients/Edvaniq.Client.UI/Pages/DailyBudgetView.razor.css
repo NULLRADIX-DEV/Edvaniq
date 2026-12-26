@@ -11,6 +11,10 @@
     color: var(--color-ink-muted);
 }
 
-.budget-form .button {
-    margin-top: var(--space-4);
+.budget-form ::deep .field {
+    margin-bottom: var(--space-4);
+}
+
+.budget-form ::deep .field-input {
+    max-width: 8rem;
 }

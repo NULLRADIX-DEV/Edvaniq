@@ -44,12 +44,14 @@ public sealed class WeaknessListTests : BunitContext
             Progress(Third, 20, TopicState.Secure), Progress(Fourth, 10, TopicState.New));
         var page = RenderList();
 
+        Assert.Equal(["Lichtreaktion"], Names(page));
+        page.Find(".weakness-more").Click();
+
         Assert.Equal(["Lichtreaktion", "Photosynthese"], Names(page));
         Assert.Equal(["30 %, Schwäche", "70 %, Schwäche"], page.FindAll(".weakness-link")
             .Select(link => page.Find($"#{link.GetAttribute("aria-describedby")}").TextContent));
         Assert.Equal(FeedbackTexts.Weaknesses.Heading, page.Find("h2").TextContent);
         Assert.Contains(FeedbackTexts.Weaknesses.Intro, page.Markup);
-        Assert.Empty(page.FindAll(".weakness-more"));
         Assert.Equal((1, 1), (progress.Calls, material.TopicCalls));
     }
 
@@ -75,11 +77,11 @@ public sealed class WeaknessListTests : BunitContext
     }
 
     [Fact]
-    public void MoreThanThree_OpenInPlace_AndCloseAgain()
+    public void MoreThanOne_OpenInPlace_AndCloseAgain()
     {
         var page = RenderList([.. new[] { Upper, Lower, Third, Fourth }.Select((id, index) => Progress(id, 10 + index, TopicState.Weakness))]);
-        Assert.Equal(["Photosynthese", "Lichtreaktion", "Zellatmung"], Names(page));
-        Assert.Equal("Weitere anzeigen (1)", page.Find(".weakness-more").TextContent);
+        Assert.Equal(["Photosynthese"], Names(page));
+        Assert.Equal("Weitere anzeigen (3)", page.Find(".weakness-more").TextContent);
 
         page.Find(".weakness-more").Click();
 
@@ -89,7 +91,7 @@ public sealed class WeaknessListTests : BunitContext
 
         page.Find(".weakness-more").Click();
 
-        Assert.Equal(3, Names(page).Count);
+        Assert.Equal(["Photosynthese"], Names(page));
         JSInterop.VerifyFocusAsyncInvoke();
         Assert.Equal((1, 1), (progress.Calls, material.TopicCalls));
     }
@@ -227,6 +229,7 @@ public sealed class WeaknessListTests : BunitContext
         progress.Answer(Progress(Upper, 30, TopicState.Weakness), Progress(Third, 40, TopicState.Weakness))
             .Answer(Progress(Lower, 20, TopicState.Weakness), Progress(Upper, 85, TopicState.Secure));
         var page = RenderList();
+        page.Find(".weakness-more").Click();
         Assert.Equal(["Photosynthese", "Zellatmung"], Names(page));
 
         signal.Return();
