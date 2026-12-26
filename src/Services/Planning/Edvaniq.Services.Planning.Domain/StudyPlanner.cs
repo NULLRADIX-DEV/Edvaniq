@@ -39,7 +39,7 @@ public static class StudyPlanner
         Validate(topics);
 
         var weighted = topics
-            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday))
+            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday, topic.IsSecure))
             .Where(topic => topic.Weight > 0)
             .OrderByDescending(topic => topic.Weight)
             .ThenBy(topic => topic.Rank)
@@ -262,7 +262,8 @@ public static class StudyPlanner
             var blocks = new List<Block>();
             if (hasReview[d])
             {
-                var next = NextReview(introduced, reviews);
+                // in the final phase a strength without learn time takes its turn like the others
+                var next = NextReview(introduced, reviews, i => topics[i].IsSecure && (d < firstFinal || final[i] > 0));
                 reviews[next]++;
                 blocks.Add(new Block(topics[next].TopicId, dayMinutes[d] - learnMinutes[d], BlockKind.Review));
             }
@@ -396,20 +397,14 @@ public static class StudyPlanner
     private static IEnumerable<int> InMaterialOrder(List<Weighted> topics) =>
         Enumerable.Range(0, topics.Count).OrderBy(i => topics[i].Rank).ThenBy(i => topics[i].TopicId);
 
-    // The introduced topic with the fewest review blocks so far, the heavier one on a tie (topics come sorted).
-    private static int NextReview(bool[] introduced, int[] reviews)
-    {
-        var best = -1;
-        for (var i = 0; i < introduced.Length; i++)
-        {
-            if (introduced[i] && (best < 0 || reviews[i] < reviews[best]))
-            {
-                best = i;
-            }
-        }
-
-        return best;
-    }
+    // fewest review blocks first, a strength's count twice and it wins a tie, then the heavier topic
+    private static int NextReview(bool[] introduced, int[] reviews, Func<int, bool> countsTwice) =>
+        Enumerable.Range(0, introduced.Length)
+            .Where(i => introduced[i])
+            .OrderBy(i => (reviews[i] + 1) * (countsTwice(i) ? 2 : 1))
+            .ThenBy(i => countsTwice(i) ? 0 : 1)
+            .ThenBy(i => i)
+            .First();
 
     // The topic with the largest open share open/quota, the earlier one on a tie. -1 when nothing is open.
     private static int MostOpen(long[] open, long[] quotas)
@@ -431,5 +426,5 @@ public static class StudyPlanner
         return best;
     }
 
-    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank, int Mastery, bool IntroducedToday);
+    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank, int Mastery, bool IntroducedToday, bool IsSecure);
 }

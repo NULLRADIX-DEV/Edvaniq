@@ -12,6 +12,9 @@ public sealed record TopicToPlan(
     // a topic introduced today is reviewed from tomorrow on
     public bool IntroducedToday { get; init; }
 
+    // a strength gets every second review only
+    public bool IsSecure { get; init; }
+
     // 0 means nothing to learn
     public long Weight => (long)Size * (100 - Mastery);
 }
