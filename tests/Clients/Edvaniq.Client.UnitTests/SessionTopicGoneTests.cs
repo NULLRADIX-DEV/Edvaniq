@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #402: material deleted during a session leads home with a hint, everything else goes its old way
+// #402, #523: material or a goal gone during a session leads home with a hint, everything else goes its old way
 public sealed class SessionTopicGoneTests : BunitContext
 {
     private static readonly Guid Topic = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
@@ -91,6 +91,70 @@ public sealed class SessionTopicGoneTests : BunitContext
         signal.Return();
 
         Assert.Equal(Home, Navigation.Uri);
+    }
+
+    // #523: the learning goal was deleted or completed, on this device or another one
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Return_AfterTheGoalEnded_LeadsHome(bool deleted)
+    {
+        var sessions = Sessions(Quiz);
+        RenderRunner(sessions, new FakeBlockQuiz().Open(QuizOf()));
+        sessions.Answer("get", GoalEnded(sessions, deleted));
+
+        signal.Return();
+
+        Assert.Equal(HomeOf(deleted), Navigation.Uri);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Complete_AfterTheGoalEnded_LeadsHome(bool deleted)
+    {
+        var sessions = Sessions(Quiz);
+        sessions.Answer("complete", deleted ? new(CallResult.NotFound) : Ended(sessions, removed: false)).Answer("get", GoalEnded(sessions, deleted));
+        var view = RenderRunner(sessions, new FakeBlockQuiz().Open(QuizOf(answered: true)));
+
+        view.Find(".runner-go-on").Click();
+
+        view.WaitForAssertion(() => Assert.Equal(HomeOf(deleted), Navigation.Uri), Wait);
+    }
+
+    [Fact]
+    public void Abort_AfterTheGoalWasDeleted_LeadsHome()
+    {
+        var sessions = Sessions(Quiz).Answer("abort", new(CallResult.NotFound)).Answer("get", new(CallResult.NotFound));
+        var view = RenderRunner(sessions, new FakeBlockQuiz().Open(QuizOf()));
+
+        view.Find(".runner-abort-button").Click();
+        view.Find(".runner-abort-confirm").Click();
+
+        view.WaitForAssertion(() => Assert.Equal(HomeOf(deleted: true), Navigation.Uri), Wait);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void QuizGone_AfterTheGoalEnded_LeadsHome(bool deleted)
+    {
+        var sessions = Sessions(Quiz);
+        sessions.Answer("get", GoalEnded(sessions, deleted));
+        var view = RenderRunner(sessions, new FakeBlockQuiz().Open(Gone));
+
+        view.WaitForAssertion(() => Assert.Equal(HomeOf(deleted), Navigation.Uri), Wait);
+        Assert.DoesNotContain("abort", sessions.Calls);
+    }
+
+    // Nothing was open here, so nobody knows why the block is missing
+    [Fact]
+    public void AnUnknownAddress_GetsTheGeneralHint()
+    {
+        var view = RenderRunner(Sessions(Quiz).Answer("start", new(CallResult.NotFound)), new FakeBlockQuiz());
+
+        Assert.Contains(FeedbackTexts.Runner.BlockGone, view.Markup, StringComparison.Ordinal);
+        Assert.Equal(Navigation.BaseUri, Navigation.Uri);
     }
 
     // The question pool is gone first, Planning hears of it a moment later
@@ -277,6 +341,13 @@ public sealed class SessionTopicGoneTests : BunitContext
 
     private static CallOutcome<SessionInfo> Ended(FakeSessions sessions, bool removed) =>
         CallOutcome<SessionInfo>.Ok(sessions.Session with { Outcome = SessionOutcome.Aborted, TopicRemoved = removed });
+
+    private static CallOutcome<SessionInfo> GoalEnded(FakeSessions sessions, bool deleted) => deleted
+        ? new(CallResult.NotFound)
+        : CallOutcome<SessionInfo>.Ok(sessions.Session with { Outcome = SessionOutcome.Aborted, GoalCompleted = true });
+
+    private string HomeOf(bool deleted) =>
+        $"{Navigation.BaseUri}{(deleted ? SessionEndedNote.GoalDeletedPath : SessionEndedNote.GoalCompletedPath)}";
 
     private static BlockQuiz QuizOf(bool answered = false) => new(
         Guid.NewGuid(),

@@ -272,16 +272,12 @@ public sealed class SessionResumeTests : BunitContext
     }
 
     // AC: ended on another device, the return says so with the way home
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Return_EndedElsewhere_SaysSo(bool gone)
+    [Fact]
+    public void Return_EndedElsewhere_SaysSo()
     {
         var sessions = Running(step: 1);
         var view = RenderRunner(sessions);
-        sessions.Answer("get", gone
-            ? new CallOutcome<SessionInfo>(CallResult.NotFound)
-            : CallOutcome<SessionInfo>.Ok(sessions.Session with { Outcome = SessionOutcome.Completed }));
+        sessions.Answer("get", CallOutcome<SessionInfo>.Ok(sessions.Session with { Outcome = SessionOutcome.Completed }));
 
         signal.Return();
 

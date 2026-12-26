@@ -579,19 +579,19 @@
         switch (outcome)
         {
             case { Result: CallResult.Ok } when ending == Ending.Gone:
-                GoHome();
+                GoHome(SessionEndedNote.Path);
                 return true;
-            case { Result: CallResult.Ok, Value.Outcome: SessionOutcome.Aborted } when ending == Ending.Complete && await TopicRemovedAsync():
-                GoHome();
+            case { Result: CallResult.Ok, Value.Outcome: SessionOutcome.Aborted } when ending == Ending.Complete && await AskWhyAsync() is { } why:
+                GoHome(why);
                 return true;
             case { Result: CallResult.Ok, Value: { } next }:
                 endedHere |= ending != Ending.None;
                 await ShowAsync(next, focus);
                 return true;
             case { Result: CallResult.Rejected or CallResult.NotFound }:
-                if (ending == Ending.Gone || await TopicRemovedAsync())
+                if ((await AskWhyAsync() ?? (ending == Ending.Gone ? SessionEndedNote.Path : null)) is { } reason)
                 {
-                    GoHome();
+                    GoHome(reason);
                     return true;
                 }
 
@@ -650,11 +650,10 @@
 
         switch (outcome)
         {
-            case { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } }:
-                GoHome();
+            case var _ when WhyEnded(outcome) is { } reason:
+                GoHome(reason);
                 break;
             case { Result: CallResult.Ok, Value.Running: false }:
-            case { Result: CallResult.NotFound }:
                 EndHere();
                 focusHeading = true;
                 break;
@@ -672,16 +671,16 @@
     }
 
     // Not knowing counts as no, the runner then says the session ended as before
-    private async Task<bool> TopicRemovedAsync()
+    private async Task<string?> AskWhyAsync()
     {
         busy = true;
         try
         {
-            return await Sessions.GetAsync(session!.Id, life.Token) is { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } };
+            return WhyEnded(await Sessions.GetAsync(session!.Id, life.Token));
         }
         catch (OperationCanceledException)
         {
-            return false;
+            return null;
         }
         finally
         {
@@ -689,10 +688,19 @@
         }
     }
 
-    private void GoHome()
+    // A session this runner had open only goes missing with its learning goal
+    private static string? WhyEnded(CallOutcome<SessionInfo> outcome) => outcome switch
+    {
+        { Result: CallResult.NotFound } => SessionEndedNote.GoalDeletedPath,
+        { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } } => SessionEndedNote.Path,
+        { Result: CallResult.Ok, Value: { Running: false, GoalCompleted: true } } => SessionEndedNote.GoalCompletedPath,
+        _ => null,
+    };
+
+    private void GoHome(string path)
     {
         CloseDraft();
-        Navigation.NavigateTo(SessionEndedNote.Path, replace: true);
+        Navigation.NavigateTo(path, replace: true);
     }
 
     private void EndHere()
@@ -837,11 +845,10 @@
 
         switch (outcome)
         {
-            case { Result: CallResult.Ok, Value: { Running: false, TopicRemoved: true } }:
-                GoHome();
+            case var _ when WhyEnded(outcome) is { } reason:
+                GoHome(reason);
                 break;
             case { Result: CallResult.Ok, Value.Running: false }:
-            case { Result: CallResult.NotFound }:
                 EndHere();
                 focusHeading = true;
                 break;
