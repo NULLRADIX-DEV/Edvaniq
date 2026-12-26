@@ -791,6 +791,26 @@ Hat ein sicheres Thema in der Endphase keine Lernzeit mehr, zählt seine Warteze
 
 Ein kleines neues Thema fällt nicht aus dem Plan, nur weil sein Anteil auf null gerundet würde. Es bekommt 5 Minuten, und die gibt das Thema mit der meisten Lernzeit ab. Passen vor der Endphase nicht alle neuen Themen in den Plan, kommen die mit dem größten Gewicht zuerst. Der Rest bleibt draußen, weil die Endphase nichts Neues mehr einführt.
 
+### Hinweis bei zu wenig Zeit
+
+Reicht die Zeit bis zur Prüfung nicht, steht das im Tages- und im Wochenplan beim Lernziel in `overbooked` (#514). Den Hinweis gibt es in zwei Fällen:
+
+- Eine Schwäche bekommt bis zur Prüfung keinen Lernblock, oder ein neues Thema bekommt keinen vor der Endphase.
+- Auf jedes neue Thema und jede Schwäche kommen im Schnitt weniger als 15 Minuten Lernzeit.
+
+Ist noch gar kein Thema eingeführt und die Prüfung in ein oder zwei Tagen, müssen alle neuen Themen schon heute drankommen. Morgen gilt die Endphase, und die führt nichts Neues mehr ein.
+
+`topicIds` nennt die neuen Themen und Schwächen ohne solchen Lernblock. Im zweiten Fall kann die Liste leer sein. `cause` sagt, was helfen würde:
+
+| `cause` | Bedeutung |
+|---|---|
+| `budget` | Mehr Minuten am Tag helfen. |
+| `examTooClose` | Bis zur Prüfung ist nur noch Endphase. Für die neuen Themen hilft auch mehr Budget nicht. |
+
+Themen im Aufbau, sichere Themen und Themen ohne bereiten Fragenpool zählen nicht mit. Ohne Prüfungstermin, bei einer Prüfung in mehr als einem Jahr und ab dem Prüfungstag ist `overbooked` immer `null`. Dasselbe gilt, wenn LearningEngine nicht antwortet, weil dann jedes Thema neu aussähe. Gekürzt wird unabhängig vom Hinweis, `shortenedTopicIds` kann also auch Themen nennen, wenn er fehlt.
+
+Bekommt ein Lernziel am ersten Tag keinen Hinweis, soll auch später keiner kommen, solange der Nutzer jeden Tag alles macht und richtig antwortet. Das prüft `OverbookedTests` mit festen Startwerten für die Mastery. Bei beliebigen Werten bleiben Einzelfälle, in einer Simulation 6 von 5377 Lernzielen, bei denen die Zeit am ersten Tag nur ganz knapp reichte.
+
 ## Prioritätsregel
 
 Was an einem Tag zuerst drankommt, legt eine einzige Regel in der Domain von Planning fest (`PriorityRule`). Sie bekommt je Lernziel die Blöcke, die heute infrage kommen, und seinen Anteil am Budget. Daraus wählt sie aus, bis der Tag voll ist. So entsteht der Plan für heute (#462).
@@ -835,7 +855,7 @@ Solange sich die Mastery nicht ändert, bleiben alle offenen Blöcke stehen, wen
 
 Ein Thema, das heute eingeführt wurde, zählt erst ab morgen als eingeführt. Sonst käme mitten am ersten Tag eine Wiederholung dazu, oder die Endphase würde die übrigen neuen Themen streichen. Planning erkennt den ersten Tag eines Lernziels daran, dass dort noch keine Wiederholung erledigt ist. Hat ein Lernziel nur ein eingeführtes Thema und lernt der Nutzer es vor der Wiederholung, fällt sie deshalb für heute weg.
 
-Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlen beendete Lernziele und das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
+Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`, dazu in `minutesToday` der Anteil am heutigen Budget, auch wenn er 0 ist, und in `overbooked` der [Hinweis bei zu wenig Zeit](#hinweis-bei-zu-wenig-zeit). Darin fehlen beendete Lernziele und das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 

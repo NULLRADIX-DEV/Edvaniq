@@ -67,9 +67,14 @@ public static class StudyPlanner
             }
         }
 
-        if (weighted.All(topic => topic.Weight == 0) || days.Count == 0)
+        if (weighted.All(topic => topic.Weight == 0))
         {
             return StudyPlan.Empty;
+        }
+
+        if (days.Count == 0)
+        {
+            return StudyPlan.Empty with { Overbooked = OverbookedOf(weighted, [], today, 0, weighted.Any(topic => !topic.IsNew), today, examDay) };
         }
 
         var finalPhase = examDay is null ? 0 : FinalPhaseDays(days.Count);
@@ -81,7 +86,9 @@ public static class StudyPlanner
         var hasReview = days.Select((_, i) => anyIntroduced || i > 0).ToList();
         var learnMinutes = dayMinutes.Select((minutes, i) => minutes - (hasReview[i] ? ReviewMinutes(minutes) : 0)).ToList();
 
-        if (!weighted.Any(topic => topic.Weight > 0 && Introduced(topic)) && learnMinutes.Take(days.Count - finalPhase).Sum(minutes => (long)minutes) == 0)
+        var nothingToRepeat = !weighted.Any(topic => topic.Weight > 0 && Introduced(topic));
+        var withoutFinalPhase = finalPhase > 0 && nothingToRepeat && learnMinutes.Take(days.Count - finalPhase).Sum(minutes => (long)minutes) == 0;
+        if (withoutFinalPhase)
         {
             // with nothing else to learn, new topics right before the exam beat an empty plan
             finalPhase = 0;
@@ -93,9 +100,10 @@ public static class StudyPlanner
 
         var firstFinal = days.Count - finalPhase;
         var beforeMinutes = learnMinutes.Take(firstFinal).Sum(minutes => (long)minutes);
+        var allLearnMinutes = learnMinutes.Sum(minutes => (long)minutes) + leftOnDayZero;
         var shortened = Shorten(
             weighted,
-            learnMinutes.Sum(minutes => (long)minutes) + leftOnDayZero,
+            allLearnMinutes,
             newCanLearn: beforeMinutes > 0 || leftOnDayZero > 0);
         var learnWeights = weighted.Select((topic, i) => shortened[i] ? 0 : topic.Weight).ToList();
         var first = InMaterialOrder(weighted).First(i => learnWeights[i] > 0);
@@ -108,10 +116,40 @@ public static class StudyPlanner
             learnWeights.Select((weight, i) => inFinal[i] ? weight : 0).ToList());
 
         var plan = Fill(today, days, dayMinutes, weighted, hasReview, learnMinutes, leftOnDayZero, first, firstFinal, before, final);
+
+        // once today's topics are introduced, tomorrow is a final phase after all
+        var noNewFrom = withoutFinalPhase ? days[0].AddDays(1) : firstFinal < days.Count ? days[firstFinal] : lastDay;
         return plan with
         {
+            Overbooked = OverbookedOf(weighted, plan.Days, noNewFrom, allLearnMinutes, !nothingToRepeat, today, examDay),
             Shortened = [.. weighted.Where((_, i) => shortened[i]).Select(topic => topic.TopicId).Order()],
         };
+    }
+
+    // #514: does every new topic and weakness get its time before the exam
+    private static Overbooked? OverbookedOf(
+        List<Weighted> topics, IReadOnlyList<DayPlan> plan, DateOnly noNewFrom, long learnMinutes, bool anythingToRepeat, DateOnly today, DateOnly? examDay)
+    {
+        var needed = topics.Where(topic => topic.Weight > 0 && (topic.IsNew || topic.IsWeakness)).ToList();
+        if (examDay is not { } exam || needed.Count == 0)
+        {
+            return null;
+        }
+
+        var firstLearned = plan
+            .SelectMany(day => day.Blocks.Where(block => block.Kind == BlockKind.Learn).Select(block => (block.TopicId, day.StudyDay)))
+            .GroupBy(entry => entry.TopicId)
+            .ToDictionary(topic => topic.Key, topic => topic.Min(entry => entry.StudyDay));
+        var without = needed.Where(topic => !firstLearned.TryGetValue(topic.TopicId, out var day) || (topic.IsNew && day >= noNewFrom)).ToList();
+        if (without.Count == 0 && learnMinutes >= (long)MinLearnMinutesPerTopic * needed.Count)
+        {
+            return null;
+        }
+
+        // by the calendar, days without minutes only need a bigger budget
+        var daysLeft = exam.DayNumber - today.DayNumber;
+        var tooClose = anythingToRepeat && FinalPhaseDays(daysLeft) == daysLeft && without.Any(topic => topic.IsNew);
+        return new Overbooked(tooClose ? OverbookedCause.ExamTooClose : OverbookedCause.Budget, [.. without.Select(topic => topic.TopicId).Order()]);
     }
 
     // #370: with less than one block each, some topics get no learn time, the order is in docs/architecture.md
