@@ -70,16 +70,36 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          part=${PART#browser-}
-          mapfile -t classes < <(grep -l -E '\[(Fact|Theory)\]' "$BROWSER_TESTS"/*.cs | xargs -n1 basename | sed 's/\.cs$//' | sort)
-          [ "${#classes[@]}" -ge "$BROWSER_PARTS" ] || { echo "::error::Expected at least $BROWSER_PARTS test classes in $BROWSER_TESTS, found ${#classes[@]}"; exit 1; }
-          filters=()
-          for i in "${!classes[@]}"; do
-            if [ $(( i % BROWSER_PARTS + 1 )) -eq "$part" ]; then filters+=(--filter-class "*.${classes[$i]}"); echo "${classes[$i]}"; fi
-          done
           dotnet build "$BROWSER_TESTS" -c Release
+          dotnet "$BROWSER_TESTS/bin/Release/net10.0/$(basename "$BROWSER_TESTS").dll" -preEnumerateTheories -list full/json > browser-tests.json
+          grep -l -E '\[(Fact|Theory)\b' "$BROWSER_TESTS"/*.cs | xargs -n1 basename -s .cs > browser-classes.txt
+          python3 - "${PART#browser-}" "$BROWSER_PARTS" > browser-part.txt <<'PYTHON'
+          import collections, json, sys
+          part, count = int(sys.argv[1]), int(sys.argv[2])
+          with open("browser-classes.txt", encoding="utf-8") as classes:
+              written = sorted(classes.read().split())
+          with open("browser-tests.json", encoding="utf-8-sig") as tests:
+              cases = collections.Counter(test["Class"] for test in json.load(tests))
+          if len(cases) < count:
+              sys.exit(f"::error::Expected at least {count} browser test classes, found {len(cases)}")
+          parts = [[] for _ in range(count)]
+          totals = [0] * count
+          for name in sorted(cases, key=lambda name: (-cases[name], name)):
+              smallest = totals.index(min(totals))
+              parts[smallest].append(name)
+              totals[smallest] += cases[name]
+          planned = sorted(name.rsplit(".", 1)[-1] for names in parts for name in names)
+          if planned != written:
+              sys.exit(f"::error::Browser test classes that don't run exactly once: {sorted(set(planned) ^ set(written))}")
+          print(f"Test cases per part: {totals}", file=sys.stderr)
+          print(totals[part - 1], *parts[part - 1], sep="\n")
+          PYTHON
+          mapfile -t part < browser-part.txt
+          printf '%s\n' "${part[@]:1}"
+          filters=()
+          for class in "${part[@]:1}"; do filters+=(--filter-class "$class"); done
           pwsh "$BROWSER_TESTS/bin/Release/net10.0/playwright.ps1" install --only-shell chromium
-          dotnet test --project "$BROWSER_TESTS" -c Release --no-build -- "${filters[@]}"
+          dotnet test --project "$BROWSER_TESTS" -c Release --no-build --minimum-expected-tests "${part[0]}" -- "${filters[@]}"
 
   template:
     name: Architecture & template
