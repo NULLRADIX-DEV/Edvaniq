@@ -103,6 +103,7 @@ AddService<Projects.Edvaniq_Services_Content_Worker>("content-worker", contentDb
     .WithReference(identityApi)
     .WithReference(knowledgeApi)
     .WithReference(planningApi)
+    .WithReference(flashcardsApi)
     .WithEnvironment("InternalToken__ClientSecret", contentClientSecret)
     .WithEnvironment("FileStorage__Directory", contentFiles);
 

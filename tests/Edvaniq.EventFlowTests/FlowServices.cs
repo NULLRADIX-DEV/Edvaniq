@@ -7,6 +7,7 @@ extern alias planning;
 
 using System.Net.Http.Headers;
 
+using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Planning.Application;
@@ -128,6 +129,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<ContentInfra.PlanningDeletedGoals>()
                     .ConfigurePrimaryHttpMessageHandler(() => planningHost.Server.CreateHandler());
 
+                // Flashcards starts below, so its handler is only made on the first call
+                services.AddHttpClient<Edvaniq.Services.Content.Application.ICardFronts, ContentInfra.FlashcardsCardFronts>(client => client.BaseAddress = ContentInfra.FlashcardsCardFronts.Address)
+                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards.Server.CreateHandler())
+                    .WithInternalToken();
+
                 // The sections of a topic for its summary, from the Knowledge above with the user's token.
                 services.AddHttpClient<Edvaniq.Services.Content.Application.ITopicMaterial, ContentInfra.KnowledgeTopicMaterial>()
                     .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
@@ -137,6 +143,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 ["services:identity-api:http:0"] = "http://identity-api",
                 ["services:planning-api:http:0"] = "http://planning-api",
                 ["services:knowledge-api:http:0"] = "http://knowledge-api",
+                ["services:flashcards-api:http:0"] = "http://flashcards-api",
                 ["InternalToken:ClientSecret"] = IdentityStub.ClientSecret,
                 ["FileStorage:Directory"] = Path.Combine(Path.GetTempPath(), "edvaniq-flow-files", Guid.NewGuid().ToString("N")),
             });

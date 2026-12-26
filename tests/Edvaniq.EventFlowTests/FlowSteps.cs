@@ -105,6 +105,9 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     public Task WriteSummariesAsync(CancellationToken cancellationToken) =>
         ActivatorUtilities.CreateInstance<SummaryWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
 
+    public Task WriteCardsAsync(CancellationToken cancellationToken) =>
+        ActivatorUtilities.CreateInstance<CardWriter>(services.Content.Services, Chat).WriteWaitingAsync(cancellationToken);
+
     // Asks a question of the topic and answers it right, with the solution read from Assessment's database.
     public async Task<Guid> AnswerRightAsync(string token, Guid topicId, CancellationToken cancellationToken)
     {
