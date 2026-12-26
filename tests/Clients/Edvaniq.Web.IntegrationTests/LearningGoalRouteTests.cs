@@ -18,6 +18,7 @@ public sealed class LearningGoalRouteTests
     [InlineData("GET", One)]
     [InlineData("PUT", One)]
     [InlineData("DELETE", One)]
+    [InlineData("PUT", $"{One}/completed")]
     public async Task AfterLogin_TheCallReachesPlanning_WithTheUsersToken(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -47,6 +48,7 @@ public sealed class LearningGoalRouteTests
     [InlineData("GET", One)]
     [InlineData("PUT", One)]
     [InlineData("DELETE", One)]
+    [InlineData("PUT", $"{One}/completed")]
     public async Task WithoutLogin_IsRefused_AndNothingIsForwarded(string method, string path)
     {
         await using var gateway = await StubService.StartAsync("gateway-stub");
@@ -77,6 +79,8 @@ public sealed class LearningGoalRouteTests
     [InlineData("POST", $"{Path}/default")]
     [InlineData("POST", One)]
     [InlineData("GET", $"{One}/profile")]
+    [InlineData("GET", $"{One}/completed")]
+    [InlineData("DELETE", $"{One}/completed")]
     [InlineData("GET", $"{Path}/keine-id")]
     [InlineData("GET", "/api/planning/learning")]
     public async Task OtherMethodsAndPaths_AreNotForwarded(string method, string path)

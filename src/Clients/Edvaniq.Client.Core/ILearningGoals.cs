@@ -17,6 +17,9 @@ public interface ILearningGoals
     // Rejected like CreateAsync, Conflict when it changed after BasedOn.
     Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default);
 
+    // Conflict while the exam isn't over, a new date set elsewhere for instance.
+    Task<CallOutcome<LearningGoalInfo>> CompleteAsync(Guid id, CancellationToken cancellationToken = default);
+
     // Ok as well when it is already gone. Without a choice the cards the user wrote stay.
     Task<CallOutcome<bool>> DeleteAsync(Guid id, bool? deleteOwnCards = null, CancellationToken cancellationToken = default);
 }
@@ -53,7 +56,8 @@ public sealed record LearningGoalInfo(
     string? Goal,
     DateTime CreatedAt,
     bool InPlan = false,
-    DateTime? UpdatedAt = null)
+    DateTime? UpdatedAt = null,
+    string Status = LearningGoalValues.Active)
 {
     [JsonIgnore]
     public DateTime ChangedAt => UpdatedAt ?? CreatedAt;
@@ -66,6 +70,12 @@ public static class LearningGoalValues
     public const string ExamPreparation = "ExamPreparation";
 
     public const string FreeLearning = "FreeLearning";
+
+    public const string Active = "active";
+
+    public const string NeedsDecision = "needsDecision";
+
+    public const string Completed = "completed";
 
     public const int NameMaxLength = 80;
 

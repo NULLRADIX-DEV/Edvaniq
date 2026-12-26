@@ -64,6 +64,7 @@ internal static class ClientTextRule
         "LearningGoalInfo.Kind",
         "LearningGoalInfo.Level",
         "LearningGoalInfo.OutputLanguage",
+        "LearningGoalInfo.Status",
         "LegalVersions.PrivacyVersion",
         "LegalVersions.TermsVersion",
         "MasteryStanding.State",

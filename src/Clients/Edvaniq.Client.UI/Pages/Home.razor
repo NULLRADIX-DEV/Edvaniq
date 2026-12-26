@@ -9,7 +9,7 @@
         {
             <div class="one-screen home">
                 <SessionEndedNote Reason="@Ended" />
-                <TodayPlanView>
+                <TodayPlanView @ref="plan">
                     <a class="home-week" href="plan">@FeedbackTexts.Plan.WeekLink</a>
                 </TodayPlanView>
                 <div class="home-more">
@@ -17,6 +17,7 @@
                     <WeaknessList />
                 </div>
             </div>
+            <ExamOverDialog OnDecided="() => plan!.ReloadAsync()" />
         }
         else
         {
@@ -33,6 +34,8 @@
 </AuthorizeView>
 
 @code {
+    private TodayPlanView? plan;
+
     // #402: only SessionEndedNote reads it, and only its fixed values
     [SupplyParameterFromQuery(Name = SessionEndedNote.Query)]
     public string? Ended { get; set; }
