@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #402, #523: material or a goal gone during a session leads home with a hint, everything else goes its old way
+// #402, #523: material or a goal gone during a session leads home with a hint
 public sealed class SessionTopicGoneTests : BunitContext
 {
     private static readonly Guid Topic = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
