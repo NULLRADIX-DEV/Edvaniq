@@ -120,8 +120,7 @@ public sealed class RegistrationTests(IdentityDatabase database) : IClassFixture
         using var tooYoung = await RegisterAsync(identity, NewEmail(), code, birthYear: tenthYearBack + 1);
         using var oldEnough = await RegisterAsync(identity, NewEmail(), code, birthYear: tenthYearBack);
 
-        await AssertRefusedAsync(tooYoung, "birth_year_invalid");
-        var problem = await tooYoung.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        var problem = await AssertRefusedAsync(tooYoung, "birth_year_invalid");
         Assert.Contains("erst ab 10 Jahren", problem.GetProperty("title").GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Accepted, oldEnough.StatusCode);
     }
@@ -274,12 +273,13 @@ public sealed class RegistrationTests(IdentityDatabase database) : IClassFixture
             new { email, password, inviteCode = code, pseudonym, birthYear, acceptedTermsVersion = terms, acceptedPrivacyVersion = privacy },
             Cancel);
 
-    private static async Task AssertRefusedAsync(HttpResponseMessage response, string refusal)
+    private static async Task<JsonElement> AssertRefusedAsync(HttpResponseMessage response, string refusal)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
         Assert.Equal(refusal, problem.GetProperty("code").GetString());
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("title").GetString()));
+        return problem;
     }
 
     private static async Task<string> CodeAsync(IdentityFactory identity)
