@@ -26,7 +26,7 @@ public class PrivacyNoticeTests
 
     [Fact]
     public void ChosenAnswer_GoesWithTheAttempt() =>
-        Assert.Contains($"Welche Antwort du gewählt hast, löscht Edvaniq nach {Attempt.RetentionDays} Tagen.", Notice);
+        Assert.Contains($"Welche Antwort du gewählt hast und wie lange du dafür gebraucht hast, löscht Edvaniq nach {Attempt.RetentionDays} Tagen.", Notice);
 
     [Fact]
     public void UnconfirmedAccount_GoesWithTheSweep() =>
