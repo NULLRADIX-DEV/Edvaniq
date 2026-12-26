@@ -23,6 +23,7 @@ public static class InfrastructureExtensions
         builder.Services.AddMySqlDbContext<FlashcardsDbContext>(DatabaseName);
         builder.Services.AddScoped<ICards, Cards>();
         builder.Services.AddScoped<ICardList, CardList>();
+        builder.Services.AddScoped<ICardFronts, CardFronts>();
         builder.Services.AddScoped<IFlaggedCards, FlaggedCards>();
         builder.Services.AddScoped<CardFlagging>();
         builder.Services.AddSingleton<ReportReminder>();

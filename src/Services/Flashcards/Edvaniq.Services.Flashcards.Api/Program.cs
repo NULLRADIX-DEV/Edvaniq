@@ -106,6 +106,7 @@ app.MapGet("/me", (ICurrentUser user) => new { user.Id });
 app.MapDeletedUserStatus();
 app.MapCardEndpoints();
 app.MapCardListEndpoints();
+app.MapCardFrontEndpoints();
 app.MapReviewEndpoints();
 
 app.Run();

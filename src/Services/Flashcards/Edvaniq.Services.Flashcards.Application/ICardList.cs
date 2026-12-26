@@ -12,6 +12,16 @@ public interface ICardList
     Task<CardPage> PageAsync(Guid topicId, CardOrigin? origin, CardPosition? after, int size, CancellationToken cancellationToken);
 }
 
+// For Content's worker, no user is signed in there.
+public interface ICardFronts
+{
+    // Many rounds of cards, and still a small answer
+    public const int MaxFronts = 300;
+
+    // Newest first. Never a front the user wrote or edited, Content passes these on to the AI provider.
+    Task<IReadOnlyList<string>> OfTopicAsync(Guid topicId, CancellationToken cancellationToken);
+}
+
 public sealed record TopicCards(Guid TopicId, int Cards, int Suspended, int Mistakes);
 
 // Next is null on the last page.

@@ -53,8 +53,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
             .UseSetting("services:learningengine-api:http:0", "http://learningengine-api")
             .ConfigureTestServices(services =>
             {
-                services.PostConfigure<JwtBearerOptions>(
-                    JwtBearerDefaults.AuthenticationScheme,
+                services.PostConfigureAll<JwtBearerOptions>(
                     options =>
                     {
                         options.TokenValidationParameters.ValidateIssuer = true;
