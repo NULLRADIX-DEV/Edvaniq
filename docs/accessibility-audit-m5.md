@@ -70,7 +70,7 @@ Dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleic
 
 ## Prüfung mit NVDA
 
-Diese Prüfung steht noch aus. Sie dauert höchstens 20 Minuten und braucht kein Vorwissen, nur einen Windows-Rechner mit Ton, ein Testkonto und einen Text von etwa einer Seite zu einem Schulthema. Die Umgebung muss den Stand dieses Protokolls haben, und die Analyse von Material muss dort laufen.
+Diese Prüfung steht noch aus. Sie dauert geschätzt 20 Minuten und braucht kein Vorwissen, nur einen Windows-Rechner mit Ton, ein Testkonto und einen Text von etwa einer Seite zu einem Schulthema. Die Umgebung muss den Stand dieses Protokolls haben, und die Analyse von Material muss dort laufen.
 
 1. Lade NVDA von [nvaccess.org](https://www.nvaccess.org/download/) und starte die Datei. Wähle im ersten Fenster die temporäre Kopie, dann wird nichts installiert.
 2. Öffne das NVDA-Menü mit Einfg+N und darin unter „Werkzeuge“ den Betrachter für die Sprachausgabe. Er schreibt mit, was NVDA sagt.
