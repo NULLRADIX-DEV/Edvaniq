@@ -47,11 +47,11 @@ Danach kommen zwei Secrets in das Environment `production`:
 
 Die Datei und ihr Passwort gehören in den Passwortmanager und nie ins Repo. Fehlt eines der Secrets, ist der Lauf rot und nennt den Grund. Den Deploy betrifft das nicht.
 
-## Hindernisse
+## Aussehen unter Android
 
-Die Kopfzeile der Shell liegt unter der Statusleiste von Android, Benachrichtigungen und Akkustand stehen also über dem Logo und dem Menü. Seit Android 15 zeichnet eine App, die für API 35 oder höher gebaut ist, immer bis an den Bildschirmrand. Platz für die Statusleiste hält `wwwroot/app.css` der App aber nur auf iOS frei (`.status-bar-safe-area`). Bedienbar bleibt die Shell trotzdem.
+Seit Android 15 zeichnet eine App, die für API 35 oder höher gebaut ist, immer bis an den Bildschirmrand, und MAUI lässt seit .NET 10 auch die Seite dorthin reichen. `MainPage.xaml` hält deshalb mit `SafeAreaEdges="Container"` Platz für Statusleiste und Navigationsleiste frei. Dahinter liegt die Papierfarbe der Shell. Die App läuft immer im dunklen Design (`UserAppTheme` in `App.xaml`), damit Uhrzeit und Akkustand darauf hell und lesbar sind, egal was am Gerät eingestellt ist.
 
-Icon und Splash-Screen sind noch die lila Vorlage von MAUI.
+Das Icon besteht aus zwei Dateien: `appicon.svg` ist der Hintergrund mit der Farbfläche, `appiconfg.svg` der Faden mit dem Punkt. Android schneidet das Icon je nach Gerät rund oder eckig zu, deshalb füllt das Motiv nur die mittleren zwei Drittel. Für das einfarbige Themen-Icon nimmt Android nur den Vordergrund. Das Startbild (`splash.svg`) zeigt dasselbe Motiv.
 
 ## Grenzen
 
