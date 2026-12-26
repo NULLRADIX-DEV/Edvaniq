@@ -462,10 +462,10 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 `GET /cards/today` schlägt die Karten für den laufenden Lerntag vor, in der Reihenfolge, in der sie dran sind: `{ cards, remainingDue, newCardLimitReached, masteryAvailable }`. Die Abfrage speichert nichts. Was nicht mehr hineinpasst, bleibt fällig (`remainingDue`) und lässt sich trotzdem bewerten.
 
 - **Wie viele:** Das Tagesbudget des Wochentags kommt aus Planning (`GET /daily-budget`). Eine Karte zählt 30 Sekunden, 30 Minuten sind also 60 Karten. Jede Bewertung des Lerntags geht davon ab, auch jedes „Nochmal“.
-- **Neue Karten:** Höchstens 10 am Lerntag. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
+- **Neue Karten:** Höchstens 20 am Lerntag, über alle Lernziele zusammen. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
 - **Reihenfolge:** Erst die Wiederholungen, die am längsten überfälligen zuerst, bei gleichem Termin die aus dem Thema mit der niedrigeren Mastery. Danach die neuen Karten, die ältesten zuerst.
 
-30 Sekunden und 10 Karten sind ein Vorschlag, beide stehen in `DailyCards`. Planning rechnet mit derselben [Zeit je Karte](#zeitbedarf).
+30 Sekunden und 20 Karten sind ein Vorschlag, beide stehen in `DailyCards`. Planning rechnet mit derselben [Zeit je Karte](#zeitbedarf).
 
 Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
 
