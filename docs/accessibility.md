@@ -1,6 +1,6 @@
 # Barrierefreiheit
 
-Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check). Was an den Ansichten geprüft ist und was noch offen ist, halten die Prüfprotokolle zu [M2](accessibility-audit-m2.md) und [M3](accessibility-audit-m3.md) fest.
+Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check). Was an den Ansichten geprüft ist und was noch offen ist, halten die Prüfprotokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest.
 
 ## Definition of Done
 

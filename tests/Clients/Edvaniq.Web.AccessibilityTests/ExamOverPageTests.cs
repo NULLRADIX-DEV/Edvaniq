@@ -13,6 +13,13 @@ public sealed class ExamOverPageTests(WebShell shell)
     // Nothing behind an open dialog may take the focus, the browser's own controls may.
     private const string FocusBehind = "() => document.activeElement !== document.body && !document.activeElement.closest('dialog')";
 
+    private const string FocusShown = """
+        () => {
+            const style = getComputedStyle(document.activeElement);
+            return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2;
+        }
+        """;
+
     [Theory]
     [InlineData(320, false)]
     [InlineData(WebShell.PhoneWidth, false)]
@@ -51,6 +58,7 @@ public sealed class ExamOverPageTests(WebShell shell)
         {
             await keys.PressAsync("Tab");
             await Assertions.Expect(page.Page.Locator(button)).ToBeFocusedAsync();
+            Assert.True(await page.Page.EvaluateAsync<bool>(FocusShown), $"The focus on {button} cannot be seen.");
         }
 
         for (var i = 0; i < 4; i++)
@@ -64,6 +72,16 @@ public sealed class ExamOverPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator("dialog")).ToBeHiddenAsync();
         await Assertions.Expect(page.Page.Locator("main h1")).ToBeFocusedAsync();
         Assert.Empty(goals.Sent);
+    }
+
+    [Fact]
+    public async Task Dialog_StandsStill_AndKeepsTheHeadingsInOrder()
+    {
+        await using var page = await OpenAsync(new Goals(), WebShell.DesktopWidth);
+        await Assertions.Expect(page.Page.Locator(Heading)).ToBeFocusedAsync();
+
+        await AxeScan.AssertHeadingOrderAsync(page.Page, "the question after an exam");
+        await ReducedMotionTests.AssertStandsStillAsync(page.Page, "the question after an exam", WebShell.DesktopWidth);
     }
 
     [Fact]

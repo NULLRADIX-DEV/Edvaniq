@@ -147,6 +147,21 @@ public sealed class TopicsPageTests(WebShell shell)
     [InlineData(WebShell.DesktopWidth)]
     public async Task SeveralAnalyses_ShowTheirSteps_AndTheCount(int width)
     {
+        await using var page = await shell.OpenSignedInAsync("/themen", width, prepare: AnswerSeveralAnalysesAsync);
+
+        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Die KI ist gerade nicht verfügbar.");
+        await Assertions.Expect(page.Page.Locator(".material-progress")).ToHaveTextAsync("0 von 2 fertig");
+        var items = page.Page.Locator(".material-list > li");
+        await Assertions.Expect(items.Nth(0)).ToContainTextAsync("Wartet auf die KI");
+        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Fragen werden erstellt");
+        await Assertions.Expect(items.Nth(2)).ToBeVisibleAsync();
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with several analyses at {width} px");
+    }
+
+    internal static Task AnswerSeveralAnalysesAsync(IPage browser)
+    {
         static object Running(int number, string status, string? step, bool waitsForAi = false) => new
         {
             id = Guid.NewGuid(),
@@ -160,18 +175,7 @@ public sealed class TopicsPageTests(WebShell shell)
         };
         object newest = Running(1, "Analyzing", "topics", waitsForAi: true);
         object second = Running(2, "Analyzing", "questions");
-        await using var page = await shell.OpenSignedInAsync("/themen", width, prepare: browser =>
-            Material.AnswerAsync(browser, documents: [new[] { newest, second, Running(3, "Failed", null) }], topics: [Array.Empty<object>()]));
-
-        await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("Die KI ist gerade nicht verfügbar.");
-        await Assertions.Expect(page.Page.Locator(".material-progress")).ToHaveTextAsync("0 von 2 fertig");
-        var items = page.Page.Locator(".material-list > li");
-        await Assertions.Expect(items.Nth(0)).ToContainTextAsync("Wartet auf die KI");
-        await Assertions.Expect(items.Nth(1)).ToContainTextAsync("Fragen werden erstellt");
-        await Assertions.Expect(items.Nth(2)).ToBeVisibleAsync();
-
-        await AssertNoSidewaysScrollAsync(page.Page);
-        await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with several analyses at {width} px");
+        return Material.AnswerAsync(browser, documents: [new[] { newest, second, Running(3, "Failed", null) }], topics: [Array.Empty<object>()]);
     }
 
     // The hint after a failed analysis is in the red pen colors.
