@@ -845,7 +845,7 @@ Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört z
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 
-`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Der Wochenplan fragt nicht nach Karten.
+`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
 
 ## Wiederholung zusammenstellen
 

@@ -19,6 +19,8 @@ public sealed record TodayPlan(
     Guid? NextBlockId = null)
 {
     public IReadOnlyList<PlanGoal> Goals { get; init; } = [];
+
+    public bool CardsAvailable { get; init; } = true;
 }
 
 // Planning counts the days, 0 on the exam day and null once it is over

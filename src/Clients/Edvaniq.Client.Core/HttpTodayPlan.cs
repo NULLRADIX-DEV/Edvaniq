@@ -48,7 +48,8 @@ internal sealed record PlanBody(
     IReadOnlyList<Guid>? NotReadyTopicIds = null,
     string? DailyGoal = null,
     Guid? NextBlockId = null,
-    IReadOnlyList<PlanGoal>? LearningGoals = null)
+    IReadOnlyList<PlanGoal>? LearningGoals = null,
+    bool CardsAvailable = true)
 {
     public TodayPlan ToPlan() => new(
         StudyDay,
@@ -66,6 +67,7 @@ internal sealed record PlanBody(
         Blocks.Any(block => block.Id is { } id && id == NextBlockId) ? NextBlockId : null)
     {
         Goals = LearningGoals ?? [],
+        CardsAvailable = CardsAvailable,
     };
 
     public static PlanEmpty? EmptyOf(string? reason) => reason switch
