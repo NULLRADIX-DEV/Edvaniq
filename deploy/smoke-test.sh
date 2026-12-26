@@ -102,8 +102,8 @@ def minutes_and_place(plan, topic):
     return sum(block["minutes"] for block in blocks if block["topicId"] == topic), places[0] if places else len(blocks)
 
 
-steps = ["login", "paste", "analysis", "topics", "plan", "question", "answer", "mastery", "replanned",
-         "session", "check", "complete", "result"]
+steps = ["login", "goal", "paste", "analysis", "topics", "plan", "question", "answer", "mastery", "replanned",
+         "session", "check", "complete", "result", "mistake card", "due cards", "review", "reviewed"]
 step = steps[0]
 
 
@@ -161,6 +161,8 @@ def answer_and_replan():
         return plan if plan.get("masteryAvailable") and learn else None
 
     before = wait(step, first_plan)
+    if any(block["learningGoalId"] != goal for block in before["blocks"]):
+        raise Failed("the plan has blocks of another learning goal")
     candidates = list(dict.fromkeys(block["topicId"] for block in learn_blocks(before) if block["topicId"] in topics))[:3]
 
     go("question")
@@ -275,9 +277,102 @@ def session_to_result():
         raise Failed(f"the mastery did not rise: {change}")
     if not any(item["id"] == block["id"] and item["done"] for item in today()["blocks"]):
         raise Failed("the block of the session is not done in today's plan")
+    introduced.append(topic)
+
+
+# null while Flashcards is still waking up after the deploy
+def due_cards(wanted):
+    last = None
+
+    def reached():
+        nonlocal last
+        last = today()["dueCards"]
+        return last if last is not None and wanted(last) else None
+
+    try:
+        return wait(step, reached, interval=1)
+    except Failed as failure:
+        raise Failed(f"{failure}, the plan has {last} due cards")
+
+
+# runs again when 04:00 comes in between, so it only counts from what is there now
+def cards_and_review():
+    go("mistake card")
+    before = due_cards(lambda count: count > 0)
+    attempt = expect(step, "POST", "/api/assessment/attempts", 201, {"topicId": introduced[-1]})
+    graded = expect(step, "POST", f"/api/assessment/attempts/{attempt['id']}/answer", 200, {"showSolution": True, "responseTimeMs": 5000})
+    if graded["correct"]:
+        raise Failed("a shown solution counts as right")
+
+    def saved():
+        code, answer = call("POST", "/api/flashcards/cards/from-answer", {"answerId": attempt["id"]})
+        if code not in (200, 201, 503):
+            raise Failed(f"POST /api/flashcards/cards/from-answer answered {code}: {answer}")
+        return None if code == 503 else answer["card"]
+
+    mistake = wait(step, saved)
+
+    go("due cards")
+    due = due_cards(lambda count: count == before + 1)
+
+    # a new account has no review block on its first day, the bonus review takes the same cards
+    go("review")
+
+    def start():
+        code, answer = call("POST", "/api/planning/sessions/bonus")
+        if code == 200:
+            expect(step, "POST", f"/api/planning/sessions/{answer['id']}/abort", 200)
+        elif code not in (201, 503):
+            raise Failed(f"POST /api/planning/sessions/bonus answered {code}: {answer}")
+        return answer if code == 201 else None
+
+    session = wait(step, start)
+    path = f"/api/planning/sessions/{session['id']}"
+    review = session["review"]
+
+    def with_cards():
+        nonlocal review
+        if review["cards"]:
+            return review["cards"]
+        if "cards" not in review["missing"]:
+            raise Failed("the review has no cards")
+        review = expect(step, "POST", f"{path}/review", 200)["review"]
+        return review["cards"]
+
+    wanted = wait(step, with_cards)
+    query = "&".join([f"limit={wanted['limit']}", f"sessionId={session['id']}"] + [f"topicId={topic}" for topic in wanted["topicIds"]])
+    cards = expect(step, "GET", f"/api/flashcards/cards/today?{query}", 200)["cards"]
+    if not any(card["id"] == mistake["id"] for card in cards):
+        raise Failed(f"the mistake card is missing among the {len(cards)} cards of the review")
+    rated = [card for card in cards if card["id"] != mistake["id"]][:2] + [mistake]
+    for card in rated:
+        last = expect(step, "POST", f"/api/flashcards/cards/{card['id']}/reviews", 200, {
+            "number": card["nextReviewNumber"], "rating": "good", "responseTimeMs": 5000, "sessionId": session["id"]})
+    expect(step, "POST", f"{path}/advance", 200, {"step": len(session["steps"]) - 1})
+    expect(step, "POST", f"{path}/complete", 200)
+
+    go("reviewed")
+    due_cards(lambda count: count == due - len(rated))
+
+    def counted():
+        mastery = expect(step, "GET", "/api/learningengine/mastery", 200)
+        return True if any(item["lastAnswerId"] == last["id"] for item in mastery["topics"]) else None
+
+    wait(step, counted, interval=1)
+
+    def result():
+        code, answer = call("GET", f"{path}/result")
+        if code not in (200, 503):
+            raise Failed(f"GET {path}/result answered {code}: {answer}")
+        return answer if code == 200 and answer["cards"] is not None else None
+
+    reviewed = wait(step, result, interval=1)["cards"]
+    if reviewed != len(rated):
+        raise Failed(f"{len(rated)} rated cards became {reviewed} in the result")
 
 
 answered = set()
+introduced = []
 
 
 # The walkthrough runs on the simulated AI, an outage of the real one is no reason to fail
@@ -309,8 +404,12 @@ try:
     go("login")
     expect(step, "POST", "/session/login", 204, {"name": account, "password": password})
 
+    go("goal")
+    goal = expect(step, "POST", "/api/planning/learning-goals", 201, {"kind": "FreeLearning", "name": "Durchstich"})["id"]
+
     go("paste")
-    document = expect(step, "POST", "/api/content/documents", 201, {"title": "Durchstich", "text": text, "confirmation": "material-1"})["id"]
+    document = expect(step, "POST", "/api/content/documents", 201, {
+        "title": "Durchstich", "text": text, "learningGoalId": goal, "confirmation": "material-1"})["id"]
 
     go("analysis")
 
@@ -337,6 +436,7 @@ try:
 
     within_one_day(answer_and_replan)
     within_one_day(session_to_result)
+    within_one_day(cards_and_review)
     report_provider()
     print("Walkthrough passed")
 except Failed as failure:
