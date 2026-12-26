@@ -68,6 +68,29 @@ public sealed class WarmUpTests
     }
 
     [Fact]
+    public async Task SlowQueries_StillFinish_AfterTheServiceIsReady()
+    {
+        var release = new TaskCompletionSource();
+        var finished = new TaskCompletionSource();
+        using var host = await StartAsync([
+            (_, _) => release.Task,
+            (_, cancel) =>
+            {
+                cancel.ThrowIfCancellationRequested();
+                finished.SetResult();
+                return Task.CompletedTask;
+            }], limit: "00:00:00.300");
+        await UntilReadyAsync(host);
+        Assert.False(finished.Task.IsCompleted);
+
+        release.SetResult();
+
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        Assert.True(await IsReadyAsync(host));
+        Assert.Single(warnings.Messages);
+    }
+
+    [Fact]
     public async Task FailingQuery_StopsNoOther_AndTheWarningNamesOnlyItsType()
     {
         var second = false;

@@ -35,7 +35,7 @@ public sealed class WarmUpTests(ServiceFactory service) : IClassFixture<ServiceF
         }
 
         Assert.NotEmpty(service.Logs.Containing("FROM `LearningGoals`"));
-        Assert.DoesNotContain(service.Logs.Entries, entry => entry.Category.EndsWith(".WarmUp", StringComparison.Ordinal));
+        Assert.StartsWith("Warm-up queries done", Assert.Single(service.Logs.Entries, entry => entry.Category.EndsWith(".WarmUp", StringComparison.Ordinal)).Message);
         Assert.DoesNotContain(service.Logs.Entries, entry => entry.Category.StartsWith("System.Net.Http", StringComparison.Ordinal));
         Assert.Equal(before, Checksums());
     }

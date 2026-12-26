@@ -54,7 +54,7 @@ builder.Services.AddWarmUpQuery<ICards>((cards, cancellationToken) => cards.Coun
 
 Sie darf nur die eigene Datenbank lesen. Sie läuft im Prozess für den festen Nutzer `warm-up`, den es als Konto nicht geben kann, und ohne Token, ein anderer Service würde sie also abweisen.
 
-Das Aufwärmen hält einen Service nie dauerhaft auf. Nach 20 Sekunden oder einem Fehler schreibt es eine Warnung `Warm-up incomplete …` ins Log, und der Service wird trotzdem bereit. Fehlt nur noch Identity, wartet er nach seinen Abfragen höchstens 5 Sekunden darauf. Danach ändert das Aufwärmen an `/health` nichts mehr. In den Tests ist es aus (`WarmUp:Enabled`), nur `WarmUpTests` schaltet es ein.
+Das Aufwärmen hält einen Service nie dauerhaft auf. Nach 20 Sekunden oder einem Fehler schreibt es eine Warnung `Warm-up incomplete …` ins Log, und der Service wird trotzdem bereit. Abfragen, die dann noch laufen, laufen im Hintergrund zu Ende. Wie lange sie gebraucht haben, steht in der Zeile `Warm-up queries done …`. Fehlt nur noch Identity, wartet er nach seinen Abfragen höchstens 5 Sekunden darauf. Danach ändert das Aufwärmen an `/health` nichts mehr. In den Tests ist es aus (`WarmUp:Enabled`), nur `WarmUpTests` schaltet es ein.
 
 Einen Ausfall der Datenbank stellst du bei laufendem AppHost mit Docker nach:
 

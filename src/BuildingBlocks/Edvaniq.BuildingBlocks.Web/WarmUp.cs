@@ -45,7 +45,9 @@ internal sealed partial class WarmUp(
 
         // On the pool, the driver blocks its thread until the database answers.
         var keysLoaded = Task.Run(() => LoadKeysAsync(limit.Token), CancellationToken.None);
-        var queriesRun = Task.Run(() => RunQueriesAsync(limit.Token), CancellationToken.None);
+
+        // The limit only ends the wait, right after a deploy the queries may take longer.
+        var queriesRun = Task.Run(() => RunQueriesAsync(watch, stoppingToken), CancellationToken.None);
 
         var failures = new List<string>();
         await FinishAsync("queries", queriesRun, failures, limit.Token);
@@ -96,7 +98,7 @@ internal sealed partial class WarmUp(
     }
 
     // A failed query doesn't keep the others cold.
-    private async Task RunQueriesAsync(CancellationToken limit)
+    private async Task RunQueriesAsync(Stopwatch watch, CancellationToken stoppingToken)
     {
         Exception? failure = null;
         var deletedUsers = new WarmUpQuery((services, _) =>
@@ -108,7 +110,7 @@ internal sealed partial class WarmUp(
         {
             try
             {
-                limit.ThrowIfCancellationRequested();
+                stoppingToken.ThrowIfCancellationRequested();
                 await using var scope = scopes.CreateAsyncScope();
 
                 // No authentication type, this user never counts as logged in.
@@ -117,9 +119,9 @@ internal sealed partial class WarmUp(
                     RequestServices = scope.ServiceProvider,
                     User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(CurrentUser.IdClaim, UserId)])),
                 };
-                await query.RunAsync(scope.ServiceProvider, limit);
+                await query.RunAsync(scope.ServiceProvider, stoppingToken);
             }
-            catch (Exception exception) when (!limit.IsCancellationRequested)
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
                 failure ??= exception;
             }
@@ -133,7 +135,12 @@ internal sealed partial class WarmUp(
         {
             throw failure;
         }
+
+        LogQueriesDone((int)watch.Elapsed.TotalMilliseconds);
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Warm-up queries done after {Milliseconds} ms")]
+    private partial void LogQueriesDone(int milliseconds);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Warm-up incomplete after {Milliseconds} ms ({Failures}), the first requests may be slow")]
     private partial void LogIncomplete(int milliseconds, string failures);
