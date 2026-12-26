@@ -32,6 +32,14 @@ Nach dem Umschalten prüft `deploy/smoke-test.sh` die App von außen, über die 
 
 Danach geht der Smoke-Test einmal den ganzen Durchstich: Er meldet sich an, fügt einen Text ein, wartet auf die Analyse und die Themen, holt den Plan für heute, stellt eine Frage, beantwortet sie richtig und wartet, bis die Mastery die Antwort kennt und der Plan das Thema nach hinten schiebt. Dann startet er eine Session auf einem offenen Block, beantwortet ihre Verständnisfragen, schließt sie ab und prüft das Ergebnis: alle Antworten richtig, die Mastery gestiegen, der Block erledigt. Wechselt unterwegs um 04:00 Uhr der Lerntag, wiederholt er den betroffenen Teil genau einmal. Dafür legt der Workflow vor jedem Smoke-Test ein Wegwerf-Teamkonto mit `--test-double` an ([Teamkonto für Tests](tokens.md#teamkonto-für-tests)), dessen Material die simulierte KI analysiert, und löscht es danach mit `account delete`, auch wenn der Test scheitert oder der Lauf abgebrochen wird. Mit dem Konto verschwinden über `UserDeleted` alle Testdaten in allen Services. Die Konten legen die Dienste `smoke-prepare` und `smoke-cleanup` im Compose-Profil `smoke` an und löschen sie, `compose up` startet die beiden nie. Scheitert ein Schritt, nennt das Log ihn, etwa „Walkthrough failed at step 6/13 (question)“, und der Workflow rollt wie oben zurück. Dasselbe Skript läuft schon in der CI gegen Web-Host, Gateway und Services (`SmokeTestScriptTests`), ein Skript, das nicht zum Code passt, fällt also im Pull Request auf.
 
+Echte Nutzer merken vom Smoke-Test nichts. Sein Konto zählt nur auf die eigenen Tageskontingente, kostet kein KI-Budget und braucht keinen Einladungscode. Ohne Bezug zum Konto bleibt übrig:
+
+- die Aufrufe der simulierten KI als Tagessummen, im [Kostenbericht](architecture.md#kosten) getrennt von den echten
+- die Pings in Planning, 30 Tage lang
+- der Vermerk über die Löschung, 30 Tage lang nur mit einem Hash der Konto-ID ([Löschen](decisions/deletion.md))
+
+Wer die Nutzung auswertet, zählt nur Konten der Art `User`. Teamkonten gehören dem Team und dem Smoke-Test, auch wenn gerade ein Lauf unterwegs ist.
+
 Nach einem grünen Deploy baut ein eigener Workflow das signierte Android-Bundle ([Signiertes Bundle für den Play Store](decisions/android-app.md#signiertes-bundle-für-den-play-store)).
 
 Ist der Deploy rot, nennt die letzte Zeile im Log den Grund. Endet sie mit „nothing changed“ oder „the services were not switched“, läuft der alte Stand weiter. Die Meldungen, die du selbst beheben kannst:

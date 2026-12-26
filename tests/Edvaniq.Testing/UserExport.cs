@@ -45,6 +45,10 @@ public sealed class UserExport
             .Select(row => row.GetProperty("ownerId").GetString())
             .Distinct()];
 
+    // The columns of a row the AI wrote, sorted
+    public static IReadOnlyList<string?> AiFields(JsonElement row) =>
+        row.TryGetProperty("aiGeneratedFields", out var fields) ? [.. fields.EnumerateArray().Select(field => field.GetString()).Order(StringComparer.Ordinal)] : [];
+
     public static UserExport Of(IServiceProvider services, string userId)
     {
         using var scope = services.CreateScope();

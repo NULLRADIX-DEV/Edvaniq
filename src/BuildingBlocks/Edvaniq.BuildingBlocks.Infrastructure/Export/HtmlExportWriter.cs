@@ -50,9 +50,11 @@ internal sealed class HtmlExportWriter : IExportWriter, IDisposable
     {
         rows++;
         html.WriteLine("<table>");
-        foreach (var (name, value) in values)
+        foreach (var (name, value, aiGenerated) in values)
         {
-            html.WriteLine($"<tr><th>{Encode(JsonExportWriter.NameOf(name))}</th><td>{Encode(TextOf(value))}</td></tr>");
+            // The same mark as on the pages of the web app
+            var mark = aiGenerated ? " data-ai-generated=\"true\"" : "";
+            html.WriteLine($"<tr><th>{Encode(JsonExportWriter.NameOf(name))}</th><td{mark}>{Encode(TextOf(value))}</td></tr>");
         }
 
         html.WriteLine("</table>");

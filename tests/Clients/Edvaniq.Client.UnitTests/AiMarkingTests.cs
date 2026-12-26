@@ -11,7 +11,7 @@ public sealed class AiMarkingTests : BunitContext
     {
         var page = Render<AiMarking>();
 
-        Assert.Equal(["data-ai-generated=\"true\"", "[data-ai-generated]"], page.FindAll("code").Select(code => code.TextContent));
+        Assert.Equal(["data-ai-generated=\"true\"", "[data-ai-generated]", "aiGenerated", "true", "aiGeneratedFields"], page.FindAll("code").Select(code => code.TextContent));
         Assert.Equal("true", Assert.Single(AiMark.Always).Value);
     }
 

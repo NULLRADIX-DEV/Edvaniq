@@ -71,6 +71,29 @@ public sealed class MigrationTests(ServiceFactory service) : IClassFixture<Servi
         Assert.Empty(db.Database.GetPendingMigrations());
     }
 
+    [Fact]
+    public async Task ResponseTimeColumn_IsGone_AndTheRecordsStay()
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
+        var owner = $"alice-{Guid.NewGuid():N}";
+        MigrateTo(db, "_ResponseTimeUnused");
+        Assert.Equal(1, ResponseTimeColumns(db));
+        InsertAsBefore(db, owner, responseTimeMs: 0);
+
+        db.Database.Migrate();
+
+        Assert.Equal(0, ResponseTimeColumns(db));
+        await service.AddRecordAsync(owner);
+        Assert.Equal(2, db.LearningRecords.IgnoreQueryFilters().Count(record => record.OwnerId == owner));
+    }
+
+    private static int ResponseTimeColumns(LearningEngineDbContext db) =>
+        db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS Value FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'LearningRecords' AND COLUMN_NAME = 'ResponseTimeMs'
+            """).AsEnumerable().Single();
+
     private static void MigrateTo(LearningEngineDbContext db, string name) =>
         db.GetService<IMigrator>().Migrate(db.Database.GetMigrations().Single(migration => migration.EndsWith(name, StringComparison.Ordinal)));
 

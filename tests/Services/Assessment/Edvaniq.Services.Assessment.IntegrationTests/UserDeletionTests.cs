@@ -73,6 +73,9 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofAlice, export.Rows);
         Assert.Equal([alice], export.Owners);
         Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+        Assert.All(
+            export.Tables.GetProperty("question").EnumerateArray(),
+            question => Assert.Equal(["explanation", "options", "text"], UserExport.AiFields(question)));
     }
 
     private async Task SeedEveryTableAsync(string user)

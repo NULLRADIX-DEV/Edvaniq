@@ -70,6 +70,7 @@ internal static class SourceEndpoints
 // Position counts the sections of the document from 0, as GET /documents/{id}/sections does. Format is pdf, docx, text
 // or markdown, null for a pasted text. A PDF names its pages and has no text, any other document has the window around
 // the section (SourceWindow): start and length count from the start of text.
+// AiGenerated: the AI wrote the text itself, a learning text without material
 internal sealed record SectionSourceResponse(
     Guid DocumentId,
     Guid SectionId,
@@ -83,7 +84,8 @@ internal sealed record SectionSourceResponse(
     int? Start,
     int? Length,
     bool TruncatedBefore,
-    bool TruncatedAfter)
+    bool TruncatedAfter,
+    bool AiGenerated)
 {
     public static SectionSourceResponse From(SectionSource source) =>
         new(
@@ -99,5 +101,6 @@ internal sealed record SectionSourceResponse(
             source.Window?.Start,
             source.Window?.Length,
             source.Window?.TruncatedBefore ?? false,
-            source.Window?.TruncatedAfter ?? false);
+            source.Window?.TruncatedAfter ?? false,
+            AiGenerated: source.Origin == DocumentOrigin.Synthetic);
 }

@@ -11,12 +11,16 @@ namespace Edvaniq.BuildingBlocks.Infrastructure.Export;
 // What a service exports of a user, see docs/service-internals.md#daten-eines-nutzers-exportieren.
 public abstract class ExportPlan
 {
+    private const string PromptVersion = "PromptVersion";
+
     private static readonly string[] SecretEndings = ["Password", "Hash", "Token", "Secret"];
 
     private readonly Dictionary<Type, string> titles = [];
     private readonly Dictionary<Type, Func<string, LambdaExpression>> filters = [];
     private readonly Dictionary<Type, string> leftOut = [];
     private readonly Dictionary<(Type Entity, string Column), string> leftOutColumns = [];
+    private readonly Dictionary<(Type Entity, string Column), Func<object, bool>> aiText = [];
+    private readonly Dictionary<Type, string> withoutAiText = [];
 
     protected ExportPlan()
     {
@@ -40,6 +44,19 @@ public abstract class ExportPlan
     protected void LeaveOutColumn<TEntity>(string column, string reason) where TEntity : class =>
         leftOutColumns.Add((typeof(TEntity), column), reason);
 
+    // The columns the AI wrote, so the export can mark them
+    protected void AiText<TEntity>(params string[] columns) where TEntity : class => AiTextWhere<TEntity>(_ => true, columns);
+
+    protected void AiTextWhere<TEntity>(Func<TEntity, bool> fromAi, params string[] columns) where TEntity : class
+    {
+        foreach (var column in columns)
+        {
+            aiText.Add((typeof(TEntity), column), row => fromAi((TEntity)row));
+        }
+    }
+
+    protected void NoAiText<TEntity>(string reason) where TEntity : class => withoutAiText.Add(typeof(TEntity), reason);
+
     // What a new table or column still needs here, for the architecture tests.
     public IEnumerable<string> Gaps(IModel model)
     {
@@ -57,6 +74,11 @@ public abstract class ExportPlan
                 yield return $"{type.ClrType.Name} has a shape the export can't read yet";
             }
 
+            if (type.FindProperty(PromptVersion) is not null && Covering(aiText.Keys.Select(key => key.Entity).Concat(withoutAiText.Keys), type.ClrType) is null)
+            {
+                yield return $"{type.ClrType.Name} has a {PromptVersion}, name its columns with text of the AI or say why it has none";
+            }
+
             foreach (var column in type.GetProperties().Where(column => !IsLeftOut(type.ClrType, column.Name)))
             {
                 if (column.IsShadowProperty())
@@ -70,12 +92,12 @@ public abstract class ExportPlan
             }
         }
 
-        foreach (var type in titles.Keys.Concat(leftOut.Keys).Where(type => types.All(entity => entity.ClrType != type)))
+        foreach (var type in titles.Keys.Concat(leftOut.Keys).Concat(withoutAiText.Keys).Where(type => types.All(entity => entity.ClrType != type)))
         {
             yield return $"{type.Name} is no table any more";
         }
 
-        foreach (var (entity, column) in leftOutColumns.Keys.Where(key => types.FirstOrDefault(type => type.ClrType == key.Entity)?.FindProperty(key.Column) is null))
+        foreach (var (entity, column) in leftOutColumns.Keys.Concat(aiText.Keys).Where(key => types.FirstOrDefault(type => type.ClrType == key.Entity)?.FindProperty(key.Column) is null))
         {
             yield return $"{entity.Name}.{column} is no column any more";
         }
@@ -99,6 +121,10 @@ public abstract class ExportPlan
 
     internal IEnumerable<IProperty> Columns(IEntityType type) =>
         type.GetProperties().Where(column => !column.IsShadowProperty() && !IsLeftOut(type.ClrType, column.Name));
+
+    // An empty column holds nothing of anybody
+    internal bool IsAiText(object row, string column, object? value) =>
+        value is not (null or "") && aiText.Any(entry => entry.Key.Column == column && entry.Key.Entity.IsInstanceOfType(row) && entry.Value(row));
 
     private bool IsLeftOut(Type type) => Covering(leftOut.Keys, type) is not null;
 

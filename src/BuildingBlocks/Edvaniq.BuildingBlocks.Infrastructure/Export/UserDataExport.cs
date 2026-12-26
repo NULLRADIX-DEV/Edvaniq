@@ -81,9 +81,11 @@ internal sealed partial class UserDataExport<TContext>(
         foreach (var row in plan.RowsOf<TEntity>(db, userId))
         {
             var type = db.Model.FindEntityType(row.GetType())!;
-            writer.Row(plan.Columns(type).Select(column => new ExportValue(
-                column.Name,
-                column.PropertyInfo is { } property ? property.GetValue(row) : column.FieldInfo!.GetValue(row))));
+            writer.Row(plan.Columns(type).Select(column =>
+            {
+                var value = column.PropertyInfo is { } property ? property.GetValue(row) : column.FieldInfo!.GetValue(row);
+                return new ExportValue(column.Name, value, plan.IsAiText(row, column.Name, value));
+            }));
             rows++;
         }
 
@@ -111,7 +113,7 @@ internal sealed record ExportHeader(string Service, string UserId, DateTime Crea
     public const string FilesDirectory = "files";
 }
 
-internal readonly record struct ExportValue(string Name, object? Value);
+internal readonly record struct ExportValue(string Name, object? Value, bool AiGenerated = false);
 
 internal interface IExportWriter
 {
