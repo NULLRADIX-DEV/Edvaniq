@@ -688,6 +688,10 @@ Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder 
 
 Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch bei einem schon beendeten Lernziel. Ohne Termin geht es ebenso. Planning merkt sich nämlich nicht nur, dass ein Lernziel beendet ist, sondern für welchen Termin (`CompletedExamDate`). Jeder andere Termin öffnet es wieder, und ist auch der vorbei, muss der Nutzer neu entscheiden.
 
+Gefragt wird auf Home. `ExamOverDialog` zeigt je Lernziel mit `needsDecision` einen Dialog: beenden, neuer Termin oder später entscheiden. Jedes Lernziel kommt nur einmal dran, bis sich der Nutzer neu anmeldet oder die Seite neu lädt. Das merkt sich nur der laufende Client, im Browser speichert er dafür nichts. Tippt der Nutzer gerade, steht der Fokus auf einem Link oder Knopf oder ist das Menü offen, bleibt der Dialog zu und kommt beim nächsten Besuch von Home.
+
+Nach dem Beenden lädt der Client die Liste neu und richtet sich nach ihr. Hat ein anderes Gerät im selben Moment einen neuen Termin gesetzt, kann die Antwort nämlich noch `completed` nennen, obwohl das Lernziel weiterläuft.
+
 ### Lernziel löschen
 
 `DELETE /learning-goals/{id}?deleteOwnCards=true|false` entfernt das Lernziel mit seinen Themen, Blöcken und Sessions und hinterlässt einen Merker, alles in einem Speichern. Ab da fehlt es in der Liste, im Tagesplan und im Wochenplan. Eine laufende Session des Lernziels gilt als abgebrochen, und `SessionCompleted` geht noch hinaus. Der Aufruf antwortet auch beim zweiten Mal mit 204, solange es den Merker gibt, und die erste Wahl zu den eigenen Karten bleibt. Ein fremdes, ein unbekanntes und das unbenannte Standard-Lernziel ergeben 404. Wie Content, Knowledge und die übrigen Services davon erfahren, steht unter [Löschen](decisions/deletion.md#lernziel-löschen).

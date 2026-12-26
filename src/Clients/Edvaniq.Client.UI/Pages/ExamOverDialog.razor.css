@@ -1,0 +1,57 @@
+.exam-over {
+    box-sizing: border-box;
+    width: min(34rem, calc(100vw - 2 * var(--space-3)));
+    max-width: none;
+    max-height: calc(100dvh - 2 * var(--space-3));
+    padding: min(var(--space-6), 6vw);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius);
+}
+
+.exam-over::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.exam-over h2 {
+    margin-top: 0;
+    font-size: min(1.75rem, 8vw);
+}
+
+.exam-over-kept {
+    color: var(--color-ink-muted);
+}
+
+.exam-over-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .exam-over[open] {
+        animation: exam-over-in 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .exam-over[open]::backdrop {
+        animation: exam-over-dim 0.45s ease-out;
+    }
+}
+
+@keyframes exam-over-in {
+    from {
+        opacity: 0;
+        transform: translateY(1rem);
+    }
+}
+
+@keyframes exam-over-dim {
+    from {
+        opacity: 0;
+    }
+}

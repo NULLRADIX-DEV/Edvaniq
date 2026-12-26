@@ -224,6 +224,13 @@
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // For Home, when something beside the plan changed it.
+    public async Task ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
     // The old error goes at once, the button has the focus and stays.
     private async Task RetryAsync()
     {

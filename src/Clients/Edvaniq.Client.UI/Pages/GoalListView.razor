@@ -46,6 +46,10 @@
                     {
                         <p class="goal-exam">@exam</p>
                     }
+                    @if (StatusOf(goal) is { } status)
+                    {
+                        <p class="goal-status">@status</p>
+                    }
                     <a class="goal-material" href="@Topics.LinkTo(goal.Id)" aria-label="@($"{FeedbackTexts.GoalList.Material}: {goal.Name}")">
                         @FeedbackTexts.GoalList.Material
                     </a>
@@ -140,6 +144,13 @@
         LearningGoalValues.ExamPreparation => FeedbackTexts.Goal.ExamPreparation,
         LearningGoalValues.FreeLearning => FeedbackTexts.Goal.FreeLearning,
         _ => goal.Kind,
+    };
+
+    private static string? StatusOf(LearningGoalInfo goal) => goal.Status switch
+    {
+        LearningGoalValues.Completed => FeedbackTexts.GoalList.Completed,
+        LearningGoalValues.NeedsDecision => FeedbackTexts.GoalList.ExamOver,
+        _ => null,
     };
 
     // Exam type and date of an exam, nothing for free learning.
