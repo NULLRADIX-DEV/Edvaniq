@@ -210,6 +210,12 @@ Signiert wird nur, was genau so aussieht, wie ein Export es schreibt. Bei allem 
 
 Der Schlüssel steht in `Exports__SigningKey`, ein P-256-Schlüssel als PKCS#8 in Base64. Nimm nie den Signierschlüssel der Tokens. Fehlt er, startet Identity trotzdem, nur `origin` endet mit 1. `origin key` zeigt den öffentlichen Teil, mit dem jeder die Signatur prüfen kann.
 
+Die Signatur gehört als `herkunft.jws` neben `herkunft.json` ins ZIP. `ExportCheck` in `Edvaniq.Provenance` prüft dann das ganze ZIP:
+
+- `herkunft.json` ist genau der signierte Inhalt.
+- Die Signatur stammt von einem Schlüssel, den der Aufrufer vorgibt. Ein Schlüssel oder ein anderes Verfahren im Kopf der Signatur zählt nicht.
+- Im ZIP liegen genau die Dateien aus der Liste, jede mit ihrem SHA-256. Eine geänderte, entfernte oder zusätzliche Datei fällt auf und wird genannt.
+
 ## Einladungscodes
 
 Registrieren kann sich nur, wer einen Einladungscode hat (#249). Die Codes verwaltet der Betreiber mit einem Befehl der Api, es gibt dafür keinen Weg über HTTP:

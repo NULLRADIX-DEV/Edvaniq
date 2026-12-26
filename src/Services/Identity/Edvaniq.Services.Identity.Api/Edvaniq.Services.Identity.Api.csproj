@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Edvaniq.Services.Identity.Infrastructure\Edvaniq.Services.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Edvaniq.BuildingBlocks.Web\Edvaniq.BuildingBlocks.Web.csproj" />
     <ProjectReference Include="..\..\..\Aspire\Edvaniq.ServiceDefaults\Edvaniq.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\Provenance\Edvaniq.Provenance\Edvaniq.Provenance.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

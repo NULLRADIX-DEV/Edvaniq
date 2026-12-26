@@ -1,8 +1,9 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using Edvaniq.BuildingBlocks.Infrastructure.Export;
+using Edvaniq.Provenance;
 using Edvaniq.Services.Identity.Api.Exports;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -13,9 +14,11 @@ namespace Edvaniq.Services.Identity.IntegrationTests;
 // #1420: the operator signs an export with a key of its own.
 public class OriginCommandTests
 {
-    private static readonly byte[] Origin = new ExportOrigin(
-        ExportOrigin.CurrentVersion, ExportOrigin.SystemName, "content", new DateTime(2026, 12, 27, 10, 15, 0, DateTimeKind.Utc),
-        [new ExportedFile("content.json", new string('a', 64))], ["topicSummary.text"]).ToJson();
+    private static readonly byte[] Content = "{}"u8.ToArray();
+
+    private static readonly byte[] Origin = ExportOrigin.Of(
+        "content", new DateTime(2026, 12, 27, 10, 15, 0, DateTimeKind.Utc),
+        [new ExportedFile("content.json", Convert.ToHexStringLower(SHA256.HashData(Content)))], ["topicSummary.text"]).ToJson();
 
     [Fact]
     public async Task Sign_CarriesTheOrigin_AndHoldsAgainstThePublicKey()
@@ -36,8 +39,9 @@ public class OriginCommandTests
         Assert.Equal("edvaniq-export+jws", header.GetProperty("typ").GetString());
         Assert.Equal(publicKey.GetProperty("kid").GetString(), header.GetProperty("kid").GetString());
         Assert.InRange(header.GetProperty("iat").GetInt64(), before, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        Assert.True(Holds(publicKey, signed));
-        Assert.False(Holds(publicKey, $"{parts[0]}.{Base64UrlEncoder.Encode([.. Origin, (byte)' '])}.{parts[2]}"));
+        Assert.Equal(ExportVerdict.Genuine, await CheckAsync(publicKey, Origin, signed));
+        var other = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Origin).Replace("topicSummary", "topic", StringComparison.Ordinal));
+        Assert.Equal(ExportVerdict.WrongSignature, await CheckAsync(publicKey, other, $"{parts[0]}.{Base64UrlEncoder.Encode(other)}.{parts[2]}"));
     }
 
     [Fact]
@@ -74,7 +78,7 @@ public class OriginCommandTests
     {
         await using var identity = Identity(IdentityFactory.NewSigningKey());
 
-        Assert.Equal(OriginCommand.Invalid, (await RunAsync(identity, "sign", new byte[OriginCommand.MaxBytes + 1])).ExitCode);
+        Assert.Equal(OriginCommand.Invalid, (await RunAsync(identity, "sign", new byte[ExportOrigin.MaxBytes + 1])).ExitCode);
     }
 
     // Identity itself runs without the key.
@@ -112,18 +116,32 @@ public class OriginCommandTests
         return (exitCode, output.ToString().Trim(), error.ToString().Trim());
     }
 
-    private static bool Holds(JsonElement publicKey, string signed)
+    // The way a user gets it: list and signature together in the ZIP.
+    private static async Task<ExportVerdict> CheckAsync(JsonElement publicKey, byte[] origin, string signed)
+    {
+        using var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in new[] { ("content.json", Content), (ExportOrigin.FileName, origin), (ExportSignature.FileName, Encoding.ASCII.GetBytes(signed)) })
+            {
+                using var target = zip.CreateEntry(name).Open();
+                target.Write(content);
+            }
+        }
+
+        var trusted = new ExportKey(Text(publicKey, "kid"), Text(publicKey, "x"), Text(publicKey, "y"));
+        return (await ExportCheck.RunAsync(output, [trusted], Verify)).Verdict;
+    }
+
+    private static string Text(JsonElement publicKey, string name) => publicKey.GetProperty(name).GetString()!;
+
+    private static ValueTask<bool> Verify(ExportKey trusted, byte[] content, byte[] signature)
     {
         using var key = ECDsa.Create(new ECParameters
         {
             Curve = ECCurve.NamedCurves.nistP256,
-            Q = new ECPoint
-            {
-                X = Base64UrlEncoder.DecodeBytes(publicKey.GetProperty("x").GetString()),
-                Y = Base64UrlEncoder.DecodeBytes(publicKey.GetProperty("y").GetString()),
-            },
+            Q = new ECPoint { X = Base64UrlEncoder.DecodeBytes(trusted.X), Y = Base64UrlEncoder.DecodeBytes(trusted.Y) },
         });
-        var end = signed.LastIndexOf('.');
-        return key.VerifyData(Encoding.ASCII.GetBytes(signed[..end]), Base64UrlEncoder.DecodeBytes(signed[(end + 1)..]), HashAlgorithmName.SHA256);
+        return ValueTask.FromResult(key.VerifyData(content, signature, HashAlgorithmName.SHA256));
     }
 }

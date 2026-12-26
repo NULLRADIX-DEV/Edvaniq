@@ -1,19 +1,20 @@
 using System.Text.Json;
 
-namespace Edvaniq.BuildingBlocks.Infrastructure.Export;
+namespace Edvaniq.Provenance;
 
 // Last entry of the ZIP. No account id, it gets passed around for the signature.
 public sealed record ExportOrigin(
     int Version, string System, string Service, DateTime CreatedAt, IReadOnlyList<ExportedFile> Files, IReadOnlyList<string> AiGeneratedFields)
 {
     public const string FileName = "herkunft.json";
+    public const int MaxBytes = 4 * 1024 * 1024;
     public const int CurrentVersion = 1;
     public const string SystemName = "Edvaniq";
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" };
 
-    internal static ExportOrigin Of(ExportHeader header, IReadOnlyList<ExportedFile> files, IEnumerable<string> aiGeneratedFields) =>
-        new(CurrentVersion, SystemName, header.Service, header.CreatedAt, files, [.. aiGeneratedFields]);
+    public static ExportOrigin Of(string service, DateTime createdAt, IReadOnlyList<ExportedFile> files, IEnumerable<string> aiGeneratedFields) =>
+        new(CurrentVersion, SystemName, service, createdAt, files, [.. aiGeneratedFields]);
 
     public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
 

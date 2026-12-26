@@ -1,10 +1,9 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
-using Edvaniq.BuildingBlocks.Infrastructure.Export;
+using Edvaniq.Provenance;
 using Edvaniq.Services.Identity.Api.Tokens;
-
-using Microsoft.IdentityModel.Tokens;
 
 namespace Edvaniq.Services.Identity.Api.Exports;
 
@@ -17,8 +16,6 @@ internal static class OriginCommand
 
     // Never the key of the tokens, a signed export must not pass as one.
     public const string KeySetting = "Exports:SigningKey";
-    public const string Type = "edvaniq-export+jws";
-    public const int MaxBytes = 4 * 1024 * 1024;
 
     public static bool Matches(string[] args) => args is ["origin", ..];
 
@@ -57,13 +54,10 @@ internal static class OriginCommand
         }
     }
 
-    // A compact JWS, iat is when it was signed.
     private static string Sign(ECDsa key, string keyId, byte[] origin, DateTimeOffset now)
     {
-        var header = JsonSerializer.SerializeToUtf8Bytes(new { alg = SecurityAlgorithms.EcdsaSha256, typ = Type, kid = keyId, iat = now.ToUnixTimeSeconds() });
-        var content = $"{Base64UrlEncoder.Encode(header)}.{Base64UrlEncoder.Encode(origin)}";
-        var signature = key.SignData(System.Text.Encoding.ASCII.GetBytes(content), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        return $"{content}.{Base64UrlEncoder.Encode(signature)}";
+        var text = ExportSignature.TextToSign(keyId, now, origin);
+        return ExportSignature.Join(text, key.SignData(Encoding.ASCII.GetBytes(text), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
     }
 
     private static async Task<byte[]?> ReadAsync(Stream input)
@@ -73,7 +67,7 @@ internal static class OriginCommand
         int read;
         while ((read = await input.ReadAsync(buffer)) > 0)
         {
-            if (copy.Length + read > MaxBytes)
+            if (copy.Length + read > ExportOrigin.MaxBytes)
             {
                 return null;
             }

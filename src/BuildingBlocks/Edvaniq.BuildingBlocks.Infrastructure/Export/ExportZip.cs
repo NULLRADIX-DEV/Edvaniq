@@ -1,6 +1,8 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 
+using Edvaniq.Provenance;
+
 namespace Edvaniq.BuildingBlocks.Infrastructure.Export;
 
 // Hashes every file while writing it, some are too big to keep in memory.
@@ -25,7 +27,7 @@ internal sealed class ExportZip(Stream output, ExportHeader header)
     {
         using (var origin = Create(ExportOrigin.FileName))
         {
-            origin.Write(ExportOrigin.Of(header, files, aiFields).ToJson());
+            origin.Write(ExportOrigin.Of(header.Service, header.CreatedAt, files, aiFields).ToJson());
         }
 
         zip.Dispose();
