@@ -773,7 +773,7 @@ Jeder Tag beginnt mit einer kurzen Wiederholung eines Themas, das schon eingefü
 
 In der Endphase, dem letzten Fünftel der Tage vor der Prüfung und mindestens zwei Tagen, führt der Planer kein neues Thema mehr ein. Bei einer Prüfung in ein oder zwei Tagen ist der ganze Plan Endphase. Ist dann noch gar kein Thema eingeführt, gäbe es nichts zu wiederholen, und der Planer lässt die Endphase weg.
 
-Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen und dann die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit, wird aber weiter wiederholt.
+Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen, dann neue Themen und zuletzt die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit. Ein eingeführtes Thema wird trotzdem weiter wiederholt, ein neues käme dagegen gar nicht vor. Deshalb geht es vor.
 
 Bei den Wiederholungen wechseln sich die eingeführten Themen über die Tage ab (#1357). Dran ist das Thema, dessen letzte Wiederholung am längsten her ist. Bei einem Thema im Zustand „sicher“ zählt die Wartezeit nur halb, es kommt also seltener. Gibt es nur ein sicheres und ein anderes Thema, kommt das andere deshalb auch an zwei Tagen hintereinander, im Verhältnis 2:1. Bei 30 Minuten am Tag und drei gleich großen Themen, zu denen es noch keine Session gibt, sieht eine Woche ohne Prüfungstermin so aus:
 

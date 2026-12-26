@@ -114,10 +114,7 @@ public static class StudyPlanner
         };
     }
 
-    // Which topics lose their learn time because there isn't one block for each (#370). Weaknesses never, foundations
-    // only when the room is used up by weaknesses and heavier foundations, then the lightest first (topics come sorted,
-    // heaviest first). New topics only count when there are learn minutes before the
-    // final phase: otherwise they get nothing anyway, and keeping one would leave the final phase without a topic.
+    // #370: with less than one block each, some topics get no learn time, the order is in docs/architecture.md
     private static bool[] Shorten(List<Weighted> topics, long learnMinutes, bool newCanLearn)
     {
         var shortened = new bool[topics.Count];
@@ -128,9 +125,9 @@ public static class StudyPlanner
             return shortened;
         }
 
-        // Weaknesses first, then foundations (#909), then the rest, each heaviest first.
+        // a new topic would never be seen, an introduced one still has its reviews
         var kept = (long)candidates.Count(i => topics[i].IsWeakness);
-        var others = candidates.Where(i => !topics[i].IsWeakness).OrderBy(i => topics[i].IsFoundation ? 0 : 1).ThenBy(i => i);
+        var others = candidates.Where(i => !topics[i].IsWeakness).OrderBy(i => topics[i].IsFoundation ? 0 : topics[i].IsNew ? 1 : 2).ThenBy(i => i);
         foreach (var i in others)
         {
             if (kept < room)
