@@ -53,7 +53,7 @@ public abstract class DeletionReplay(ServiceDbContext db) : IDeletionReplay
         return new DeletionCounts(back.Count, withoutChoice);
     }
 
-    // An event handler can write the same marker first, then look again.
+    // An event handler can delete the same thing first, then look again.
     private async Task DeleteAndSaveAsync(string ownerId, Guid id, DeletionEntry entry, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -65,12 +65,16 @@ public abstract class DeletionReplay(ServiceDbContext db) : IDeletionReplay
                 db.ChangeTracker.Clear();
                 return;
             }
-            catch (DbUpdateException exception) when (attempt < Tries && exception.InnerException is MySqlException { Number: DuplicateKey })
+            catch (DbUpdateException exception) when (attempt < Tries && WasFirst(exception))
             {
                 db.ChangeTracker.Clear();
             }
         }
     }
+
+    // Either its marker is there already or our rows are gone.
+    private static bool WasFirst(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey };
 
     // What the service noted as deleted, of all users.
     protected abstract IEnumerable<RememberedDeletion> Remembered();

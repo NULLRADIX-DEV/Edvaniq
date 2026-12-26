@@ -63,11 +63,20 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
     }
 
     // An event deletes the same topic between the look at the marker and the save
-    [Fact]
-    public async Task TopicDeletedMeanwhile_DoesNotStopTheList()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(50)]
+    public async Task TopicDeletedMeanwhile_DoesNotStopTheList(int cards)
     {
         var alice = NewUser("alice");
         var raced = await service.AddCardAsync(alice);
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+            db.Cards.AddRange(Enumerable.Range(1, cards - 1).Select(_ => Card.Create(Guid.NewGuid(), alice, raced.TopicId, "Frage", "Antwort", Seed.Now)));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
         var next = await service.AddCardAsync(alice);
         var kept = await service.AddCardAsync(alice);
         var meanwhile = new BeforeFirstMarker(async () =>
