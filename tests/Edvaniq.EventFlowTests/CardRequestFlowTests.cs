@@ -50,6 +50,24 @@ public sealed class CardRequestFlowTests(FlowServices services) : IDisposable
         Assert.All(topics.Where(id => id != topic), other => Assert.NotEmpty(FrontsOf(other)));
     }
 
+    [Fact]
+    public async Task TopicThatOnlyHoldsSubtopics_GetsMoreCardsToo()
+    {
+        var token = TestTokens.Create(alice);
+        var topics = await steps.TopicsWithQuestionsAsync(token, alice);
+        await WaitForAsync(() => topics.All(topic => FrontsOf(topic).Count > 0), "Flashcards did not take the first cards over.");
+        var topic = topics.First(id => !HasMaterial(id));
+        var first = FrontsOf(topic);
+        using var content = FlowSteps.Client(services.Content.CreateClient(), token);
+
+        using var requested = await content.PostAsync($"/topics/{topic}/cards", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        await steps.WriteCardsAsync(Cancel);
+
+        await WaitForAsync(() => FrontsOf(topic).Count > first.Count, "Flashcards did not take the new cards over.");
+        Assert.Equal(FrontsOf(topic).Count, FrontsOf(topic).Distinct().Count());
+    }
+
     // A topic that only holds subtopics has no sections of its own
     private bool HasMaterial(Guid topic) =>
         services.QueryKnowledge(db => db.TopicSections.IgnoreQueryFilters().Any(section => section.TopicId == topic));

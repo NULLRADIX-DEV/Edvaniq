@@ -134,7 +134,7 @@ public sealed class LeakyServiceFactory(MySqlTestServer mysql) : ServiceFactory(
         public Task<IReadOnlyList<KeyTerm>?> TermsAsync(Guid topicId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<KeyTerm>?>([]);
 
-        public Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, bool orSubtopics, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<TopicSection>?>([]);
 
         public Task<Topic?> FindAsync(Guid id, CancellationToken cancellationToken) =>
