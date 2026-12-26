@@ -918,7 +918,7 @@ Gespeichert wird beim Lesen des Plans. Kommen zwei Abfragen gleichzeitig, gilt d
 
 ## Verpasste Tage
 
-Verpasst ist ein vergangener Lerntag, an dem Blöcke geplant waren und der Nutzer keine Session begonnen hat (#526). Eine abgebrochene Session oder eine Bonus-Wiederholung zählt also als gelernt. Der Tag, an dem ein Lernziel in den Plan kam, gilt für dieses Lernziel nie als verpasst, und Lernziele, die beendet sind oder deren Prüfung vorbei ist, zählen nicht mit.
+Verpasst ist ein vergangener Lerntag, an dem Blöcke geplant waren und der Nutzer keine Session begonnen hat (#526). Eine abgebrochene Session oder eine Bonus-Wiederholung zählt also als gelernt. Der Tag, an dem ein Lernziel in den Plan kam, gilt für dieses Lernziel nie als verpasst, und Lernziele, die beendet sind oder deren Prüfung vorbei ist, zählen nicht mit. Löscht der Nutzer das einzige Lernziel, mit dem er an dem Tag gelernt hat, verschwinden dessen Sessions, und der Tag gilt für die übrigen als verpasst. Dann verteilt Planning einmal unnötig neu.
 
 Planning sieht nur auf die beiden Tage, die beim letzten Besuch gespeichert wurden. Wer danach länger weg war, hat für heute keinen gespeicherten Plan, und der Planer rechnet ohnehin neu. Hat der Nutzer gestern nur in den Plan gesehen, wählt Planning die offenen Blöcke von heute und morgen beim ersten Abruf des neuen Lerntags noch einmal, ohne zu fragen. Danach bleiben beide Tage stehen. Antwortet LearningEngine oder Assessment dabei nicht, zeigt es den alten Plan, und der nächste Abruf holt die Verteilung nach.
 
