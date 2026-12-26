@@ -40,6 +40,10 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicSummary> TopicSummaries => Set<TopicSummary>();
 
+    public DbSet<CardRequest> CardRequests => Set<CardRequest>();
+
+    public DbSet<CardRequestSection> CardRequestSections => Set<CardRequestSection>();
+
     public DbSet<TopicOutline> TopicOutlines => Set<TopicOutline>();
 
     public DbSet<Lesson> Lessons => Set<Lesson>();
@@ -224,5 +228,22 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();
         summarySection.HasIndex(item => item.DocumentId);
+
+        var cardRequest = modelBuilder.Entity<CardRequest>();
+        cardRequest.Property(item => item.Id).ValueGeneratedNever();
+        cardRequest.Property(item => item.Status).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
+        cardRequest.Property(item => item.Round).IsConcurrencyToken();
+        cardRequest.Property(item => item.SentKeys).HasMaxLength(CardRequest.KeysMaxLength);
+        cardRequest.Property(item => item.FailureCode).HasConversion<string>().HasMaxLength(32);
+        cardRequest.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
+        cardRequest.Ignore(item => item.Keys);
+        cardRequest.HasIndex(item => new { item.OwnerId, item.TopicId }).IsUnique();
+        cardRequest.HasIndex(item => new { item.Status, item.NextAttemptAt });
+        cardRequest.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Cascade);
+        cardRequest.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var cardRequestSection = modelBuilder.Entity<CardRequestSection>();
+        cardRequestSection.Property(item => item.Id).ValueGeneratedNever();
+        cardRequestSection.HasIndex(item => item.DocumentId);
     }
 }

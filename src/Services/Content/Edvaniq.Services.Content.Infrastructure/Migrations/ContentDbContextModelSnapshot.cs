@@ -308,6 +308,109 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("AiUsageDays");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.CardRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<bool>("Charged")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<Guid?>("LearningGoalId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int?>("NewCards")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Outages")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<DateTime?>("ReadyAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Round")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<string>("SentKeys")
+                        .HasMaxLength(3400)
+                        .HasColumnType("varchar(3400)");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("OwnerId", "TopicId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextAttemptAt");
+
+                    b.ToTable("CardRequests");
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.CardRequestSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_bin");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("RequestId");
+
+                    b.ToTable("CardRequestSections");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.DeletedLearningGoal", b =>
                 {
                     b.Property<string>("OwnerId")
@@ -1061,6 +1164,15 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.CardRequestSection", b =>
+                {
+                    b.HasOne("Edvaniq.Services.Content.Domain.CardRequest", null)
+                        .WithMany("Sections")
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.DocumentPage", b =>
                 {
                     b.HasOne("Edvaniq.Services.Content.Domain.Document", null)
@@ -1134,6 +1246,11 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                         .HasForeignKey("SummaryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.CardRequest", b =>
+                {
+                    b.Navigation("Sections");
                 });
 
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.TopicSummary", b =>

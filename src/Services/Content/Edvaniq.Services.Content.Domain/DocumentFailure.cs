@@ -109,6 +109,14 @@ public static class DocumentFailures
     // #563: the topic or the text is not fit for learning, nothing of it is kept
     public static readonly DocumentFailure LessonInappropriate = new(FailureCode.Inappropriate, Document.LessonInappropriate);
 
+    public static readonly DocumentFailure CardsNoMaterial = new(FailureCode.NoText, CardRequest.NoMaterial);
+
+    public static readonly DocumentFailure CardsUnusable = new(FailureCode.Unknown, CardRequest.Unusable);
+
+    public static readonly DocumentFailure CardsInappropriate = new(FailureCode.Inappropriate, CardRequest.Inappropriate);
+
+    public static readonly DocumentFailure KnownCardsUnavailable = new(FailureCode.Unknown, CardRequest.KnownCardsUnavailable);
+
     public static readonly DocumentFailure Unknown = new(
         FailureCode.Unknown, "Etwas ist schiefgegangen. Starte die Analyse neu, und wenn es wieder scheitert, lade das Material noch einmal hoch.");
 
@@ -118,7 +126,8 @@ public static class DocumentFailures
         FileTextTooLong, TooManyPages, AiBudgetReached, AiUnavailable, AiPaused, RejectedForHarm, RejectedForSex, RejectedForHate,
         RejectedForInsults, AiOutputRejected, SplitFailed, AnalysisFailed,
         QuestionsFailed, TopicsMissing, GoalUnavailable, GoalGone, AnalysisTimedOut, SummaryNoMaterial, SummaryUnusable, SummaryInappropriate,
-        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, LessonUnusable, LessonInappropriate, Unknown,
+        OutlineUnusable, OutlineRequestInappropriate, OutlineInappropriate, LessonUnusable, LessonInappropriate,
+        CardsNoMaterial, CardsUnusable, CardsInappropriate, KnownCardsUnavailable, Unknown,
     ];
 
     // The daily quotas name numbers and a time, so their texts are built from a template.

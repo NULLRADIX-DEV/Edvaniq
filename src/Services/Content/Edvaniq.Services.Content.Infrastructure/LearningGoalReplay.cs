@@ -22,6 +22,9 @@ internal sealed class LearningGoalReplay(ContentDbContext db, IDeletedLearningGo
         .. db.TopicSummaries.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(summary => summary.LearningGoalId != null && ids.Contains(summary.LearningGoalId.Value))
             .Select(summary => new RestoredRow(summary.OwnerId, summary.LearningGoalId!.Value)),
+        .. db.CardRequests.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(request => request.LearningGoalId != null && ids.Contains(request.LearningGoalId.Value))
+            .Select(request => new RestoredRow(request.OwnerId, request.LearningGoalId!.Value)),
         .. db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(outline => ids.Contains(outline.LearningGoalId))
             .Select(outline => new RestoredRow(outline.OwnerId, outline.LearningGoalId)),

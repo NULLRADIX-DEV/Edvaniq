@@ -29,7 +29,8 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
         Func<string, T?> read,
         StructuredRequest request,
         CancellationToken cancellationToken,
-        Func<string, string>? stored = null)
+        Func<string, string>? stored = null,
+        Func<T, bool>? reusable = null)
         where T : class
     {
         // The demo answers from what ships with it, there is nothing to keep or reuse (#411).
@@ -40,7 +41,7 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
 
         var model = request.ModelId ?? ContentAi.ModelOf(chat, null);
         var key = KeyOf(purpose, promptVersion, model, document.UsesTestDouble, messages);
-        if (await StoredAsync(document, key, cancellationToken) is { } kept && read(kept.Answer) is { } reused)
+        if (await StoredAsync(document, key, cancellationToken) is { } kept && read(kept.Answer) is { } reused && reusable?.Invoke(reused) != false)
         {
             usage.Reused(document, purpose, promptVersion, reference, kept.Model);
             return new StructuredAnswer<T>(reused, 0, new UsageDetails(), kept.Model, null, []);

@@ -61,9 +61,12 @@ internal sealed class DeletedLearningGoals(ContentDbContext db, DocumentDeletion
             }
         }
 
-        // Most summaries went with their documents, this gets one asked for meanwhile
+        // Most went with their documents, this gets one asked for meanwhile
         await db.TopicSummaries.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(summary => summary.OwnerId == owner && summary.LearningGoalId == goal)
+            .ExecuteDeleteAsync(cancellationToken);
+        await db.CardRequests.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(request => request.OwnerId == owner && request.LearningGoalId == goal)
             .ExecuteDeleteAsync(cancellationToken);
         await db.TopicOutlines.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(outline => outline.OwnerId == owner && outline.LearningGoalId == goal)
