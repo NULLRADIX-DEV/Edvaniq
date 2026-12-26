@@ -115,7 +115,7 @@ else
         <StateActions Href="themen" LinkText="@FeedbackTexts.Summary.AddMaterial" />
         break;
     case ViewState.Ready:
-        <article class="summary-text" aria-label="@($"Zusammenfassung, {LabelOf(selected)}")">
+        <article class="summary-text" aria-label="@($"Zusammenfassung, {LabelOf(selected)}")" @attributes="AiMark.Always">
             <SafeMarkdown Text="@(Current!.Text ?? default)" HeadingOffset="@(Embedded ? 2 : 1)" />
         </article>
         @* Label, hint and the documents the summary rests on (#351). *@

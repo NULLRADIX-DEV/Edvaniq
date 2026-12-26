@@ -100,7 +100,15 @@ public sealed class LearnCardsTests : BunitContext
     {
         cards.Today(0, First with { Origin = CardOrigins.Own });
 
-        Assert.Empty(Open().FindAll(".ai-note"));
+        Assert.Empty(Open().FindAll(".ai-note, [data-ai-generated]"));
+    }
+
+    [Fact]
+    public void QuestionFromTheAi_CarriesTheMark()
+    {
+        cards.Today(0, First);
+
+        Assert.Equal(FirstFront, Assert.Single(Open().FindAll("[data-ai-generated=true]")).TextContent.Trim());
     }
 
     [Theory]

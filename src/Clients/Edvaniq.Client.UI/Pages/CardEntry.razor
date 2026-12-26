@@ -18,7 +18,7 @@
     {
         @CardParts.Heading(Level, "card-front",
             @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@factsId" @onclick="Toggle" @ref="toggle">
-                <span class="disclosure-mark" aria-hidden="true"></span><span class="card-front-text"><CardTextView Text="Card.Front" Inline /></span>
+                <span class="disclosure-mark" aria-hidden="true"></span><span class="card-front-text" @attributes="AiMark.Of(Card)"><CardTextView Text="Card.Front" Inline /></span>
             </button>)
         <p id="@factsId" class="card-facts">@string.Join(", ", Facts)</p>
         <CardAiNote Card="Card" Documents="Documents" />
