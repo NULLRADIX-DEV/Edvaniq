@@ -37,7 +37,7 @@ public sealed class AccountToken
 
     public static TimeSpan LifetimeOf(TokenPurpose purpose) => purpose switch
     {
-        TokenPurpose.Confirmation => TimeSpan.FromHours(24),
+        TokenPurpose.Confirmation or TokenPurpose.EmailChange => TimeSpan.FromHours(24),
         _ => TimeSpan.FromHours(1),
     };
 
@@ -60,4 +60,7 @@ public enum TokenPurpose
 {
     Confirmation,
     PasswordReset,
+
+    // Confirms a corrected address.
+    EmailChange,
 }

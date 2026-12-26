@@ -114,6 +114,8 @@ internal static class AccountEndpoints
         {
             ConfirmResult.Confirmed => TypedResults.NoContent(),
             ConfirmResult.Expired => Refused("token_expired", "Dieser Link ist abgelaufen. Fordere einen neuen an."),
+            ConfirmResult.ChangeExpired => Refused(
+                "token_expired", "Dieser Link ist abgelaufen. Melde dich beim Edvaniq-Team, dann bekommst du einen neuen."),
             ConfirmResult.Used => Refused("token_used", "Dieser Link wurde schon benutzt oder durch einen neueren ersetzt."),
             _ => Refused("token_invalid", "Dieser Link stimmt nicht. Kopier ihn vollständig aus der Mail oder fordere einen neuen an."),
         };

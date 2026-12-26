@@ -211,7 +211,7 @@ dotnet Edvaniq.Services.Identity.Api.dll invite revoke <kennung>
 
 ## System-Mails
 
-Identity schickt Mails wie die Bestätigung einer Adresse (#250) nicht direkt an den Mail-Dienst. Es merkt sich zuerst in seiner Datenbank, dass eine Mail dieser Art für das Konto fällig ist, im selben Speichern wie das Konto, um das es geht. Text und Link entstehen erst beim Versand durch einen Hintergrunddienst, und erst dann bekommt der Link sein Token, von dem Identity nur den SHA-256-Hash speichert. In der Datenbank liegt also nichts, mit dem man das Konto öffnen könnte. Der Hash steht dort schon vor dem Versand: Kommt eine Mail an, obwohl der Mail-Dienst einen Fehler oder gar nichts gemeldet hat, geht ihr Link trotzdem. In diesem Fall kann eine zweite Mail folgen. Ist eine Mail sicher verschickt, macht ihr Link ältere derselben Art ungültig. Eine Bestätigungsmail fällt weg, wenn die Adresse inzwischen bestätigt ist. Ist der Mail-Dienst weg, geht keine verloren: Die Mail wartet und wird nach 1, 5 und 15 Minuten und danach stündlich noch einmal versucht. Nach 24 Stunden verfällt sie, gesendet oder nicht, denn ihr Link läuft spätestens dann ab. Wird ein Konto gelöscht, gehen seine Mails mit. Wartet eine Mail länger als 5 Minuten, erfährt der Nutzer, dass seine sich verspäten kann.
+Identity schickt Mails wie die Bestätigung einer Adresse (#250) nicht direkt an den Mail-Dienst. Es merkt sich zuerst in seiner Datenbank, dass eine Mail dieser Art für das Konto fällig ist, im selben Speichern wie das Konto, um das es geht. Text und Link entstehen erst beim Versand durch einen Hintergrunddienst, und erst dann bekommt der Link sein Token, von dem Identity nur den SHA-256-Hash speichert. In der Datenbank liegt also nichts, mit dem man das Konto öffnen könnte. Der Hash steht dort schon vor dem Versand: Kommt eine Mail an, obwohl der Mail-Dienst einen Fehler oder gar nichts gemeldet hat, geht ihr Link trotzdem. In diesem Fall kann eine zweite Mail folgen. Ist eine Mail sicher verschickt, macht ihr Link ältere derselben Art ungültig. Eine Bestätigungsmail fällt weg, wenn die Adresse inzwischen bestätigt oder die Änderung der Adresse zurückgenommen ist. Ist der Mail-Dienst weg, geht keine verloren: Die Mail wartet und wird nach 1, 5 und 15 Minuten und danach stündlich noch einmal versucht. Nach 24 Stunden verfällt sie, gesendet oder nicht, denn ihr Link läuft spätestens dann ab. Wird ein Konto gelöscht, gehen seine Mails mit. Wartet eine Mail länger als 5 Minuten, erfährt der Nutzer, dass seine sich verspäten kann.
 
 Die Mails sind kurzer deutscher Text ohne HTML, Bilder oder Zählpixel und ohne das Pseudonym, denn das hat der Nutzer selbst geschrieben. Sie verlinken nur auf die Web-App unter `Mail:PublicBaseUrl`, das muss eine HTTPS-Adresse sein, nur `localhost` darf für lokale Läufe HTTP nehmen. Ohne gültige Adresse startet Identity nicht. Ein Token steht im Fragment des Links (`/konto/bestaetigen#t=…`), der Browser schickt es also keinem Server, und es landet in keinem Zugriffslog.
 
@@ -252,6 +252,32 @@ dotnet Edvaniq.Services.Identity.Api.dll account confirm <email>
 ```
 
 Der Befehl schreibt `confirmed` oder, wenn es kein unbestätigtes Konto mit der Adresse gibt, `no account`, sonst nichts.
+
+## Kontodaten berichtigen
+
+Stimmt eine Angabe eines Nutzerkontos nicht, berichtigt sie der Betreiber, jede für sich:
+
+```bash
+dotnet Edvaniq.Services.Identity.Api.dll account correct email
+dotnet Edvaniq.Services.Identity.Api.dll account correct pseudonym
+dotnet Edvaniq.Services.Identity.Api.dll account correct birthyear
+```
+
+Der Befehl liest zwei Zeilen von der Standardeingabe: die jetzige Adresse des Kontos und den neuen Wert. Beides steht damit weder in der Prozessliste noch in der Shell-History, und im Log nur die Konto-ID und das Feld. Es gelten die Regeln der [Registrierung](#registrierung). Die ID des Kontos bleibt, deshalb behält der Nutzer seine Lernziele, sein Material und seinen Lernstand.
+
+| Ausgabe | Exit-Code | Bedeutung |
+|---|---|---|
+| `corrected` | 0 | Der neue Wert gilt. |
+| `corrected, waits for approval` | 0 | Das neue Geburtsjahr gilt, das Konto wartet auf die [Freigabe](#freigabe-minderjähriger). |
+| `waits for confirmation` | 0 | Der Link an die neue Adresse ist beauftragt, bis zum Klick gilt die alte. |
+| `kept, no new address waits` | 0 | Der neue Wert ist die jetzige Adresse. Eine Änderung, die noch auf ihren Klick wartet, ist damit zurückgenommen. |
+| `address in use` | 3 | Ein anderes Konto hat die Adresse. Nichts ist geändert, niemand bekommt eine Mail. |
+| `no account` | 3 | Es gibt kein Nutzerkonto mit der jetzigen Adresse. |
+| ein Satz mit der Regel | 2 | Der Wert ist ungültig, nichts ist geändert. |
+
+Eine neue Adresse gilt erst, wenn jemand den Link öffnet, den Identity an sie schickt. Er führt auf dieselbe Seite wie der bei der [Bestätigung der Adresse](#bestätigung-der-adresse), gilt ebenfalls 24 Stunden und nur einmal. Die alte Adresse bekommt gleich beim Befehl einen Hinweis, dass sich etwas ändern soll, ohne die neue zu nennen. Mit dem Klick werden Links ungültig, die noch an die alte Adresse gingen. Hat bis dahin ein anderes bestätigtes Konto die neue Adresse, ergibt der Link `token_invalid`, und alles bleibt, wie es war. Ein weiterer Befehl ersetzt den vorigen samt seinem Link. Klickt niemand, löscht Identity die neue Adresse nach Ablauf des Links. Ein noch unbestätigtes Konto bestätigt der Klick gleich mit.
+
+Beim Geburtsjahr gilt dieselbe Altersregel wie bei der Bestätigung: Macht das neue Jahr ein aktives Konto minderjährig, wartet es auf die Freigabe, es sei denn, sie liegt schon vor. Ein wartendes Konto, das nach dem neuen Jahr volljährig ist, wird aktiv. Ein Token, das vorher ausgestellt wurde, gilt bis zu seinem Ablauf weiter, höchstens eine Stunde.
 
 ## Freigabe Minderjähriger
 

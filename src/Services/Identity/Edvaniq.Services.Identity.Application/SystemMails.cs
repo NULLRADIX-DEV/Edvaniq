@@ -69,6 +69,11 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 
     public void PasswordReset(Account account) => Add(account, MailKind.PasswordReset);
 
+    // Set off by the operator only, no limit applies.
+    public void EmailChange(Account account) => Add(account, MailKind.EmailChange);
+
+    public void EmailChangeNotice(Account account) => Add(account, MailKind.EmailChangeNotice);
+
     // Queues within the limits (#267), same queries without an account (#265), call with the row locked
     public async Task<bool> TryAsync(Account? account, MailKind kind, CancellationToken cancellationToken)
     {
@@ -92,6 +97,7 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
     {
         MailKind.Confirmation => TokenPurpose.Confirmation,
         MailKind.PasswordReset => TokenPurpose.PasswordReset,
+        MailKind.EmailChange => TokenPurpose.EmailChange,
         _ => null,
     };
 
@@ -117,6 +123,24 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
             {links.Login}
 
             Das warst nicht du? Dann musst du nichts tun, an deinem Konto hat sich nichts geändert.
+            """)),
+        MailKind.EmailChange => new("Bestätige deine neue E-Mail-Adresse", Text($"""
+            Hallo,
+
+            für dein Konto bei Edvaniq soll ab jetzt diese E-Mail-Adresse gelten. Bestätige sie mit diesem Link:
+
+            {links.Confirmation(token!)}
+
+            Der Link gilt 24 Stunden. Bis dahin meldest du dich mit deiner alten Adresse an.
+
+            Du hast das nicht gewollt? Dann musst du nichts tun, ohne Bestätigung ändert sich nichts.
+            """)),
+        MailKind.EmailChangeNotice => new("Deine E-Mail-Adresse soll geändert werden", Text("""
+            Hallo,
+
+            für dein Konto bei Edvaniq wurde eine neue E-Mail-Adresse angefragt. Sie gilt, sobald sie bestätigt ist. Danach meldest du dich nur noch mit der neuen Adresse an.
+
+            Du hast das nicht gewollt? Dann melde dich gleich beim Edvaniq-Team.
             """)),
         _ => new("Neues Passwort für Edvaniq", Text($"""
             Hallo,

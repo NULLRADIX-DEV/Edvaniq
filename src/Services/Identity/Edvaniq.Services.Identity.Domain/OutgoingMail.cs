@@ -69,4 +69,10 @@ public enum MailKind
 
     // The link to a new password (#253).
     PasswordReset,
+
+    // The link that confirms a corrected address, the only mail that goes to the new one.
+    EmailChange,
+
+    // Warns the old address about the change.
+    EmailChangeNotice,
 }
