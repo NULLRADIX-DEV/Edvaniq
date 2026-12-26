@@ -2057,6 +2057,10 @@ public static class FeedbackTexts
         public const string Pause =
             "Du kannst jederzeit aufhören und später weitermachen. Abschließen kannst du den Kurztest einmal je Lernziel.";
 
+        // The first answers lock the rating (#547)
+        public const string RateFirst =
+            "Schätz dein Vorwissen am besten vorher ein, danach geht das für die abgefragten Themen nicht mehr.";
+
         public const string Start = "Kurztest starten";
 
         public const string GoOn = "Weitermachen";

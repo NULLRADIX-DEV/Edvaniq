@@ -35,6 +35,7 @@ public sealed class PlacementTestTests : BunitContext
         Services.AddSingleton<IQuiz>(quiz);
         Services.AddSingleton<ILearningMaterial>(material);
         Services.AddSingleton(drafts);
+        Services.AddSingleton(RetryTiming.Default with { OfferWait = TimeSpan.FromMilliseconds(200) });
         AddAuthorization().SetAuthorized("ben");
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
@@ -69,6 +70,22 @@ public sealed class PlacementTestTests : BunitContext
         Assert.Equal(FeedbackTexts.Placement.Start, page.Find(".state-actions button").TextContent);
         Assert.Equal((FeedbackTexts.SelfAssessment.Skip, "./"), Link(page.Find(".state-actions a")));
         Assert.Contains(FeedbackTexts.Placement.Rules, page.Markup, StringComparison.Ordinal);
+        Assert.Equal(FeedbackTexts.Placement.RateFirst, page.Find(".placement-rate-first").TextContent);
+    }
+
+    [Fact]
+    public void TheDrawing_NeverTellsRightFromWrong()
+    {
+        placement.Finishes.Enqueue(Finished(First with { Answered = true, Result = new(false, [1], [0], "Ja.") }));
+        var page = Begin(First);
+        Assert.Equal(new ThreadShape(ThreadKind.Question), Drawing(page));
+
+        Choose(page, 1);
+        Assert.Equal(new ThreadShape(ThreadKind.Question) { Picked = true }, Drawing(page));
+
+        Save(page);
+        Assert.Equal(FeedbackTexts.Placement.Done, page.Find("h2").TextContent);
+        Assert.Equal(ThreadKind.Path, Drawing(page)?.Kind);
     }
 
     // AC2: two different choices, page and calls must not differ.
@@ -196,10 +213,27 @@ public sealed class PlacementTestTests : BunitContext
 
         var page = Render();
         Assert.Equal(FeedbackTexts.Placement.GoOn, page.Find(".state-actions button").TextContent);
+        Assert.Empty(page.FindAll(".placement-rate-first"));
         page.Find(".state-actions button").Click();
 
         Assert.Equal("Frage 2 von 2", Progress(page));
         Assert.Equal(["find"], placement.Calls);
+    }
+
+    [Fact]
+    public void TextFromTheAI_IsMarked_InTheTestAndInTheAnswers()
+    {
+        placement.Finishes.Enqueue(Finished(First with { Answered = true, Result = new(false, [1], [0], "Darum.") }));
+        var page = Begin(First);
+        Assert.Equal([First.Text.RawMarkdown, "eins", "zwei", "drei"], Marked());
+
+        Choose(page, 1);
+        Save(page);
+
+        Assert.Equal([First.Text.RawMarkdown, "zwei", "eins", "Darum."], Marked());
+        Assert.Single(page.FindAll(".placement-results .ai-label"));
+
+        IEnumerable<string> Marked() => page.FindAll("[data-ai-generated=true]").Select(element => element.TextContent.Trim());
     }
 
     // Finished long ago, its questions are gone.
@@ -411,6 +445,22 @@ public sealed class PlacementTestTests : BunitContext
         Assert.Single(link.FindAll("a"));
     }
 
+    // Nothing may move under the user's finger.
+    [Fact]
+    public async Task TheLink_StaysAway_WhenTheAnswerComesTooLate()
+    {
+        placement.FindGate = new TaskCompletionSource();
+        placement.Found.Enqueue(Quiz(PlacementStatus.Available));
+        var link = Render<PlacementLink>(parameters => parameters.Add(link => link.GoalId, Goal));
+        await Task.Delay(600, Xunit.TestContext.Current.CancellationToken);
+
+        placement.FindGate.SetResult();
+        await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
+
+        Assert.Equal(["find"], placement.Calls);
+        Assert.Empty(link.FindAll("a"));
+    }
+
     private static PlacementQuestion Question(string text, string type = QuestionTypes.SingleChoice) =>
         new(Guid.NewGuid(), Guid.NewGuid(), type, text, ["eins", "zwei", "drei"], false, Guid.NewGuid());
 
@@ -437,6 +487,8 @@ public sealed class PlacementTestTests : BunitContext
     private static void Choose(IRenderedComponent<PlacementTest> page, int option) => page.Find($"#option-{option}").Change(true);
 
     private static void Save(IRenderedComponent<PlacementTest> page) => page.Find(".placement-form").Submit();
+
+    private static ThreadShape? Drawing(IRenderedComponent<PlacementTest> page) => page.FindComponents<ThreadScene>()[^1].Instance.Shape;
 
     private static string Progress(IRenderedComponent<PlacementTest> page) => page.Find(".placement-progress").TextContent;
 

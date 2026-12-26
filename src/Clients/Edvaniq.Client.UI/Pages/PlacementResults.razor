@@ -1,11 +1,12 @@
 @* Closed at first: whoever wants to know how it went opens it. *@
 <details class="placement-results">
-    <summary>@FeedbackTexts.Placement.ShowAnswers</summary>
+    <summary><span class="placement-results-mark" aria-hidden="true"></span>@FeedbackTexts.Placement.ShowAnswers</summary>
+    <AiNote />
     <ol>
         @foreach (var question in Questions)
         {
             <li @key="question.Id">
-                <h3><SafeMarkdown Text="@question.Text" Inline /></h3>
+                <h3 @attributes="AiMark.Always"><SafeMarkdown Text="@question.Text" Inline /></h3>
                 @if (question.Result is { } result)
                 {
                     <p class="placement-mark">
@@ -23,7 +24,7 @@
                     }
                     <p>@FeedbackTexts.Placement.Solution</p>
                     @Texts(question, result.Answers)
-                    <SafeMarkdown Text="@result.Explanation" HeadingOffset="3" />
+                    <div @attributes="AiMark.Always"><SafeMarkdown Text="@result.Explanation" HeadingOffset="3" /></div>
                 }
             </li>
         }
@@ -35,7 +36,7 @@
     public IReadOnlyList<PlacementQuestion> Questions { get; set; } = [];
 
     private static RenderFragment Texts(PlacementQuestion question, IReadOnlyList<int> options) =>
-        @<ul>
+        @<ul @attributes="AiMark.Always">
             @foreach (var option in options)
             {
                 <li><SafeMarkdown Text="@question.Options[option]" Inline /></li>

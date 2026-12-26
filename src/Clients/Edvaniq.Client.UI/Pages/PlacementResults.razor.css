@@ -1,21 +1,52 @@
 .placement-results {
-    margin: var(--space-4) 0;
+    margin: var(--space-6) 0;
     overflow-wrap: anywhere;
 }
 
+/* Looks like .disclosure, the browser does the opening. */
 .placement-results summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     min-height: 2.75rem;
     padding: var(--space-2) 0;
+    color: var(--color-accent);
     font-weight: 600;
+    list-style: none;
     cursor: pointer;
 }
 
+/* Safari draws its own mark */
+.placement-results summary::-webkit-details-marker {
+    display: none;
+}
+
+.placement-results summary:hover {
+    color: var(--color-accent-hover);
+}
+
+.placement-results-mark {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.placement-results[open] .placement-results-mark {
+    transform: rotate(45deg);
+}
+
 .placement-results ol {
-    padding-left: var(--space-6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .placement-results ol > li {
-    margin-bottom: var(--space-6);
+    padding: var(--space-6) 0;
+    border-bottom: 1px solid var(--color-line);
 }
 
 .placement-results h3 {

@@ -53,6 +53,7 @@ internal static class ClientTextRule
         "AccountDeletionOutcome.TraceId",
         "AskedQuestion.Type",
         "BlockQuizQuestion.Type",
+        "PlacementQuestion.Type",
         "CallOutcome.TraceId",
         "CallProblem.TraceId",
         "CardInfo.Origin",

@@ -3,7 +3,7 @@
 
 <PageTitle>@FeedbackTexts.Placement.Heading – Edvaniq</PageTitle>
 
-<h1>@FeedbackTexts.Placement.Heading</h1>
+<ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
 
 @if (RendererInfo.IsInteractive)
 {
@@ -11,6 +11,7 @@
 }
 else
 {
+    <h1>@FeedbackTexts.Placement.Heading</h1>
     <PageLoading />
 }
 

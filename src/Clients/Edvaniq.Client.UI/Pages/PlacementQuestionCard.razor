@@ -12,11 +12,6 @@
         <QuestionOptions @ref="options" Text="Question.Text" Options="Question.Options" Several="Question.IsMultipleChoice"
                          IsChosen="chosen.Contains" OnChosen="Choose" OnTicked="args => Tick(args.Option, args.On)" />
 
-        <div class="placement-note">
-            <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(origin)" FromDemo="DocumentOrigins.IsDemo(origin)" />
-            <ReportButton Kind="ReportKind.Question" Send="ReportAsync" OnReported="OnReported" />
-        </div>
-
         <div role="alert">
             @if (problem is { Result: CallResult.Limited })
             {
@@ -42,7 +37,12 @@
         @* Both stay enabled while it saves, a disabled button would lose the focus. *@
         <div class="placement-actions">
             <button type="submit" class="button placement-save">@(saving ? FeedbackTexts.SelfAssessment.Saving : FeedbackTexts.Placement.Save)</button>
-            <button type="button" class="button-secondary placement-leave-out" @onclick="LeaveOutAsync">@FeedbackTexts.Placement.LeaveOut</button>
+            <button type="button" class="button-quiet placement-leave-out" @onclick="LeaveOutAsync">@FeedbackTexts.Placement.LeaveOut</button>
+        </div>
+
+        <div class="placement-note">
+            <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(origin)" FromDemo="DocumentOrigins.IsDemo(origin)" />
+            <ReportButton Kind="ReportKind.Question" Send="ReportAsync" OnReported="OnReported" />
         </div>
     </form>
 }

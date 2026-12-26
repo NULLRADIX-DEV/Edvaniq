@@ -45,9 +45,11 @@
         }
 
         var goal = GoalId;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        limit.CancelAfter((Services.GetService<RetryTiming>() ?? RetryTiming.Default).OfferWait);
         try
         {
-            var outcome = await placement.FindAsync(goal, life.Token);
+            var outcome = await placement.FindAsync(goal, limit.Token);
             if (outcome.Result == CallResult.Ok && goal == GoalId)
             {
                 offered = outcome.Value!.IsOffered;
@@ -55,7 +57,7 @@
         }
         catch (OperationCanceledException)
         {
-            // the page is gone
+            // the page is gone or the answer too late
         }
     }
 
