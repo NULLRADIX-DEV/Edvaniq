@@ -35,9 +35,9 @@ public sealed class SessionResults(
         var topicRemoved = !await knownTopics.KnowsTopicOfAsync(session, cancellationToken);
 
         // No query touches the database, awaited together none stays unobserved when another fails
-        var learnt = LearntAsync(session.BlockId, chain, cancellationToken);
-        var plan = plans.TodayAsync(cancellationToken);
         var cards = CardsAsync(chain, cancellationToken);
+        var learnt = LearntAsync(session.BlockId, chain, cards, cancellationToken);
+        var plan = plans.TodayAsync(cancellationToken);
         await Task.WhenAll(learnt, plan, cards);
         var (result, masteryAvailable) = await learnt;
         var today = await plan;
@@ -58,28 +58,39 @@ public sealed class SessionResults(
         }
 
         var next = today.Blocks.FirstOrDefault(block => block.Id == today.NextBlockId);
-        return new(SessionResultStatus.Ready, session, result, masteryAvailable, today.DailyGoal, next, topicRemoved, await cards);
+        return new(SessionResultStatus.Ready, session, result, masteryAvailable, today.DailyGoal, next, topicRemoved, (await cards)?.Cards);
     }
 
     private async Task<(SessionResult? Result, bool MasteryAvailable)> LearntAsync(
-        Guid blockId, IReadOnlyList<Session> chain, CancellationToken cancellationToken)
+        Guid blockId, IReadOnlyList<Session> chain, Task<LearnedCards?> learned, CancellationToken cancellationToken)
     {
-        if (await answers.OfBlockAsync(blockId, [.. chain.Select(session => session.Id)], cancellationToken) is not { } all)
+        IReadOnlyList<Guid> sessionIds = [.. chain.Select(session => session.Id)];
+        if (await answers.OfBlockAsync(blockId, sessionIds, cancellationToken) is not { } all)
         {
             return (null, false);
         }
 
         var given = SessionResult.AnswersOf(chain, all);
 
+        // Without Flashcards nobody knows if a review is still on its way
+        if (await learned is not { } cards)
+        {
+            return (SessionResult.Of(chain, given, null), true);
+        }
+
         var changes = await masteryChanges.BetweenAsync(
-            SessionResult.TopicsOf(chain, given), SessionResult.WindowOf(chain, given), [.. given.Select(answer => answer.AnswerId)], cancellationToken);
+            SessionResult.TopicsOf(chain, given),
+            SessionResult.WindowOf(chain, given, cards.LastReviewedAt),
+            [.. given.Select(answer => answer.AnswerId)],
+            new CardReviewsOfSessions(sessionIds, cards.Reviews),
+            cancellationToken);
         return (SessionResult.Of(chain, given, changes), changes is not null);
     }
 
-    private async Task<int?> CardsAsync(IReadOnlyList<Session> chain, CancellationToken cancellationToken) =>
+    private async Task<LearnedCards?> CardsAsync(IReadOnlyList<Session> chain, CancellationToken cancellationToken) =>
         chain.Any(session => session.Review is { CardLimit: > 0 })
             ? await learnedCards.InSessionsAsync([.. chain.Select(session => session.Id)], cancellationToken)
-            : 0;
+            : LearnedCards.None;
 }
 
 public enum SessionResultStatus

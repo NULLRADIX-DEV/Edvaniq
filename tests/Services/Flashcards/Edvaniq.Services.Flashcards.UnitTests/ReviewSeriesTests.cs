@@ -242,6 +242,9 @@ public class ReviewSeriesTests
         }
 
         // The rest of the store has no part in learning.
+        Task<LearnedCards> ICards.CountLearnedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         Task<IReadOnlySet<Guid>> ICards.FindRatedInAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

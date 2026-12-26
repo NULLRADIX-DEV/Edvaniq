@@ -349,13 +349,13 @@ public static class FeedbackTexts
     // What an ended session brought (#406), shown by SessionResultView until #405 builds the screen around it.
     public static class SessionReport
     {
-        public const string Evaluating = "Deine Antworten werden ausgewertet …";
+        public const string Evaluating = "Dein Lernstand wird berechnet …";
 
         public const string Ready = "Die Auswertung ist da.";
 
         public const string Slow = "Die Auswertung braucht gerade länger.";
 
-        public const string SlowHint = "Deine Antworten sind gespeichert und zählen. Schau gleich noch einmal nach.";
+        public const string SlowHint = "Was du gelernt hast, ist gespeichert und zählt. Schau gleich noch einmal nach.";
 
         public const string CheckAgain = "Noch einmal prüfen";
 

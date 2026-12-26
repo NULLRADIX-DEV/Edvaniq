@@ -177,7 +177,11 @@ public sealed class OutlineConfirmationTests(GenerationQuotaFactory service) : I
         using var bobClient = ClientFor(bob);
         var id = await ReadyAsync(alice);
 
-        using var foreign = await PutAsync(bobClient, id, Edited);
+        var before = await aliceClient.GetStringAsync($"/outlines/{id}", Cancel);
+
+        await IsolationCheck.LooksUnknownAsync(bobClient, "PUT", outline => $"/outlines/{outline}/confirmation", id, _ => Edited);
+        Assert.Equal(before, await aliceClient.GetStringAsync($"/outlines/{id}", Cancel));
+
         using var unknown = await PutAsync(aliceClient, Guid.NewGuid(), Edited);
         await StoreAsync(db =>
         {
@@ -186,9 +190,7 @@ public sealed class OutlineConfirmationTests(GenerationQuotaFactory service) : I
         });
         using var deleted = await PutAsync(aliceClient, id, Edited);
 
-        Assert.Equal(
-            (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
-            (foreign.StatusCode, unknown.StatusCode, deleted.StatusCode));
+        Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (unknown.StatusCode, deleted.StatusCode));
         Assert.Equal((0, 0), (DocumentsOf(alice), DocumentsOf(bob)));
     }
 

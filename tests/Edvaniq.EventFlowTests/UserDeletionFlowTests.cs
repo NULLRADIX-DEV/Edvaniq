@@ -50,7 +50,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         await LearnAsync(alice);
         await LearnAsync(bob);
         await LearnAsync(carol);
-        await QuietAsync(alice, bob, carol);
+        await EventsOnTheWay.HandledAsync(services, alice, bob, carol);
         var ofBob = OwnedData.Of(services, bob);
         var document = services.QueryContent(db => db.Documents.IgnoreQueryFilters().Single(item => item.OwnerId == carol).Id);
         var topics = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Where(item => item.OwnerId == carol).Select(item => item.Id).ToList());
@@ -81,7 +81,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         Assert.False(services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
 
         // Announced once more by the services, nobody else may lose anything
-        await QuietAsync(alice, bob, carol);
+        await EventsOnTheWay.HandledAsync(services, alice, bob, carol);
         Assert.Equal(ofBob, OwnedData.Of(services, bob));
         foreach (var service in all)
         {
@@ -99,7 +99,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         var bob = $"bob-{Guid.NewGuid():N}";
         await LearnAsync(alice);
         await LearnAsync(bob);
-        await QuietAsync(alice, bob);
+        await EventsOnTheWay.HandledAsync(services, alice, bob);
         var document = services.QueryContent(db => db.Documents.IgnoreQueryFilters().Single(item => item.OwnerId == bob).Id);
 
         await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
@@ -113,7 +113,7 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             () => Task.FromResult(Rows(alice).Values.All(count => count == 0)
                 && !services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Any(topic => topic.DocumentId == document))),
             "The account or the document was not deleted.");
-        await QuietAsync(alice, bob);
+        await EventsOnTheWay.HandledAsync(services, alice, bob);
         await WaitForAsync(
             () => Task.FromResult(Outboxes(alice).Concat(Outboxes(bob)).All(message => message.SentAt is not null)),
             "Events of the users were not sent.");
@@ -358,23 +358,6 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
-    }
-
-    // No event of the users still on its way: their rows are the same in two reads a second apart. Otherwise a late one
-    // would count as a change by the deletion.
-    private async Task QuietAsync(params string[] users)
-    {
-        var before = string.Join(';', users.Select(user => string.Join(',', Rows(user))));
-        await WaitForAsync(
-            async () =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-                var now = string.Join(';', users.Select(user => string.Join(',', Rows(user))));
-                var quiet = now == before;
-                before = now;
-                return quiet;
-            },
-            "The rows of the users kept changing.");
     }
 
     // Consumers, dispatchers and the worker run in the background.

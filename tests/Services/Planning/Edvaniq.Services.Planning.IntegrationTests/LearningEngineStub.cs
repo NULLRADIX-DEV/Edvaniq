@@ -13,6 +13,7 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
     private readonly ConcurrentDictionary<string, Failure> failures = new();
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, StubChange>> changes = new();
     private readonly ConcurrentDictionary<string, int> missing = new();
+    private readonly ConcurrentDictionary<string, int> cardReviews = new();
     private readonly ConcurrentDictionary<(string Token, Guid Goal), Guid[]> decayed = new();
 
     public ConcurrentQueue<(string? Token, string PathAndQuery)> Requests { get; } = new();
@@ -29,6 +30,9 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
 
     // GET /mastery/changes says this many of the answers haven't arrived.
     public void SetMissing(string token, int count) => missing[token] = count;
+
+    // GET /mastery/changes has this many card reviews, the rest of cardReviews is missing.
+    public void SetCardReviews(string token, int count) => cardReviews[token] = count;
 
     // Requests with this token can't connect at all.
     public void Unreachable(string token) => failures[token] = new Failure(null, "");
@@ -73,13 +77,21 @@ public sealed class LearningEngineStub(OutgoingCalls calls)
 
             if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/mastery/changes" && token is not null)
             {
-                var asked = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query).GetValues("topicId") ?? [];
+                var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+                var asked = query.GetValues("topicId") ?? [];
+                var expected = int.Parse(query["cardReviews"] ?? "0", System.Globalization.CultureInfo.InvariantCulture);
                 var stored = learningEngine.changes.TryGetValue(token, out var set) ? set : new();
                 var topicChanges = asked.Select(Guid.Parse).Where(stored.ContainsKey).Select(id => stored[id]).ToArray();
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(
-                        new { ruleVersion = 4, missingAnswers = learningEngine.missing.GetValueOrDefault(token), topics = topicChanges },
+                        new
+                        {
+                            ruleVersion = 4,
+                            missingAnswers = learningEngine.missing.GetValueOrDefault(token),
+                            missingCardReviews = Math.Max(0, expected - learningEngine.cardReviews.GetValueOrDefault(token)),
+                            topics = topicChanges,
+                        },
                         options: JsonSerializerOptions.Web),
                 };
             }
