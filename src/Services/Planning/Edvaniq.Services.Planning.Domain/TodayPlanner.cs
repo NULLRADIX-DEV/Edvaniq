@@ -77,6 +77,7 @@ public static class TodayPlanner
         return WeekPlan.Of(today, week, TodayPlanEmpty.AllMastered) with
         {
             Candidates = week.Candidates,
+            Overbooked = week.Overbooked,
             Shortened = week.Shortened,
             NotReady = notReady,
         };
@@ -151,6 +152,9 @@ public sealed record WeekPlan(IReadOnlyList<DayPlan> Days, TodayPlanEmpty? Empty
 
     // as in StudyPlan
     public IReadOnlyList<Block> Candidates { get; init; } = [];
+
+    // only for a single goal, GoalsWeek has them all
+    public Overbooked? Overbooked { get; init; }
 
     public DateOnly StudyDay => Days[0].StudyDay;
 

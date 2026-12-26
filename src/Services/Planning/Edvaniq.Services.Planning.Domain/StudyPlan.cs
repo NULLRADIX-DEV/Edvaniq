@@ -8,6 +8,9 @@ public sealed record StudyPlan(IReadOnlyList<DayPlan> Days)
 
     public IReadOnlyList<Guid> Shortened { get; init; } = [];
 
+    // null when the time is enough or there is no exam
+    public Overbooked? Overbooked { get; init; }
+
     // what today could have, in the order of the material, Days has what fits
     public IReadOnlyList<Block> Candidates { get; init; } = [];
 }

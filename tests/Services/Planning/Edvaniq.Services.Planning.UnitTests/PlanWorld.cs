@@ -80,9 +80,9 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
         }
     }
 
-    public Guid AddTopic(Guid goal, int mastery = 20, TopicState state = TopicState.Building, bool ready = true)
+    public Guid AddTopic(Guid goal, int mastery = 20, TopicState state = TopicState.Building, bool ready = true, int size = 1)
     {
-        var topic = KnownTopic.Create(Owner, Guid.NewGuid(), goal, false, false, Topics.Count, 1);
+        var topic = KnownTopic.Create(Owner, Guid.NewGuid(), goal, false, false, Topics.Count, size);
         Topics.Add(topic);
         Standings![topic.TopicId] = new(mastery, state);
         if (ready)
