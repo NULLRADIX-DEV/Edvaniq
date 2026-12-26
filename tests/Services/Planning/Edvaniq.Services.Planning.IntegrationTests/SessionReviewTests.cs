@@ -265,6 +265,38 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(plan.Blocks, without.Blocks);
     }
 
+    // A63: Jetzt lernen has the due cards in the next block and in the bonus review
+    [Fact]
+    public async Task LearnNow_TakesTheDueCards_WithAnOpenBlockAndOnceThePlanIsDone()
+    {
+        var (open, finished) = (new User(service), new User(service));
+        var openTopic = open.AddTopic("weakness", 20);
+        service.Flashcards.Set(open.Token, openTopic, 3);
+        var (weakest, stronger) = (finished.AddTopic("weakness", 20), finished.AddTopic("building", 60));
+        service.Flashcards.Set(finished.Token, stronger, 3);
+
+        var next = (await open.GetAsync<Plan>("/plan/today")).NextBlockId;
+        var session = await open.PostAsync("/sessions", new { blockId = next }, HttpStatusCode.Created);
+        for (var blocks = 0; (await finished.GetAsync<Plan>("/plan/today")).NextBlockId is { } blockId; blocks++)
+        {
+            Assert.True(blocks < 20, "The plan never ends.");
+            var running = await finished.PostAsync("/sessions", new { blockId }, HttpStatusCode.Created);
+            await finished.PostAsync($"/sessions/{running.Id}/complete", new { });
+        }
+
+        var bonus = await finished.PostAsync("/sessions/bonus", new { }, HttpStatusCode.Created);
+
+        Assert.False(session.Bonus);
+        Assert.Equal("review", session.Steps[0].Kind);
+        Assert.Equal(3, session.Review!.Cards!.Limit);
+        Assert.Equal([openTopic], session.Review.Cards.TopicIds);
+        Assert.True(bonus.Bonus);
+        Assert.Equal(weakest, bonus.TopicId);
+        Assert.Equal(["review", "quiz"], bonus.Steps.Select(step => step.Kind));
+        Assert.Equal(3, bonus.Review!.Cards!.Limit);
+        Assert.Equal([stronger], bonus.Review.Cards.TopicIds);
+    }
+
     private static void AssertSame(Review expected, Review? actual) => Assert.Equivalent(expected, actual, strict: true);
 
     private sealed class User
@@ -347,11 +379,11 @@ public sealed class SessionReviewTests(ServiceFactory service) : IClassFixture<S
         }
     }
 
-    private sealed record Plan(List<PlannedBlock> Blocks, int? DueCards = null, bool CardsAvailable = false);
+    private sealed record Plan(List<PlannedBlock> Blocks, int? DueCards = null, bool CardsAvailable = false, Guid? NextBlockId = null);
 
     private sealed record PlannedBlock(Guid Id, string Kind, Guid LearningGoalId, int Minutes);
 
-    private sealed record Session(Guid Id, List<Step> Steps, Review? Review);
+    private sealed record Session(Guid Id, List<Step> Steps, Review? Review, Guid TopicId, bool Bonus);
 
     private sealed record Step(string Kind, bool Empty, int? Questions);
 
