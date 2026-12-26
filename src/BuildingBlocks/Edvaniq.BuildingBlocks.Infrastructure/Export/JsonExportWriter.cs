@@ -13,6 +13,8 @@ internal sealed class JsonExportWriter : IExportWriter, IDisposable
         Converters = { new JsonStringEnumConverter() },
     };
 
+    public const string AiGeneratedFields = "aiGeneratedFields";
+
     // The writer keeps everything in memory until it is flushed.
     private const int FlushAt = 64 * 1024;
 
@@ -36,11 +38,22 @@ internal sealed class JsonExportWriter : IExportWriter, IDisposable
 
     public void Row(IEnumerable<ExportValue> values)
     {
+        var fromAi = new List<string>();
         json.WriteStartObject();
-        foreach (var (name, value) in values)
+        foreach (var (name, value, aiGenerated) in values)
         {
             json.WritePropertyName(NameOf(name));
             JsonSerializer.Serialize(json, value, value?.GetType() ?? typeof(object), Values);
+            if (aiGenerated)
+            {
+                fromAi.Add(NameOf(name));
+            }
+        }
+
+        if (fromAi.Count > 0)
+        {
+            json.WritePropertyName(AiGeneratedFields);
+            JsonSerializer.Serialize(json, fromAi, Values);
         }
 
         json.WriteEndObject();

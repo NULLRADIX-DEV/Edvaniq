@@ -14,5 +14,7 @@ internal sealed class FlashcardsExport : ExportPlan
         Table<ReportDecision>("Entscheidungen zu deinen Meldungen");
         Table<DeletedDocument>("Gelöschte Dokumente");
         Table<DeletedTopic>("Gelöschte Themen");
+
+        AiTextWhere<Card>(card => card.Origin != CardOrigin.Own, nameof(Card.Front), nameof(Card.Back), nameof(Card.Explanation));
     }
 }

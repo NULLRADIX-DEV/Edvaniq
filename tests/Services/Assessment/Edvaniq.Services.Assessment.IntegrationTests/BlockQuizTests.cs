@@ -50,7 +50,7 @@ public sealed class BlockQuizTests(ServiceFactory service) : IClassFixture<Servi
 
         Assert.Equal(["blockId", "id", "poolTooSmall", "questions", "topicId"], body.EnumerateObject().Select(property => property.Name).Order());
         Assert.All(body.GetProperty("questions").EnumerateArray(), question => Assert.Equal(
-            ["answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
+            ["aiGenerated", "answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order()));
         Assert.All(body.GetProperty("questions").EnumerateArray(), question => Assert.Equal(
             ["documentId", "model", "promptVersion", "sectionId"],

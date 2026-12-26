@@ -149,8 +149,9 @@ internal sealed record WeaknessQuizResponse(IReadOnlyList<QuizQuestionResponse> 
 // how it was graded, null while it is open.
 internal sealed record QuizQuestionResponse(
     Guid Id, Guid TopicId, Guid QuestionId, string Type, string Text, IReadOnlyList<string> Options, int Difficulty, bool Answered, bool? Correct,
-    QuestionSource Source)
+    QuestionSource Source, bool AiGenerated)
 {
     public static QuizQuestionResponse From(AskedResponse asked, bool? correct) =>
-        new(asked.Id, asked.TopicId, asked.QuestionId, asked.Type, asked.Text, asked.Options, asked.Difficulty, correct is not null, correct, asked.Source);
+        new(asked.Id, asked.TopicId, asked.QuestionId, asked.Type, asked.Text, asked.Options, asked.Difficulty, correct is not null, correct, asked.Source,
+            asked.AiGenerated);
 }

@@ -66,6 +66,17 @@ public class ExportWriterTests
         Assert.Contains("Grüße", Encoding.UTF8.GetString(output.ToArray()), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TextOfTheAi_IsMarkedInBothFiles()
+    {
+        ExportValue[] row = [new("Front", "Was?", AiGenerated: true), new("ModelId", "simulated"), new("Options", new[] { "a" }, AiGenerated: true)];
+
+        Assert.Contains("<th>front</th><td data-ai-generated=\"true\">Was?</td>", Html(row), StringComparison.Ordinal);
+        Assert.Contains("<th>modelId</th><td>simulated</td>", Html(row), StringComparison.Ordinal);
+        Assert.Equal(["front", "options"], Json(row).GetProperty("aiGeneratedFields").EnumerateArray().Select(field => field.GetString()));
+        Assert.False(Json([new("Front", "Was?")]).TryGetProperty("aiGeneratedFields", out _));
+    }
+
     private static ExportTable Table => new(typeof(Card), "Karteikarten");
 
     private static string Html(ExportValue[]? row, params ExportFile[] files)
@@ -84,6 +95,20 @@ public class ExportWriterTests
         }
 
         return Encoding.UTF8.GetString(output.ToArray());
+    }
+
+    private static JsonElement Json(ExportValue[] row)
+    {
+        using var output = new MemoryStream();
+        using (var writer = new JsonExportWriter(output, Header))
+        {
+            writer.StartTable(Table);
+            writer.Row(row);
+            writer.EndTable();
+            writer.Finish();
+        }
+
+        return JsonDocument.Parse(output.ToArray()).RootElement.GetProperty("tables").GetProperty("card")[0];
     }
 
     private sealed class Card;

@@ -1,6 +1,8 @@
 using System.Reflection;
 
 using Edvaniq.BuildingBlocks.Infrastructure.Export;
+using Edvaniq.Services.Flashcards.Domain;
+using Edvaniq.Services.Flashcards.Infrastructure;
 using Edvaniq.Services.Identity.Domain;
 using Edvaniq.Services.Identity.Infrastructure;
 using Edvaniq.Services.Planning.Infrastructure;
@@ -44,6 +46,16 @@ public class UserDataExportTests
             "Account.PasswordHash looks like a secret, leave it out with a reason",
             Gaps(typeof(IdentityDbContext).Assembly, new CarelessPlan()));
 
+    // Whoever adds a table with text of the AI has to mark it in the export too
+    [Fact]
+    public void AiTextInAnExportedTable_NeedsItsColumns()
+    {
+        Assert.Contains(
+            "Card has a PromptVersion, name its columns with text of the AI or say why it has none",
+            Gaps(typeof(FlashcardsDbContext).Assembly, new UnmarkedPlan()));
+        Assert.Contains("Card.Question is no column any more", Gaps(typeof(FlashcardsDbContext).Assembly, new OutdatedPlan()));
+    }
+
     private static IEnumerable<string> Violations(Assembly assembly)
     {
         var (withoutFactory, contexts) = DesignTimeContexts.Find(assembly.GetTypes());
@@ -69,6 +81,20 @@ public class UserDataExportTests
         })];
 
     private sealed class EmptyPlan : ExportPlan;
+
+    private sealed class UnmarkedPlan : ExportPlan
+    {
+        public UnmarkedPlan() => Table<Card>("Karteikarten");
+    }
+
+    private sealed class OutdatedPlan : ExportPlan
+    {
+        public OutdatedPlan()
+        {
+            Table<Card>("Karteikarten");
+            AiText<Card>("Question");
+        }
+    }
 
     private sealed class CarelessPlan : ExportPlan
     {

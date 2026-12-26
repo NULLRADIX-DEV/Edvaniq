@@ -276,6 +276,15 @@ LeaveOutColumn<Account>(nameof(Account.PasswordHash), "opens the account");
 
 Eine Entity mit `IOwnedByUser` braucht nur ihre Überschrift. Eine ohne `OwnerId` braucht zusätzlich die Bedingung, die ihre Zeilen einem Nutzer zuordnet. `UserDataExportTests` in `Edvaniq.ArchitectureTests` wird rot, wenn eine Tabelle weder im Plan steht noch mit Grund ausgelassen ist, und auch, wenn eine Spalte nach einem Geheimnis aussieht. Wer eine Tabelle anlegt, entscheidet das also im selben PR.
 
+Spalten mit Text der KI nennt der Plan mit `AiText`, oder mit `AiTextWhere`, wenn nur manche Zeilen von ihr sind:
+
+```csharp
+AiTextWhere<Card>(card => card.Origin != CardOrigin.Own, nameof(Card.Front), nameof(Card.Back), nameof(Card.Explanation));
+NoAiText<AiAttempt>("only model, time and cost of a call");
+```
+
+Im JSON hat jede solche Zeile die Liste `aiGeneratedFields`, im HTML trägt die Zelle `data-ai-generated="true"`. Eine leere Spalte bekommt kein Merkmal. Hat eine Tabelle eine Spalte `PromptVersion`, verlangt derselbe Test entweder ihre Spalten oder mit `NoAiText` den Grund, warum sie keinen Text der KI hat.
+
 Nicht im Export sind Passwort-Hash, Bestätigungs- und Reset-Links, Ereignisse auf dem Weg zu anderen Services, Logs und Sicherungen.
 
 ## Löschungen nachholen
