@@ -99,6 +99,8 @@ public sealed class TodayPlans(
             Reasons = days[0].Reasons,
             Standings = standings,
             Goals = open,
+            Minutes = week.Today.ToDictionary(goal => goal.Day.LearningGoalId, goal => goal.Day.Minutes),
+            Overbooked = mastery is null ? new Dictionary<Guid, Overbooked>() : week.Overbooked,
             GoalOfTopic = topics.ToDictionary(topic => topic.TopicId, topic => topic.LearningGoalId),
             Cards = anyTopic ? due : DueCards.None,
             CardsToReview = ReviewCards.Of(
@@ -193,6 +195,12 @@ public sealed record TodayPlanResult(
 
     // the goals the user created and hasn't completed, never a default goal nobody took over
     public IReadOnlyList<LearningGoal> Goals { get; init; } = [];
+
+    // each goal's share of today, done blocks included
+    public IReadOnlyDictionary<Guid, int> Minutes { get; init; } = new Dictionary<Guid, int>();
+
+    // empty while LearningEngine doesn't answer, every topic would look new
+    public IReadOnlyDictionary<Guid, Overbooked> Overbooked { get; init; } = new Dictionary<Guid, Overbooked>();
 
     // active topics only, with or without questions
     public IReadOnlyDictionary<Guid, Guid> GoalOfTopic { get; init; } = new Dictionary<Guid, Guid>();

@@ -73,7 +73,18 @@ internal static class PlanEndpoints
 
     private static List<PlannedGoalResponse> GoalsOf(TodayPlanResult today) =>
         [.. today.Goals.Select(goal => new PlannedGoalResponse(
-            goal.Id, goal.Name!, goal.ExamDate, TodayPlanner.DaysToExam(today.Plan.StudyDay, goal.ExamDate)))];
+            goal.Id,
+            goal.Name!,
+            goal.ExamDate,
+            TodayPlanner.DaysToExam(today.Plan.StudyDay, goal.ExamDate),
+            today.Minutes.GetValueOrDefault(goal.Id),
+            today.Overbooked.GetValueOrDefault(goal.Id) is { } overbooked ? new OverbookedResponse(CauseOf(overbooked.Cause), overbooked.TopicIds) : null))];
+
+    private static string CauseOf(OverbookedCause cause) => cause switch
+    {
+        OverbookedCause.ExamTooClose => "examTooClose",
+        _ => "budget",
+    };
 
     private static string? ReasonOf(TodayPlanEmpty? empty) => empty switch
     {
@@ -138,4 +149,17 @@ internal sealed record BlockResponse(Guid TopicId, int Minutes, string Kind, Gui
 internal sealed record ReasonResponse(string Kind, int? DaysToExam);
 
 // daysToExam is 0 on the exam day and null once it is over
-internal sealed record PlannedGoalResponse(Guid Id, string Name, DateOnly? ExamDate, int? DaysToExam);
+internal sealed record PlannedGoalResponse(
+    Guid Id,
+    string Name,
+    DateOnly? ExamDate,
+    int? DaysToExam,
+
+    // its share of today's budget, 0 when nothing is left for it
+    int MinutesToday,
+
+    // null while the time until the exam is enough
+    OverbookedResponse? Overbooked);
+
+// topicIds: new topics and weaknesses without learn time
+internal sealed record OverbookedResponse(string Cause, IReadOnlyList<Guid> TopicIds);

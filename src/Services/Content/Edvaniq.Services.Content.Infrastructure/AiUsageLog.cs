@@ -23,7 +23,7 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
 
         var callId = Guid.NewGuid();
         var attempts = AttemptsOf(callId, document.OwnerId, document.Id, purpose, promptVersion, reference, tries, fallbackModel);
-        if (attempts.All(attempt => attempt.Model == SimulatedChatClient.Provider))
+        if (IsSimulated(attempts))
         {
             ContentLog.AiUsageSimulated(
                 logger, purpose, document.Id, reference.TopicId, reference.SummaryId, callId, attempts.Count,
@@ -58,15 +58,27 @@ public sealed class AiUsageLog(IServiceScopeFactory scopes, ILogger<AiUsageLog> 
         var callId = Guid.NewGuid();
         var attempts = AttemptsOf(
             callId, outline.OwnerId, Guid.Empty, purpose, promptVersion, AiReference.Outline(outline.Id), tries, fallbackModel);
-        ContentLog.AiUsageOfOutline(
-            logger, purpose, outline.Id, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
-            attempts.Sum(attempt => attempt.OutputTokens), attempts.Sum(attempt => attempt.Cost ?? 0),
-            attempts.Count(attempt => attempt.Cost is null), attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        if (IsSimulated(attempts))
+        {
+            ContentLog.AiUsageOfOutlineSimulated(
+                logger, purpose, outline.Id, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
+                attempts.Sum(attempt => attempt.OutputTokens), attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        }
+        else
+        {
+            ContentLog.AiUsageOfOutline(
+                logger, purpose, outline.Id, callId, attempts.Count, attempts.Sum(attempt => attempt.InputTokens),
+                attempts.Sum(attempt => attempt.OutputTokens), attempts.Sum(attempt => attempt.Cost ?? 0),
+                attempts.Count(attempt => attempt.Cost is null), attempts.Sum(attempt => attempt.DurationMs), promptVersion, attempts[^1].Model);
+        }
+
         if (await StoreAsync(attempts, cancellationToken) is { } exception)
         {
             ContentLog.AiUsageOfOutlineNotStored(logger, exception, purpose, outline.Id);
         }
     }
+
+    private static bool IsSimulated(List<AiAttempt> attempts) => attempts.All(attempt => attempt.Model == SimulatedChatClient.Provider);
 
     private static List<AiAttempt> AttemptsOf(
         Guid callId, string ownerId, Guid documentId, string purpose, string promptVersion, AiReference reference,

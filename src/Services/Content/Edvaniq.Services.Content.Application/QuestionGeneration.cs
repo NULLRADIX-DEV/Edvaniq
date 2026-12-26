@@ -18,7 +18,7 @@ public static class QuestionGeneration
     // Goes with every question. A new prompt needs a new version, QuestionGenerationTests holds them together.
     // The version covers every variant of System and ForNewMaterial, so version, the profile stored at the document and the
     // numbers asked for give the exact prompt.
-    public const string PromptVersion = "questions-8";
+    public const string PromptVersion = "questions-9";
 
     // Most a pool asks for, QuestionTopUps fills up what the check drops.
     public const int MaxQuestions = 20;
@@ -47,6 +47,11 @@ public static class QuestionGeneration
     public const int OptionMaxLength = 200;
 
     public const int ExplanationMaxLength = 1000;
+
+    // LaTeX is longer than what it shows, this much of it fits Assessment's columns
+    public const int OptionSourceMaxLength = 1000;
+
+    public const int ExplanationSourceMaxLength = 4000;
 
     // A new pool asks for half as many cards as questions, within MinCards and MaxCards.
     public const int MaxCards = 10;
@@ -154,6 +159,7 @@ public static class QuestionGeneration
         Mische die Schwierigkeit von 1 (leicht) bis 3 (schwer), jede Stufe kommt vor.
         Schreib Fragen, Optionen und Erklärungen auf {{profile.LanguageName}}, auch wenn das Material in einer anderen Sprache ist.
         Fachbegriffe übernimmst du so, wie sie im Material stehen. Ist das Material in einer anderen Sprache, darfst du die Übersetzung in Klammern dahinter setzen.
+        {{FormulaText.Rule}}
         {{profile.LevelInstruction}}
         Die Optionen werden später gemischt. Keine Option bezieht sich deshalb auf andere Optionen oder ihre Stelle, also nichts wie „alle genannten“, „keine davon“ oder „A und B“.
         Jede Frage hat ihre Art, eine kurze Erklärung der Lösung, eine Schwierigkeit und die Nummer des Abschnitts, aus dem sie stammt.
@@ -281,7 +287,11 @@ public static class QuestionGeneration
     public static string KeyOf(string text) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(SameQuestion(text))))[..KeyLength];
 
-    public static string SameQuestion(string text)
+    // Inside a formula every sign counts, a+b and a-b ask for different things.
+    public static string SameQuestion(string text) =>
+        string.Join(' ', FormulaText.Map(text, plain => $" {PlainKey(plain)} ", FormulaText.OneSpelling).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static string PlainKey(string text)
     {
         var key = new StringBuilder(text.Length);
         foreach (var letter in text.ToLowerInvariant())
@@ -308,7 +318,7 @@ public static class QuestionGeneration
         if (question.ValueKind != JsonValueKind.Object
             || TypeOf(question) is not { } type
             || Text(question, "text", TextMaxLength) is not { } text
-            || Text(question, "explanation", ExplanationMaxLength) is not { } explanation
+            || Text(question, "explanation", ExplanationMaxLength, ExplanationSourceMaxLength) is not { } explanation
             || Number(question, "difficulty") is not { } difficulty || difficulty is < 1 or > 3
             || Number(question, "section") is not { } section || section < 1 || section > sectionIds.Count
             || Strings(question, "options") is not { } options
@@ -318,7 +328,7 @@ public static class QuestionGeneration
         }
 
         if (options.Count is < MinOptions or > MaxOptions
-            || options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != options.Count
+            || options.Select(FormulaText.IgnoringCase).Distinct(StringComparer.Ordinal).Count() != options.Count
             || answers.Count == 0
             || answers.Distinct().Count() != answers.Count
             || answers.Any(right => right < 0 || right >= options.Count))
@@ -348,9 +358,9 @@ public static class QuestionGeneration
             }
             : null;
 
-    private static string? Text(JsonElement question, string name, int maxLength) =>
+    private static string? Text(JsonElement question, string name, int maxLength, int? sourceMaxLength = null) =>
         question.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? Clean(value.GetString()!, maxLength)
+            ? Clean(value.GetString()!, maxLength, sourceMaxLength ?? maxLength)
             : null;
 
     // A plain integer only.
@@ -371,7 +381,7 @@ public static class QuestionGeneration
         var values = new List<string>();
         foreach (var item in all.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.String || Clean(item.GetString()!, OptionMaxLength) is not { } value)
+            if (item.ValueKind != JsonValueKind.String || Clean(item.GetString()!, OptionMaxLength, OptionSourceMaxLength) is not { } value)
             {
                 return null;
             }
@@ -404,9 +414,12 @@ public static class QuestionGeneration
         return values;
     }
 
-    // Null for an empty or too long text.
-    private static string? Clean(string text, int maxLength) =>
-        PromptMaterial.Line(text) is { Length: > 0 } line && line.Length <= maxLength ? line : null;
+    // Null for an empty or too long text and for one with a broken formula.
+    private static string? Clean(string text, int maxLength, int sourceMaxLength) =>
+        !FormulaText.IsDamaged(text)
+        && PromptMaterial.Line(text) is { Length: > 0 } line && line.Length <= sourceMaxLength && FormulaText.ShownLength(line) <= maxLength
+            ? line
+            : null;
 }
 
 // A question that passed the check, with the section it comes from. Answers holds every right option in order, exactly
