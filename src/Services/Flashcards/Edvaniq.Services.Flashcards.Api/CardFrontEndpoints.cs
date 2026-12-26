@@ -3,7 +3,7 @@ using Edvaniq.Services.Flashcards.Application;
 
 namespace Edvaniq.Services.Flashcards.Api;
 
-// What a topic's generated cards ask already, for Content's worker. No gateway route leads here.
+// For Content's worker, no gateway route leads here
 internal static class CardFrontEndpoints
 {
     public const string ContentClient = "content";

@@ -20,7 +20,7 @@ public sealed class CardFrontTests(ServiceFactory service) : IClassFixture<Servi
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    // The fronts end up at the AI provider, so nothing the user wrote may leave.
+    // The fronts end up at the AI provider
     [Fact]
     public async Task Fronts_LeaveOutEverythingTheUserWroteOrEdited()
     {
