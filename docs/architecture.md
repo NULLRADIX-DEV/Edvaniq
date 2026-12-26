@@ -656,6 +656,20 @@ LearningEngine speichert, wie der Nutzer ein Thema vor der ersten Antwort von 1 
 
 Die Skala ist eng, damit eine einzelne Antwort nichts entscheidet: Nach einer richtigen Antwort ist ein Thema nie eine Schwäche und nie schon sicher. Anfangs liegen 1 und 5 um 26 Punkte auseinander, nach vier mittelschweren Antworten noch um 8. Die Einschätzung führt kein Thema ein. Der Planer sieht den Startwert wie jede Mastery, ein hoch eingeschätztes Thema bekommt also weniger Lernzeit.
 
+Ein abgeschlossener [Kurztest](spec/modes.md#einstufung) korrigiert den Startwert der Themen, die er abgefragt hat (#551). Der neue Startwert ist der Durchschnitt aus der Einschätzung und den Antworten im Kurztest. Die Einschätzung zählt dabei wie eine Antwort, eine richtige Antwort zählt 68 und eine falsche 42, also so viel wie eine 5 und eine 1:
+
+| Einschätzung | ohne Kurztest | 2 richtig | 1 richtig, 1 falsch | 2 falsch | nur 1 Frage, richtig | nur 1 Frage, falsch |
+|---|---|---|---|---|---|---|
+| 1 | 42 | 59 | 51 | 42 | 55 | 42 |
+| 2 | 46 | 61 | 52 | 43 | 57 | 44 |
+| 3 oder keine | 50 | 62 | 53 | 45 | 59 | 46 |
+| 4 | 59 | 65 | 56 | 48 | 64 | 51 |
+| 5 | 68 | 68 | 59 | 51 | 68 | 55 |
+
+So bleibt der Startwert auf der Skala der Einschätzung. Zwei Antworten wiegen mehr als die eigene Meinung, und ein Kurztest, der eine 1 oder eine 5 bestätigt, ändert nichts. Reihenfolge und Schwierigkeit der Fragen spielen keine Rolle. Themen ohne Antwort im Kurztest behalten ihren Startwert, auch die Unterthemen eines abgefragten Themas.
+
+Es zählen nur Kurztest-Antworten von vor der ersten Antwort, die in die Mastery eingeht. Ein später gemachter Kurztest ändert so keine Ergebnisse, die der Nutzer schon gesehen hat. Auch der korrigierte Startwert wird nicht gespeichert, sondern bei jeder Abfrage aus Einschätzung und Lern-Nachweisen berechnet. Laufen die Nachweise ab, bleibt im Übertrag des Themas, wie viele Kurztest-Antworten richtig und wie viele falsch waren.
+
 `PUT /self-assessments { ratings: [{ topicId, rating }] }` nimmt bis zu 100 Themen auf einmal an und lässt sich beliebig wiederholen. Themen, die nicht in der Liste stehen, behalten ihre Einschätzung. Ein Wert außerhalb von 1 bis 5 oder ein doppeltes Thema ergibt 400, und nichts wird gespeichert. Die Antwort `{ topics: [{ topicId, rating, locked }], unknownTopicIds }` nennt je Thema die Einschätzung, die jetzt gilt. Fremde und noch nicht bekannte Themen stehen gleichermaßen in `unknownTopicIds`, die übrigen werden trotzdem gespeichert. `GET /self-assessments` liefert dieselben Angaben für alle sichtbaren Themen des Nutzers, mit `?learningGoalId=` nur für die eines Lernziels. `rating` ist `null`, solange die Einschätzung fehlt.
 
 Ab der ersten Antwort in einem Thema ist seine Einschätzung gesperrt (`locked`), egal ob die Antwort zählt. Gesperrt heißt auch, dass eine fehlende nicht mehr dazukommt. Eine Antwort, die noch unterwegs ist, sperrt erst, wenn ihr Ereignis ankommt. Mit dem Thema und mit dem Konto wird auch die Einschätzung gelöscht.

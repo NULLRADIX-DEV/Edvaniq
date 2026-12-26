@@ -2,11 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.LearningEngine.Domain;
 
-// What the expired learning records of one topic leave behind (Q27, #365): the fold of Mastery.Of right after the last
-// of them that counted, and the newest one's answer id. Mastery, state, decay and the last answer go on from here
-// exactly as if the records were still there. Nothing else of the answers is kept. RuleVersion is the rule the records
-// were folded under: they are gone, so after a change of the rule the carry stays as it is and the new rule only applies
-// from the carry on. Version is the concurrency token, so two runs can't fold the same records twice.
+// What expired learning records of a topic leave behind, its mastery goes on as if they were there
 public sealed class MasteryCarry : IOwnedByUser
 {
     private MasteryCarry(string ownerId, Guid topicId)
@@ -32,6 +28,11 @@ public sealed class MasteryCarry : IOwnedByUser
 
     // Null in carries from before #444
     public bool? EarlierCorrect { get; private set; }
+
+    // Expired short test answers, still needed for the start until a counted answer expires
+    public int PlacementRight { get; private set; }
+
+    public int PlacementWrong { get; private set; }
 
     public Guid LastAnswerId { get; private set; }
 
@@ -69,12 +70,17 @@ public sealed class MasteryCarry : IOwnedByUser
 
         var result = carry ?? new MasteryCarry(ownerId, topicId);
         var (_, counted) = TopicStates.Counted(TopicStates.Kept(records, excludedItemIds), introduction, carry);
-        if (Mastery.Fold(counted, start, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
+        var corrected = TopicStates.CorrectedStart(records, counted, start, carry, excludedItemIds);
+        if (Mastery.Fold(counted, corrected, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
         {
             (result.Value, result.At, result.LastCorrect, result.PreviousCorrect, result.EarlierCorrect) =
                 (fold.Value, DateTime.SpecifyKind(fold.At, DateTimeKind.Utc), fold.LastCorrect, fold.PreviousCorrect, fold.EarlierCorrect);
         }
 
+        var placements = TopicStates.Placements(records, excludedItemIds);
+        var right = placements.Count(record => record.Correct);
+        result.PlacementRight += right;
+        result.PlacementWrong += placements.Count - right;
         result.LastAnswerId = LearningRecord.Latest(records)!.Value;
         result.RuleVersion = Mastery.RuleVersion;
         result.Version++;

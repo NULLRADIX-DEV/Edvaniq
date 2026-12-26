@@ -31,7 +31,8 @@ public static class TopicStates
     {
         var (introduced, counted) = Counted(Kept(records, excludedItemIds), introduction, carry);
         var from = carry?.FoldFor(introduction);
-        var mastery = Mastery.Percent(Mastery.Of(counted, now, start, from));
+        var corrected = CorrectedStart(records, counted, start, carry, excludedItemIds);
+        var mastery = Mastery.Percent(Mastery.Of(counted, now, corrected, from));
         return new TopicStanding(mastery, Of(introduced, mastery, counted, from));
     }
 
@@ -46,24 +47,41 @@ public static class TopicStates
         MasteryCarry? carry = null,
         IReadOnlySet<Guid>? excludedItemIds = null)
     {
-        var all = Kept(records, excludedItemIds);
-        var (introduced, counted) = Counted(all, introduction, carry);
+        var all = records.ToList();
+        var (introduced, counted) = Counted(Kept(all, excludedItemIds), introduction, carry);
         DateTime? last = counted.Count > 0 ? counted.Max(record => record.AnsweredAt) : carry?.FoldFor(introduction)?.At;
         if (!introduced || last is not { } lastAnsweredAt)
         {
             return null;
         }
 
-        var then = Assess(all, introduction, lastAnsweredAt, start, carry);
-        var current = Assess(all, introduction, now, start, carry);
+        var then = Assess(all, introduction, lastAnsweredAt, start, carry, excludedItemIds);
+        var current = Assess(all, introduction, now, start, carry, excludedItemIds);
         return then.State == TopicState.Secure && current.State != TopicState.Secure
             ? new DecayedTopic(current.Mastery, then.Mastery, lastAnsweredAt)
             : null;
     }
 
-    // Flagged items and short tests count for nothing, except for what the carry already holds
+    // Flagged items and short tests count for nothing here, except for what the carry holds
     internal static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
         [.. records.Where(record => record.Source != Mode.Placement && excludedItemIds?.Contains(record.ItemId) != true)];
+
+    internal static List<LearningRecord> Placements(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
+        [.. records.Where(record => record.Source == Mode.Placement && excludedItemIds?.Contains(record.ItemId) != true)];
+
+    // Only short test answers before the first counted one, later ones would rewrite old results
+    internal static double CorrectedStart(
+        IEnumerable<LearningRecord> records,
+        List<LearningRecord> counted,
+        double start,
+        MasteryCarry? carry,
+        IReadOnlySet<Guid>? excludedItemIds)
+    {
+        var first = counted.Count > 0 ? counted.Min(record => record.AnsweredAt) : DateTime.MaxValue;
+        var inTime = Placements(records, excludedItemIds).Where(record => record.AnsweredAt < first).ToList();
+        var right = inTime.Count(record => record.Correct);
+        return StartValue.Corrected(start, (carry?.PlacementRight ?? 0) + right, (carry?.PlacementWrong ?? 0) + inTime.Count - right);
+    }
 
     // A carry without a value only held uncounted records, it introduces no more than they did
     internal static (bool Introduced, List<LearningRecord> Counted) Counted(
