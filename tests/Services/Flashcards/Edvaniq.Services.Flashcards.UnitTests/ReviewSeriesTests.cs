@@ -42,7 +42,7 @@ public class ReviewSeriesTests
     [Fact]
     public async Task NewCards_NeverExceedTheDailyLimit_NotEvenAfterMissedDays()
     {
-        const int cards = 150;
+        const int cards = 300;
         var learner = new Learner(cards, minutes: 120);
         foreach (var day in LearningDays)
         {

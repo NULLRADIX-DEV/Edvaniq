@@ -5,7 +5,7 @@ public static class DailyCards
 {
     public const int SecondsPerCard = 30;
 
-    public const int NewCardsPerDay = 10;
+    public const int NewCardsPerDay = 20;
 
     // Planning's own default, for when it doesn't answer.
     public const int DefaultMinutes = 30;
