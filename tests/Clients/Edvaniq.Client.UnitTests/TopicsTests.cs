@@ -29,6 +29,7 @@ public sealed class TopicsTests : BunitContext
 
     public TopicsTests()
     {
+        Services.AddQuietProgress();
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(new RetryTiming(
             Interval: TimeSpan.FromMilliseconds(10),
@@ -607,7 +608,7 @@ public sealed class TopicsTests : BunitContext
 
         var page = Render<Topics>();
 
-        Assert.Equal("Deine Themen", page.Find("h1").TextContent);
+        Assert.Equal("Themen", page.Find("h1").TextContent);
         Assert.Equal("Wird geladen …", page.Find("[role=status] .loading").TextContent);
         Assert.Equal(0, material.DocumentCalls);
     }
@@ -624,8 +625,7 @@ public sealed class TopicsTests : BunitContext
 
     // The topic's own name, without its subtopics.
     private static string Name(AngleSharp.Dom.IElement item) =>
-        item.ChildNodes.First(node => node.NodeType == AngleSharp.Dom.NodeType.Text && node.TextContent.Trim().Length > 0)
-            .TextContent.Trim();
+        item.QuerySelector(".topic-row-name")!.TextContent;
 
     private static DocumentInfo Document(DocumentStatus status, Guid? id = null) =>
         new(id ?? Newest, "Skript Bio", status, Created);

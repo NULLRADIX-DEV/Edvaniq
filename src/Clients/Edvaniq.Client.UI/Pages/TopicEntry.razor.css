@@ -1,10 +1,26 @@
+/* The name on the left, how well it is known on the right. */
 .topic-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
     overflow-wrap: anywhere;
 }
 
-.topic-heading {
+.topic-note,
+.topic-panel {
+    grid-column: 1 / -1;
+}
+
+.topic-entry ::deep .disclosure {
+    min-height: 3.5rem;
+    font-weight: 400;
+}
+
+.topic-entry ::deep .topic-heading {
     margin: 0;
     font-size: 1.125rem;
+    grid-column: 1;
 }
 
 .topic-note {
@@ -13,14 +29,14 @@
 }
 
 .topic-panel {
-    padding: 0 0 var(--space-4) var(--space-4);
-    border-left: 2px solid var(--color-line);
+    min-width: 0;
+    padding: 0 0 var(--space-6) 1rem;
 }
 
-/* The links bring their own margin on the left. */
 .topic-links {
     display: flex;
     flex-wrap: wrap;
+    gap: 0 min(1.25rem, 5vw);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -31,9 +47,23 @@
     color: var(--color-ink-muted);
 }
 
-.topic-part {
-    margin: var(--space-3) 0 var(--space-2);
-    font-size: 1rem;
+.topic-links ::deep a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0;
+    font-weight: 400;
+}
+
+.topic-entry ::deep .topic-part {
+    margin: var(--space-4) 0 var(--space-2);
+    color: var(--color-ink-muted);
+    font-family: var(--font-body);
+    font-size: 0.9375rem;
+    font-weight: 400;
+    letter-spacing: normal;
 }
 
 .topic-none {
@@ -55,4 +85,16 @@
 
 .topic-source-title {
     font-weight: 600;
+}
+
+/* The mastery is a fine line below the name. */
+.topic-entry ::deep .topic-standing {
+    display: contents;
+}
+
+.topic-entry ::deep .topic-standing-bar {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    max-width: none;
+    margin-bottom: var(--space-3);
 }

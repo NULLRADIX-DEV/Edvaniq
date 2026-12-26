@@ -5,6 +5,7 @@
 
 .assessment-scale {
     margin: 0 0 var(--space-4);
+    color: var(--color-ink-muted);
     padding-left: var(--space-6);
 }
 
@@ -25,8 +26,4 @@
     align-items: center;
     gap: var(--space-4);
     margin-bottom: var(--space-6);
-}
-
-.assessment-way .button {
-    min-height: 2.75rem;
 }

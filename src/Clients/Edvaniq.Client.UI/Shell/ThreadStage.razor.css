@@ -7,6 +7,10 @@
     height: min(300px, 38vh);
 }
 
+.thread-small {
+    height: min(210px, 27vh);
+}
+
 .thread canvas {
     display: block;
     width: 100%;

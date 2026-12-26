@@ -9,18 +9,18 @@
     @if (form == Form.None)
     {
         <div class="topic-tool-buttons">
-            <button type="button" class="button-secondary" @ref="renameButton" @onclick="() => Open(Form.Rename)">@FeedbackTexts.TopicEditing.Rename</button>
+            <button type="button" class="button-quiet" @ref="renameButton" @onclick="() => Open(Form.Rename)">@FeedbackTexts.TopicEditing.Rename</button>
             @if (CanAddSubtopic)
             {
-                <button type="button" class="button-secondary" @ref="subtopicButton" @onclick="() => Open(Form.Subtopic)">@FeedbackTexts.TopicEditing.AddSubtopic</button>
+                <button type="button" class="button-quiet" @ref="subtopicButton" @onclick="() => Open(Form.Subtopic)">@FeedbackTexts.TopicEditing.AddSubtopic</button>
             }
             @if (OnHide.HasDelegate)
             {
-                <button type="button" class="button-secondary topic-hide" @onclick="OnHide">@FeedbackTexts.TopicEditing.Hide</button>
+                <button type="button" class="button-quiet topic-hide" @onclick="OnHide">@FeedbackTexts.TopicEditing.Hide</button>
             }
             @if (OnShow.HasDelegate)
             {
-                <button type="button" class="button-secondary topic-show" @onclick="OnShow">@FeedbackTexts.TopicEditing.Show</button>
+                <button type="button" class="button-quiet topic-show" @onclick="OnShow">@FeedbackTexts.TopicEditing.Show</button>
             }
         </div>
     }

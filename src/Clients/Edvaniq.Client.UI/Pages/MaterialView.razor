@@ -129,19 +129,19 @@ else if (FixedGoal is null && goals is [var only])
 @* #285: every document with kind and status, only the newest one is announced above *@
 @if (answered && State is not ViewState.SignedOut)
 {
+    @if (topics.Count > 0)
+    {
+        <section class="material-section" aria-labelledby="topics-heading">
+            <h2 id="topics-heading" tabindex="-1" @ref="topicsHeading">@FeedbackTexts.Progress.Heading</h2>
+            <TopicRows Topics="topics" Drawn="true" />
+            <p><a class="material-directory" href="@DirectoryHref">@FeedbackTexts.TopicDirectory.Link</a></p>
+        </section>
+    }
     @if (documents.Count > 0)
     {
         <section class="material-section" aria-labelledby="material-list-heading">
             <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
             @DocumentList(documents)
-        </section>
-    }
-    @if (topics.Count > 0)
-    {
-        <section class="material-section" aria-labelledby="topics-heading">
-            <h2 id="topics-heading" tabindex="-1" @ref="topicsHeading">Themen</h2>
-            <p><a class="material-directory" href="@DirectoryHref">@FeedbackTexts.TopicDirectory.Link</a></p>
-            @TopicList(topics)
         </section>
     }
     @if (looseDocuments.Count > 0 || looseTopics.Count > 0)
@@ -154,7 +154,7 @@ else if (FixedGoal is null && goals is [var only])
             }
             @if (looseTopics.Count > 0)
             {
-                @TopicList(looseTopics)
+                <TopicRows Topics="looseTopics" />
             }
         </section>
     }
@@ -181,6 +181,7 @@ else if (FixedGoal is null && goals is [var only])
 
     <section class="material-section" aria-labelledby="paste-heading">
         <h2 id="paste-heading">@(latest is null ? "Ersten Text einfügen" : "Weiteren Text einfügen")</h2>
+        <p>@FeedbackTexts.Material.PasteHint</p>
         <form class="paste-form" @onsubmit="SubmitAsync" novalidate>
             <div class="paste-field">
                 <label for="paste-title">Titel <span class="paste-optional">(freiwillig)</span></label>
@@ -1286,27 +1287,6 @@ else if (FixedGoal is null && goals is [var only])
                     <MaterialDeletion Document="document" Open="deletion?.Id == document.Id" Running="deleting" Problem="@deletionProblem"
                                       OwnCards="ownCards" @bind-DeleteOwnCards="deleteOwnCards" ChoiceFixed="deleting || choiceFixed"
                                       OnOpen="() => AskToDelete(document)" OnCancel="CancelDeletion" OnConfirm="() => DeleteAsync(document)" />
-                </li>
-            }
-        </ul>;
-
-    private static RenderFragment TopicList(IReadOnlyList<TopicInfo> list) =>
-        @<ul class="topic-list">
-            @foreach (var topic in list)
-            {
-                <li @key="topic.Id">
-                    @topic.Name
-                    <PracticeLink TopicId="topic.Id" Name="@topic.Name" />
-                    <SummaryLink TopicId="topic.Id" Name="@topic.Name" />
-                    @if (topic.Subtopics.Count > 0)
-                    {
-                        <ul>
-                            @foreach (var subtopic in topic.Subtopics)
-                            {
-                                <li @key="subtopic.Id">@subtopic.Name <PracticeLink TopicId="subtopic.Id" Name="@subtopic.Name" /> <SummaryLink TopicId="subtopic.Id" Name="@subtopic.Name" /></li>
-                            }
-                        </ul>
-                    }
                 </li>
             }
         </ul>;

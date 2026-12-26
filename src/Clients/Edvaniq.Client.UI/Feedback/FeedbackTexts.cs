@@ -813,6 +813,10 @@ public static class FeedbackTexts
     // The newest text and the topics on the topics page.
     public static class Material
     {
+        public const string PageHeading = "Themen";
+
+        public const string PasteHint = "Ein Skript oder eine Mitschrift, aus der du lernen willst. Edvaniq erkennt daraus die Themen.";
+
         public const string LoadFailed = "Der Stand ließ sich gerade nicht laden.";
 
         // Under the text field (#312): the text goes to an AI.

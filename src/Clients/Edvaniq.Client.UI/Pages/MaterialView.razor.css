@@ -1,24 +1,11 @@
 .material-section {
-    margin-top: var(--space-8);
+    margin-top: 3rem;
 }
 
 /* The name of a goal can be one long word. */
 .material-goal {
-    font-weight: 600;
+    color: var(--color-ink-muted);
     overflow-wrap: anywhere;
-}
-
-/* Names from the analysis can be one long word. */
-.topic-list {
-    overflow-wrap: anywhere;
-}
-
-.topic-list li {
-    margin-bottom: var(--space-2);
-}
-
-.topic-list ul {
-    margin-top: var(--space-2);
 }
 
 .paste-field {
@@ -110,12 +97,15 @@
 
 .material-item {
     padding: var(--space-3) 0;
-    border-top: 1px solid var(--color-ink-muted);
+}
+
+.material-item + .material-item {
+    border-top: 1px solid var(--color-line);
 }
 
 .material-item-title {
     margin: 0;
-    font-weight: 600;
+    font-size: 1.125rem;
 }
 
 /* Kind and status side by side, below each other on a narrow phone. */

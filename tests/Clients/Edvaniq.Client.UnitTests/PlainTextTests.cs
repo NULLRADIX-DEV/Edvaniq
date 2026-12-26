@@ -150,7 +150,7 @@ public sealed class PlainTextTests
         Assert.Equal(
             [$"Die Analyse von „{text}“ hat nicht geklappt.", text],
             page.FindAll(".material-status p").Select(paragraph => paragraph.TextContent));
-        Assert.Equal([text, text], page.FindAll(".topic-list li").Select(OwnText));
+        Assert.Equal([text, text], page.FindAll(".topic-list .topic-row-name").Select(OwnText));
         Assert.Equal([$"Üben zu „{text}“", $"Üben zu „{text}“"], page.FindAll(".practice-link").Select(link => link.TextContent));
         AssertSameElements(expected.Nodes, page.Nodes);
     }
@@ -194,6 +194,7 @@ public sealed class PlainTextTests
             .Topics(new TopicInfo(Topic, text, [new SubtopicInfo(Subtopic, text, DocumentId)], DocumentId));
         context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         context.Services.AddSingleton<ILearningMaterial>(material);
+        context.Services.AddQuietProgress();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return context.Render<Topics>();

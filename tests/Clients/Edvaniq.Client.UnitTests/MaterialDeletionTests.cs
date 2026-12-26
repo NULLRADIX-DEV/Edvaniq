@@ -37,6 +37,7 @@ public sealed class MaterialDeletionTests : BunitContext
 
     public MaterialDeletionTests()
     {
+        Services.AddQuietProgress();
         Services.AddSingleton<IReturnSignal>(signal);
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(Timing);

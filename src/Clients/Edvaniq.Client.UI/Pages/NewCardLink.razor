@@ -1,5 +1,5 @@
 @* Leads to the form for a new card, with the topic already chosen if there is one *@
-<a class="button new-card-link" href="@NewCardPage.LinkTo(TopicId)">@FeedbackTexts.NewCard.Heading@if (Name is not null)
+<a class="button button-secondary new-card-link" href="@NewCardPage.LinkTo(TopicId)">@FeedbackTexts.NewCard.Heading@if (Name is not null)
     {
         <span class="visually-hidden"> zu „@Name“</span>
     }</a>

@@ -2,8 +2,10 @@
     overflow-wrap: anywhere;
 }
 
+/* Always there, so it stays quiet. */
 .directory-ai-hint {
     margin-bottom: var(--space-4);
+    color: var(--color-ink-muted);
 }
 
 .directory-list {
@@ -26,7 +28,7 @@
 
 .directory-hidden h2 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
 }
 
 .directory-hidden-panel {
@@ -34,12 +36,7 @@
 }
 
 .directory-add {
-    margin-bottom: var(--space-6);
-}
-
-.directory-add h2 {
-    margin-top: 0;
-    font-size: 1.125rem;
+    margin-top: 3rem;
 }
 
 .directory-add-form .button,

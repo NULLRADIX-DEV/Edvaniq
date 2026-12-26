@@ -31,11 +31,12 @@ else if (state == ViewState.Shown && IsEmpty)
 
 @if (state == ViewState.Shown && !IsEmpty)
 {
+    <ThreadScene Shape="Curve" />
     <ol class="week-days">
         @foreach (var (day, index) in plan!.Days.Select((day, index) => (day, index)))
         {
             var headingId = $"week-day-{index}";
-            <li @key="day.StudyDay" class="week-day">
+            <li @key="day.StudyDay" class="week-day" @onmouseenter="() => pointed = index">
                 <h2 id="@headingId" class="week-date">@DayOf(day.StudyDay, index)</h2>
                 @if (day.Blocks.Count == 0)
                 {
@@ -47,13 +48,14 @@ else if (state == ViewState.Shown && IsEmpty)
                         @foreach (var (block, position) in day.Blocks.Select((block, position) => (block, position)))
                         {
                             <li @key="position" class="week-block">
+                                <span class="@TopicTone.ClassOf(index == 0 ? ThreadTone.Clay : ThreadTone.Sky)" aria-hidden="true"></span>
                                 <span class="week-topic">@NameOf(block.TopicId)</span>
+                                <span class="week-minutes">@MinutesOf(block.Minutes)</span>
                                 <span class="week-details">
                                     @if (KindOf(block.Kind) is { } kind)
                                     {
                                         <span class="week-kind">@kind</span>
                                     }
-                                    <span class="week-minutes">@MinutesOf(block.Minutes)</span>
                                     <BlockGoal Goals="plan.Goals" GoalId="block.LearningGoalId" />
                                     @if (plan.ShortenedTopicIds.Contains(block.TopicId))
                                     {
@@ -107,6 +109,24 @@ else if (state == ViewState.Shown && IsEmpty)
 
 @code {
     private ViewState state = ViewState.Loading;
+
+    // The day under the mouse, the drawing shows how long each one is
+    private int pointed;
+
+    private ThreadShape Curve
+    {
+        get
+        {
+            var minutes = plan!.Days.Select(day => day.Blocks.Sum(block => block.Minutes)).ToList();
+            var most = Math.Max(1, minutes.Max());
+            return new(ThreadKind.Curve)
+            {
+                Values = [.. minutes.Select(day => day * 100 / most)],
+                Current = pointed,
+                Tone = pointed == 0 ? ThreadTone.Clay : ThreadTone.Sky,
+            };
+        }
+    }
     private WeekPlan? plan;
     private Dictionary<Guid, string> names = [];
 

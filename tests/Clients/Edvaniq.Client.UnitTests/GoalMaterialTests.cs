@@ -40,6 +40,7 @@ public sealed class GoalMaterialTests : BunitContext
 
     public GoalMaterialTests()
     {
+        Services.AddQuietProgress();
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<IReturnSignal>(signal);
         JSInterop.Mode = JSRuntimeMode.Loose;

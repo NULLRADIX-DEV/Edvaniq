@@ -82,36 +82,6 @@
         </div>
     }
 
-    @if (AssessedGoal is { } assessed && topics.Count > 0)
-    {
-        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
-    }
-
-    <section class="directory-add" aria-labelledby="topic-add-heading">
-        <h2 id="topic-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h2>
-        @if (goals.Count == 0)
-        {
-            <p>@FeedbackTexts.TopicEditing.NoGoal</p>
-            <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
-        }
-        else
-        {
-            <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
-                <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
-                           Value="@newName" ValueChanged="value => newName = value" Error="@addError"
-                           AlsoDescribedBy="topic-add-note" autocomplete="off" />
-                <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
-                @if (goals.Count > 1)
-                {
-                    <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
-                                 Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
-                }
-                @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
-                <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
-            </form>
-        }
-    </section>
-
     @* What a change said, the undo of a hide right after it. The buttons stay outside, they keep the focus. *@
     <div class="directory-edit-status" role="status">
         @if (editMessage is not null)
@@ -160,13 +130,14 @@
         <TopicStandings @ref="standingsLoader" OnLoaded="TakeStandings" FailedHint="@FeedbackTexts.Progress.TopicsStillThere" />
     }
 
+    <ThreadScene Shape="TopicTone.CurveOf(topics, standings, pointed)" />
     @if (topics.Count > 0)
     {
         <ul class="directory-list">
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
-                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
+                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" OnPointed="id => pointed = id" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
@@ -179,7 +150,7 @@
                                     @foreach (var subtopic in topic.Subtopics)
                                     {
                                         <li @key="subtopic.Id">
-                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3"
+                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" OnPointed="id => pointed = id" Level="3"
                                                         Standing="standings.GetValueOrDefault(subtopic.Id)" StartOpen="startOpen.Contains(subtopic.Id)" Loader="loader" Life="life.Token">
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
@@ -244,9 +215,42 @@
             </div>
         </section>
     }
+
+    @if (AssessedGoal is { } assessed && topics.Count > 0)
+    {
+        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
+    }
+
+    <section class="directory-add" aria-labelledby="topic-add-heading">
+        <h2 id="topic-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h2>
+        @if (goals.Count == 0)
+        {
+            <p>@FeedbackTexts.TopicEditing.NoGoal</p>
+            <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
+        }
+        else
+        {
+            <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
+                <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
+                           Value="@newName" ValueChanged="value => newName = value" Error="@addError"
+                           AlsoDescribedBy="topic-add-note" autocomplete="off" />
+                <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
+                @if (goals.Count > 1)
+                {
+                    <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
+                                 Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
+                }
+                @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+                <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
+            </form>
+        }
+    </section>
 }
 
 @code {
+    // The topic under the mouse or the focus, the dot of the drawing goes there
+    private Guid? pointed;
+
     private readonly CancellationTokenSource life = new();
     private readonly Dictionary<Guid, TopicEntry> entries = [];
     private ViewState state = ViewState.Loading;

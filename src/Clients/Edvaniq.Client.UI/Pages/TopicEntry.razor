@@ -1,7 +1,7 @@
 @* One topic of the directory: a button that opens it, and once open its key terms, where it stands and its subtopics.
    The details load on the first opening only. Names, terms and definitions are text from the analysis or the user,
    Razor writes them as text. *@
-<div class="topic-entry">
+<div class="topic-entry" @onmouseenter="() => OnPointed.InvokeAsync(TopicId)" @onfocusin="() => OnPointed.InvokeAsync(TopicId)" @onfocusin:stopPropagation>
     @Heading(Level, "topic-heading",
         @<button type="button" class="disclosure" aria-expanded="@(open ? "true" : "false")" aria-controls="@panelId" aria-describedby="@(Standing is null ? null : standingId)" @onclick="ToggleAsync" @ref="toggle">
             <span class="disclosure-mark" aria-hidden="true"></span>@Name
@@ -30,7 +30,10 @@
 
         @if (open)
         {
-            @Tools
+            @if (Hidden)
+            {
+                @Tools
+            }
             <ul class="topic-links">
                 <li><SummaryLink TopicId="TopicId" Name="@Name" /></li>
                 @if (!Hidden)
@@ -86,6 +89,10 @@
 
         @if (open)
         {
+            @if (!Hidden)
+            {
+                @Tools
+            }
             @ChildContent
         }
     </div>
@@ -130,11 +137,15 @@
     [Parameter]
     public bool StartOpen { get; set; }
 
+    // The mouse or the focus came to this topic
+    [Parameter]
+    public EventCallback<Guid> OnPointed { get; set; }
+
     // The subtopics, shown inside the open topic.
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    // What the user can do with the topic (#295), first in the open panel.
+    // What the user can do with the topic (#295), first for a hidden one
     [Parameter]
     public RenderFragment? Tools { get; set; }
 

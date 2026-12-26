@@ -20,10 +20,11 @@
 else if (round?.Current is { } card)
 {
     <p class="card-left">@LeftText</p>
+    @* The drawing turns its card over along with this one *@
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Card) { Picked = revealed }" />
     <section class="learn-card" aria-labelledby="card-front-heading" @key="(card.Id, card.NextReviewNumber)">
         <h2 id="card-front-heading" tabindex="-1" @ref="frontHeading">@FeedbackTexts.LearnCards.Front</h2>
-        <CardAiNote Card="card" Documents="Documents" />
-        <CardTextView Text="card.Front" HeadingOffset="2" />
+        <div class="card-question"><CardTextView Text="card.Front" HeadingOffset="2" /></div>
 
         @* Not even hidden: answer, source or topic could give it away *@
         @if (!revealed)
@@ -64,11 +65,14 @@ else if (round?.Current is { } card)
                 }
             </div>
         }
-        @if (card.CanReport)
-        {
-            <ReportButton Kind="ReportKind.Card" BothDirections="card.PairId is not null" Send="reason => ReportAsync(card, reason)"
-                          OnReported="outcome => ReportedAsync(card, outcome)" />
-        }
+        <div class="card-note">
+            <CardAiNote Card="card" Documents="Documents" />
+            @if (card.CanReport)
+            {
+                <ReportButton Kind="ReportKind.Card" BothDirections="card.PairId is not null" Send="reason => ReportAsync(card, reason)"
+                              OnReported="outcome => ReportedAsync(card, outcome)" />
+            }
+        </div>
     </section>
 }
 
