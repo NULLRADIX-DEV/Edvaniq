@@ -321,7 +321,7 @@ def due_cards(wanted):
         raise Failed(f"{failure}, the plan has {last} due cards")
 
 
-# runs again when 04:00 comes in between, so it only counts from what is there now
+# can run twice around 04:00 and only counts from what is there now
 def cards_and_review():
     go("mistake card")
     before = due_cards(lambda count: count > 0)
