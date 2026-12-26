@@ -189,14 +189,17 @@ public sealed class SelfAssessmentTests : BunitContext
     public void ATopicTooNewForLearningEngine_IsTriedOnceMoreByItself()
     {
         var page = Open();
+        // the hint is gone again after 20 ms, a busy runner would miss it
+        var hints = new List<string>();
+        page.OnMarkupUpdated += (_, _) => hints.AddRange(page.FindAll(".assessment-waiting p").Select(hint => hint.TextContent));
         assessments.Answers.Enqueue(Saved([new(Genetics, 4, false)], Cell));
         Choose(page, Cell, 5);
         Choose(page, Genetics, 4);
 
         Save(page);
 
-        Assert.Contains(FeedbackTexts.SelfAssessment.StillNew, page.Find(".assessment-waiting").TextContent);
-        page.WaitForAssertion(() => Assert.Equal(Navigation.BaseUri, Navigation.Uri));
+        page.WaitForAssertion(() => Assert.Equal(Navigation.BaseUri, Navigation.Uri), TimeSpan.FromSeconds(10));
+        Assert.Contains(FeedbackTexts.SelfAssessment.StillNew, hints);
         Assert.Equal([Cell], assessments.Sent[1].Keys);
         Assert.Equal(2, assessments.Sent.Count);
     }
