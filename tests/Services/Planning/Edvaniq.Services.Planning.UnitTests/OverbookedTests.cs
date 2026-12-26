@@ -53,6 +53,34 @@ public class OverbookedTests
     public void NoLearnTimeAtAll_FarFromTheExam_IsTheBudget() =>
         AssertHint(Plan([new(Id(1), 1, 60), New(2)], StudyPlanner.Step, 10), OverbookedCause.Budget, [2]);
 
+    // only the first and the last two of seven days have time
+    [Theory]
+    [InlineData(0)]
+    [InlineData(DailyBudget.MinMinutes)]
+    public void FreeDaysBeforeTheExam_AloneAreNoHint(int freeMinutes)
+    {
+        List<TopicToPlan> topics = [new(Id(1), 1, 60), New(2)];
+
+        AssertHint(PlanWithFreeDays(topics, [0, 5, 6], freeMinutes, 7), null, []);
+    }
+
+    // the only two days left are the final phase, but five free ones could take the new topic
+    [Fact]
+    public void OnlyFreeDaysBeforeTheFinalPhase_IsTheBudget() =>
+        AssertHint(PlanWithFreeDays([new(Id(1), 1, 60), New(2)], [5, 6], 0, 7), OverbookedCause.Budget, [2]);
+
+    // free days don't make the exam look further away either
+    [Fact]
+    public void FreeDayRightBeforeTheExam_StaysTooClose() =>
+        AssertHint(PlanWithFreeDays([new(Id(1), 1, 60), New(2)], [0], 0, 2), OverbookedCause.ExamTooClose, [2]);
+
+    [Fact]
+    public void EverythingNew_WithTodayFree_CountsTheFirstDayWithTime()
+    {
+        AssertHint(PlanWithFreeDays(Topics(2, New), [3, 4], 0, 5), null, []);
+        AssertHint(PlanWithFreeDays(Topics(8, New), [3, 4], 0, 5), OverbookedCause.Budget, [5, 6, 7, 8]);
+    }
+
     // tomorrow is final phase as soon as today's topics are introduced
     [Theory]
     [InlineData(25, false)]
@@ -174,6 +202,11 @@ public class OverbookedTests
 
     private static StudyPlan Plan(IReadOnlyCollection<TopicToPlan> topics, int minutes, int? daysToExam) =>
         StudyPlanner.Plan(topics, DailyBudget.Uniform(minutes), Today, daysToExam is { } days ? Today.AddDays(days) : null);
+
+    // 60 minutes on the named days, counted from today
+    private static StudyPlan PlanWithFreeDays(IReadOnlyCollection<TopicToPlan> topics, int[] daysWithTime, int freeMinutes, int daysToExam) =>
+        StudyPlanner.Plan(
+            topics, day => daysWithTime.Contains(day.DayNumber - Today.DayNumber) ? 60 : freeMinutes, Today, Today.AddDays(daysToExam));
 
     private static StudyPlan PlanOf(IEnumerable<Learned> learner, int minutes, DateOnly day, DateOnly exam) =>
         StudyPlanner.Plan([.. learner.Select(topic => topic.ToPlan())], DailyBudget.Uniform(minutes), day, exam);

@@ -826,7 +826,7 @@ Ist noch gar kein Thema eingeführt und die Prüfung in ein oder zwei Tagen, mü
 
 Themen im Aufbau, sichere Themen und Themen ohne bereiten Fragenpool zählen nicht mit. Ohne Prüfungstermin, bei einer Prüfung in mehr als einem Jahr und ab dem Prüfungstag ist `overbooked` immer `null`. Dasselbe gilt, wenn LearningEngine nicht antwortet, weil dann jedes Thema neu aussähe. Gekürzt wird unabhängig vom Hinweis, `shortenedTopicIds` kann also auch Themen nennen, wenn er fehlt.
 
-Bekommt ein Lernziel am ersten Tag keinen Hinweis, soll auch später keiner kommen, solange der Nutzer jeden Tag alles macht und richtig antwortet. Das prüft `OverbookedTests` mit festen Startwerten für die Mastery. Bei beliebigen Werten bleiben Einzelfälle, in einer Simulation 6 von 5377 Lernzielen, bei denen die Zeit am ersten Tag nur ganz knapp reichte.
+Bekommt ein Lernziel am ersten Tag keinen Hinweis, soll auch später keiner kommen, solange der Nutzer jeden Tag alles macht und richtig antwortet. Das prüft `OverbookedTests` mit festen Startwerten für die Mastery und gleich viel Zeit an jedem Tag. Sind die Minuten je Tag sehr ungleich, kann der Hinweis in Einzelfällen einen Tag später kommen, weil heute Schwächen vor neuen Themen drankommen. Auch bei beliebiger Mastery bleiben Einzelfälle, in einer Simulation 6 von 5377 Lernzielen, bei denen die Zeit am ersten Tag nur ganz knapp reichte.
 
 ## Prioritätsregel
 
