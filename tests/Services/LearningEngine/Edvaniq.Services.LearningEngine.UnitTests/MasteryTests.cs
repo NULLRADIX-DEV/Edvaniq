@@ -166,17 +166,16 @@ public sealed class MasteryTests
         Assert.Equal(54, Mastery.Percent(53.90625));
     }
 
-    // Response time and confidence are kept with the record, but nothing weighs them (#360).
     [Fact]
-    public void ResponseTimeAndConfidence_DoNotMoveIt()
+    public void Confidence_DoesNotMoveIt()
     {
-        var quickAndSure = LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, true, 2, 300, 4, Mode.Practice, Monday);
-        var slowAndUnsure = LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, true, 2, 120_000, 1, Mode.Practice, Monday);
+        var sure = LearningRecord.Create(
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, true, 2, 4, Mode.Practice, Monday);
+        var unsure = LearningRecord.Create(
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, true, 2, 1, Mode.Practice, Monday);
 
-        Assert.Equal(Mastery.Of([quickAndSure], Monday), Mastery.Of([slowAndUnsure], Monday));
-        Assert.Equal(Mastery.Of([Answer(true)], Monday), Mastery.Of([quickAndSure], Monday));
+        Assert.Equal(Mastery.Of([sure], Monday), Mastery.Of([unsure], Monday));
+        Assert.Equal(Mastery.Of([Answer(true)], Monday), Mastery.Of([sure], Monday));
     }
 
     private static IEnumerable<LearningRecord> Answers(int count, bool correct, int difficulty) =>
@@ -184,5 +183,5 @@ public sealed class MasteryTests
 
     private static LearningRecord Answer(bool correct, DateTime? answeredAt = null, int? difficulty = 2) =>
         LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt ?? Monday);
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt ?? Monday);
 }

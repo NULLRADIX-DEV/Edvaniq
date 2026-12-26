@@ -40,7 +40,6 @@ public sealed partial class AnswerRecordedHandler(ILearningRecords records, IDel
             integrationEvent.SessionId,
             integrationEvent.Correct,
             integrationEvent.Difficulty,
-            integrationEvent.ResponseTimeMs,
             integrationEvent.Confidence,
             (Domain.Mode)integrationEvent.Source,
             integrationEvent.AnsweredAt));

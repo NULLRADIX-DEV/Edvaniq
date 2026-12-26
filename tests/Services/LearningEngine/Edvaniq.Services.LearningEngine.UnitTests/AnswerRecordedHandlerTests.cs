@@ -27,7 +27,7 @@ public class AnswerRecordedHandlerTests
         Assert.Equal(
             (answer.AnswerId, "alice", answer.TopicId, answer.ItemId, answer.SessionId, true, (int?)2),
             (record.AnswerId, record.OwnerId, record.TopicId, record.ItemId, record.SessionId, record.Correct, record.Difficulty));
-        Assert.Equal((5100, (int?)3, Domain.Mode.MockExam, AnsweredAt), (record.ResponseTimeMs, record.Confidence, record.Source, record.AnsweredAt));
+        Assert.Equal(((int?)3, Domain.Mode.MockExam, AnsweredAt), (record.Confidence, record.Source, record.AnsweredAt));
     }
 
     [Fact]

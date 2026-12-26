@@ -78,5 +78,5 @@ public sealed class MasteryChangeTests
     }
 
     private static LearningRecord Record(DateTime answeredAt, bool correct, Guid? session = null) =>
-        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), session, correct, 2, 3000, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), session, correct, 2, null, Mode.Practice, answeredAt);
 }

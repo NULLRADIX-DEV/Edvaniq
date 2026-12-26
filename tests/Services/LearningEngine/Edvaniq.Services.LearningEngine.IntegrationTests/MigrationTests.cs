@@ -1,5 +1,8 @@
 using Edvaniq.Services.LearningEngine.Infrastructure;
+
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.LearningEngine.IntegrationTests;
@@ -46,6 +49,39 @@ public sealed class MigrationTests(ServiceFactory service) : IClassFixture<Servi
         Assert.NotEmpty(columns);
         Assert.All(columns, column => Assert.True(column.Collation == "utf8mb4_0900_bin", $"{column.Table}.OwnerId has the collation {column.Collation}."));
     }
+
+    // #1282: after a rollback the version before keeps reading and writing the column
+    [Fact]
+    public async Task ResponseTimes_AreCleared_AndTheVersionBeforeStillRuns()
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
+        var owner = $"alice-{Guid.NewGuid():N}";
+        MigrateTo(db, "_SelfAssessments");
+        InsertAsBefore(db, owner, responseTimeMs: 5100);
+
+        MigrateTo(db, "_ResponseTimeUnused");
+        Assert.Equal([0], ResponseTimes(db, owner));
+
+        InsertAsBefore(db, owner, responseTimeMs: 900);
+        await service.AddRecordAsync(owner);
+        Assert.Equal([0, 0, 900], ResponseTimes(db, owner));
+
+        db.Database.Migrate();
+        Assert.Empty(db.Database.GetPendingMigrations());
+    }
+
+    private static void MigrateTo(LearningEngineDbContext db, string name) =>
+        db.GetService<IMigrator>().Migrate(db.Database.GetMigrations().Single(migration => migration.EndsWith(name, StringComparison.Ordinal)));
+
+    private static void InsertAsBefore(LearningEngineDbContext db, string owner, int responseTimeMs) =>
+        db.Database.ExecuteSql($"""
+            INSERT INTO LearningRecords (AnswerId, OwnerId, TopicId, ItemId, Correct, ResponseTimeMs, Source, AnsweredAt)
+            VALUES (UUID(), {owner}, UUID(), UUID(), 1, {responseTimeMs}, 0, UTC_TIMESTAMP(6))
+            """);
+
+    private static List<int> ResponseTimes(LearningEngineDbContext db, string owner) =>
+        [.. db.Database.SqlQuery<int>($"SELECT ResponseTimeMs AS Value FROM LearningRecords WHERE OwnerId = {owner}").AsEnumerable().Order()];
 
     [Fact]
     public void Migrate_RunAgain_ChangesNothing()

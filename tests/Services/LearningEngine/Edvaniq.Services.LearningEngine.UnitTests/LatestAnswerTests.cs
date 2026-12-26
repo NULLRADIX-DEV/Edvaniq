@@ -35,5 +35,5 @@ public sealed class LatestAnswerTests
     }
 
     private static LearningRecord Record(Guid answerId, DateTime at) =>
-        LearningRecord.Create(answerId, "alice", Guid.NewGuid(), Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, at);
+        LearningRecord.Create(answerId, "alice", Guid.NewGuid(), Guid.NewGuid(), null, true, 2, null, Mode.Practice, at);
 }

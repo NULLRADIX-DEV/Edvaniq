@@ -119,7 +119,7 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
     private static KnownTopic Topic(string owner, Guid topicId) => KnownTopic.Create(owner, topicId, Guid.NewGuid(), hidden: false);
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, Guid? session = null) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), session, correct, 2, 4200, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), session, correct, 2, null, Mode.Practice, answeredAt);
 
     private static StandingDto Entry(TopicStanding standing) =>
         new(standing.Mastery, standing.State switch

@@ -191,5 +191,5 @@ public sealed class MasteryCarryTests
     ];
 
     private static LearningRecord Record(bool correct, DateTime answeredAt, int? difficulty, Guid? session = null) =>
-        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), session, correct, difficulty, 3000, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), session, correct, difficulty, null, Mode.Practice, answeredAt);
 }
