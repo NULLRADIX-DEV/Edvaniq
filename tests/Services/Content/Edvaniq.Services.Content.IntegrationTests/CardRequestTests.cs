@@ -260,6 +260,8 @@ public sealed class CardRequestTests(CardRequestFactory service) : IClassFixture
         using var unknown = await bob.PostAsync($"/topics/{Guid.NewGuid()}/cards", null, Cancel);
 
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound), (read.StatusCode, request.StatusCode, unknown.StatusCode));
+        await IsolationCheck.LooksUnknownAsync(bob, "GET", id => $"/topics/{id}/cards", topic);
+        await IsolationCheck.LooksUnknownAsync(bob, "POST", id => $"/topics/{id}/cards", topic);
         Assert.Equal((alice, 1), (Stored(topic).OwnerId, Stored(topic).Round));
     }
 
