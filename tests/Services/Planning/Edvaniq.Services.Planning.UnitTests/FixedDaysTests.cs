@@ -265,6 +265,33 @@ public class FixedDaysTests
         Assert.Equal(stores, world.Stores);
     }
 
+    // tomorrow was planned as if every open block of today got done
+    [Theory]
+    [InlineData(2, 30)]
+    [InlineData(3, 45)]
+    [InlineData(4, 45)]
+    [InlineData(6, 60)]
+    public async Task OnlyTheFirstBlockDone_TheNextDayStartsWithItsReview(int topics, int budget)
+    {
+        world.Default = DailyBudget.Uniform(budget);
+        var goal = world.AddGoal("Bio");
+        for (var i = 0; i < topics; i++)
+        {
+            world.AddTopic(goal, 50, TopicState.New);
+        }
+
+        var block = (await WeekAsync()).Today.Blocks[0];
+        world.Finish(block);
+        world.Standings![block.Block.TopicId] = new(70, TopicState.Building);
+        await WeekAsync();
+        world.Now = world.Now.AddDays(1);
+        var next = (await WeekAsync()).Today;
+
+        var review = Assert.Single(next.Blocks, entry => entry.Block.Kind == BlockKind.Review);
+        Assert.Equal((block.Block.TopicId, review.Id), (review.Block.TopicId, next.NextBlockId));
+        Assert.Equal(budget, next.Blocks.Sum(entry => entry.Block.Minutes));
+    }
+
     // the example in docs/architecture.md#lernplan-eines-lernziels
     [Fact]
     public async Task ThreeTopicsWithoutASession_TakeTurnsInTheReviews()

@@ -294,6 +294,10 @@ public sealed class CardListPageTests(WebShell shell)
         await page.Locator(".card-delete-open").PressAsync("Enter");
         await Assertions.Expect(page.Locator(".card-delete-heading")).ToBeFocusedAsync();
         await CheckAsync(page, "the question before deleting", width);
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.Locator(".card-delete-open")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Locator(".card-delete-heading")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         await page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(page.Locator(".card-gone span")).ToHaveTextAsync("Karte gelöscht.");
@@ -402,7 +406,7 @@ public sealed class CardListPageTests(WebShell shell)
                 }));
     }
 
-    private static async Task AnswerWithCompletedGoalAsync(IPage page)
+    internal static async Task AnswerWithCompletedGoalAsync(IPage page)
     {
         await AnswerAsync(page);
         var completed = JsonSerializer.SerializeToNode(Material.Goals[0])!.AsObject();

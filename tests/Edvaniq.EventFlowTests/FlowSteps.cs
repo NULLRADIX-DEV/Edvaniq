@@ -140,22 +140,28 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         var last = Guid.Empty;
         foreach (var attemptId in check.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("id").GetGuid()))
         {
-            var question = services.QueryAssessment(db =>
-            {
-                var questionId = db.Attempts.IgnoreQueryFilters().Single(attempt => attempt.Id == attemptId).QuestionId;
-                return db.Questions.IgnoreQueryFilters().Single(item => item.Id == questionId);
-            });
-            object answer = question.Type == QuestionType.MultipleChoice
-                ? new { options = question.Answers, responseTimeMs = 5000 }
-                : new { option = question.Answer, responseTimeMs = 5000 };
-            using var graded = await assessment.PostAsJsonAsync($"/attempts/{attemptId}/answer", answer, cancellationToken);
-            Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
-            Assert.True((await graded.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("correct").GetBoolean());
+            await AnswerAttemptRightAsync(assessment, attemptId, cancellationToken);
             last = attemptId;
         }
 
         Assert.NotEqual(Guid.Empty, last);
         return last;
+    }
+
+    // An asked question, with the solution read from Assessment's database.
+    public async Task AnswerAttemptRightAsync(HttpClient assessment, Guid attemptId, CancellationToken cancellationToken)
+    {
+        var question = services.QueryAssessment(db =>
+        {
+            var questionId = db.Attempts.IgnoreQueryFilters().Single(attempt => attempt.Id == attemptId).QuestionId;
+            return db.Questions.IgnoreQueryFilters().Single(item => item.Id == questionId);
+        });
+        object answer = question.Type == QuestionType.MultipleChoice
+            ? new { options = question.Answers, responseTimeMs = 5000 }
+            : new { option = question.Answer, responseTimeMs = 5000 };
+        using var graded = await assessment.PostAsJsonAsync($"/attempts/{attemptId}/answer", answer, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
+        Assert.True((await graded.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("correct").GetBoolean());
     }
 
     public static async Task<Dictionary<Guid, PlanningDomain.TopicStanding>> StandingsAsync(HttpClient learningEngine, Guid goal, CancellationToken cancellationToken)
@@ -221,7 +227,8 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         Guid topic,
         IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standingsBefore,
         IReadOnlyDictionary<Guid, PlanningDomain.TopicStanding> standingsAfter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, PlanningDomain.TopicPast>? pasts = null)
     {
         var budget = await BudgetAsync(planning, cancellationToken);
         PlanningDomain.KeptPlan kept;
@@ -244,7 +251,7 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         {
             IntroducedToday = PlanningDomain.DayBlocks.IntroducedToday(goal, after.StudyDay, done),
             TodaysReview = PlanningDomain.DayBlocks.TodaysReview(goal, after.StudyDay, done, []),
-            Pasts = services.QueryPlanning(db => db.Sessions.IgnoreQueryFilters()
+            Pasts = pasts ?? services.QueryPlanning(db => db.Sessions.IgnoreQueryFilters()
                     .Where(entry => entry.OwnerId == user && entry.Kind == PlanningDomain.BlockKind.Learn && entry.TopicIsNew).ToList())
                 .GroupBy(entry => entry.TopicId)
                 .ToDictionary(entry => entry.Key, entry => new PlanningDomain.TopicPast(null, entry.Min(session => session.StudyDay))),
@@ -300,7 +307,8 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     }
 
     public sealed record Plan(
-        DateOnly StudyDay, List<PlannedBlock> Blocks, bool MasteryAvailable, List<Guid>? NotReadyTopicIds = null);
+        DateOnly StudyDay, List<PlannedBlock> Blocks, bool MasteryAvailable, List<Guid>? NotReadyTopicIds = null,
+        int? DueCards = null, Guid? NextBlockId = null);
 
     public sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id = default, bool Done = false, Guid LearningGoalId = default);
 

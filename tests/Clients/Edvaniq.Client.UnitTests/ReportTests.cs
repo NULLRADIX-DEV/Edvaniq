@@ -195,6 +195,39 @@ public sealed class ReportTests : BunitContext
     }
 
     [Fact]
+    public void Escape_ClosesOnlyTheReport_AndKeepsTheTick()
+    {
+        var quiz = new FakeQuiz().Ask(First);
+        var page = Practice(quiz);
+        page.Find("#option-1").Change("1");
+        page.Find(".report-open").Click();
+
+        page.Find(".report-heading").KeyDown("Escape");
+
+        Assert.Empty(page.FindAll(".report"));
+        Assert.Equal(ReferenceId(page.Find(".report-open")), Focused());
+        Assert.Equal("1", page.Find("input[checked]").GetAttribute("value"));
+        Assert.Empty(quiz.Flagged);
+    }
+
+    [Fact]
+    public async Task Escape_DoesNothing_WhileTheReportIsSent()
+    {
+        var quiz = new FakeQuiz().Ask(First);
+        quiz.FlagGate = new TaskCompletionSource();
+        var page = Practice(quiz);
+        await page.Find(".report-open").ClickAsync();
+        var report = page.Find("[data-report=wrong]").ClickAsync();
+
+        await page.Find("[data-report=wrong]").KeyDownAsync("Escape");
+
+        Assert.Equal("Wird gemeldet …", page.Find("[data-report=wrong]").TextContent.Trim());
+        quiz.FlagGate.SetResult();
+        await report;
+        Assert.NotNull(page.Find(".quiz-reported"));
+    }
+
+    [Fact]
     public async Task DoubleClick_ReportsOnce_AndNoAnswerGetsBetween()
     {
         var quiz = new FakeQuiz().Ask(First);
