@@ -13,6 +13,7 @@ public static class FlagUpdates
         Guid topicId,
         DateTime flaggedAt,
         DateTime? releasedAt,
+        DateTime? resetAt,
         CancellationToken cancellationToken)
     {
         var known = await items.FindAsync(ownerId, itemId, cancellationToken);
@@ -29,10 +30,10 @@ public static class FlagUpdates
 
         if (known is not null)
         {
-            known.Take(topicId, flaggedAt, releasedAt);
+            known.Take(topicId, flaggedAt, releasedAt, resetAt);
             return;
         }
 
-        items.Add(FlaggedItem.Create(ownerId, itemId, topicId, flaggedAt, releasedAt));
+        items.Add(FlaggedItem.Create(ownerId, itemId, topicId, flaggedAt, releasedAt, resetAt));
     }
 }

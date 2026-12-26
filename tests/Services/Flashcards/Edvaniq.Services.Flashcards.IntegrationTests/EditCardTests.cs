@@ -4,7 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
+using Edvaniq.Services.Flashcards.Contracts;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Services.Flashcards.Infrastructure;
 using Edvaniq.SharedKernel;
@@ -12,6 +14,8 @@ using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+
+using CardRating = Edvaniq.Services.Flashcards.Domain.CardRating;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
@@ -38,6 +42,67 @@ public sealed class EditCardTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(expected, await client.GetFromJsonAsync<CardBody>($"/cards/{card.Id}", Cancel));
         Assert.Equal((null, null, null, null, 1), Schedule(Stored(card.Id)!));
         Assert.Equal([card.Id], await DueAsync());
+        AssertReset(card, Assert.Single(Sent(card.Id)));
+    }
+
+    [Fact]
+    public async Task DeletedCard_TellsLearningEngineToForgetItsReviews()
+    {
+        var card = await AddLearnedCardAsync();
+        using var client = ClientFor(_alice);
+
+        using var deleted = await client.DeleteAsync($"/cards/{card.Id}", Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        AssertReset(card, Assert.Single(Sent(card.Id)));
+    }
+
+    [Fact]
+    public async Task NothingNewToForget_SendsNothing()
+    {
+        var learned = await AddLearnedCardAsync();
+        var neverReviewed = await service.AddCardAsync(_alice);
+        var topic = service.Knowledge.AddTopic(_alice);
+        using var client = ClientFor(_alice);
+
+        using var spaces = await PutAsync(client, learned.Id, new { front = " Frage ", back = "Antwort\n" });
+        using var explained = await PutAsync(client, learned.Id, new { front = "Frage", back = "Antwort", explanation = "Darum." });
+        using var moved = await PutAsync(client, learned.Id, new { front = "Frage", back = "Antwort", topicId = topic });
+        using var changed = await PutAsync(client, neverReviewed.Id, new { front = "Neue Frage", back = "Antwort" });
+        using var deleted = await client.DeleteAsync($"/cards/{neverReviewed.Id}", Cancel);
+
+        Assert.All(new[] { spaces, explained, moved, changed }, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Empty(Sent(learned.Id));
+        Assert.Empty(Sent(neverReviewed.Id));
+    }
+
+    [Fact]
+    public async Task ChangedAgainOrDeleted_WithoutAReviewInBetween_SendsNoSecondReset()
+    {
+        var card = await AddLearnedCardAsync();
+        using var client = ClientFor(_alice);
+
+        using var first = await PutAsync(client, card.Id, new { front = "Neue Frage", back = "Antwort" });
+        using var second = await PutAsync(client, card.Id, new { front = "Neuere Frage", back = "Antwort" });
+        using var deleted = await client.DeleteAsync($"/cards/{card.Id}", Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Single(Sent(card.Id));
+    }
+
+    // The clock was set back after the review
+    [Fact]
+    public async Task Reset_IsNeverBeforeTheLastReview()
+    {
+        var reviewedAt = DateTime.UtcNow.AddHours(1);
+        var card = await AddLearnedCardAsync(reviewedAt: reviewedAt);
+        using var client = ClientFor(_alice);
+
+        using var response = await PutAsync(client, card.Id, new { front = "Neue Frage", back = "Antwort" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(Assert.Single(Sent(card.Id)).ResetAt >= reviewedAt.AddMicroseconds(-1));
     }
 
     [Fact]
@@ -230,13 +295,17 @@ public sealed class EditCardTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal("Neue Frage", stored.Front);
         Assert.NotNull(stored.FlaggedAt);
         Assert.Empty(await DueAsync());
+        var report = Assert.Single(Sent(card.Id), sent => sent.ResetAt is null);
+        var reset = Assert.Single(Sent(card.Id), sent => sent.ResetAt is not null);
+        AssertReset(card, reset);
+        Assert.True(reset.ReleasedAt < report.FlaggedAt);
     }
 
     // Rated long ago, so it's due today.
-    private async Task<Card> AddLearnedCardAsync(bool topicKnown = true)
+    private async Task<Card> AddLearnedCardAsync(bool topicKnown = true, DateTime? reviewedAt = null)
     {
         var card = Card.Create(Guid.NewGuid(), _alice, Guid.NewGuid(), "Frage", "Antwort", Seed.Now.AddDays(-30));
-        var answer = Answer.Give(card, CardRating.Good, 1200, null, Seed.Now.AddDays(-30));
+        var answer = Answer.Give(card, CardRating.Good, 1200, null, reviewedAt ?? Seed.Now.AddDays(-30));
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
         db.Cards.Add(card);
@@ -250,8 +319,16 @@ public sealed class EditCardTests(ServiceFactory service) : IClassFixture<Servic
         return card;
     }
 
+    private static void AssertReset(Card card, ItemFlagged sent)
+    {
+        Assert.Equal(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, sent.FlaggedAt, sent.FlaggedAt, sent.ResetAt), sent);
+        Assert.Equal(card.CreatedAt, sent.FlaggedAt, TimeSpan.FromMilliseconds(1));
+        Assert.InRange(sent.ResetAt!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(1));
+    }
+
     private void AssertUnchanged(Card card)
     {
+        Assert.Empty(Sent(card.Id));
         var stored = Stored(card.Id)!;
         Assert.Equal((card.TopicId, card.Front, card.Back, card.Version), (stored.TopicId, stored.Front, stored.Back, stored.Version));
         Assert.Equal(Schedule(card), Schedule(stored));
@@ -280,6 +357,14 @@ public sealed class EditCardTests(ServiceFactory service) : IClassFixture<Servic
     private Card? Stored(Guid id) => Query(db => db.Cards.IgnoreQueryFilters().AsNoTracking().SingleOrDefault(card => card.Id == id));
 
     private int AnswerCount(Guid cardId) => Query(db => db.Answers.IgnoreQueryFilters().Count(answer => answer.CardId == cardId));
+
+    private List<ItemFlagged> Sent(Guid cardId)
+    {
+        var subject = EventRoute.For(typeof(ItemFlagged)).Subject;
+        return [.. Query(db => db.Set<OutboxMessage>().AsNoTracking().Where(message => message.Subject == subject).Select(message => message.Payload).ToList())
+            .Select(payload => JsonSerializer.Deserialize<ItemFlagged>(payload, JsonSerializerOptions.Web)!)
+            .Where(sent => sent.ItemId == cardId)];
+    }
 
     private T Query<T>(Func<FlashcardsDbContext, T> query)
     {
