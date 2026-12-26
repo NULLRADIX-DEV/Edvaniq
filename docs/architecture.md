@@ -179,7 +179,7 @@ dotnet test --project tests/Clients/Edvaniq.Web.AccessibilityTests
 
 Fehlt der Browser, bricht der Test mit genau diesem Befehl in der Meldung ab. In der CI lädt der Schritt „Install Chromium“ ihn vor den Tests. axe-core steht unter MPL-2.0 und läuft nur in diesen Tests, die Einzelfreigabe steht in [docs/licenses.md](licenses.md).
 
-Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, für den Meilenstein M5 geplant ist. Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
+Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, seine Schritte stehen im [Protokoll zu M5](accessibility-audit-m5.md#prüfung-mit-nvda). Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
 
 ## Nachverfolgung
 
