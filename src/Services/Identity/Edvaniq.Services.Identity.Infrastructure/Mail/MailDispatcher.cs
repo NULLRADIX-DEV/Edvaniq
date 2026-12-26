@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Domain;
 
@@ -127,7 +129,7 @@ public sealed partial class MailDispatcher(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             mail.Postpone(now);
-            LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, exception.GetType().Name, mail.DueAt);
+            LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, ReasonOf(exception), mail.DueAt);
             return false;
         }
 
@@ -150,7 +152,10 @@ public sealed partial class MailDispatcher(
     [LoggerMessage(EventId = 34100, Level = LogLevel.Information, Message = "Mail {MailId} ({Kind}) is sent after {Attempts} attempts")]
     private static partial void LogSent(ILogger logger, Guid mailId, MailKind kind, int attempts);
 
-    // The type only: a message could quote the address.
+    // Type and status code only: a message could quote the address.
+    private static string ReasonOf(Exception exception) =>
+        exception is SmtpException smtp ? $"{exception.GetType().Name} {smtp.StatusCode}" : exception.GetType().Name;
+
     [LoggerMessage(EventId = 34101, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) failed {Attempts} times ({Error}), next attempt at {DueAt:o}")]
     private static partial void LogFailed(ILogger logger, Guid mailId, MailKind kind, int attempts, string error, DateTime dueAt);
 

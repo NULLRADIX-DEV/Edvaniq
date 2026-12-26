@@ -215,7 +215,9 @@ Identity schickt Mails wie die Bestätigung einer Adresse (#250) nicht direkt an
 
 Die Mails sind kurzer deutscher Text ohne HTML, Bilder oder Zählpixel und ohne das Pseudonym, denn das hat der Nutzer selbst geschrieben. Sie verlinken nur auf die Web-App unter `Mail:PublicBaseUrl`, das muss eine HTTPS-Adresse sein, nur `localhost` darf für lokale Läufe HTTP nehmen. Ohne gültige Adresse startet Identity nicht. Ein Token steht im Fragment des Links (`/konto/bestaetigen#t=…`), der Browser schickt es also keinem Server, und es landet in keinem Zugriffslog.
 
-`Mail:Provider` wählt den Versand: `None` hält alle Mails zurück, bis ein Mail-Dienst eingerichtet ist (#247), dabei entsteht kein Token, `Recording` verschickt nichts und hält die Mails im Speicher, für Tests und lokale Läufe im AppHost. Im Log stehen von einer Mail nur Id, Art und Versuche, nie Adresse, Betreff oder Text.
+`Mail:Provider` wählt den Versand: `Smtp` übergibt sie einem Mail-Dienst, `None` hält alle Mails zurück, solange keiner eingerichtet ist, dabei entsteht kein Token, `Recording` verschickt nichts und hält die Mails im Speicher, für Tests und lokale Läufe im AppHost. Im Log stehen von einer Mail nur Id, Art, Versuche und bei einem Fehler dessen Art und SMTP-Status, nie Adresse, Betreff oder Text.
+
+Für `Smtp` reichen `Mail:Smtp:Host`, `Mail:Smtp:UserName` und `Mail:Smtp:Password`. Der Port ist ohne Angabe 587, der Absender ohne `Mail:Smtp:FromAddress` der Benutzername. Identity meldet sich nur über eine mit STARTTLS verschlüsselte Verbindung an. Bietet der Server das nicht, geht weder Passwort noch Mail hinaus, und die Mail wartet wie bei einem Ausfall. Port 465, der TLS vom ersten Byte an verlangt, geht nicht. Fehlt eine Angabe, startet Identity nicht und nennt die Einstellung, nie ihren Wert.
 
 Manche Mails kann jeder auslösen, der eine Adresse kennt: einen neuen Bestätigungslink, einen Link zum Zurücksetzen des Passworts und den Hinweis, dass es schon ein Konto gibt. Damit niemand über Edvaniq ein Postfach flutet, gehen davon je Konto nur wenige hinaus, alle Arten zusammen gezählt. Darüber geht keine Mail hinaus, aber die Antwort bleibt dieselbe, sie verrät also kein Konto. Auch an der Dauer soll sich kein Konto zeigen: Identity stellt für jede Adresse dieselben Abfragen, nur eine Mail, die wirklich hinausgeht, kommt dazu. Eine verschickte Mail bleibt dafür ohne Text bis zum Ende ihrer 24 Stunden stehen. Dazu kommt am Web-Host eine Grenze je Client-Adresse, über der er mit 429, einem Satz für den Nutzer in `detail` und `Retry-After` antwortet.
 
@@ -243,7 +245,7 @@ Einen neuen Link fordert man mit `POST /api/identity/accounts/confirmations/rese
 
 Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Abgelaufene Links, auch die zum Zurücksetzen des Passworts, verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
 
-Solange kein Mail-Dienst eingerichtet ist, bestätigt der Betreiber eine Adresse von Hand, mit derselben Altersregel:
+Ohne Mail-Dienst oder wenn eine Mail nicht ankommt, bestätigt der Betreiber eine Adresse von Hand, mit derselben Altersregel:
 
 ```bash
 dotnet Edvaniq.Services.Identity.Api.dll account confirm <email>
