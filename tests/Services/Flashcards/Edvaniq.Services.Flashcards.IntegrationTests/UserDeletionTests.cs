@@ -74,6 +74,21 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task Export_MarksCardsOfTheAi_NotTheUsersOwn()
+    {
+        var alice = NewUser("alice");
+        var own = await service.AddCardAsync(alice);
+        var changed = await service.AddGeneratedCardAsync(alice, changedFront: "Meine Frage?");
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var fields = export.Tables.GetProperty("card").EnumerateArray().ToDictionary(card => card.GetProperty("id").GetGuid(), UserExport.AiFields);
+        Assert.Empty(fields[own.Id]);
+        Assert.Equal(["back", "front"], fields[changed.Id]);
+        Assert.Contains("<td data-ai-generated=\"true\">Meine Frage?</td>", export.Html, StringComparison.Ordinal);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await service.AddCardAsync(user);

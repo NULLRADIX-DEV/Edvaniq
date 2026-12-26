@@ -101,11 +101,13 @@ internal sealed record PlacementQuizResponse(Guid LearningGoalId, string Status,
 
 // Neither grade nor section before the end, both would be hints
 internal sealed record PlacementQuestionResponse(
-    Guid Id, Guid TopicId, Guid QuestionId, Guid DocumentId, string Type, string Text, IReadOnlyList<string> Options, bool Answered, PlacementResult? Result)
+    Guid Id, Guid TopicId, Guid QuestionId, Guid DocumentId, string Type, string Text, IReadOnlyList<string> Options, bool Answered, PlacementResult? Result,
+    bool AiGenerated)
 {
     public static PlacementQuestionResponse From(Attempt attempt, Question question, bool finished) => new(
         attempt.Id, attempt.TopicId, question.Id, question.DocumentId, AttemptEndpoints.Name(question.Type), question.Text, question.Options, attempt.Answered,
-        finished ? PlacementResult.Of(attempt, question) : null);
+        finished ? PlacementResult.Of(attempt, question) : null,
+        AiGenerated: true);
 }
 
 // Null until the end. Correct is null and Chosen empty for a question left open.

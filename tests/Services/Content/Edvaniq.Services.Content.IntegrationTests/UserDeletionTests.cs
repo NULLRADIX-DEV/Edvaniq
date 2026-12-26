@@ -79,6 +79,11 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofAlice, export.Rows);
         Assert.Equal([alice], export.Owners);
         Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["answer"], UserExport.AiFields(export.Tables.GetProperty("aiAnswer")[0]));
+        Assert.Equal(["text"], UserExport.AiFields(export.Tables.GetProperty("poolQuestion")[0]));
+        Assert.All(
+            export.Tables.GetProperty("document").EnumerateArray(),
+            document => Assert.Equal(document.GetProperty("origin").GetString() == "Synthetic" ? ["text"] : [], UserExport.AiFields(document)));
     }
 
     private async Task SeedEveryTableAsync(string user)

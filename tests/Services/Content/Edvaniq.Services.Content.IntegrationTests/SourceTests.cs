@@ -91,6 +91,27 @@ public sealed class SourceTests(ServiceFactory service) : IClassFixture<ServiceF
         AssertWindow(first, document.Text, sections[0], from: sections[0], to: sections[1], before: false, after: true);
     }
 
+    // #1276: a learning text the AI wrote says so, the user's own text doesn't
+    [Theory]
+    [InlineData(DocumentOrigin.Synthetic, true)]
+    [InlineData(DocumentOrigin.Material, false)]
+    public async Task Section_SaysWhetherTheAiWroteIt(DocumentOrigin origin, bool aiGenerated)
+    {
+        var alice = NewUser();
+        var document = Document.Paste(alice, Guid.NewGuid(), "Biologie", Parts(1), DateTime.UtcNow, origin: origin);
+        var sections = document.Split();
+        await StoreAsync(db =>
+        {
+            db.Documents.Add(document);
+            db.Sections.AddRange(sections);
+        });
+        using var client = ClientFor(alice);
+
+        var source = await client.GetFromJsonAsync<JsonElement>($"/sections/{sections[0].Id}/original", Cancel);
+
+        Assert.Equal(aiGenerated, source.GetProperty("aiGenerated").GetBoolean());
+    }
+
     // AC3: someone else's section, one of a deleted document and an unknown id all look the same.
     [Fact]
     public async Task ForeignDeletedOrUnknownSection_IsNotFound()
