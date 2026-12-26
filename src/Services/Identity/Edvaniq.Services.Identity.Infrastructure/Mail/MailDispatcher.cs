@@ -19,11 +19,12 @@ internal sealed class MailOutbox(IdentityDbContext db) : IMailOutbox
         db.OutgoingMails.AnyAsync(mail => mail.AccountId == accountId && mail.Kind == kind && mail.SentAt == null, cancellationToken);
 
     public Task<bool> AnyWaitingSinceAsync(DateTime before, CancellationToken cancellationToken) =>
-        db.OutgoingMails.AnyAsync(mail => mail.SentAt == null && mail.CreatedAt <= before, cancellationToken);
+        db.OutgoingMails.AnyAsync(
+            mail => mail.Kind != MailKind.DeletionNotice && mail.Kind != MailKind.ApprovalRevoked && mail.SentAt == null && mail.CreatedAt <= before, cancellationToken);
 
     public async Task<IReadOnlyList<DateTime>> AskedSinceAsync(Guid accountId, DateTime since, CancellationToken cancellationToken) =>
         await db.OutgoingMails
-            .Where(mail => mail.AccountId == accountId && mail.CreatedAt >= since)
+            .Where(mail => mail.AccountId == accountId && mail.Kind != MailKind.DeletionNotice && mail.Kind != MailKind.ApprovalRevoked && mail.CreatedAt >= since)
             .OrderByDescending(mail => mail.CreatedAt)
             .Select(mail => mail.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -76,11 +77,18 @@ public sealed partial class MailDispatcher(
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var now = time.GetUtcNow().UtcDateTime;
 
+        var notices = db.OutgoingMails.Count(mail =>
+            (mail.Kind == MailKind.DeletionNotice || mail.Kind == MailKind.ApprovalRevoked) && mail.SentAt == null && mail.CreatedAt <= now - OutgoingMail.MaxAge);
         var expired = db.OutgoingMails.Where(mail => mail.SentAt == null && mail.CreatedAt <= now - OutgoingMail.MaxAge).ExecuteDelete();
         db.OutgoingMails.Where(mail => mail.SentAt != null && mail.CreatedAt <= now - OutgoingMail.MaxAge).ExecuteDelete();
         if (expired > 0)
         {
             LogExpired(logger, expired, OutgoingMail.MaxAge);
+        }
+
+        if (notices > 0)
+        {
+            LogNoticesFailed(logger, notices, OutgoingMail.MaxAge);
         }
 
         if (sender is null)
@@ -122,6 +130,14 @@ public sealed partial class MailDispatcher(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
+        var isNotice = mail.Kind is MailKind.DeletionNotice or MailKind.ApprovalRevoked;
+        if (isNotice && AccountRetention.NoticeDue(account, now) != mail.Kind)
+        {
+            // Logged in, approved again or suspended in the meantime
+            db.OutgoingMails.Remove(mail);
+            return false;
+        }
+
         AccountToken? token = null;
         string? value = null;
         if (SystemMails.TokenOf(mail.Kind) is { } purpose)
@@ -156,7 +172,8 @@ public sealed partial class MailDispatcher(
         }
 
         var to = mail.Kind == MailKind.EmailChange ? account.PendingEmail! : account.Email!;
-        var content = SystemMails.Write(mail.Kind, links, value);
+        var content = SystemMails.Write(
+            mail.Kind, links, value, isNotice ? AccountRetention.DeletedFrom(account, now) : null);
         try
         {
             await sender!.SendAsync(new MailMessage(to, content.Subject, content.Body), cancellationToken);
@@ -171,7 +188,21 @@ public sealed partial class MailDispatcher(
                 return false;
             }
 
-            mail.Postpone(now);
+            if (isNotice && IsRefused(exception))
+            {
+                mail.Refuse();
+
+                // Counts only while other mails get through, else the service may be the problem
+                if (db.OutgoingMails.Any(other => other.AccountId != account.Id && other.SentAt != null))
+                {
+                    account.DeletionNoticeRefused(now);
+                }
+            }
+            else
+            {
+                mail.Postpone(now);
+            }
+
             LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, ReasonOf(exception), mail.DueAt);
             return false;
         }
@@ -184,6 +215,11 @@ public sealed partial class MailDispatcher(
             {
                 older.Use(now);
             }
+        }
+
+        if (isNotice)
+        {
+            account.DeletionNoticeSent(now);
         }
 
         mail.Sent(now);
@@ -215,6 +251,12 @@ public sealed partial class MailDispatcher(
     private static bool IsRefusedForGood(Exception exception) =>
         exception is SmtpFailedRecipientException { StatusCode: >= SmtpStatusCode.MailboxUnavailable };
 
+    // The server knows no such mailbox, a full one doesn't count
+    private static bool IsRefused(Exception exception) => exception is SmtpFailedRecipientException
+    {
+        StatusCode: SmtpStatusCode.MailboxUnavailable or SmtpStatusCode.UserNotLocalTryAlternatePath or SmtpStatusCode.MailboxNameNotAllowed,
+    };
+
     [LoggerMessage(EventId = 34105, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) is refused for good ({Error}) and dropped")]
     private static partial void LogRefused(ILogger logger, Guid mailId, MailKind kind, string error);
 
@@ -229,4 +271,7 @@ public sealed partial class MailDispatcher(
 
     [LoggerMessage(EventId = 34104, Level = LogLevel.Error, Message = "A round of mails failed ({Error}), the next starts in {Interval}")]
     private static partial void LogRoundFailed(ILogger logger, string error, TimeSpan interval);
+
+    [LoggerMessage(EventId = 34106, Level = LogLevel.Warning, Message = "{Count} deletion notices could not be sent within {MaxAge}")]
+    private static partial void LogNoticesFailed(ILogger logger, int count, TimeSpan maxAge);
 }

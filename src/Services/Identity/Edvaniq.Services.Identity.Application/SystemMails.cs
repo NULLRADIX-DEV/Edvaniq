@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Edvaniq.Services.Identity.Domain;
 
 namespace Edvaniq.Services.Identity.Application;
@@ -9,10 +11,10 @@ public interface IMailOutbox
     // Whether a mail of this kind waits for the account.
     Task<bool> AnyWaitingForAsync(Guid accountId, MailKind kind, CancellationToken cancellationToken);
 
-    // Creation times of the account's mails since then, sent or not, newest first
+    // Creation times of the account's mails since then, newest first, without deletion notices
     Task<IReadOnlyList<DateTime>> AskedSinceAsync(Guid accountId, DateTime since, CancellationToken cancellationToken);
 
-    // Whether a mail waits since before this time, a sign that the mail service is away.
+    // Whether a mail waits since then, without deletion notices as one dead address says nothing
     Task<bool> AnyWaitingSinceAsync(DateTime before, CancellationToken cancellationToken);
 }
 
@@ -74,6 +76,9 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
 
     public void EmailChangeNotice(Account account) => Add(account, MailKind.EmailChangeNotice);
 
+    // Kind is what AccountRetention.NoticeDue gives
+    public void DeletionNotice(Account account, MailKind kind) => Add(account, kind);
+
     // Queues within the limits (#267), same queries without an account (#265), call with the row locked
     public async Task<bool> TryAsync(Account? account, MailKind kind, CancellationToken cancellationToken)
     {
@@ -101,8 +106,8 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
         _ => null,
     };
 
-    // The text of a mail of this kind, with the token of its link if it has one.
-    public static MailContent Write(MailKind kind, MailLinks links, string? token) => kind switch
+    // The text of a mail of this kind, a link needs its token and a deletion notice its day
+    public static MailContent Write(MailKind kind, MailLinks links, string? token, DateOnly? deletedFrom = null) => kind switch
     {
         MailKind.Confirmation => new("Bestätige deine E-Mail-Adresse", Text($"""
             Hallo,
@@ -141,6 +146,26 @@ public sealed class SystemMails(IMailOutbox outbox, TimeProvider time)
             für dein Konto bei Edvaniq wurde eine neue E-Mail-Adresse angefragt. Sie gilt, sobald sie bestätigt ist. Danach meldest du dich nur noch mit der neuen Adresse an.
 
             Du hast das nicht gewollt? Dann melde dich gleich beim Edvaniq-Team.
+            """)),
+        MailKind.DeletionNotice => new("Dein Edvaniq-Konto wird bald gelöscht", Text($"""
+            Hallo,
+
+            du hast dich schon lange nicht mehr bei Edvaniq angemeldet. Konten, die niemand mehr benutzt, löschen wir. Deins löschen wir frühestens am {deletedFrom!.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}, mit allem, was du darin gespeichert hast.
+
+            Du willst es behalten? Dann melde dich vorher einmal an:
+
+            {links.Login}
+
+            Du brauchst es nicht mehr? Dann musst du nichts tun.
+            """)),
+        MailKind.ApprovalRevoked => new("Dein Edvaniq-Konto ist gesperrt", Text($"""
+            Hallo,
+
+            für dein Konto bei Edvaniq fehlt die Erlaubnis deiner Eltern. Du kannst dich deshalb nicht mehr anmelden.
+
+            Am {deletedFrom!.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} löschen wir das Konto mit allem, was du darin gespeichert hast.
+
+            Ist das ein Irrtum? Dann melde dich vorher mit deinen Eltern beim Edvaniq-Team.
             """)),
         _ => new("Neues Passwort für Edvaniq", Text($"""
             Hallo,
