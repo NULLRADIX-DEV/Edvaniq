@@ -24,7 +24,7 @@ public sealed class ItemFlaggedHandlerTests
 
     [Theory]
     [MemberData(nameof(Samples))]
-    public async Task Sample_IsReadWithBothTimes(string name, string file, bool fromANewerSender)
+    public async Task Sample_IsReadWithEveryTime(string name, string file, bool fromANewerSender)
     {
         var message = JsonNode.Parse(EventSamples.For(name).Single(sample => sample.Name == file).Json)!.AsObject();
         if (fromANewerSender)
@@ -43,7 +43,7 @@ public sealed class ItemFlaggedHandlerTests
         Assert.Equal(
             (message["userId"]!.GetValue<string>(), message["itemId"]!.GetValue<string>(), message["topicId"]!.GetValue<string>()),
             (item.OwnerId, item.ItemId.ToString(), item.TopicId.ToString()));
-        Assert.Equal((Time("flaggedAt"), Time("releasedAt")), (item.FlaggedAt, item.ReleasedAt));
+        Assert.Equal((Time("flaggedAt"), Time("releasedAt"), Time("resetAt")), (item.FlaggedAt, item.ReleasedAt, item.ResetAt));
 
         DateTime? Time(string field) => message[field] is { } sent
             ? DateTime.Parse(sent.GetValue<string>(), CultureInfo.InvariantCulture).ToUniversalTime()
@@ -76,6 +76,18 @@ public sealed class ItemFlaggedHandlerTests
 
         Assert.Empty(items.Added);
         Assert.Equal((Topic, FlaggedAt, FlaggedAt.AddHours(-1)), (known.TopicId, known.FlaggedAt, known.ReleasedAt));
+    }
+
+    [Fact]
+    public async Task Reset_OfAFlaggedCard_OnlyAddsItsTime()
+    {
+        var known = FlaggedItem.Create("alice", Item, Topic, FlaggedAt);
+        var (created, resetAt) = (FlaggedAt.AddDays(-1), FlaggedAt.AddHours(1));
+
+        await new CardFlaggedHandler(new FakeItems { Known = known }, new FakeDeletedTopics()).HandleAsync(
+            new Flashcards.Contracts.ItemFlagged("alice", Item, Topic, created, created, resetAt), TestContext.Current.CancellationToken);
+
+        Assert.Equal((FlaggedAt, resetAt, DateTime.MaxValue), (known.FlaggedAt, known.ResetAt, known.ExcludedUntil));
     }
 
     [Theory]

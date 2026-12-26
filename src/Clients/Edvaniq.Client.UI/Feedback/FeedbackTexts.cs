@@ -97,6 +97,12 @@ public static class FeedbackTexts
 
         public const string OnlyFromQuestions = "Aus Fragen gespeichert";
 
+        public const string ShowCompleted = "Karten beendeter Lernziele anzeigen";
+
+        public const string OnlyCompleted = "Zu deinen laufenden Lernzielen gibt es gerade keine Karten.";
+
+        public const string OnlyCompletedHint = "Die Karten beendeter Lernziele sind noch da. Du kannst sie oben einblenden.";
+
         public const string OneCard = "1 Karte";
 
         public const string Cards = "{0} Karten";
@@ -965,6 +971,16 @@ public static class FeedbackTexts
 
         public const string AnalyzingHint = "Das kann ein paar Minuten dauern. Die Themen erscheinen hier von selbst.";
 
+        // #555: the second step of an analysis
+        public const string QuestionsHint = "Die Themen sind erkannt. Jetzt entstehen die Fragen dazu.";
+
+        public const string AiDown = "Die KI ist gerade nicht verfügbar.";
+
+        public const string AiDownHint = "Edvaniq versucht es in ein paar Minuten von selbst noch einmal. Du kannst die Seite verlassen.";
+
+        public static string Progress(int ready, int failed, int all) =>
+            failed == 0 ? $"{ready} von {all} fertig" : $"{ready} von {all} fertig, {failed} fehlgeschlagen";
+
         public const string AnalysisSlow = "Die Analyse von „{0}“ dauert länger als gedacht.";
 
         public const string AnalysisSlowHint = "Du kannst weiter warten oder später wiederkommen.";
@@ -1008,12 +1024,15 @@ public static class FeedbackTexts
             _ => "Datei",
         };
 
-        public static string StatusOf(DocumentStatus status) => status switch
+        public static string StatusOf(DocumentInfo document) => document switch
         {
-            DocumentStatus.Uploaded => "Wartet auf die Analyse",
-            DocumentStatus.Analyzing => "Wird analysiert",
-            DocumentStatus.Ready => "Bereit",
-            _ => "Fehlgeschlagen",
+            { Status: DocumentStatus.Ready } => "Bereit",
+            { Status: DocumentStatus.Failed } => "Fehlgeschlagen",
+            { WaitsForAi: true } => "Wartet auf die KI",
+            { Status: DocumentStatus.Uploaded } => "Wartet auf die Analyse",
+            { Step: DocumentSteps.Topics } => "Themen werden erkannt",
+            { Step: DocumentSteps.Questions } => "Fragen werden erstellt",
+            _ => "Wird analysiert",
         };
 
         public const string Delete = "Löschen";
@@ -1528,6 +1547,8 @@ public static class FeedbackTexts
         public const string StartBonus = "Bonus-Wiederholung starten";
 
         public const string MasteryUnavailable = "Dein Lernstand ist gerade nicht abrufbar, die Reihenfolge ist deshalb vorläufig.";
+
+        public const string CardsUnavailable = "Deine fälligen Karten sind gerade nicht abrufbar. Lernen kannst du trotzdem.";
 
         // Followed by the names of the topics.
         public const string Shortened = "Die Zeit reicht gerade nicht für jedes Thema. Ohne Lernzeit bleiben diesmal:";
@@ -2054,6 +2075,73 @@ public static class FeedbackTexts
 
         // Behind the link, topics without a rating.
         public static string Open(int count) => count == 1 ? "1 Thema offen" : $"{count} Themen offen";
+    }
+
+    // #552: the short test after the self assessment.
+    public static class Placement
+    {
+        public const string Heading = "Kurztest";
+
+        // The link to it.
+        public const string Take = "Kurztest machen";
+
+        public const string Intro = "Ein paar Fragen zu deinen Themen zeigen, was du schon kannst. Das ist freiwillig.";
+
+        public const string Rules = "Die Lösungen siehst du am Ende. Eine gespeicherte Antwort lässt sich nicht mehr ändern.";
+
+        public const string Pause =
+            "Du kannst jederzeit aufhören und später weitermachen. Abschließen kannst du den Kurztest einmal je Lernziel.";
+
+        // The first answers lock the rating (#547)
+        public const string RateFirst =
+            "Schätz dein Vorwissen am besten vorher ein, danach geht das für die abgefragten Themen nicht mehr.";
+
+        public const string Start = "Kurztest starten";
+
+        public const string GoOn = "Weitermachen";
+
+        public const string Save = "Antwort speichern";
+
+        public const string LeaveOut = "Auslassen";
+
+        public const string Later = "Später weitermachen";
+
+        public const string AnswerOpen = "Offene Fragen beantworten";
+
+        public const string Finish = "Kurztest abschließen";
+
+        public const string Done = "Geschafft, das war der Kurztest.";
+
+        public const string DoneHint =
+            "Danke für deine Antworten. Er zählt nicht als Note, und was noch neu für dich ist, lernst du Schritt für Schritt.";
+
+        public const string ShowAnswers = "Antworten ansehen";
+
+        public const string Right = "Richtig";
+
+        public const string NotRight = "Nicht richtig";
+
+        public const string NotAnswered = "Nicht beantwortet";
+
+        public const string YourAnswer = "Deine Antwort:";
+
+        public const string Solution = "Lösung:";
+
+        public const string DoneBefore = "Diesen Kurztest hast du schon gemacht.";
+
+        public const string QuestionGone = "Diese Frage gibt es nicht mehr. Es geht mit der nächsten weiter.";
+
+        public const string NotAvailable = "Der Kurztest ist gerade nicht verfügbar.";
+
+        public const string NotAvailableHint = "Du kannst ohne ihn weitermachen.";
+
+        public const string LoadFailed = "Der Kurztest ließ sich gerade nicht laden.";
+
+        public const string FinishFailed = "Der Kurztest ließ sich gerade nicht abschließen. Deine Antworten sind gespeichert.";
+
+        public const string LeaveHint = "Deine Antwort auf diese Frage ist noch nicht gespeichert.";
+
+        public static string LeftOut(int count) => count == 1 ? "Du hast 1 Frage ausgelassen." : $"Du hast {count} Fragen ausgelassen.";
     }
 
     // The topic directory (#294).

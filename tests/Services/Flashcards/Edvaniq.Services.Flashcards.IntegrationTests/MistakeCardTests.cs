@@ -95,6 +95,30 @@ public sealed class MistakeCardTests(ServiceFactory service) : IClassFixture<Ser
         Assert.NotEqual(first.Id, (await SavedAsync(again)).Card.Id);
     }
 
+    // LearningEngine knows the review by the card's id, the answer on the question keeps counting
+    [Fact]
+    public async Task ChangedMistakeCard_ResetsTheCard_NotItsQuestion()
+    {
+        var answer = service.Assessment.AddAnswer(_alice);
+        using var client = ClientFor(_alice);
+        using var saved = await SaveAsync(client, answer.Id);
+        var card = (await SavedAsync(saved)).Card;
+        await service.AddKnownTopicAsync(_alice, card.TopicId);
+        using var reviewed = await client.PostAsJsonAsync($"/cards/{card.Id}/reviews", new { number = 1, rating = "good", responseTimeMs = 0 }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+
+        await EditAsync(client, card, new { front = "Neue Frage", back = card.Back });
+
+        var subject = EventRoute.For(typeof(Contracts.ItemFlagged)).Subject;
+        var sent = Assert.Single(
+            Query(db => db.Set<OutboxMessage>().Where(message => message.Subject == subject).Select(message => message.Payload).ToList())
+                .Select(payload => JsonSerializer.Deserialize<Contracts.ItemFlagged>(payload, EventJson.Options)!),
+            sent => sent.UserId == _alice);
+        Assert.Equal((card.Id, card.TopicId), (sent.ItemId, sent.TopicId));
+        Assert.NotEqual(answer.Question, sent.ItemId);
+        Assert.NotNull(sent.ResetAt);
+    }
+
     [Theory]
     [InlineData("notWrong", "Als Karte speichern geht nur bei falsch beantworteten Fragen.")]
     [InlineData("flagged", "Du hast diese Frage gemeldet. Sie lässt sich nicht als Karte speichern.")]

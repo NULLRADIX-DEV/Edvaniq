@@ -59,7 +59,7 @@ public sealed class MasteryCarry : IOwnedByUser
         Guid topicId,
         IReadOnlyList<LearningRecord> records,
         TopicIntroduction? introduction,
-        IReadOnlySet<Guid>? excludedItemIds = null,
+        IReadOnlyDictionary<Guid, DateTime>? excludedUntil = null,
         double start = Mastery.Start)
     {
         ArgumentNullException.ThrowIfNull(records);
@@ -69,15 +69,15 @@ public sealed class MasteryCarry : IOwnedByUser
         }
 
         var result = carry ?? new MasteryCarry(ownerId, topicId);
-        var (_, counted) = TopicStates.Counted(TopicStates.Kept(records, excludedItemIds), introduction, carry);
-        var corrected = TopicStates.CorrectedStart(records, counted, start, carry, excludedItemIds);
+        var (_, counted) = TopicStates.Counted(TopicStates.Kept(records, excludedUntil), introduction, carry);
+        var corrected = TopicStates.CorrectedStart(records, counted, start, carry, excludedUntil);
         if (Mastery.Fold(counted, corrected, carry?.FoldFor(introduction)) is { } fold && counted.Count > 0)
         {
             (result.Value, result.At, result.LastCorrect, result.PreviousCorrect, result.EarlierCorrect) =
                 (fold.Value, DateTime.SpecifyKind(fold.At, DateTimeKind.Utc), fold.LastCorrect, fold.PreviousCorrect, fold.EarlierCorrect);
         }
 
-        var placements = TopicStates.Placements(records, excludedItemIds);
+        var placements = TopicStates.Placements(records, excludedUntil);
         var right = placements.Count(record => record.Correct);
         result.PlacementRight += right;
         result.PlacementWrong += placements.Count - right;

@@ -14,5 +14,6 @@ public sealed class CardFlaggedHandler(IFlaggedItems items, IDeletedTopics delet
             integrationEvent.TopicId,
             integrationEvent.FlaggedAt,
             integrationEvent.ReleasedAt,
+            integrationEvent.ResetAt,
             cancellationToken);
 }

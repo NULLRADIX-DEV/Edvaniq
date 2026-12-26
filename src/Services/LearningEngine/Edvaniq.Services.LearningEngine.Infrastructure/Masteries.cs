@@ -25,9 +25,9 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
         var assessment = await db.SelfAssessments.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TopicId == topicId, cancellationToken);
-        var flagged = await FlaggedAsync(cancellationToken);
+        var excluded = await ExcludedAsync(cancellationToken);
         var standing = TopicStates.Assess(
-            records, introduction, time.GetUtcNow().UtcDateTime, StartValue.Of(assessment), carry, flagged);
+            records, introduction, time.GetUtcNow().UtcDateTime, StartValue.Of(assessment), carry, excluded);
         return new TopicMastery(topicId, standing.Mastery, standing.State, LearningRecord.Latest(records, carry));
     }
 
@@ -41,7 +41,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             {
                 var carry = topics.Carries.GetValueOrDefault(id);
                 var standing = TopicStates.Assess(
-                    topics.Records[id], topics.Introductions.GetValueOrDefault(id), now, topics.StartOf(id), carry, topics.Flagged);
+                    topics.Records[id], topics.Introductions.GetValueOrDefault(id), now, topics.StartOf(id), carry, topics.Excluded);
                 return new TopicMastery(id, standing.Mastery, standing.State, LearningRecord.Latest(topics.Records[id], carry));
             }),
         ];
@@ -60,7 +60,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
                     now,
                     topics.StartOf(id),
                     topics.Carries.GetValueOrDefault(id),
-                    topics.Flagged)))
+                    topics.Excluded)))
                 .Where(topic => topic.Decayed is not null)
                 .Select(topic => new DecayedTopicMastery(topic.Id, topic.Decayed!))
                 .OrderBy(topic => topic.Standing.Mastery)
@@ -78,7 +78,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
             now,
             topics.StartOf(id),
             topics.Carries.GetValueOrDefault(id),
-            topics.Flagged))));
+            topics.Excluded))));
     }
 
     public async Task<MasteryChanges> ChangesAsync(
@@ -103,8 +103,8 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
                     var carry = topics.Carries.GetValueOrDefault(id);
                     return new TopicChange(
                         id,
-                        MasteryChange.At(topics.Records[id], introduction, from, carry, topics.Flagged, topics.StartOf(id)),
-                        MasteryChange.At(topics.Records[id], introduction, to, carry, topics.Flagged, topics.StartOf(id)),
+                        MasteryChange.At(topics.Records[id], introduction, from, carry, topics.Excluded, topics.StartOf(id)),
+                        MasteryChange.At(topics.Records[id], introduction, to, carry, topics.Excluded, topics.StartOf(id)),
                         introduction is not null);
                 }),
             ],
@@ -155,12 +155,12 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
         var assessments = await db.SelfAssessments.AsNoTracking()
             .Where(item => topicIds.Contains(item.TopicId))
             .ToDictionaryAsync(item => item.TopicId, cancellationToken);
-        return new LoadedTopics(topicIds, records, introductions, carries, assessments, await FlaggedAsync(cancellationToken));
+        return new LoadedTopics(topicIds, records, introductions, carries, assessments, await ExcludedAsync(cancellationToken));
     }
 
     // All of the user's, a card can move to another topic and leave its answers behind
-    private async Task<HashSet<Guid>> FlaggedAsync(CancellationToken cancellationToken) =>
-        [.. await db.FlaggedItems.AsNoTracking().Where(FlaggedItem.IsFlagged).Select(item => item.ItemId).ToListAsync(cancellationToken)];
+    private async Task<Dictionary<Guid, DateTime>> ExcludedAsync(CancellationToken cancellationToken) =>
+        FlaggedItem.Exclusions(await db.FlaggedItems.AsNoTracking().ToListAsync(cancellationToken));
 
     private sealed record LoadedTopics(
         List<Guid> Ids,
@@ -168,7 +168,7 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
         Dictionary<Guid, TopicIntroduction> Introductions,
         Dictionary<Guid, MasteryCarry> Carries,
         Dictionary<Guid, SelfAssessment> Assessments,
-        HashSet<Guid> Flagged)
+        Dictionary<Guid, DateTime> Excluded)
     {
         public double StartOf(Guid topicId) => StartValue.Of(Assessments.GetValueOrDefault(topicId));
     }

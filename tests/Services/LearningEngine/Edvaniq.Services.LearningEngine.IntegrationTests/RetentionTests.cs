@@ -161,6 +161,36 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         Assert.Equal(before, await AnswersAsync(grace, paths));
     }
 
+    // #446: reviews of the old text stay out of the carry too
+    [Fact]
+    public async Task ExpiredReviewsFromBeforeAReset_StayUncounted()
+    {
+        var mia = NewUser("mia");
+        var (topic, card) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(mia, topic, Guid.NewGuid())],
+            [
+                Record(mia, topic, Now.AddDays(-60), true, 2),
+                Record(mia, topic, Now.AddDays(-55), false, 3, card),
+                Record(mia, topic, Now.AddDays(-50), true, 3, card),
+                Record(mia, topic, Now.AddDays(-1), true, 2),
+            ]);
+        var paths = new[] { "/mastery", $"/mastery/{topic}" };
+        var withAll = await AnswersAsync(mia, paths);
+        Query(db =>
+        {
+            db.FlaggedItems.Add(FlaggedItem.Create(mia, card, topic, Now.AddDays(-70), Now.AddDays(-70), Now.AddDays(-52)));
+            return db.SaveChanges();
+        });
+        var before = await AnswersAsync(mia, paths);
+
+        Retention().RunOnce(TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(withAll, before);
+        Assert.Equal(1, Query(db => Records(db, mia).Count()));
+        Assert.Equal(before, await AnswersAsync(mia, paths));
+    }
+
     // Expired while flagged is gone for good, a younger answer on the item counts again
     [Fact]
     public async Task ReleaseAfterAnAnswerExpired_BringsOnlyTheYoungerOneBack()

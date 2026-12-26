@@ -44,7 +44,16 @@ public sealed record DocumentInfo(
     DocumentSource Source = DocumentSource.Text,
     string? Origin = null,
     string? Format = null,
-    Guid? LearningGoalId = null);
+    Guid? LearningGoalId = null,
+    string? Step = null,
+    bool WaitsForAi = false);
+
+// #555: where a running analysis stands, null from a Content that doesn't say
+public static class DocumentSteps
+{
+    public const string Topics = "topics";
+    public const string Questions = "questions";
+}
 
 // #285: file kinds as Content names them, null for pasted text, an unknown one is just a file
 public static class DocumentFormats

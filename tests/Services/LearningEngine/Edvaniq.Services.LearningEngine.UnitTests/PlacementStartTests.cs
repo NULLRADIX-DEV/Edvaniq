@@ -119,10 +119,10 @@ public sealed class PlacementStartTests
     public void AFlaggedQuestion_CorrectsNothing()
     {
         var records = Test(true, false);
-        var flagged = new HashSet<Guid> { records[1].ItemId };
+        var flagged = new Dictionary<Guid, DateTime> { [records[1].ItemId] = DateTime.MaxValue };
 
         Assert.Equal(53, TopicStates.Assess(records, null, Now).Mastery);
-        Assert.Equal(59, TopicStates.Assess(records, null, Now, excludedItemIds: flagged).Mastery);
+        Assert.Equal(59, TopicStates.Assess(records, null, Now, excludedUntil: flagged).Mastery);
 
         var carry = MasteryCarry.Fold(null, Alice, Topic, records, null, flagged);
         Assert.Equal(59, TopicStates.Assess([], null, Now, carry: carry).Mastery);

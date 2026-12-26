@@ -293,6 +293,107 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
         Assert.Throws<DbUpdateConcurrencyException>(() => stale.SaveChanges());
     }
 
+    // #446: one wrong review before the new text, one right after it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task ResetCard_KeepsOnlyTheLaterReviews_WhateverArrivesFirst(int reviewsBeforeTheReset)
+    {
+        var alice = NewUser("alice");
+        var (topic, twin, card) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(alice, topic), Topic(alice, twin)],
+            [Record(alice, topic, Now.AddMinutes(-9), true), Record(alice, twin, Now.AddMinutes(-9), true)]);
+        await DeliverAsync(Review(alice, twin, Guid.NewGuid(), true, Now.AddMinutes(-2)));
+        Flashcards.Contracts.CardReviewed[] reviews =
+            [Review(alice, topic, card, false, Now.AddMinutes(-8)), Review(alice, topic, card, true, Now.AddMinutes(-2))];
+
+        foreach (var review in reviews[..reviewsBeforeTheReset])
+        {
+            await DeliverAsync(review);
+        }
+
+        await DeliverAsync(Reset(alice, card, topic, Now.AddMinutes(-5)));
+        foreach (var review in reviews[reviewsBeforeTheReset..])
+        {
+            await DeliverAsync(review);
+        }
+
+        await DeliverAsync(Reset(alice, card, topic, Now.AddMinutes(-5)));
+        await DeliverAsync(Reset(alice, card, topic, Now.AddMinutes(-20)));
+
+        Assert.Equal(await StandingAsync(alice, twin), await StandingAsync(alice, topic));
+        Assert.Equal(3, Query(db => db.LearningRecords.IgnoreQueryFilters().Count(record => record.TopicId == topic)));
+        Assert.Equal(1, Query(db => db.FlaggedItems.IgnoreQueryFilters().Count(item => item.OwnerId == alice)));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task ReviewAtTheTimeOfTheReset_DoesNotCount_OneMicrosecondLaterDoes(int microseconds, bool counts)
+    {
+        var alice = NewUser("alice");
+        var (topic, card) = (Guid.NewGuid(), Guid.NewGuid());
+        var resetAt = new DateTime(2026, 12, 26, 9, 0, 0, DateTimeKind.Utc).AddMicroseconds(123456);
+        await SeedAsync([Topic(alice, topic)], [Record(alice, topic, resetAt.AddMinutes(-5), true)]);
+        var before = await StandingAsync(alice, topic);
+        await DeliverAsync(Review(alice, topic, card, false, resetAt.AddMicroseconds(microseconds)));
+
+        await DeliverAsync(Reset(alice, card, topic, resetAt));
+
+        Assert.Equal(counts, before != await StandingAsync(alice, topic));
+    }
+
+    // An open report stays open, once released only the reviews of the new text count
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResetOfAFlaggedCard_LeavesTheReportAlone(bool flaggedFirst)
+    {
+        var alice = NewUser("alice");
+        var (topic, twin, card) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(alice, topic), Topic(alice, twin)],
+            [Record(alice, topic, Now.AddMinutes(-9), true), Record(alice, twin, Now.AddMinutes(-9), true)]);
+        var without = await StandingAsync(alice, topic);
+        await DeliverAsync(Review(alice, topic, card, false, Now.AddMinutes(-8)));
+        await DeliverAsync(Review(alice, topic, card, true, Now.AddMinutes(-2)));
+        await DeliverAsync(Review(alice, twin, Guid.NewGuid(), true, Now.AddMinutes(-2)));
+        var flag = new Flashcards.Contracts.ItemFlagged(alice, card, topic, Now.AddMinutes(-6));
+        var reset = Reset(alice, card, topic, Now.AddMinutes(-5));
+
+        foreach (var sent in flaggedFirst ? [flag, reset] : new[] { reset, flag })
+        {
+            await DeliverAsync(sent);
+        }
+
+        Assert.Equal(without, await StandingAsync(alice, topic));
+        Assert.Equal(1, Query(db => db.FlaggedItems.IgnoreQueryFilters().Where(item => item.OwnerId == alice).Count(FlaggedItem.IsFlagged)));
+
+        await DeliverAsync(flag with { ReleasedAt = Now.AddMinutes(-1) });
+        Assert.Equal(await StandingAsync(alice, twin), await StandingAsync(alice, topic));
+        Assert.NotEqual(without, await StandingAsync(alice, topic));
+    }
+
+    // The card copied its question, but only the card starts over
+    [Fact]
+    public async Task ResetOfAMistakeCard_LeavesTheAnswerOnItsQuestionCounting()
+    {
+        var alice = NewUser("alice");
+        var (topic, question, card) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync([Topic(alice, topic)], []);
+        await DeliverAsync(Answer(alice, topic, question, correct: false, 2));
+        var before = await StandingAsync(alice, topic);
+        await DeliverAsync(Review(alice, topic, card, true, Now));
+        Assert.NotEqual(before, await StandingAsync(alice, topic));
+
+        await DeliverAsync(Reset(alice, card, topic, Now.AddMinutes(1)));
+
+        Assert.Equal(before, await StandingAsync(alice, topic));
+        Assert.Equal("weakness", before.State);
+    }
+
     // Client and session result wait for answers by id, a flag must not make them wait forever
     [Fact]
     public async Task FlaggedAnswer_StillCountsAsArrived_ButNotInTheSessionResult()
@@ -346,6 +447,13 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
     private static AnswerRecorded Answer(string user, Guid topic, Guid item, bool correct, int difficulty) =>
         new(AnswerRecorded.CurrentVersion, user, topic, item, null, Guid.NewGuid(), correct, difficulty, 4200, null,
             Assessment.Contracts.Mode.Practice, Now.AddMinutes(-1));
+
+    private static Flashcards.Contracts.CardReviewed Review(string user, Guid topic, Guid card, bool correct, DateTime answeredAt) =>
+        new(Flashcards.Contracts.CardReviewed.CurrentVersion, user, topic, card, null, Guid.NewGuid(), correct, null, 3200, null,
+            Flashcards.Contracts.Mode.Practice, answeredAt, correct ? Flashcards.Contracts.CardRating.Good : Flashcards.Contracts.CardRating.Again);
+
+    private static Flashcards.Contracts.ItemFlagged Reset(string user, Guid card, Guid topic, DateTime resetAt) =>
+        new(user, card, topic, Now.AddDays(-1), Now.AddDays(-1), resetAt);
 
     private async Task SeedAsync(IEnumerable<KnownTopic> topics, IEnumerable<LearningRecord> records)
     {

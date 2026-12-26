@@ -146,7 +146,7 @@ Nicht: Verständnisfrage
 
 ### Karte
 
-Ein Item, das der Nutzer aufdeckt und selbst bewertet, mit der Frage auf der einen und der Lösung auf der anderen Seite. Die Bewertung hat vier Stufen (Nochmal, Schwer, Gut, Leicht) und bestimmt, wann die Karte wieder fällig wird.
+Ein Item, das der Nutzer aufdeckt und selbst bewertet, mit der Frage auf der einen und der Lösung auf der anderen Seite. Die Bewertung hat vier Stufen (Nochmal, Schwer, Gut, Leicht) und bestimmt, wann die Karte wieder fällig wird. Ändert der Nutzer Frage oder Lösung oder löscht er die Karte, zählen ihre bisherigen Bewertungen nicht mehr.
 
 Im Code: `Card`
 

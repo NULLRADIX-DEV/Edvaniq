@@ -14,13 +14,14 @@ internal static class DemoEndpoints
     {
         var demo = app.MapGroup("/demo");
 
-        demo.MapGet("/", async (IDemo demo, CancellationToken cancellationToken) =>
-            await demo.FindAsync(cancellationToken) is { } found ? Results.Ok(DemoResponse.From(found)) : Results.NotFound());
+        demo.MapGet("/", async (IDemo demo, TimeProvider time, CancellationToken cancellationToken) =>
+            await demo.FindAsync(cancellationToken) is { } found ? Results.Ok(DemoResponse.From(found, time.GetUtcNow().UtcDateTime)) : Results.NotFound());
 
         demo.MapPost("/", async (
             DemoRequest request,
             IDemo demo,
             ILearningGoals goals,
+            TimeProvider time,
             CancellationToken cancellationToken) =>
         {
             try
@@ -29,7 +30,7 @@ internal static class DemoEndpoints
                 var existing = await demo.FindAsync(cancellationToken);
                 if (existing is { Documents.Count: > 0 } && await goals.FindAsync(existing.LearningGoalId, cancellationToken) is not null)
                 {
-                    return Results.Ok(DemoResponse.From(existing));
+                    return Results.Ok(DemoResponse.From(existing, time.GetUtcNow().UtcDateTime));
                 }
 
                 if (request.LearningGoalId is not { } id)
@@ -43,7 +44,7 @@ internal static class DemoEndpoints
                 }
 
                 var (created, made) = await demo.CreateAsync(goal, existing, cancellationToken);
-                return created ? Results.Created("/demo", DemoResponse.From(made)) : Results.Ok(DemoResponse.From(made));
+                return created ? Results.Created("/demo", DemoResponse.From(made, time.GetUtcNow().UtcDateTime)) : Results.Ok(DemoResponse.From(made, time.GetUtcNow().UtcDateTime));
             }
             catch (LearningGoalDeletedException)
             {
@@ -65,6 +66,7 @@ internal static class DemoEndpoints
             ITestDoubleCaller caller,
             ICurrentUser user,
             IConfiguration configuration,
+            TimeProvider time,
             CancellationToken cancellationToken) =>
         {
             if (!MayReset(caller, user, configuration))
@@ -84,7 +86,7 @@ internal static class DemoEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: FileUploadEndpoint.GoalNotFound);
                 }
 
-                return Results.Ok(DemoResponse.From(await demo.ResetAsync(goal, cancellationToken)));
+                return Results.Ok(DemoResponse.From(await demo.ResetAsync(goal, cancellationToken), time.GetUtcNow().UtcDateTime));
             }
             catch (LearningGoalDeletedException)
             {
@@ -109,9 +111,9 @@ internal sealed record DemoRequest(Guid? LearningGoalId);
 // The documents come in the order of the material
 internal sealed record DemoResponse(Guid LearningGoalId, IReadOnlyList<DocumentResponse> Documents, DemoMaterialResponse Material)
 {
-    public static DemoResponse From(DemoState demo) => new(
+    public static DemoResponse From(DemoState demo, DateTime now) => new(
         demo.LearningGoalId,
-        [.. demo.Documents.Select(DocumentResponse.From)],
+        [.. demo.Documents.Select(document => DocumentResponse.From(document, now))],
         new DemoMaterialResponse(DemoMaterial.Author, DemoMaterial.License));
 }
 

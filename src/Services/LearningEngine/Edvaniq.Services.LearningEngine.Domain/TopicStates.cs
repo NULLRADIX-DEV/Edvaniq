@@ -27,11 +27,11 @@ public static class TopicStates
         DateTime now,
         double start = Mastery.Start,
         MasteryCarry? carry = null,
-        IReadOnlySet<Guid>? excludedItemIds = null)
+        IReadOnlyDictionary<Guid, DateTime>? excludedUntil = null)
     {
-        var (introduced, counted) = Counted(Kept(records, excludedItemIds), introduction, carry);
+        var (introduced, counted) = Counted(Kept(records, excludedUntil), introduction, carry);
         var from = carry?.FoldFor(introduction);
-        var corrected = CorrectedStart(records, counted, start, carry, excludedItemIds);
+        var corrected = CorrectedStart(records, counted, start, carry, excludedUntil);
         var mastery = Mastery.Percent(Mastery.Of(counted, now, corrected, from));
         return new TopicStanding(mastery, Of(introduced, mastery, counted, from));
     }
@@ -45,29 +45,33 @@ public static class TopicStates
         DateTime now,
         double start = Mastery.Start,
         MasteryCarry? carry = null,
-        IReadOnlySet<Guid>? excludedItemIds = null)
+        IReadOnlyDictionary<Guid, DateTime>? excludedUntil = null)
     {
         var all = records.ToList();
-        var (introduced, counted) = Counted(Kept(all, excludedItemIds), introduction, carry);
+        var (introduced, counted) = Counted(Kept(all, excludedUntil), introduction, carry);
         DateTime? last = counted.Count > 0 ? counted.Max(record => record.AnsweredAt) : carry?.FoldFor(introduction)?.At;
         if (!introduced || last is not { } lastAnsweredAt)
         {
             return null;
         }
 
-        var then = Assess(all, introduction, lastAnsweredAt, start, carry, excludedItemIds);
-        var current = Assess(all, introduction, now, start, carry, excludedItemIds);
+        var then = Assess(all, introduction, lastAnsweredAt, start, carry, excludedUntil);
+        var current = Assess(all, introduction, now, start, carry, excludedUntil);
         return then.State == TopicState.Secure && current.State != TopicState.Secure
             ? new DecayedTopic(current.Mastery, then.Mastery, lastAnsweredAt)
             : null;
     }
 
-    // Flagged items and short tests count for nothing here, except for what the carry holds
-    internal static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
-        [.. records.Where(record => record.Source != Mode.Placement && excludedItemIds?.Contains(record.ItemId) != true)];
+    // Up to and including, a card starts over right after its last old answer
+    private static bool IsExcluded(LearningRecord record, IReadOnlyDictionary<Guid, DateTime>? excludedUntil) =>
+        excludedUntil?.TryGetValue(record.ItemId, out var until) == true && record.AnsweredAt <= until;
 
-    internal static List<LearningRecord> Placements(IEnumerable<LearningRecord> records, IReadOnlySet<Guid>? excludedItemIds) =>
-        [.. records.Where(record => record.Source == Mode.Placement && excludedItemIds?.Contains(record.ItemId) != true)];
+    // Excluded answers and short tests count for nothing here, except for what the carry holds
+    internal static List<LearningRecord> Kept(IEnumerable<LearningRecord> records, IReadOnlyDictionary<Guid, DateTime>? excludedUntil) =>
+        [.. records.Where(record => record.Source != Mode.Placement && !IsExcluded(record, excludedUntil))];
+
+    internal static List<LearningRecord> Placements(IEnumerable<LearningRecord> records, IReadOnlyDictionary<Guid, DateTime>? excludedUntil) =>
+        [.. records.Where(record => record.Source == Mode.Placement && !IsExcluded(record, excludedUntil))];
 
     // Only short test answers before the first counted one, later ones would rewrite old results
     internal static double CorrectedStart(
@@ -75,10 +79,10 @@ public static class TopicStates
         List<LearningRecord> counted,
         double start,
         MasteryCarry? carry,
-        IReadOnlySet<Guid>? excludedItemIds)
+        IReadOnlyDictionary<Guid, DateTime>? excludedUntil)
     {
         var first = counted.Count > 0 ? counted.Min(record => record.AnsweredAt) : DateTime.MaxValue;
-        var inTime = Placements(records, excludedItemIds).Where(record => record.AnsweredAt < first).ToList();
+        var inTime = Placements(records, excludedUntil).Where(record => record.AnsweredAt < first).ToList();
         var right = inTime.Count(record => record.Correct);
         return StartValue.Corrected(start, (carry?.PlacementRight ?? 0) + right, (carry?.PlacementWrong ?? 0) + inTime.Count - right);
     }

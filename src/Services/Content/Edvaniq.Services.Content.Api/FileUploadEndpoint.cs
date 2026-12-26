@@ -175,7 +175,7 @@ internal static class FileUploadEndpoint
             throw;
         }
 
-        return Results.Created($"/documents/{document.Id}", DocumentResponse.From(document));
+        return Results.Created($"/documents/{document.Id}", DocumentResponse.From(document, time.GetUtcNow().UtcDateTime));
     }
 
     // Why the stored content can't stay, or null if it can.
