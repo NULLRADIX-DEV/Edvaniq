@@ -133,6 +133,22 @@ public sealed class SelfAssessmentTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal(new Uri(new Uri(Navigation.BaseUri), expected).ToString(), Navigation.Uri));
     }
 
+    // #558: rating and short test hand the user back to the start page they came from
+    [Theory]
+    [InlineData(PlacementStatus.Available)]
+    [InlineData(PlacementStatus.Unavailable)]
+    public void FromTheStartPage_TheWayLeadsBackThere(PlacementStatus status)
+    {
+        placement.Found.Enqueue(CallOutcome<PlacementQuiz>.Ok(new(status, [])));
+        var expected = status == PlacementStatus.Available
+            ? PlacementTest.PathOf(Bio.Id, fromStart: true)
+            : GoalStartPage.PathOf(Bio.Id, assessmentSeen: true);
+
+        var page = Open("?von=start");
+
+        page.WaitForAssertion(() => Assert.All(page.FindAll("a.assessment-skip"), link => Assert.Equal(expected, link.GetAttribute("href"))));
+    }
+
     // AC2, AC3 and AC4: ratings are still there, and what is missing comes first.
     [Fact]
     public void ComingBack_ShowsTheRatings_AndTheOpenTopicsFirst()

@@ -1,0 +1,32 @@
+.goal-start-name,
+.goal-start-status {
+    overflow-wrap: anywhere;
+}
+
+.goal-start-step {
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+.goal-start-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+}
+
+.goal-start-more a,
+.goal-outline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}
+
+.goal-outline {
+    margin-bottom: var(--space-6);
+    overflow-wrap: anywhere;
+}
+
+.goal-outline p {
+    margin-bottom: 0;
+}

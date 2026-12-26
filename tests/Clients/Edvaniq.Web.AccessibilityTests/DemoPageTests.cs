@@ -23,11 +23,11 @@ public sealed class DemoPageTests(WebShell shell)
 
         await open.PressAsync("Enter");
 
-        await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex($"/themen\\?.*{Material.GoalId}$"));
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new Regex($"/lernziele/{Material.GoalId}/start$"));
         var note = page.Page.Locator(".material-demo");
         await Assertions.Expect(note).ToContainTextAsync("Das ist ein Demo-Lernziel.");
         await Assertions.Expect(note.GetByRole(AriaRole.Link)).ToHaveAttributeAsync("href", $"lernziele/{Material.GoalId}/bearbeiten");
-        await CheckAsync(page.Page, $"the topics of the demo at {width} px");
+        await CheckAsync(page.Page, $"the start of the demo at {width} px");
         using var body = JsonDocument.Parse(Assert.Single(sent));
         Assert.Equal(Material.GoalId, body.RootElement.GetProperty("learningGoalId").GetGuid());
     }
@@ -65,6 +65,7 @@ public sealed class DemoPageTests(WebShell shell)
         await Material.AnswerAsync(page, [new[] { document }], [Array.Empty<object>()]);
         await page.RouteAsync("**/api/planning/learning-goals", route =>
             FulfillAsync(route, route.Request.Method == "POST" ? goal : new[] { goal }));
+        await page.RouteAsync($"**/api/planning/learning-goals/{Material.GoalId}", route => FulfillAsync(route, goal));
         await page.RouteAsync("**/api/content/demo", route =>
         {
             if (route.Request.Method != "POST")

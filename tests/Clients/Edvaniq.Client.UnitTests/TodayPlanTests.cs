@@ -144,6 +144,23 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Empty(page.FindAll(".plan-block"));
     }
 
+    // #558: a single goal goes on at its start, with several nobody knows which one is meant
+    [Theory]
+    [InlineData(PlanEmpty.NoTopics, 1)]
+    [InlineData(PlanEmpty.NoTopics, 2)]
+    [InlineData(PlanEmpty.QuestionsPending, 1)]
+    [InlineData(PlanEmpty.QuestionsPending, 2)]
+    public void NothingToLearnYet_LeadsToTheStartOfASingleGoal(PlanEmpty reason, int count)
+    {
+        var goals = Enumerable.Range(1, count).Select(number => new PlanGoal(Guid.NewGuid(), $"Ziel {number}")).ToList();
+
+        var page = Render(new FakeTodayPlan().Answer(Plan() with { Empty = reason, Goals = goals }));
+
+        Assert.Equal(
+            count == 1 ? GoalStartPage.PathOf(goals[0].Id) : "themen",
+            page.Find(".state-actions a.button").GetAttribute("href"));
+    }
+
     // Questions on their way: the empty plan already says it, no second hint with the same topics.
     [Fact]
     public void QuestionsPending_HasNoSecondHint()
