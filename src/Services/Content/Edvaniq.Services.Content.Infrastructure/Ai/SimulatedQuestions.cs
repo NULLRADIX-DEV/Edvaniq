@@ -36,14 +36,7 @@ internal sealed partial class SimulatedQuestions : ISimulatedAnswer
                 : JsonSerializer.Serialize(new { questions = new[] { hijacked } }, JsonSerializerOptions.Web);
         }
 
-        var labels = Labels(SectionPattern().Matches(prompt.User)
-            .Select(match => (Number: int.Parse(match.Groups[1].Value), Lines: match.Groups[2].Value.Split('\n', StringSplitOptions.TrimEntries)))
-            .ToList());
-        if (labels.Count == 0)
-        {
-            labels = [(1, "Das Material")];
-        }
-
+        var labels = LabelsOf(prompt.User);
         string[] trueFalse = prompt.System.Contains(EnglishTrueFalse, StringComparison.Ordinal) ? ["True", "False"] : ["Wahr", "Falsch"];
         var questions = Enumerable.Range(0, prompt.Random().Next(15, 21))
             .Select(index => QuestionOf(index, labels[index % labels.Count], trueFalse))
@@ -113,6 +106,15 @@ internal sealed partial class SimulatedQuestions : ISimulatedAnswer
         }
 
         return labels;
+    }
+
+    // What the sections of the prompt are about, never empty
+    internal static List<(int Section, string Text)> LabelsOf(string user)
+    {
+        var labels = Labels(SectionPattern().Matches(user)
+            .Select(match => (Number: int.Parse(match.Groups[1].Value), Lines: match.Groups[2].Value.Split('\n', StringSplitOptions.TrimEntries)))
+            .ToList());
+        return labels.Count > 0 ? labels : [(1, "Das Material")];
     }
 
     private static string Clean(string text) => WebUtility.HtmlDecode(text).Trim();

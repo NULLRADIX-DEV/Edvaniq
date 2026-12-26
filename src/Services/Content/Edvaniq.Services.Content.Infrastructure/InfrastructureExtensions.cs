@@ -37,6 +37,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<DeletedLearningGoalPoll>();
         builder.Services.AddScoped<IDemo, Demo>();
         builder.Services.AddScoped<ITopicSummaries, TopicSummaries>();
+        builder.Services.AddScoped<ICardRequests, CardRequests>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
         builder.Services.AddSingleton<ReportDecisionRetention>();
@@ -100,6 +101,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<QuestionPools>();
         builder.Services.AddHostedService<QuestionTopUps>();
         builder.Services.AddHostedService<SummaryWriter>();
+        builder.Services.AddHostedService<CardWriter>();
         builder.Services.AddHostedService<OutlineWriter>();
         builder.Services.AddHostedService<LessonWriter>();
         AnalysisOptions.AddTo(builder.Services);

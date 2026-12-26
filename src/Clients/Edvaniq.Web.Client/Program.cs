@@ -42,6 +42,7 @@ builder.Services.AddScoped<IBlockQuiz>(services => new HttpQuiz(Watched(services
 builder.Services.AddScoped<ICheckQuestions>(services => new HttpQuiz(Watched(services)));
 builder.Services.AddScoped<ISources>(services => new HttpSources(Watched(services)));
 builder.Services.AddScoped<ITopicSummaries>(services => new HttpTopicSummaries(Watched(services)));
+builder.Services.AddScoped<ICardRequests>(services => new HttpCardRequests(Watched(services)));
 builder.Services.AddScoped<ITodayPlan>(services => new HttpTodayPlan(Watched(services)));
 builder.Services.AddScoped<IWeekPlan>(services => new HttpWeekPlan(Watched(services)));
 builder.Services.AddScoped<ILearningGoals>(services => new HttpLearningGoals(Watched(services)));

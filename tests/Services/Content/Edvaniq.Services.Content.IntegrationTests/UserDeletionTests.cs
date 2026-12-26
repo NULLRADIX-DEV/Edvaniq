@@ -94,6 +94,7 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.Sections.AddRange(sections);
         db.TopicSummaries.Add(TopicSummary.Request(
             user, Guid.NewGuid(), null, SummaryLength.Short, [(document.Id, sections[0].Id)], DateTime.UtcNow));
+        db.CardRequests.Add(CardRequest.Create(user, Guid.NewGuid(), null, [(document.Id, sections[0].Id)], DateTime.UtcNow));
         db.ReportDecisions.Add(ReportDecision.Of(user, Guid.NewGuid(), ReportVerdict.Released, null, DateTime.UtcNow, DateTime.UtcNow));
         var pooled = Guid.NewGuid();
         var pool = QuestionPool.For(document, pooled, DateTime.UtcNow, [QuestionGeneration.KeyOf("Was spaltet Licht?")]);

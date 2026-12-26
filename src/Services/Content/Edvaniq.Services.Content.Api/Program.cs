@@ -132,6 +132,7 @@ app.MapDeletedUserStatus();
 app.MapDocumentEndpoints();
 app.MapQuotaEndpoints();
 app.MapSummaryEndpoints();
+app.MapCardRequestEndpoints();
 app.MapOutlineEndpoints();
 app.MapDemoEndpoints();
 app.MapSourceEndpoints();

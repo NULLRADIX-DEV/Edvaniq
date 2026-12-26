@@ -13,6 +13,8 @@ internal sealed class ContentExport : ExportPlan
         Table<Section>("Abschnitte der Dokumente");
         Table<TopicSummary>("Zusammenfassungen");
         Table<TopicSummarySection>("Abschnitte hinter den Zusammenfassungen");
+        Table<CardRequest>("Angeforderte Karten je Thema");
+        Table<CardRequestSection>("Abschnitte hinter den angeforderten Karten");
         Table<TopicOutline>("Themenvorschläge der KI");
         Table<Lesson>("Lerntexte zu deinen Themen");
         Table<QuestionPool>("Fragenpools je Thema");

@@ -313,6 +313,8 @@ public sealed class TopicStandingTests : BunitContext
         Services.AddSingleton(timing ?? RetryTiming.Default);
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(entries);
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton(learning);
         Services.AddSingleton(sync ?? new AnswerSync(learning));

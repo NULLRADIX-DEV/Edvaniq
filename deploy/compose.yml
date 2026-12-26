@@ -351,6 +351,7 @@ services:
       services__identity-api__http__0: http://identity-api:8080
       services__knowledge-api__http__0: http://knowledge-api:8080
       services__planning-api__http__0: http://planning-api:8080
+      services__flashcards-api__http__0: http://flashcards-api:8080
       FileStorage__Directory: /files
     healthcheck:
       test: ["CMD", "bash", "-c", "{ read -r beat || (( beat )); } < /tmp/content-worker-alive && printf -v now '%(%s)T' -1 && (( now - beat < 300 )) || { echo; echo 'worker: no sweep round for 5 min'; exit 1; }"]

@@ -67,12 +67,15 @@ else if (state == ViewState.Shown)
 {
     @if (missing is { Hidden: false })
     {
-        <StateActions Href="@($"themen/{missing.Id:D}/ueben")" LinkText="@FeedbackTexts.LearnCards.Practice" />
+        <CardRequest TopicId="missing.Id" Name="@missing.Name" Look="button" OnArrived="() => ArrivedAsync(missing.Id)" />
+        <StateActions><a href="themen/@missing.Id.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a></StateActions>
     }
 
     @switch (Nothing)
     {
         case Missing.CardsInTopics when ShowsLoose:
+            break;
+        case Missing.Cards or Missing.CardsInTopics when WithoutCards.Count > 0:
             break;
         case Missing.Cards or Missing.CardsInTopics:
             <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
@@ -109,6 +112,8 @@ else if (state == ViewState.Shown)
             }
         </ul>
     }
+
+    <CardRequestPicker Topics="WithoutCards" Start="missingTopic?.Id" Main="@(Nothing is Missing.Cards or Missing.CardsInTopics)" OnArrived="ArrivedAsync" />
 }
 
 @code {
@@ -182,6 +187,10 @@ else if (state == ViewState.Shown)
         : GroupsOf(null, fromQuestions: false).Count == 0 ? Missing.CardsInTopics
         : goalId is not null && GroupsOf(goalId, fromQuestions: false).Count == 0 ? Missing.CardsOfGoal
         : Missing.CardsFromQuestions;
+
+    private IReadOnlyList<TopicChoice> WithoutCards => fromQuestions ? [] :
+        [.. TopicChoice.Of([.. topics.Where(topic => goalId is null || topic.LearningGoalId == goalId)], goals)
+            .Where(topic => !counts.ContainsKey(topic.Id) && topic.Id != missing?.Id)];
 
     protected override Task OnInitializedAsync()
     {
@@ -294,6 +303,15 @@ else if (state == ViewState.Shown)
         }
 
         await Task.WhenAll(LoadLooseAsync(), CountAgainAsync());
+    }
+
+    // The topic opens with its new cards
+    private async Task ArrivedAsync(Guid topicId)
+    {
+        target = topicId;
+        arrivals[topicId] = arrivals.GetValueOrDefault(topicId) + 1;
+        await CountAgainAsync();
+        GoToTarget();
     }
 
     private void ChangeLoose(CardInfo changed) =>

@@ -138,7 +138,8 @@ public static class FeedbackTexts
 
         public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
 
-        public const string TopicEmptyHint = "Beantworte Fragen zu diesem Thema. Eine, die nicht richtig war, kannst du danach als Karte speichern.";
+        public const string TopicEmptyHint =
+            "Lass dir Karten aus deinem Material erstellen. Eine Frage, die nicht richtig war, kannst du nach der Antwort als Karte speichern.";
 
         public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
 
@@ -448,6 +449,59 @@ public static class FeedbackTexts
         public const string AddMaterial = "Material hinzufügen";
 
         public const string BackToTopics = "Zurück zu den Themen";
+    }
+
+    // Cards the AI writes for a topic on request
+    public static class CardRequest
+    {
+        public const string Button = "Karten erstellen";
+
+        public const string MoreButton = "Weitere Karten erstellen";
+
+        // For a screen reader, behind the button text
+        public const string ForTopic = " zu „{0}“";
+
+        public const string Writing = "Karten werden erstellt …";
+
+        public const string WritingHint = "Das dauert meist nicht länger als eine Minute.";
+
+        public const string Slow = "Das Erstellen dauert gerade länger.";
+
+        public const string SlowHint = "Es läuft weiter. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string OneNew = "1 neue Karte ist da.";
+
+        public const string SeveralNew = "{0} neue Karten sind da.";
+
+        public const string Late = "Die Karten sind fertig und erscheinen gleich in deiner Kartenliste.";
+
+        public const string NothingNew = "Aus deinem Material gibt es gerade keine neuen Karten.";
+
+        public const string NothingNewHint = "Du kannst Material hinzufügen oder selbst eine Karte schreiben.";
+
+        public const string Failed = "Die Karten ließen sich nicht erstellen.";
+
+        public const string FailedHint = "Versuch es noch einmal. Klappt es dann nicht, versuch es später.";
+
+        public const string MaterialChanged = "Das Material zu diesem Thema hat sich inzwischen geändert. Versuch es noch einmal.";
+
+        public const string NotThrough = "Die Karten ließen sich gerade nicht erstellen.";
+
+        public const string NotFollowed = "Gerade ist nicht zu sehen, ob die Karten fertig sind.";
+
+        public const string TryAgain = "Noch einmal";
+
+        public const string TopicGone = "Dieses Thema gibt es nicht oder nicht mehr.";
+
+        public const string WithoutCards = "Themen ohne Karten";
+
+        public const string WithoutCardsHint = "Die KI erstellt dir Karten aus deinem Material.";
+
+        public const string TopicLabel = "Thema";
+
+        public const string ChooseTopic = "Bitte wählen";
     }
 
     // What a card says besides its own text

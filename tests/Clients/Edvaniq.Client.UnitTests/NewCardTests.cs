@@ -37,6 +37,7 @@ public sealed class NewCardTests : BunitContext
     public NewCardTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ITopicDirectory>(directory);
         var goals = new FakeLearningGoals();
         goals.List(Array.Empty<LearningGoalInfo>());

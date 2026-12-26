@@ -77,7 +77,19 @@ public sealed class LogPrivacyTests(ServiceFactory service) : IClassFixture<Serv
         Assert.Equal(SummaryStatus.Ready, summary.Status);
         Assert.False(string.IsNullOrWhiteSpace(summary.Text));
 
+        service.Flashcards.Give(topic, $"Was ist {Marker}?");
+        using (var requested = await client.PostAsync($"/topics/{topic}/cards", null, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        }
+
+        script.Cards.Enqueue($"{Marker} ist keine Karte.");
+        await ActivatorUtilities.CreateInstance<CardWriter>(service.Services, Chat()).WriteWaitingAsync(Cancel);
+        var cards = Query(db => db.CardRequests.IgnoreQueryFilters().AsNoTracking().Single(item => item.TopicId == topic));
+        Assert.Equal((CardRequestStatus.Ready, (int?)5), (cards.Status, cards.NewCards));
+
         Assert.DoesNotContain(service.Logs.Entries, entry => entry.Text.Contains(Marker, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(service.Logs.Entries, entry => entry.EventName == "LogReady" && entry.Text.Contains(cards.Id.ToString(), StringComparison.Ordinal));
 
         // The lines of the way, each with its fixed id, and the cost of every call with what it was about.
         var events = service.Logs.Entries.Where(entry => entry.Text.Contains(id.ToString(), StringComparison.Ordinal)
@@ -91,6 +103,7 @@ public sealed class LogPrivacyTests(ServiceFactory service) : IClassFixture<Serv
             {
                 (AiAttempt.Moderation, (Guid?)null, (Guid?)null), (AiAttempt.Questions, topic, null), (AiAttempt.Moderation, topic, null),
                 (AiAttempt.TopUp, topic, null), (AiAttempt.Summary, null, summary.Id), (AiAttempt.Moderation, null, summary.Id),
+                (AiAttempt.Cards, topic, null),
             },
             Query(db => db.AiAttempts.IgnoreQueryFilters().Where(attempt => attempt.DocumentId == id && attempt.Purpose != AiAttempt.Topics)
                 .OrderBy(attempt => attempt.CalledAt)
@@ -176,12 +189,15 @@ public sealed class LogPrivacyTests(ServiceFactory service) : IClassFixture<Serv
 
         public Queue<string> Summaries { get; } = new();
 
+        public Queue<string> Cards { get; } = new();
+
         public async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             var list = messages.ToList();
             var queue = list[0].Text.StartsWith(ContentAi.QuestionsTask, StringComparison.Ordinal) ? Questions
                 : list[0].Text.StartsWith(ContentAi.SummaryTask, StringComparison.Ordinal) ? Summaries
+                : list[0].Text.StartsWith(ContentAi.CardsTask, StringComparison.Ordinal) ? Cards
                 : null;
             return queue is not null && queue.TryDequeue(out var answer)
                 ? new ChatResponse(new ChatMessage(ChatRole.Assistant, answer))

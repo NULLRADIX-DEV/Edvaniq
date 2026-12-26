@@ -76,8 +76,8 @@ public sealed class DueCardsTests : BunitContext
     }
 
     [Fact]
-    public void WithoutAnyCard_LeadsToTheTopics() =>
-        AssertSays(Render<DueCards>(), "Du hast noch keine Karten.", "Karten entstehen aus deinem Material.", "Zu den Themen", "themen");
+    public void WithoutAnyCard_LeadsToWhereTheyAreMade() =>
+        AssertSays(Render<DueCards>(), "Du hast noch keine Karten.", "Karten entstehen aus deinem Material.", "Karten erstellen", "karten");
 
     // Home already says that it loads
     [Fact]

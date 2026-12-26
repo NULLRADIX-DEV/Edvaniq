@@ -37,6 +37,7 @@ public sealed class LooseCardsTests : BunitContext
     public LooseCardsTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
@@ -52,7 +53,7 @@ public sealed class LooseCardsTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal(["Karten ohne Thema", "Photosynthese"], page.FindAll("h2").Select(heading => heading.TextContent.Trim()));
+        Assert.Equal(["Karten ohne Thema", "Photosynthese", "Themen ohne Karten"], page.FindAll("h2").Select(heading => heading.TextContent.Trim()));
         Assert.Equal("2 Karten", page.Find(".loose-cards-count").TextContent);
         Assert.Contains("Diese Karten pausieren, bis du ihnen ein Thema gibst.", page.Find(".loose-cards").TextContent);
         Assert.Equal("false", Toggle(page).GetAttribute("aria-expanded"));

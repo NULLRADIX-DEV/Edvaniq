@@ -366,6 +366,8 @@ public sealed class TopicEditingTests : BunitContext
     {
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(entries);
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
         Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));

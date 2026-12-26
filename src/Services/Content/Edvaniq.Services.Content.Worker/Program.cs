@@ -28,6 +28,10 @@ builder.Services.AddHttpClient<IKnowledgeTopics, KnowledgeTopics>(client => clie
 builder.Services.AddHttpClient<IGoalProfiles, PlanningGoalProfiles>(client => client.BaseAddress = PlanningGoalProfiles.Address)
     .WithInternalToken();
 
+// Flashcards says which cards a topic has before it gets more, asked with the same token.
+builder.Services.AddHttpClient<ICardFronts, FlashcardsCardFronts>(client => client.BaseAddress = FlashcardsCardFronts.Address)
+    .WithInternalToken();
+
 var host = builder.Build();
 
 // Asks the configured AI once and stops (dotnet <worker>.dll ai-check), e.g. after a deploy. Analyses nothing.

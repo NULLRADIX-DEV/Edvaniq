@@ -407,6 +407,8 @@ public sealed class TopicDirectoryTests : BunitContext
     {
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
+        Services.AddSingleton<ICards>(new FakeCards());
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
         Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));

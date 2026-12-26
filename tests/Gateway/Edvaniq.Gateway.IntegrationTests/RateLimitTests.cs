@@ -27,6 +27,7 @@ public sealed partial class RateLimitTests
         { "content", "POST", $"/content/documents/{Guid.Empty}/retry", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short/flag", "ai" },
+        { "content", "POST", $"/content/topics/{Guid.Empty}/cards", "ai" },
         { "content", "POST", "/content/outlines", "ai" },
         { "content", "PUT", $"/content/outlines/{Guid.Empty}/confirmation", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
@@ -257,6 +258,7 @@ public sealed partial class RateLimitTests
     [InlineData("content", "/content/documents")]
     [InlineData("content", "/content/demo")]
     [InlineData("content", "/content/topics/1/summaries/short")]
+    [InlineData("content", "/content/topics/1/cards")]
     [InlineData("knowledge", "/knowledge/topics")]
     [InlineData("assessment", "/assessment/question-pools")]
     [InlineData("flashcards", "/flashcards/cards/1")]

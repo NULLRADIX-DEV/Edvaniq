@@ -152,7 +152,7 @@ Home zeigt den Tagesplan mit Blöcken, fälligen Karten, Prüfungs-Countdown und
 
 ### MVP10 Karten
 
-Karten mit Frage und Lösung entstehen per KI je Thema oder von Hand, der Nutzer deckt sie auf und bewertet sich mit Nochmal, Schwer, Gut oder Leicht. Aus einer falsch beantworteten Frage lässt sich eine Karte speichern (M4).
+Karten mit Frage und Lösung entstehen per KI je Thema, zusammen mit den Fragen und auf Wunsch, oder von Hand, der Nutzer deckt sie auf und bewertet sich mit Nochmal, Schwer, Gut oder Leicht. Aus einer falsch beantworteten Frage lässt sich eine Karte speichern (M4).
 
 | Nicht im MVP | Wohin |
 |---|---|

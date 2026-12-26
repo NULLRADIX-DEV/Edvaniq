@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Application;
+using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Infrastructure;
@@ -34,6 +35,9 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     // Answers the Api's question for the sections of a topic in place of Knowledge (#344).
     public TopicMaterialStub Material { get; } = new();
 
+    // Names the cards a topic already has, to the worker
+    public FlashcardsStub Flashcards { get; } = new();
+
     // The model of the check of material and output (#298), only a name: the simulated provider ignores it, the
     // recording provider of PromptPrivacyTests knows the check by it.
     public const string ModerationModel = "test-moderation";
@@ -58,6 +62,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
             .UseSetting("services:identity-api:http:0", "http://identity-api")
             .UseSetting("services:planning-api:http:0", "http://planning-api")
+            .UseSetting("services:flashcards-api:http:0", "http://flashcards-api")
             .UseSetting("InternalToken:ClientSecret", IdentityStub.ClientSecret)
             .UseSetting("FileStorage:Directory", FilesDirectory)
             .UseSetting("Ai:Moderation:Model", ModerationModel)
@@ -80,6 +85,10 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddSingleton<IGoalProfiles>(Planning);
                 services.AddScoped(provider => Material.For(provider.GetRequiredService<ICurrentUser>()));
                 services.AddHttpClient<ILearningGoals, PlanningLearningGoals>().ConfigurePrimaryHttpMessageHandler(() => Planning);
+
+                services.AddHttpClient<ICardFronts, FlashcardsCardFronts>(client => client.BaseAddress = FlashcardsCardFronts.Address)
+                    .WithInternalToken()
+                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards);
 
                 // Only the tests ask for deleted goals, each in its own rounds
                 services.AddHttpClient("identity").ConfigurePrimaryHttpMessageHandler(() => new IdentityStub());
