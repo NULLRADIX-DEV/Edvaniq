@@ -8,14 +8,15 @@
     list-style: none;
 }
 
-.card-groups > li {
+.card-groups:not(.card-subgroups) > li {
     border-bottom: 1px solid var(--color-line);
 }
 
 .card-subgroups {
-    padding-left: var(--space-4);
+    padding: 0 0 var(--space-3) var(--space-4);
 }
 
-.card-subgroups > li:last-child {
-    border-bottom: 0;
+.cards-new {
+    display: inline-block;
+    margin-bottom: var(--space-6);
 }

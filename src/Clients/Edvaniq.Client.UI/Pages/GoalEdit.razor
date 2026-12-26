@@ -8,6 +8,7 @@
 @* Only the browser talks to Planning, see GoalWizard. *@
 @if (RendererInfo.IsInteractive)
 {
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
     <GoalEditView @key="Id" Id="Id" />
 }
 else

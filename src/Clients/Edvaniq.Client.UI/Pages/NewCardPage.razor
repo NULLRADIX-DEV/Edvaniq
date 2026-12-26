@@ -8,6 +8,7 @@
 @* Only the browser talks to the services, nobody to ask while prerendering *@
 @if (RendererInfo.IsInteractive)
 {
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Card)" />
     <NewCardView Topic="@(Guid.TryParse(Topic, out var id) ? id : null)" />
 }
 else

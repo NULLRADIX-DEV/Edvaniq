@@ -68,3 +68,7 @@ h2 {
     align-items: center;
     gap: 0 var(--space-3);
 }
+
+.summary-practice {
+    margin: var(--space-8) 0 0;
+}

@@ -8,6 +8,11 @@
 @inject NavigationManager Navigation
 
 @* The topics that have cards, each opens to its cards. Hidden ones stand at the end. *@
+<ThreadScene Shape="new ThreadShape(ThreadKind.Card)" />
+@if (state == ViewState.Shown && !retrying)
+{
+    <p class="cards-new"><NewCardLink TopicId="missingTopic?.Id" Name="@missingTopic?.Name" /></p>
+}
 @if (state == ViewState.Shown && counts.Count > 0)
 {
     @if (goals.Count > 0 && (goals.Count > 1 || HasLoose))
@@ -66,7 +71,6 @@ else if (state == ViewState.Shown)
         <StateActions Href="@($"themen/{missing.Id:D}/ueben")" LinkText="@FeedbackTexts.LearnCards.Practice" />
     }
 
-    <p><NewCardLink TopicId="missingTopic?.Id" Name="@missingTopic?.Name" /></p>
     @switch (Nothing)
     {
         case Missing.CardsInTopics when ShowsLoose:
@@ -363,7 +367,8 @@ else if (state == ViewState.Shown)
         }
 
         target = null;
-        if (groups.Any(group => group.Id == id || group.Subtopics.Any(subtopic => subtopic.Id == id)))
+        var found = groups.Any(group => group.Id == id || group.Subtopics.Any(subtopic => subtopic.Id == id));
+        if (found)
         {
             startOpen = focusNext = id;
         }
@@ -372,8 +377,9 @@ else if (state == ViewState.Shown)
             .Concat(topics.SelectMany(topic => topic.Subtopics.Select(subtopic => new EmptyTopic(subtopic.Id, subtopic.Name, topic.Hidden || subtopic.Hidden))))
             .FirstOrDefault(topic => topic.Id == id);
         Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions), replace: true);
-        missing = startOpen is null && groups.Count > 0 ? asked : null;
-        missingTopic = startOpen is null ? TopicChoice.Of(topics, goals).FirstOrDefault(choice => choice.Id == id) : null;
+        // the new address renders at once and empties startOpen
+        missing = !found && groups.Count > 0 ? asked : null;
+        missingTopic = !found ? TopicChoice.Of(topics, goals).FirstOrDefault(choice => choice.Id == id) : null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

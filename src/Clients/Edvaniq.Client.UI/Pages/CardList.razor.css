@@ -1,0 +1,5 @@
+/* The new card stands next to it. */
+.cards-learn {
+    display: inline-block;
+    margin: 0 var(--space-3) var(--space-6) 0;
+}

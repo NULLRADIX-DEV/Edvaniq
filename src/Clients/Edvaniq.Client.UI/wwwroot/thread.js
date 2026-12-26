@@ -185,6 +185,66 @@ const scenes = {
             count: Math.round(percent * grown),
         };
     },
+
+    // how far each topic is, or how long each day
+    curve({ values, current, tone }, w, h) {
+        const x = i => values.length === 1 ? w / 2 : mix(w * 0.08, w * 0.92, i / (values.length - 1));
+        const stars = values.map((value, i) => [x(i), h * 0.84 - h * 0.66 * value / 100]);
+        const [left, right] = [[w * 0.08, h * 0.84], [w * 0.92, h * 0.84]];
+        const at = stars[clamp(current, 0, values.length - 1)] ?? left;
+        const value = values[clamp(current, 0, values.length - 1)] ?? 0;
+        return {
+            line: even(curve(stars.length > 1 ? stars : [left, ...stars, right])),
+            stars,
+            dot: at,
+            field: [...at, Math.min(w, h) * mix(0.13, 0.3, value / 100)],
+            color: tone,
+        };
+    },
+
+    // a card with a loose end, turned over it mirrors itself
+    card({ picked }, w, h) {
+        const size = Math.min(w, h);
+        const [cx, cy] = [w / 2, h * 0.46];
+        const [wide, high, corner] = [size * 0.4, size * 0.26, size * 0.06];
+        const [side, tilt] = picked ? [-1, 0.1] : [1, -0.12];
+        const points = [[0, high]];
+        [[-1, 1], [-1, -1], [1, -1], [1, 1]].forEach(([sx, sy], i) => {
+            for (let k = 0; k <= 8; k++) {
+                const angle = Math.PI / 2 * (1 + i + k / 8);
+                points.push([sx * (wide - corner) + Math.cos(angle) * corner, sy * (high - corner) + Math.sin(angle) * corner]);
+            }
+        });
+        points.push([0, high]);
+        const turned = points.map(([x, y]) => [
+            cx + side * x * Math.cos(tilt) - y * Math.sin(tilt),
+            cy + side * x * Math.sin(tilt) + y * Math.cos(tilt),
+        ]);
+        const end = turned[turned.length - 1];
+        const tail = curve([end, [end[0] + side * size * 0.13, end[1] + size * 0.12], [end[0] + side * size * 0.28, end[1] + size * 0.05],
+            [end[0] + side * size * 0.41, end[1] + size * 0.13]]);
+        return {
+            line: even([...turned, ...tail]),
+            dot: picked ? [cx, cy] : tail[tail.length - 1],
+            field: [cx, cy, size * (picked ? 0.34 : 0.27)],
+            color: picked ? 'ocher' : 'lilac',
+        };
+    },
+
+    // round and round until it is there
+    goal(_, w, h) {
+        const size = Math.min(w, h);
+        const [cx, cy] = [w / 2, h / 2];
+        const points = [];
+        for (let i = 0; i <= 400; i++) {
+            const u = i / 400;
+            const angle = TAU * 2.6 * u - 0.5;
+            const radius = size * 0.42 * Math.pow(1 - u, 0.85);
+            points.push([cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius]);
+        }
+
+        return { line: even(points), dot: [cx, cy], field: [cx, cy, size * 0.22], color: 'clay' };
+    },
 };
 
 export function attach(canvas) {
@@ -307,6 +367,12 @@ export function attach(canvas) {
         g.fill();
 
         const shown = calm ? 1 : smooth(0.1, 0.7, seconds);
+        scene.stars?.forEach(([x, y]) => {
+            g.beginPath();
+            g.moveTo(x, Math.min(y + 10, h * 0.94));
+            g.lineTo(x, h * 0.94);
+            stroke(1, 0.18 * shown);
+        });
         if (scene.ring) {
             circle(w / 2, h / 2, scene.ring);
             stroke(2.5, 0.14 * shown);
@@ -360,6 +426,12 @@ export function attach(canvas) {
             g.fillStyle = step === 'done' ? colors.ink : colors.paper;
             g.fill();
             stroke(2.5);
+        });
+
+        scene.stars?.forEach(([x, y]) => {
+            circle(x, y, 3.5 * shown);
+            g.fillStyle = colors.ink;
+            g.fill();
         });
 
         const burst = clamp((seconds - 0.42) / 0.8, 0, 1);
@@ -461,9 +533,11 @@ export function attach(canvas) {
     document.fonts.ready.then(wake);
 
     return {
-        show(kind, steps, percent, picked) {
-            shape = scenes[kind] ? { kind, steps, percent, picked } : null;
-            entered = clock;
+        show(kind, steps, percent, picked, values, current, tone) {
+            // along the same curve only the dot moves on
+            const stays = kind === 'curve' && shape?.kind === kind && shape.values.length === values.length;
+            shape = scenes[kind] ? { kind, steps, percent, picked, values, current, tone } : null;
+            entered = stays ? entered : clock;
             redraw();
         },
         stop() {

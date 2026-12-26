@@ -11,6 +11,8 @@
 @* #548: rate each topic from 1 to 5, or leave it out. *@
 <LeaveQuestion Unsaved="() => Unsaved.Any()" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.SelfAssessment.LeaveHint" OnStay="Stay" />
 
+<ThreadScene Shape="Curve" />
+
 <div class="assessment-status" role="status">
     @switch (state)
     {
@@ -179,6 +181,29 @@
     [Parameter]
     public bool FromDirectory { get; set; }
 
+    // The topic with the focus, the curve grows with each rating
+    private RatedTopic? rated;
+
+    private ThreadShape Curve
+    {
+        get
+        {
+            var open = topics.Where(topic => !topic.Locked).ToList();
+            if (open.Count == 0)
+            {
+                return new(ThreadKind.Goal);
+            }
+
+            var at = Math.Max(0, rated is null ? 0 : open.IndexOf(rated));
+            return new(ThreadKind.Curve)
+            {
+                Values = [.. open.Select(topic => (topic.Chosen ?? 0) * 20)],
+                Current = at,
+                Tone = open[at].Chosen switch { null => ThreadTone.Sky, <= 2 => ThreadTone.Ocher, <= 4 => ThreadTone.Clay, _ => ThreadTone.Sage },
+            };
+        }
+    }
+
     private string Next => SelfAssessment.NextOf(Id, FromDirectory);
 
     private string SkipText => FromDirectory ? FeedbackTexts.GoalEdit.ToTopics : FeedbackTexts.SelfAssessment.Skip;
@@ -203,8 +228,10 @@
                     <h2 id="@($"assessment-{part}")">@heading</h2>
                     @foreach (var topic in topics.Where(topic => topic.Part == part && !topic.Locked))
                     {
-                        <RatingField @key="topic.Id" Id="@($"rating-{topic.Id:N}")" Name="@topic.Name" Parent="@topic.Parent"
-                                     Value="topic.Chosen" ValueChanged="rating => topic.Chosen = rating" />
+                        <div @key="topic.Id" @onfocusin="() => rated = topic">
+                            <RatingField Id="@($"rating-{topic.Id:N}")" Name="@topic.Name" Parent="@topic.Parent"
+                                         Value="topic.Chosen" ValueChanged="rating => topic.Chosen = rating" />
+                        </div>
                     }
                 </section>
             }

@@ -8,7 +8,7 @@
 @* Cards may have become due meanwhile. A round under way stays as it is. *@
 <RefreshOnReturn OnReturn="RefreshOnReturnAsync" />
 
-<h1 tabindex="-1" @ref="pageHeading">@Heading</h1>
+<h1 class="@(view == View.Round ? "cards-title" : null)" tabindex="-1" @ref="pageHeading">@Heading</h1>
 
 <div class="cards-status" role="status">
     @if (loading)
@@ -31,6 +31,7 @@
         <p class="cards-plan">@ToPlan</p>
         break;
     case View.Done or View.AllDone or View.NoCards or View.Enough or View.OnlyNew:
+        <ThreadScene Shape="new ThreadShape(view is View.Done or View.AllDone ? ThreadKind.Right : ThreadKind.Card)" />
         <section class="cards-done" aria-labelledby="cards-done-heading">
             <h2 id="cards-done-heading" tabindex="-1" @ref="doneHeading">@DoneTitle</h2>
             @if (DoneHint is { } hint)

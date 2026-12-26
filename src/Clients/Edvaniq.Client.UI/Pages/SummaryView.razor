@@ -8,12 +8,16 @@
 @if (Embedded)
 {
     <h2 class="summary-topic">@(topicName ?? Heading)</h2>
-    <ThreadScene Shape="Drawing" />
+}
+else if (topicName is not null)
+{
+    <h1><span class="visually-hidden">Zusammenfassung zu „</span>@topicName<span class="visually-hidden">“</span></h1>
 }
 else
 {
     <h1>@Heading</h1>
 }
+<ThreadScene Shape="Drawing" />
 
 @* Real buttons, so Tab reaches each and Enter or Space picks it. The pressed one is the length shown. *@
 <div class="summary-lengths" role="group" aria-label="@FeedbackTexts.Summary.LengthLabel">
@@ -143,6 +147,10 @@ else
                 </ul>
             }
         </div>
+        @if (!Embedded)
+        {
+            <p class="summary-practice"><a class="button" href="themen/@TopicId.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a></p>
+        }
         break;
 }
 

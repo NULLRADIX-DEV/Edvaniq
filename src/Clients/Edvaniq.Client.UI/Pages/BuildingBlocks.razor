@@ -83,6 +83,10 @@
         ["right"] = new(ThreadKind.Right),
         ["wrong"] = new(ThreadKind.Wrong),
         ["ring"] = new(ThreadKind.Ring) { Percent = 62 },
+        ["curve"] = new(ThreadKind.Curve) { Values = [62, 85, 0, 30, 45, 0, 15], Tone = ThreadTone.Clay },
+        ["card"] = new(ThreadKind.Card),
+        ["turned"] = new(ThreadKind.Card) { Picked = true },
+        ["goal"] = new(ThreadKind.Goal),
     };
 
     private static readonly ChoiceOption[] ShapeOptions =
@@ -95,6 +99,10 @@
         new("right", "Richtig"),
         new("wrong", "Nicht richtig"),
         new("ring", "Lernstand"),
+        new("curve", "Kurve"),
+        new("card", "Karte"),
+        new("turned", "Umgedrehte Karte"),
+        new("goal", "Lernziel"),
     ];
 
     private string shape = "path";

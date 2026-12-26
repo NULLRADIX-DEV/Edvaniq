@@ -9,6 +9,8 @@
 @* Leaving the page would throw away what was entered, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unsaved" />
 
+<ThreadScene Shape="Way" />
+
 @* What saving said lives in one live region. Buttons and fields stay outside, they keep the focus. *@
 <div class="goal-status" role="status">
     @if (saved is not null)
@@ -192,6 +194,17 @@ else
     private const int Steps = 5;
 
     private const int TopicsStep = 4;
+
+    // The way through the steps, the material comes last
+    private ThreadShape Way => new(ThreadKind.Path)
+    {
+        Small = true,
+        Steps =
+        [
+            .. Enumerable.Range(1, Steps).Select(number => saved is not null || number < step ? ThreadStep.Done : number == step ? ThreadStep.Next : ThreadStep.Open),
+            saved is not null ? ThreadStep.Next : ThreadStep.Open,
+        ],
+    };
 
     private const string DraftKey = nameof(GoalDraft);
 

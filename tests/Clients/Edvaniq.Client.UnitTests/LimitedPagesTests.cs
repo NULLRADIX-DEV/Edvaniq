@@ -33,6 +33,7 @@ public sealed class LimitedPagesTests : BunitContext
 
     public LimitedPagesTests()
     {
+        Services.AddQuietProgress();
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<IReturnSignal>(signal);
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());

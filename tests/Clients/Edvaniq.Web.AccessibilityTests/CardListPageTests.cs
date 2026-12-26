@@ -37,6 +37,7 @@ public sealed class CardListPageTests(WebShell shell)
         await Assertions.Expect(topic).ToHaveAttributeAsync("aria-expanded", "true");
         await Assertions.Expect(page).ToHaveURLAsync(shell.Address + "/karten");
         await Assertions.Expect(page.Locator(".card-front")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.Locator(".card-list-status")).ToBeEmptyAsync();
         await CheckAsync(page, "the cards of a topic", width);
         await AssertLargeEnoughAsync(topic);
 

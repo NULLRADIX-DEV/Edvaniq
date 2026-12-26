@@ -83,6 +83,54 @@ public sealed class ThreadTests : BunitContext
     }
 
     [Fact]
+    public void Stage_SendsACurve_WithItsPlaceAndColor()
+    {
+        var module = JSInterop.SetupModule(ThreadStage.Module);
+        var drawing = module.SetupModule("attach", _ => true);
+        drawing.Mode = JSRuntimeMode.Loose;
+        var stage = Render<ThreadStage>(parameters => parameters.Add(thread => thread.Board, board));
+
+        board.Show(this, new ThreadShape(ThreadKind.Curve) { Values = [62, 85], Current = 1, Tone = ThreadTone.Sage });
+
+        stage.WaitForAssertion(() => Assert.Single(drawing.Invocations["show"]));
+        Assert.Single(stage.FindAll(".thread-small"));
+        var sent = drawing.Invocations["show"].Single().Arguments;
+        Assert.Equal("curve", sent[0]);
+        Assert.Equal([62, 85], Assert.IsAssignableFrom<IEnumerable<int>>(sent[4]));
+        Assert.Equal(1, sent[5]);
+        Assert.Equal("sage", sent[6]);
+    }
+
+    [Fact]
+    public void Topics_ShowTheirMastery_AndTheDotFollowsTheRow()
+    {
+        TopicInfo search = new(Guid.NewGuid(), "Suchen", [new(Guid.NewGuid(), "Lineare Suche"), new(Guid.NewGuid(), "Binäre Suche")]);
+        TopicInfo sorting = new(Guid.NewGuid(), "Bubblesort", []);
+        var progress = new FakeLearningProgress().Answer(
+            new TopicProgress(search.Subtopics[0].Id, 30, TopicState.Weakness, null),
+            new TopicProgress(search.Subtopics[1].Id, 85, TopicState.Secure, null),
+            new TopicProgress(sorting.Id, 50, TopicState.New, null));
+        Services.AddSingleton<ILearningProgress>(progress);
+        Services.AddSingleton(new AnswerSync(progress));
+        Services.AddSingleton<IReturnSignal>(new FakeReturnSignal());
+
+        var rows = Render<TopicRows>(parameters => parameters
+            .AddCascadingValue(board).Add(list => list.Topics, [search, sorting]).Add(list => list.Drawn, true));
+
+        Assert.Equal(["Dein Lernstand: 30 %", "Dein Lernstand: 85 %", "Dein Lernstand: neu"],
+            rows.FindAll(".topic-row-value").Select(value => value.TextContent.Trim()));
+        // the topic above the two has no mastery of its own, and a new one starts at the bottom
+        Assert.Equal([30, 85, 0], board.Shape!.Values);
+        Assert.Equal((0, ThreadTone.Ocher), (board.Shape.Current, board.Shape.Tone));
+
+        rows.FindAll(".topic-row")[2].TriggerEvent("onmouseenter", new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+        Assert.Equal((1, ThreadTone.Sage), (board.Shape.Current, board.Shape.Tone));
+
+        rows.FindAll(".topic-row")[3].FocusIn();
+        Assert.Equal((2, ThreadTone.Sky), (board.Shape.Current, board.Shape.Tone));
+    }
+
+    [Fact]
     public void TodayPlan_DrawsItsBlocks()
     {
         Guid first = Guid.NewGuid(), second = Guid.NewGuid(), third = Guid.NewGuid();

@@ -8,6 +8,7 @@
 @* Only the browser talks to Planning and Content, see GoalWizard. *@
 @if (RendererInfo.IsInteractive)
 {
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Reading)" />
     <GoalOutlineView @key="Id" Id="Id" />
 }
 else

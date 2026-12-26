@@ -3,7 +3,7 @@
 @inject IJSRuntime JS
 
 @* The canvas stays while the pages change, so one shape can turn into the next. *@
-<div class="thread @(Board.Shape is null ? null : "thread-shown")" aria-hidden="true">
+<div class="thread @(Board.Shape is null ? null : "thread-shown") @(Board.Shape is { Small: true } ? "thread-small" : null)" aria-hidden="true">
     <canvas @ref="canvas"></canvas>
 </div>
 
@@ -48,7 +48,10 @@
                 drawn is null ? null : NameOf(drawn.Kind),
                 drawn?.Steps.Select(step => NameOf(step)).ToArray() ?? [],
                 drawn?.Percent ?? 0,
-                drawn?.Picked ?? false);
+                drawn?.Picked ?? false,
+                drawn?.Values ?? [],
+                drawn?.Current ?? 0,
+                NameOf(drawn?.Tone ?? ThreadTone.Clay));
         }
         catch (Exception exception) when (exception is JSException or JSDisconnectedException)
         {

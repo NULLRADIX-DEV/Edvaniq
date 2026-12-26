@@ -9,12 +9,11 @@
 }
 
 .goal-edit-form .button {
-    min-height: 2.75rem;
     margin-top: var(--space-4);
 }
 
 .goal-edit-topics {
-    margin-top: var(--space-8);
+    margin-top: 3rem;
 }
 
 .goal-edit-topics a {

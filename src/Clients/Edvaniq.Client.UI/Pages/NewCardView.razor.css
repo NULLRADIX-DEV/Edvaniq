@@ -28,9 +28,5 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
-    margin-top: var(--space-4);
-}
-
-.new-card-ways .button {
-    min-height: 2.75rem;
+    margin-top: var(--space-6);
 }
