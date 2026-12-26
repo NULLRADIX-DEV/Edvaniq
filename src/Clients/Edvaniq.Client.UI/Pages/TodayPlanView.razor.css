@@ -1,5 +1,5 @@
 .plan-blocks {
-    margin: 0 0 var(--space-6);
+    margin: 0 0 var(--space-4);
     padding: 0;
     list-style: none;
 }
@@ -13,7 +13,7 @@
     --row-gap: min(0.875rem, 3.6vw);
     column-gap: var(--row-gap);
     margin: 0 calc(-1 * var(--row-gap));
-    padding: 0.25rem var(--row-gap) 0.625rem;
+    padding: 0 var(--row-gap) 0.5rem;
     border-radius: 0.75rem;
     transition: background-color 0.3s;
 }
@@ -98,6 +98,10 @@
         grid-column: 2 / -1;
         justify-self: start;
     }
+}
+
+.plan-more {
+    margin: calc(-1 * var(--space-4)) 0 var(--space-3);
 }
 
 .plan-status {

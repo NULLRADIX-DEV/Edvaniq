@@ -1,9 +1,9 @@
 .today-summary {
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-3);
     color: var(--color-ink-muted);
     overflow-wrap: anywhere;
 }
 
 .today-summary p {
-    margin: 0 0 var(--space-2);
+    margin: 0 0 var(--space-1);
 }

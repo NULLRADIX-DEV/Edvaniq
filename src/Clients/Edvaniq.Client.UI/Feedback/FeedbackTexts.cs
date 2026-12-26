@@ -1032,6 +1032,8 @@ public static class FeedbackTexts
 
         public const string FaqHeading = "Häufige Fragen";
 
+        public const string FaqClose = "Schließen";
+
         public const string FaqAi = "Stimmt alles, was die KI schreibt?";
 
         public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
@@ -1052,8 +1054,6 @@ public static class FeedbackTexts
         public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
 
         public const string FaqContactLink = "Zum Impressum";
-
-        public const string AccessHeading = "Zugang";
 
         public const string Invite = "Edvaniq ist in einer Testphase. Für ein neues Konto brauchst du einen Einladungscode.";
 
@@ -1411,6 +1411,11 @@ public static class FeedbackTexts
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
+
+        // {0} is how many blocks today has.
+        public const string AllBlocks = "Alle {0} Blöcke zeigen";
+
+        public const string FewerBlocks = "Weniger Blöcke zeigen";
 
         // The link from Home to the page with the whole week.
         public const string WeekLink = "Ganzen Plan ansehen";

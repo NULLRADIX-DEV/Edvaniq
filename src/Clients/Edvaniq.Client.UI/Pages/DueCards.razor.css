@@ -1,8 +1,39 @@
-/* Room for the tallest state, so nothing below moves once the answer is there. */
+/* Heading, count and link in one line, they wrap where it gets narrow. */
+.due-cards {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    min-height: 3.5rem;
+    border-bottom: 1px solid var(--color-line);
+}
+
+.due-cards h2 {
+    margin: 0;
+    font-size: 1.1875rem;
+}
+
 .due-cards-body {
-    display: flow-root;
-    min-height: 14.25rem;
+    display: flex;
+    flex: 1 1 14rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    min-width: 0;
     overflow-wrap: anywhere;
+}
+
+.due-cards-body p {
+    margin: 0;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+}
+
+/* The count says enough on a phone. */
+.due-cards-hint {
+    flex-basis: 100%;
+    order: 1;
 }
 
 .due-cards-link {
@@ -13,8 +44,3 @@
     min-height: 2.75rem;
 }
 
-@media (min-width: 48rem) {
-    .due-cards-body {
-        min-height: 9.5rem;
-    }
-}

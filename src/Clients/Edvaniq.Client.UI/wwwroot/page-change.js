@@ -5,7 +5,7 @@ const MAX_STEPS = 8;
 
 // a section or a plain box counts as its parts
 function linesOf(element) {
-    return element.matches('section, div:not([class])') && element.children.length > 1 ? [...element.children] : [element];
+    return element.matches('section, div:not([class]), .one-screen') && element.children.length > 1 ? [...element.children] : [element];
 }
 
 export function watch(id) {

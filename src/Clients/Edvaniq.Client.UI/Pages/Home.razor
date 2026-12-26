@@ -7,20 +7,23 @@
         @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
         @if (RendererInfo.IsInteractive)
         {
-            <SessionEndedNote Reason="@Ended" />
-            <TodayPlanView />
-            <p class="home-links">
-                <a href="plan">@FeedbackTexts.Plan.WeekLink</a>
-                <a href="@TopicDirectory.Path">@FeedbackTexts.TopicDirectory.Link</a>
-            </p>
-            <DueCards />
-            <WeaknessList />
+            <div class="one-screen home">
+                <SessionEndedNote Reason="@Ended" />
+                <TodayPlanView />
+                <p class="home-links"><a href="plan">@FeedbackTexts.Plan.WeekLink</a></p>
+                <div class="home-more">
+                    <DueCards />
+                    <WeaknessList />
+                </div>
+            </div>
         }
         else
         {
-            <h1>@FeedbackTexts.Plan.Today</h1>
-    <ThreadScene Shape="new ThreadShape(ThreadKind.Path)" />
-            <PageLoading />
+            <div class="one-screen home">
+                <h1>@FeedbackTexts.Plan.Today</h1>
+                <ThreadScene Shape="new ThreadShape(ThreadKind.Path)" />
+                <PageLoading />
+            </div>
         }
     </Authorized>
     <NotAuthorized>

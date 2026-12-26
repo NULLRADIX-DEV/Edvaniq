@@ -103,7 +103,7 @@
     @if (state == ViewState.Shown && plan!.Blocks.Count > 0)
     {
         <ol class="plan-blocks" aria-busy="@(syncing ? "true" : "false")">
-            @foreach (var (block, index) in plan.Blocks.Select((block, index) => (block, index)))
+            @foreach (var (block, index) in ShownBlocks)
             {
                 var name = NameOf(block.TopicId);
                 <li @key="index" class="plan-block @(StepOf(block) switch { ThreadStep.Done => "plan-block-done", ThreadStep.Next => "plan-block-next", _ => null })">
@@ -129,6 +129,12 @@
                 </li>
             }
         </ol>
+        @if (plan.Blocks.Count > ShortBlocks)
+        {
+            <button type="button" class="button-quiet plan-more" aria-expanded="@(allBlocks ? "true" : "false")" @onclick="() => allBlocks = !allBlocks">
+                @(allBlocks ? FeedbackTexts.Plan.FewerBlocks : string.Format(FeedbackTexts.Plan.AllBlocks, plan.Blocks.Count))
+            </button>
+        }
     }
 
     @* #409: main step as a link, block on top, bonus after the goal, wizard after the hint *@
@@ -179,6 +185,10 @@
 </section>
 
 @code {
+    // As many as fit on one screen with the rest of Home
+    private const int ShortBlocks = 3;
+
+    private bool allBlocks;
     private ViewState state = ViewState.Loading;
     private bool retrying;
     private TodayPlan? plan;
@@ -190,6 +200,18 @@
     private bool noGoal;
     private DocumentInfo? analyzing;
     private bool announceGoal;
+
+    // The next block comes first in the short list, finished ones only fill it up.
+    private IEnumerable<(PlanBlock Block, int Index)> ShownBlocks
+    {
+        get
+        {
+            var blocks = plan!.Blocks.Select((block, index) => (block, index)).ToList();
+            var next = blocks.FindIndex(item => !item.block.Done);
+            var first = Math.Clamp(next < 0 ? blocks.Count : next, 0, Math.Max(0, blocks.Count - ShortBlocks));
+            return allBlocks ? blocks : blocks.Skip(first).Take(ShortBlocks);
+        }
+    }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
