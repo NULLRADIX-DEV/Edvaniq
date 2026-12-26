@@ -12,6 +12,7 @@ public sealed class LessonGenerationTests
     private static readonly Dictionary<string, string> Prompts = new()
     {
         ["lesson-1"] = "4cd495b5dda66d0346baa27518e884c7bdea5dabd5e52c9d7f6a8c71dab68851",
+        ["lesson-2"] = "dae7d0499ad178e96b3d6cc07d6a40495d085e6f4d7ea7907c2b8373b33b4850",
     };
 
     private static readonly OutlineTopic Cell = new("Die Zelle", ["Zellkern", "Membran"]);

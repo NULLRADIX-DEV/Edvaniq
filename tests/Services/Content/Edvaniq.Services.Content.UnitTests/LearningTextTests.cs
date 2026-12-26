@@ -60,7 +60,7 @@ public sealed class LearningTextTests
         Assert.Equal(Now, lesson.StartedAt);
         lesson.Finish("vendor/model-1", LessonGeneration.PromptVersion);
 
-        Assert.Equal((null, "vendor/model-1", "lesson-1", 4), (lesson.StartedAt, lesson.Model, lesson.PromptVersion, lesson.Generations));
+        Assert.Equal((null, "vendor/model-1", LessonGeneration.PromptVersion, 4), (lesson.StartedAt, lesson.Model, lesson.PromptVersion, lesson.Generations));
     }
 
     [Fact]
