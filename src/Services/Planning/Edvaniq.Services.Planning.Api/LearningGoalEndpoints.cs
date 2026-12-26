@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
@@ -51,9 +52,13 @@ internal static class LearningGoalEndpoints
         });
 
         // Someone else's goal and one that does not exist look the same: 404.
-        goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
+        goals.MapGet("/{id:guid}", async (
+            Guid id, ILearningGoals goals, ISessions sessions, TimeProvider time, CancellationToken cancellationToken) =>
             await goals.FindAsync(id, cancellationToken) is { } goal
-                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)))
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)) with
+                {
+                    HasSessions = await sessions.AnyOfGoalAsync(id, cancellationToken),
+                })
                 : Results.NotFound());
 
         // Changes everything but the kind (#516), with the rules of POST. A kind in the body is ignored, the request has no
@@ -220,6 +225,10 @@ internal sealed record LearningGoalResponse(
     DateTime? UpdatedAt,
     string Status)
 {
+    // Only GET of a single goal looks it up
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasSessions { get; init; }
+
     public static LearningGoalResponse From(LearningGoal goal, Guid defaultId, DateTime utcNow) =>
         new(
             goal.Id,

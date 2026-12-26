@@ -208,6 +208,42 @@ public sealed class SessionStartTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(1, SessionsOf(carol));
     }
 
+    // #558: started is enough, and the sessions of another goal or another user don't count
+    [Fact]
+    public async Task Goal_SaysWhetherItHadASession()
+    {
+        var (alice, aliceToken) = NewUser("alice");
+        var (bob, bobToken) = NewUser("bob");
+        var first = await CreateGoalAsync(aliceToken, "Bio");
+        var second = await CreateGoalAsync(aliceToken, "Chemie");
+        var bobs = await CreateGoalAsync(bobToken, "Physik");
+        Seed(alice, aliceToken, Guid.NewGuid(), 20);
+
+        // A row no request can make, just to see the owner filter at work
+        Execute(db =>
+        {
+            db.Sessions.Add(Domain.Session.Start(
+                Guid.NewGuid(), bob, first, new DateOnly(2026, 12, 26), new DayBlock(Guid.NewGuid(), first, new Block(Guid.NewGuid(), 10), Done: false), DateTime.UtcNow));
+            return db.SaveChanges();
+        });
+        Assert.False(await HadSessionAsync(aliceToken, first));
+
+        var (_, session) = await StartAsync(aliceToken, (await PlanAsync(aliceToken)).Blocks[0].Id);
+
+        Assert.Equal(first, session!.LearningGoalId);
+        Assert.True(await HadSessionAsync(aliceToken, first));
+        Assert.False(await HadSessionAsync(aliceToken, second));
+        Assert.False(await HadSessionAsync(bobToken, bobs));
+
+        using var client = Client(aliceToken);
+        using var aborted = await client.PostAsync($"/sessions/{session.Id}/abort", null, TestContext.Current.CancellationToken);
+        Assert.True(aborted.IsSuccessStatusCode);
+        Assert.True(await HadSessionAsync(aliceToken, first));
+
+        var listed = await GetAsync<JsonElement>(aliceToken, "/learning-goals");
+        Assert.All(listed.EnumerateArray(), goal => Assert.False(goal.TryGetProperty("hasSessions", out _)));
+    }
+
     private static (string User, string Token) NewUser(string name)
     {
         var user = $"{name}-{Guid.NewGuid():N}";
@@ -244,6 +280,18 @@ public sealed class SessionStartTests(ServiceFactory service) : IClassFixture<Se
             ? (response.StatusCode, await response.Content.ReadFromJsonAsync<Session>(TestContext.Current.CancellationToken))
             : (response.StatusCode, null);
     }
+
+    private async Task<Guid> CreateGoalAsync(string token, string name)
+    {
+        using var client = Client(token);
+        using var response = await client.PostAsJsonAsync(
+            "/learning-goals", new { kind = "FreeLearning", name, outputLanguage = "de" }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("id").GetGuid();
+    }
+
+    private async Task<bool> HadSessionAsync(string token, Guid goal) =>
+        (await GetAsync<JsonElement>(token, $"/learning-goals/{goal}")).GetProperty("hasSessions").GetBoolean();
 
     private async Task<HttpStatusCode> StatusAsync(string token, string path)
     {
