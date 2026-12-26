@@ -47,6 +47,28 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
             goals.ToDictionary(goal => goal.Id, goal => goal.Status));
     }
 
+    // #449: Flashcards leaves their cards out
+    [Fact]
+    public async Task CompletedGoals_AreOnlyTheOnesTheUserEnded()
+    {
+        var (user, token) = NewUser();
+        var goal = AddGoal(user, "Mathe", Today.AddDays(-1));
+        AddGoal(user, "Vorbei", Today.AddDays(-1));
+        AddGoal(user, "Frei", null);
+        using var client = ClientFor(token);
+        using var other = ClientFor(NewUser().Token);
+        Assert.Empty(await GetAsync<List<Guid>>(client, "/learning-goals/completed"));
+
+        await CompleteAsync(client, goal);
+
+        Assert.Equal([goal], await GetAsync<List<Guid>>(client, "/learning-goals/completed"));
+        Assert.Empty(await GetAsync<List<Guid>>(other, "/learning-goals/completed"));
+
+        using var reopened = await ChangeDateAsync(client, goal, Today.AddDays(10));
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        Assert.Empty(await GetAsync<List<Guid>>(client, "/learning-goals/completed"));
+    }
+
     [Fact]
     public async Task Completing_TakesTheGoalOutOfThePlan_AndTheOtherOneKeepsTheBudget()
     {

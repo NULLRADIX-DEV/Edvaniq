@@ -151,7 +151,7 @@ public sealed class MaterialDeletionTests : BunitContext
         Confirm(page);
 
         Assert.Empty(page.FindAll(".material-list"));
-        Assert.Contains(FeedbackTexts.Material.Empty, page.Find(".material-status").TextContent);
+        Assert.Contains(FeedbackTexts.Plan.NoGoal, page.Find(".material-status").TextContent);
     }
 
     // Asked for on coming back to the page, before the deletion. Nothing cancels that call.

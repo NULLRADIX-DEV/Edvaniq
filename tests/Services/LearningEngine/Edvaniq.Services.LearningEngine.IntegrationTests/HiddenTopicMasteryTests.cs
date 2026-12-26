@@ -58,6 +58,7 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
         Assert.Equal([secure], lists.Secure.Select(topic => topic.TopicId));
         Assert.Empty((await WeakAndSecureAsync(alice, null)).Weaknesses);
         Assert.Empty((await DecayedAsync(alice, goal)).Topics);
+        await AssertStatisticsAsync(alice, answered: 4, secure);
         using (var single = await GetAsync(alice, $"/mastery/{weak}"))
         {
             Assert.Equal(HttpStatusCode.OK, single.StatusCode);
@@ -68,6 +69,7 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
         Assert.Equal(before, await ListAsync(alice, $"?learningGoalId={goal}"));
         Assert.Contains(weak, (await WeakAndSecureAsync(alice, goal)).Weaknesses.Select(topic => topic.TopicId));
         Assert.Equal([decayed], (await DecayedAsync(alice, goal)).Topics.Select(topic => topic.TopicId));
+        await AssertStatisticsAsync(alice, answered: 10, weak, decayed, secure);
     }
 
     // AC3 and #401: a topic in neither list is gone, in no list and not even by its id. Its records stay in the
@@ -86,6 +88,7 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
         Assert.Equal([kept], (await ListAsync(alice, $"?learningGoalId={goal}")).Topics.Select(topic => topic.TopicId));
         Assert.Equal([kept], (await ListAsync(alice)).Topics.Select(topic => topic.TopicId));
         Assert.Empty((await WeakAndSecureAsync(alice, null)).Weaknesses);
+        await AssertStatisticsAsync(alice, answered: 1, kept);
         using (var single = await GetAsync(alice, $"/mastery/{gone}"))
         {
             Assert.Equal(HttpStatusCode.NotFound, single.StatusCode);
@@ -129,6 +132,15 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
 
     private Task<DecayedList> DecayedAsync(string user, Guid goal) => ReadAsync<DecayedList>(user, $"/mastery/decayed?learningGoalId={goal}");
 
+    // #553: neither list names any other topic
+    private async Task AssertStatisticsAsync(string user, int answered, params Guid[] topics)
+    {
+        var statistics = await ReadAsync<Statistics>(user, "/statistics");
+        Assert.Equal(answered, statistics.AnsweredQuestions);
+        Assert.Equal(topics.Order(), statistics.Strongest.Select(topic => topic.TopicId).Order());
+        Assert.Equal(topics.Order(), statistics.Weakest.Select(topic => topic.TopicId).Order());
+    }
+
     private async Task<T> ReadAsync<T>(string user, string path)
     {
         using var response = await GetAsync(user, path);
@@ -163,6 +175,8 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
     private sealed record Lists(List<Topic> Weaknesses, List<Topic> Secure);
 
     private sealed record Topic(Guid TopicId, int Mastery);
+
+    private sealed record Statistics(int AnsweredQuestions, List<Topic> Strongest, List<Topic> Weakest);
 
     private sealed record DecayedList(IReadOnlyList<Topic> Topics);
 }

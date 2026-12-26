@@ -262,6 +262,14 @@ Im Code: `TopicState`
 
 Nicht: offen (für neu), gemeistert, Stärke (für sicher)
 
+### Trefferquote
+
+Der Anteil richtiger Antworten an allen beantworteten Fragen eines Nutzers über alle seine Themen, in ganzen Prozent. Sie reicht so weit zurück wie die Lern-Nachweise, also höchstens 12 Monate. Kartenbewertungen, Antworten im Kurztest, gemeldete Fragen und ausgeblendete Themen zählen nicht mit. Ohne beantwortete Frage gibt es keine Trefferquote, das ist etwas anderes als 0 %.
+
+Im Code: `AccuracyPercent`
+
+Nicht: Erfolgsquote, Mastery (die gewichtet die Antworten und gilt je Thema)
+
 ### eingeführt
 
 Ein Thema ist eingeführt, sobald der Nutzer die Lerneinheit „Neues Thema“ dazu abgeschlossen hat. Ab dann wirken Antworten auf die Mastery, das Thema kommt in die Wiederholung, und der Plan behandelt es nicht mehr als neu. Kartenbewertungen allein führen ein Thema nicht ein.

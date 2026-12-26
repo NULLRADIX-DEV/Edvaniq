@@ -1,0 +1,439 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject ILearningGoals Goals
+@inject ILearningMaterial Material
+@inject ITodayPlan Plans
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@* #558: the way from a new goal to its first session, one step at a time. *@
+<RefreshOnReturn OnReturn="LookAsync" />
+
+@if (goal is not null)
+{
+    <p class="goal-start-name">@FeedbackTexts.Material.GoalLabel: @goal.Name</p>
+}
+
+<div class="goal-start-status" role="status">
+    @switch (view)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+        case ViewState.Shown when lost:
+            <ConnectionProblem Title="@FeedbackTexts.GoalStart.LoadFailed" Problem="@trace" />
+            break;
+        case ViewState.Gone:
+            <EmptyState Title="@FeedbackTexts.GoalEdit.Gone" />
+            break;
+        case ViewState.Shown when Step == GoalStartStep.Closed:
+            <EmptyState Title="@(goal!.Status == LearningGoalValues.Completed ? FeedbackTexts.GoalStart.Completed : FeedbackTexts.Plan.ExamOver)" />
+            break;
+        case ViewState.Shown when Step == GoalStartStep.NotToday:
+            <EmptyState Title="@NotToday.Title" Hint="@NotToday.Hint" />
+            break;
+        case ViewState.Shown when StepText is { } said:
+            <p class="goal-start-step">@said</p>
+            @if (Step == GoalStartStep.Assessment && !showMaterial && questionsComing)
+            {
+                <p>@FeedbackTexts.Material.QuestionsHint</p>
+            }
+            break;
+    }
+</div>
+
+@if (view == ViewState.LoadFailed || lost || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+else if (view == ViewState.Gone || (view == ViewState.Shown && Step == GoalStartStep.Closed))
+{
+    <StateActions Href="lernziele" LinkText="@FeedbackTexts.GoalEdit.ToGoals" />
+}
+
+@if (view == ViewState.Shown && Step is not (GoalStartStep.Closed or GoalStartStep.Over))
+{
+    @* One link for every step, so it keeps the focus when the next one takes its place *@
+    @if (Main is { } main)
+    {
+        <div class="learn-now">
+            <a class="button learn-now-button" href="@main.Href">@main.Text</a>
+        </div>
+    }
+
+    @if (Step == GoalStartStep.Material)
+    {
+        <StateActions Href="@GoalList.MaterialLaterHref" LinkText="@FeedbackTexts.Goal.MaterialSkip" />
+        @if (goal!.Kind == LearningGoalValues.FreeLearning)
+        {
+            <div class="goal-outline">
+                <p>@FeedbackTexts.Outline.EntryHint</p>
+                <a href="@GoalOutline.PathOf(Id)">@FeedbackTexts.Outline.EntryLink</a>
+            </div>
+        }
+    }
+    else
+    {
+        <p class="goal-start-more">
+            @if (Step != GoalStartStep.Assessment && (state.Unrated > 0 || (state.PlacementOffered && Step != GoalStartStep.Placement)))
+            {
+                <span>@FeedbackTexts.GoalStart.Voluntary:</span>
+                @if (state.Unrated > 0)
+                {
+                    <a href="@AssessmentHref">@FeedbackTexts.GoalStart.Assessment</a>
+                }
+                @if (state.PlacementOffered && Step != GoalStartStep.Placement)
+                {
+                    <a href="@PlacementHref">@FeedbackTexts.Placement.Take</a>
+                }
+            }
+            <a href="@Topics.LinkTo(Id)">@FeedbackTexts.Goal.ToTopics</a>
+        </p>
+    }
+
+    @* Stays for the visit, a text the user types there must not go away with the step *@
+    @if (showMaterial)
+    {
+        <MaterialView FixedGoal="Id" OnFollow="StartFollowing" />
+    }
+}
+
+@code {
+    // The questions take a moment to reach the plan
+    private const int PlanTries = 10;
+
+    private readonly CancellationTokenSource life = new();
+    private RetryTiming timing = RetryTiming.Default;
+    private ViewState view = ViewState.Loading;
+    private CallProblem? trace;
+    private bool retrying;
+    private bool looking;
+    private bool following;
+    private bool again;
+
+    // Asking went wrong until the end, what was there before stays
+    private bool lost;
+    private LearningGoalInfo? goal;
+    private TodayPlan? plan;
+    private GoalStartState state = new();
+    private bool running;
+    private bool questionsComing;
+    private bool showMaterial;
+    private int ready;
+    private bool readyHere;
+    private int planTries;
+    private int ratingsKnown;
+
+    [Parameter, EditorRequired]
+    public Guid Id { get; set; }
+
+    [Parameter]
+    public bool AssessmentSeen { get; set; }
+
+    [Parameter]
+    public bool PlacementSeen { get; set; }
+
+    private GoalStartStep Step => GoalStart.StepOf(state);
+
+    private string AssessmentHref => SelfAssessment.PathOf(Id, fromStart: true);
+
+    private string PlacementHref => PlacementTest.PathOf(Id, fromStart: true);
+
+    private bool PlanOpen => state.BlockId is null && ready > 0 && planTries < PlanTries && PlanMayChange;
+
+    // Older material had its time, there today's plan is the answer
+    private bool PlanMayChange =>
+        readyHere || plan is null or { Empty: PlanEmpty.NoTopics or PlanEmpty.QuestionsPending } or { NotReadyTopicIds.Count: > 0 };
+
+    private (string Href, string Text)? Main => Step switch
+    {
+        GoalStartStep.Assessment => (AssessmentHref, FeedbackTexts.GoalStart.Assessment),
+        GoalStartStep.Placement => (PlacementHref, FeedbackTexts.Placement.Take),
+        GoalStartStep.Session => ($"lernen/{state.BlockId:D}", FeedbackTexts.Plan.LearnNow),
+        GoalStartStep.NotToday => ("plan", FeedbackTexts.Plan.WeekLink),
+        _ => null,
+    };
+
+    private string? StepText => Step switch
+    {
+        GoalStartStep.Material => FeedbackTexts.GoalStart.Next(FeedbackTexts.Goal.MaterialStep),
+        GoalStartStep.Assessment => FeedbackTexts.GoalStart.Next(FeedbackTexts.GoalStart.Assessment),
+        GoalStartStep.Placement => FeedbackTexts.GoalStart.Next(FeedbackTexts.Placement.Take),
+        GoalStartStep.Analysis => FeedbackTexts.GoalStart.Preparing,
+        GoalStartStep.Session => FeedbackTexts.GoalStart.Ready,
+        _ => null,
+    };
+
+    private (string Title, string? Hint) NotToday =>
+        plan?.Goals.FirstOrDefault(entry => entry.Id == Id)?.DaysToExam == 0 ? (FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ExamDayHint)
+        : plan?.Empty == PlanEmpty.QuestionsPending ? (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint)
+        : (FeedbackTexts.GoalStart.NotToday, null);
+
+    protected override Task OnInitializedAsync()
+    {
+        timing = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
+        state = state with { AssessmentSeen = AssessmentSeen, PlacementSeen = PlacementSeen };
+        return LookAsync();
+    }
+
+    // The button has the focus and stays while it runs.
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        lost = false;
+        view = view == ViewState.Shown ? view : ViewState.Loading;
+        await LookAsync();
+        retrying = false;
+    }
+
+    // Everything anew, on opening and on coming back
+    private async Task LookAsync()
+    {
+        if (looking)
+        {
+            return;
+        }
+
+        looking = true;
+        planTries = 0;
+        try
+        {
+            var found = await Goals.GetAsync(Id, life.Token);
+            if (found.Result == CallResult.NotFound)
+            {
+                view = ViewState.Gone;
+                return;
+            }
+
+            if (found is not { Result: CallResult.Ok, Value: { } latest })
+            {
+                Fail(found.Result, found.Problem);
+                return;
+            }
+
+            goal = latest;
+            state = state with { Closed = latest.Status != LearningGoalValues.Active, HasSessions = latest.HasSessions == true };
+            if (Step == GoalStartStep.Over)
+            {
+                Navigation.NavigateTo(Topics.LinkTo(Id), replace: true);
+                return;
+            }
+
+            if (Step == GoalStartStep.Closed)
+            {
+                Show();
+                return;
+            }
+
+            if (await FetchAsync(everything: true) is { } failed)
+            {
+                Fail(failed.Result, failed.Problem);
+                return;
+            }
+
+            lost = false;
+            Show();
+            if (state.BlockId is null && state.Analyzing)
+            {
+                StartFollowing();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is gone
+        }
+        finally
+        {
+            looking = false;
+        }
+    }
+
+    private void Show()
+    {
+        view = ViewState.Shown;
+        showMaterial |= Step is GoalStartStep.Material or GoalStartStep.Analysis;
+    }
+
+    // What is shown stays when only a later look fails. The shell says that the login ran out.
+    private void Fail(CallResult result, CallProblem? problem)
+    {
+        if (view == ViewState.Loading)
+        {
+            trace = problem;
+            view = result == CallResult.SignedOut ? ViewState.SignedOut : ViewState.LoadFailed;
+        }
+        else if (retrying && result != CallResult.SignedOut)
+        {
+            trace = problem;
+            lost = true;
+        }
+    }
+
+    // Null when it got through. A block is enough for the session, whatever else is missing.
+    private async Task<Failure?> FetchAsync(bool everything)
+    {
+        var planFailure = everything ? await AskPlanAsync() : null;
+        var documents = await Material.ListDocumentsAsync(life.Token);
+        var list = await Material.ListTopicsAsync(life.Token);
+        if (documents is { Result: CallResult.Ok, Value: { } all } && list is { Result: CallResult.Ok, Value: { } known })
+        {
+            var mine = all.Where(document => document.LearningGoalId == Id).ToList();
+            var done = mine.Count(document => document.Status == DocumentStatus.Ready);
+            if (done > ready && !everything)
+            {
+                (readyHere, planTries) = (true, 0);
+            }
+
+            ready = done;
+            var open = mine.Where(document => document.Status is DocumentStatus.Uploaded or DocumentStatus.Analyzing).ToList();
+            running = open.Count > 0;
+            questionsComing = running && open.All(document => document.Step == DocumentSteps.Questions);
+            state = state with
+            {
+                HasMaterial = mine.Count > 0,
+                Topics = known.Where(topic => topic.LearningGoalId == Id).Sum(topic => 1 + topic.Subtopics.Count),
+            };
+            await Task.WhenAll(AskRatingsAsync(everything), AskPlacementAsync(everything));
+            if (!everything && PlanOpen)
+            {
+                planFailure = await AskPlanAsync();
+            }
+
+            state = state with { Analyzing = running || PlanOpen };
+        }
+        else if (state.BlockId is null)
+        {
+            return documents.Result != CallResult.Ok
+                ? new(documents.Result, documents.Problem, documents.RetryAfter)
+                : new(list.Result, list.Problem, list.RetryAfter);
+        }
+
+        // Without finished material the plan has nothing to say yet
+        return state.BlockId is null && ready > 0 ? planFailure : null;
+    }
+
+    private async Task<Failure?> AskPlanAsync()
+    {
+        var outcome = await Plans.GetAsync(life.Token);
+        if (outcome is not { Result: CallResult.Ok, Value: { } today })
+        {
+            return new(outcome.Result, outcome.Problem, outcome.RetryAfter);
+        }
+
+        planTries++;
+        plan = today;
+        state = state with { BlockId = GoalStart.BlockOf(today, Id) };
+        return null;
+    }
+
+    // Voluntary, no answer leaves the step out. LearningEngine hears of new topics a bit later.
+    private async Task AskRatingsAsync(bool everything)
+    {
+        if ((!everything && ratingsKnown >= state.Topics) || Services.GetService<ISelfAssessments>() is not { } assessments)
+        {
+            return;
+        }
+
+        if (await assessments.ListAsync(Id, life.Token) is { Result: CallResult.Ok, Value: { } ratings })
+        {
+            ratingsKnown = ratings.Count;
+            state = state with
+            {
+                Unrated = ratings.Count(topic => topic is { Rating: null, Locked: false }),
+                AssessmentSeen = state.AssessmentSeen || ratings.Any(topic => topic.Rating is not null),
+            };
+        }
+    }
+
+    // Voluntary as well: a late answer or none leaves the step out. It needs finished questions.
+    private async Task AskPlacementAsync(bool everything)
+    {
+        if (ready == 0 || (state.PlacementOffered && !everything) || Services.GetService<IPlacementQuiz>() is not { } placement)
+        {
+            return;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        limit.CancelAfter(timing.OfferWait);
+        try
+        {
+            var offered = await placement.FindAsync(Id, limit.Token) is { Result: CallResult.Ok, Value.IsOffered: true };
+            state = state with { PlacementOffered = offered };
+        }
+        catch (OperationCanceledException) when (!life.IsCancellationRequested)
+        {
+            state = state with { PlacementOffered = false };
+        }
+    }
+
+    private void StartFollowing()
+    {
+        again = true;
+        if (!following)
+        {
+            _ = FollowAsync();
+        }
+    }
+
+    // Asks while something is being made, and stops with the first block or at the limit
+    private async Task FollowAsync()
+    {
+        following = true;
+        var waited = TimeSpan.Zero;
+        var retry = TimeSpan.Zero;
+        Failure? failed = null;
+        try
+        {
+            while (again || (state.BlockId is null && (state.Analyzing || failed is not null) && waited < timing.AnalysisLimit))
+            {
+                waited = again ? TimeSpan.Zero : waited;
+                again = false;
+                var pause = failed is null ? timing.Wait(waited) : failed.RetryAfter ?? retry;
+                await Task.Delay(pause, life.Token);
+                waited += pause;
+                failed = await FetchAsync(everything: false);
+                if (failed?.Result == CallResult.SignedOut)
+                {
+                    return;
+                }
+
+                retry = failed is null ? TimeSpan.Zero : timing.Retry(retry);
+                lost = false;
+                Show();
+                StateHasChanged();
+            }
+
+            if (failed is not null)
+            {
+                (lost, trace) = (true, failed.Problem);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is gone
+        }
+        finally
+        {
+            following = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private sealed record Failure(CallResult Result, CallProblem? Problem, TimeSpan? RetryAfter);
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Gone,
+        Shown,
+    }
+}

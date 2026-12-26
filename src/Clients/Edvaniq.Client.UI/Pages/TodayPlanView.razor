@@ -395,14 +395,17 @@
             FeedbackTexts.Material.WithTitle(FeedbackTexts.Plan.Analyzing, analyzing!.Title),
             FeedbackTexts.Plan.AnalyzingHint,
             FeedbackTexts.Plan.AnalyzingLink,
-            "themen"),
-        PlanEmpty.NoTopics => (FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsHint, FeedbackTexts.Plan.NoTopicsLink, "themen"),
-        PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, FeedbackTexts.Plan.QuestionsPendingLink, "themen"),
+            StartHref),
+        PlanEmpty.NoTopics => (FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsHint, FeedbackTexts.Plan.NoTopicsLink, StartHref),
+        PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, FeedbackTexts.Plan.QuestionsPendingLink, StartHref),
         PlanEmpty.AllMastered => (FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredHint, FeedbackTexts.Plan.AllMasteredLink, "themen"),
         PlanEmpty.ExamToday => (FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ExamDayHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
         PlanEmpty.ExamOver => (FeedbackTexts.Plan.ExamOver, FeedbackTexts.Plan.ExamOverHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
         _ => (FeedbackTexts.Plan.Nothing, null, FeedbackTexts.Plan.NothingLink, "themen"),
     };
+
+    // #558: a single goal goes on at its start, that page knows what comes next
+    private string StartHref => plan?.Goals is [var only] ? GoalStartPage.PathOf(only.Id) : Topics.Path;
 
     private LearnNowStep Next => plan is null ? LearnNowStep.None : LearnNowStep.Of(plan, noGoal);
 

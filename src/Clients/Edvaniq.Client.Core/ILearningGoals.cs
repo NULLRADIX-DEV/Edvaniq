@@ -57,7 +57,8 @@ public sealed record LearningGoalInfo(
     DateTime CreatedAt,
     bool InPlan = false,
     DateTime? UpdatedAt = null,
-    string Status = LearningGoalValues.Active)
+    string Status = LearningGoalValues.Active,
+    bool? HasSessions = null)
 {
     [JsonIgnore]
     public DateTime ChangedAt => UpdatedAt ?? CreatedAt;

@@ -104,7 +104,7 @@ public sealed class ConnectionLossPageTests(WebShell shell)
 
         await RetryByKeyboardAsync(page.Page, "Speichern");
 
-        await Assertions.Expect(page.Page.Locator(".goal-saved")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/lernziele/[0-9a-f-]{36}/start$"));
         Assert.Contains("\"name\":\"C# lernen\"", Assert.Single(created));
     }
 

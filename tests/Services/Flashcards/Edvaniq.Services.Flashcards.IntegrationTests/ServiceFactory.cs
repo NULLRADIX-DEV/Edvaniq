@@ -67,6 +67,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
                 services.AddHttpClient<IAnswerSource, AssessmentAnswerSource>().ConfigurePrimaryHttpMessageHandler(() => Assessment);
                 services.AddHttpClient<IExamDates, PlanningExamDates>().ConfigurePrimaryHttpMessageHandler(() => Planning);
                 services.AddHttpClient<IDailyMinutes, PlanningDailyMinutes>().ConfigurePrimaryHttpMessageHandler(() => Planning);
+                services.AddHttpClient<ICompletedGoals, PlanningCompletedGoals>().ConfigurePrimaryHttpMessageHandler(() => Planning);
                 services.AddHttpClient<ITopicMastery, LearningEngineMastery>().ConfigurePrimaryHttpMessageHandler(() => LearningEngine);
                 services.AddSingleton<ILoggerProvider>(Logs);
             });
