@@ -14,6 +14,8 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
     : ILearningGoals
 {
     private const int DuplicateKey = 1062;
+    private const int Deadlock = 1213;
+    private const int DeadlockRetries = 2;
 
     // Twice for two calls at once, once more for a deletion in between.
     private const int Attempts = 3;
@@ -79,9 +81,21 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
         }
 
         var goal = LearningGoal.Create(Guid.CreateVersion7(time.GetUtcNow()), currentUser.Id, fields, now);
-        db.LearningGoals.Add(goal);
-        await db.SaveChangesAsync(cancellationToken);
-        return await StoredAsync(goal.Id, cancellationToken);
+        for (var retries = 0; ; retries++)
+        {
+            db.LearningGoals.Add(goal);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return await StoredAsync(goal.Id, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is MySqlException { Number: Deadlock } && retries < DeadlockRetries)
+            {
+                // MySQL rolled the whole save back
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
     public async Task<IReadOnlyList<LearningGoal>> ListAsync(CancellationToken cancellationToken) =>
@@ -131,7 +145,7 @@ internal sealed class LearningGoals(PlanningDbContext db, ICurrentUser currentUs
             db.ChangeTracker.Clear();
             return false;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey })
+        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: DuplicateKey or Deadlock })
         {
             // The rejected goal would stay in the tracker and come back instead of the stored one.
             db.ChangeTracker.Clear();
