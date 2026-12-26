@@ -101,12 +101,25 @@ public sealed class DueCardsTests : BunitContext
         Assert.DoesNotContain(FeedbackTexts.LearnCards.Loading, page.Markup);
     }
 
-    [Theory]
-    [InlineData(CallResult.Failed)]
-    [InlineData(CallResult.Limited)]
-    public void Failure_SaysSo_AndTriesAgain(CallResult result)
+    [Fact]
+    public void Limit_SaysToWait_AndTriesAgain()
     {
-        cards.Today(new CallOutcome<TodaysCards>(result, TraceId: TraceId)).Today(new CallOutcome<TodaysCards>(result)).Today(0, Due(3));
+        cards.Today(new CallOutcome<TodaysCards>(CallResult.Limited)).Today(0, Due(3));
+        var page = Render<DueCards>();
+
+        Assert.Equal("Warte einen Moment.", Status(page));
+        Assert.Equal(FeedbackTexts.Connection.Retry, page.Find("button").TextContent);
+
+        page.Find("button").Click();
+
+        AssertSays(page, "3 Karten für heute", null, "Karten lernen", "karten/lernen");
+        Assert.Equal("", Status(page));
+    }
+
+    [Fact]
+    public void Failure_SaysSo_AndTriesAgain()
+    {
+        cards.Today(CallOutcome<TodaysCards>.Failed(TraceId)).Today(CallOutcome<TodaysCards>.Failed()).Today(0, Due(3));
         var page = Render<DueCards>();
 
         Assert.Contains("Nicht geladen.", Status(page));

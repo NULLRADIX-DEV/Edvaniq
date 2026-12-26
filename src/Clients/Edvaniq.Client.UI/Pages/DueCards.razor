@@ -20,8 +20,8 @@
             <div class="due-cards-status" role="status">
                 @if (view == View.Failed && !loading)
                 {
-                    <p>@FeedbackTexts.DueCards.LoadFailed</p>
-                    @if (trace is not null)
+                    <p>@(problem?.Limit is null ? FeedbackTexts.DueCards.LoadFailed : FeedbackTexts.DueCards.Limited)</p>
+                    @if (problem?.TraceId is { } trace)
                     {
                         <details>
                             <summary>@FeedbackTexts.DueCards.Details</summary>
@@ -55,7 +55,7 @@
     private bool asking;
     private int today;
     private int due;
-    private string? trace;
+    private CallProblem? problem;
 
     private string Title => view switch
     {
@@ -117,7 +117,7 @@
             {
                 // The shell says the login ran out
                 view = outcome.Result == CallResult.SignedOut ? View.Nothing : View.Failed;
-                trace = outcome.Problem?.TraceId;
+                problem = outcome.Problem;
             }
         }
         catch (OperationCanceledException)
