@@ -25,6 +25,11 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await Assertions.Expect(days.Nth(1)).ToContainTextAsync("Nichts geplant.");
         await Assertions.Expect(page.Page.Locator(".plan-shortened")).ToContainTextAsync(Material.LongWord);
 
+        var later = days.Nth(2);
+        await Assertions.Expect(later.Locator(".week-block").First).ToBeHiddenAsync();
+        await later.GetByRole(AriaRole.Button).PressAsync("Enter");
+        await Assertions.Expect(later.Locator(".week-block").First).ToBeVisibleAsync();
+
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with a plan at {width} px");
     }

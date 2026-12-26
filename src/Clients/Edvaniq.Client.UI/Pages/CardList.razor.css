@@ -3,3 +3,8 @@
     display: inline-block;
     margin: 0 var(--space-3) var(--space-6) 0;
 }
+
+/* Both fit side by side on a phone. */
+.cards-learn .button {
+    padding-inline: min(1.75rem, 5.5vw);
+}

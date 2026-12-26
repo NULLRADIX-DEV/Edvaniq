@@ -10,12 +10,44 @@
 }
 
 .week-day {
-    margin-bottom: var(--space-8);
+    border-bottom: 1px solid var(--color-line);
+}
+
+.week-head {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    min-height: 3.5rem;
 }
 
 .week-date {
-    margin: 0 0 var(--space-2);
-    font-size: 1.375rem;
+    margin: 0;
+    font-size: 1.1875rem;
+}
+
+.week-date .disclosure {
+    font-family: inherit;
+    font-weight: inherit;
+}
+
+/* The whole line opens the day. */
+.week-date .disclosure::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.week-sum {
+    margin-left: auto;
+    color: var(--color-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.week-blocks:not([hidden]) {
+    padding-bottom: var(--space-4);
 }
 
 .week-free {

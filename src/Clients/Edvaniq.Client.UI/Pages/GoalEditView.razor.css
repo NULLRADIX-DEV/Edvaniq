@@ -12,8 +12,43 @@
     margin-top: var(--space-4);
 }
 
+/* The kind of exam and its date belong together. */
+.goal-edit-exam {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    align-items: end;
+    column-gap: var(--space-4);
+}
+
+.goal-edit-level {
+    flex-wrap: wrap;
+    border-top: 1px solid var(--color-line);
+    border-radius: 0;
+}
+
+.goal-edit-now {
+    color: var(--color-ink-muted);
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+.goal-edit-panel {
+    margin-top: var(--space-3);
+}
+
 .goal-edit-topics {
-    margin-top: 3rem;
+    margin-top: var(--space-8);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink-muted);
+}
+
+.goal-edit-topics h2 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--font-body);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: normal;
 }
 
 .goal-edit-topics a {
