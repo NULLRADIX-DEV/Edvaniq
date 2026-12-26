@@ -223,6 +223,7 @@ public sealed class CardRequestTests(CardRequestFactory service) : IClassFixture
     {
         var alice = NewUser();
         var (topic, first, sections) = await TopicAsync(alice, usesTestDouble: false);
+        service.Time.Advance(TimeSpan.FromSeconds(1));
         var (_, second, others) = await TopicAsync(alice, usesTestDouble: false);
         service.Material.Give(alice, topic, [(first, sections[0].Id), (second, others[0].Id)]);
         using var client = ClientFor(alice);

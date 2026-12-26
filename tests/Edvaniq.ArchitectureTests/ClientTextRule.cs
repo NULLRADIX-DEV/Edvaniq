@@ -36,6 +36,7 @@ internal static class ClientTextRule
         "CallOutcome.FieldErrors",
         "CallOutcome.Messages",
         "CallProblem.Limit",
+        "CardBatch.FailureReason",
         "ConfirmOutcome.Title",
         "DocumentInfo.FailureReason",
         "MailSent.Note",
