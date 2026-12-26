@@ -8,6 +8,7 @@ public static class SessionResults
     public static SessionResult StateOf(SessionReport report) => report switch
     {
         { Completed: false } => SessionResult.Cancelled,
+        { Answered: <= 0, Cards: > 0 } => SessionResult.OnlyCards,
         { Answered: <= 0 } => SessionResult.NoQuestions,
         _ when report.Correct >= report.Answered => SessionResult.AllRight,
         _ when report.Correct * 10 >= report.Answered * 9 => SessionResult.VeryGood,

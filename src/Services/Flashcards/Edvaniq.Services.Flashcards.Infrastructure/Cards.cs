@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
+using Edvaniq.Services.Flashcards.Contracts;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.SharedKernel;
 
@@ -11,7 +12,12 @@ using MySql.Data.MySqlClient;
 namespace Edvaniq.Services.Flashcards.Infrastructure;
 
 internal sealed class Cards(
-    FlashcardsDbContext db, IGeneratedCards generated, IDeletedTopics deletedTopics, ICurrentUser currentUser, TimeProvider time) : ICards
+    FlashcardsDbContext db,
+    IGeneratedCards generated,
+    IDeletedTopics deletedTopics,
+    ICurrentUser currentUser,
+    IEventOutbox outbox,
+    TimeProvider time) : ICards
 {
     private const int DuplicateKey = 1062;
     private const int Deadlock = 1213;
@@ -176,7 +182,13 @@ internal sealed class Cards(
             card.MoveTo(topic.TopicId);
         }
 
+        var reviewed = card.LastReviewOn is not null;
         card.ChangeText(text.Front, text.Back);
+        if (reviewed && card.LastReviewOn is null)
+        {
+            await SendResetAsync(card, cancellationToken);
+        }
+
         if (explanation is not null)
         {
             card.ChangeExplanation(explanation);
@@ -207,10 +219,27 @@ internal sealed class Cards(
             return false;
         }
 
+        if (card.LastReviewOn is not null)
+        {
+            await SendResetAsync(card, cancellationToken);
+        }
+
         db.Cards.Remove(card);
         await db.SaveChangesAsync(cancellationToken);
         return true;
     });
+
+    // Both report times are the card's creation, older than any real report
+    private async Task SendResetAsync(Card card, CancellationToken cancellationToken)
+    {
+        var lastReview = await db.Answers
+            .Where(answer => answer.CardId == card.Id)
+            .OrderByDescending(answer => answer.AnsweredAt)
+            .Select(answer => (DateTime?)answer.AnsweredAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var resetAt = ReportTime.After(time.GetUtcNow().UtcDateTime, lastReview);
+        outbox.Add(new ItemFlagged(card.OwnerId, card.Id, card.TopicId, card.CreatedAt, card.CreatedAt, resetAt));
+    }
 
     private Task<Card?> TrackAsync(Guid id, CancellationToken cancellationToken) =>
         db.Cards.FirstOrDefaultAsync(card => card.Id == id, cancellationToken);

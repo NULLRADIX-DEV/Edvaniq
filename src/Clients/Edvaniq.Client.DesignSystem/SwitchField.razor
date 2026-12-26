@@ -1,0 +1,21 @@
+@* A native checkbox that says on or off, its tick shows the state without color. *@
+<div class="switch-field">
+    <input id="@Id" type="checkbox" role="switch" checked="@Value" @onchange="ChangeAsync" />
+    <label for="@Id">@Label</label>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public bool Value { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+
+    private Task ChangeAsync(ChangeEventArgs change) => ValueChanged.InvokeAsync(change.Value is true);
+}

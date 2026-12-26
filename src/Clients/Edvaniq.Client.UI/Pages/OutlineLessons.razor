@@ -33,6 +33,12 @@
     }
 </div>
 
+@if (block is { } next)
+{
+    <div class="learn-now">
+        <a class="button learn-now-button" href="lernen/@next.ToString("D")">@FeedbackTexts.Plan.LearnNow</a>
+    </div>
+}
 @if (Unfinished)
 {
     <p>@FeedbackTexts.Outline.GoesOn</p>
@@ -61,7 +67,7 @@
     }
 </ol>
 
-@if (Unfinished && !following)
+@if (Unfinished && !(following && Moving))
 {
     <StateActions ActionText="@FeedbackTexts.Outline.CheckAgain" OnAction="LookAsync" />
 }
@@ -72,7 +78,15 @@
 <StateActions Href="@TopicDirectory.LinkToGoal(outline.LearningGoalId)" LinkText="@FeedbackTexts.GoalEdit.ToTopics" />
 
 @code {
+    // The questions take a moment to reach the plan
+    private const int PlanTries = 10;
+
     private readonly CancellationTokenSource life = new();
+    private ITodayPlan? plans;
+    private int planTries;
+
+    // Today's first open one of this goal
+    private Guid? block;
     private SummaryPolling polling = SummaryPolling.Default;
     private TopicOutline outline = default!;
     private CallOutcome<TopicOutline>? loadProblem;
@@ -100,11 +114,14 @@
         : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Outline.LessonsDone, Done, Statuses.Count);
 
     // Nothing moves while the rest waits for tomorrow or for the user.
-    private bool Moving => Statuses.Any(status => status is LessonStatus.Waiting or LessonStatus.Writing or LessonStatus.Questions);
+    private bool Moving => loadProblem is null && Statuses.Any(status => status is LessonStatus.Waiting or LessonStatus.Writing or LessonStatus.Questions);
+
+    private bool PlanOpen => plans is not null && block is null && Done > 0 && planTries < PlanTries;
 
     protected override void OnInitialized()
     {
         polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
+        plans = Services.GetService<ITodayPlan>();
         outline = Outline;
         _ = FollowAsync();
     }
@@ -119,7 +136,7 @@
     // Asks until nothing moves, up to the limit. The button takes over from there.
     private async Task FollowAsync()
     {
-        if (following || !Moving)
+        if (following || !(Moving || PlanOpen))
         {
             return;
         }
@@ -128,17 +145,33 @@
         var waited = TimeSpan.Zero;
         try
         {
-            while (Moving && loadProblem is null && waited < polling.Limit)
+            if (PlanOpen)
             {
+                await AskPlanAsync();
+                ShowBlock();
+            }
+
+            while ((Moving || PlanOpen) && waited < polling.Limit)
+            {
+                var moving = Moving;
                 await Task.Delay(polling.Interval, life.Token);
                 waited += polling.Interval;
-                if (await FetchAsync() is { } pause)
+                if (Moving && await FetchAsync() is { } pause)
                 {
                     await Task.Delay(pause, life.Token);
                     waited += pause;
                 }
 
-                StateHasChanged();
+                if (PlanOpen)
+                {
+                    await AskPlanAsync();
+                    ShowBlock();
+                }
+
+                if (moving)
+                {
+                    StateHasChanged();
+                }
             }
         }
         catch (OperationCanceledException)
@@ -150,22 +183,54 @@
             following = false;
         }
 
-        StateHasChanged();
+        if (Moving)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private void ShowBlock()
+    {
+        if (block is not null)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task AskPlanAsync()
+    {
+        if (plans is null || Done == 0)
+        {
+            return;
+        }
+
+        planTries++;
+        if (await plans.GetAsync(life.Token) is { Result: CallResult.Ok, Value: { } plan })
+        {
+            block = plan.Blocks.FirstOrDefault(entry => entry is { Done: false, Id: not null } && entry.LearningGoalId == outline.LearningGoalId)?.Id;
+        }
     }
 
     // One look now, and on from there while something moves.
     private async Task LookAsync()
     {
-        if (looking || AllDone)
+        if (looking)
         {
             return;
         }
 
         looking = true;
+        planTries = 0;
         try
         {
-            loadProblem = null;
-            await FetchAsync();
+            if (!AllDone)
+            {
+                loadProblem = null;
+                await FetchAsync();
+            }
+
+            // The link stays until the answer, it may have the focus
+            await AskPlanAsync();
         }
         catch (OperationCanceledException)
         {
@@ -186,8 +251,10 @@
         switch (outcome)
         {
             case { Result: CallResult.Ok, Value: { Confirmed: true } latest }:
+                var done = Done;
                 outline = latest;
                 loadProblem = null;
+                planTries = Done > done ? 0 : planTries;
                 return null;
             case { Result: CallResult.Limited, RetryAfter: { } pause }:
                 return pause;

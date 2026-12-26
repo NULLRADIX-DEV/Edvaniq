@@ -57,7 +57,7 @@ public sealed class LearningTextFlowTests(FlowServices services) : IDisposable
         await WaitForAsync(() => CardTopics().SequenceEqual(topics), "Flashcards did not take the cards of every topic over.");
     }
 
-    // #564: nobody confirms anything
+    // #564: nobody confirms anything, and it ends in the first session
     [Fact(Timeout = 180_000)]
     public async Task OneTopic_BecomesLearnable_WithoutAnotherStep()
     {
@@ -77,6 +77,14 @@ public sealed class LearningTextFlowTests(FlowServices services) : IDisposable
         var topics = Topics().Select(topic => topic.Id).Order().ToList();
         await WaitForAsync(() => steps.QuestionTopics(alice).Order().SequenceEqual(topics), "Assessment did not take the questions of every topic over.");
         await WaitForAsync(() => CardTopics().SequenceEqual(topics), "Flashcards did not take the cards of every topic over.");
+
+        FlowSteps.PlannedBlock? block = null;
+        await FlowSteps.WaitForAsync(
+            async () => (block = (await steps.PlanAsync(token, Cancel)).Blocks.FirstOrDefault(entry => entry.LearningGoalId == goal && !entry.Done)) is not null,
+            "Today's plan has no block of the goal.");
+        Assert.Contains(block!.TopicId, topics);
+        using var session = await planning.PostAsJsonAsync("/sessions", new { blockId = block.Id }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, session.StatusCode);
     }
 
     public void Dispose() => steps.Dispose();

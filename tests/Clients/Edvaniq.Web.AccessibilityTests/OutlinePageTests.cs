@@ -94,6 +94,37 @@ public sealed class OutlinePageTests(WebShell shell)
         Assert.Equal([null, "Java"], sent.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("goal").GetString()));
     }
 
+    // #564: the first text is there and today's plan has a block for it
+    [Theory]
+    [InlineData(320)]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task AReadyText_LeadsIntoTheSession(int width)
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerGoalAsync(browser, []);
+            await browser.RouteAsync("**/api/content/outlines?learningGoalId=*", route => FulfillAsync(route, Outline(confirmed: true, first: "ready")));
+            await browser.RouteAsync("**/api/planning/plan/today", route => FulfillAsync(route, new
+            {
+                studyDay = new DateOnly(2026, 12, 26),
+                blocks = new[] { new { id = Material.BlockId, topicId = Material.TopicId, minutes = 20, kind = "learn", done = false, learningGoalId = Material.GoalId } },
+                dailyGoal = "open",
+                masteryAvailable = true,
+                shortenedTopicIds = Array.Empty<Guid>(),
+                notReadyTopicIds = Array.Empty<Guid>(),
+            }));
+        });
+
+        var start = page.Page.Locator(".learn-now-button");
+        await Assertions.Expect(start).ToHaveTextAsync("Jetzt lernen");
+        await CheckAsync(page.Page, $"a ready text at {width} px");
+        await ReflowTests.AssertTabWalkAsync(page.Page, Path);
+        await start.FocusAsync();
+        await page.Page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/lernen/{Material.BlockId}$"));
+    }
+
     // The first request is unclear, the second one has its texts
     private static async Task AnswerDirectAsync(IPage page, List<string> sent)
     {
@@ -131,7 +162,7 @@ public sealed class OutlinePageTests(WebShell shell)
         });
     }
 
-    private static object Outline(bool confirmed) => new
+    private static object Outline(bool confirmed, string first = "failed") => new
     {
         id = Guid.Parse("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"),
         learningGoalId = Material.GoalId,
@@ -142,7 +173,7 @@ public sealed class OutlinePageTests(WebShell shell)
         confirmedAt = confirmed ? new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc) : (DateTime?)null,
         topics = new object[]
         {
-            new { name = "Zellbiologie", subtopics = new[] { "Zellkern", Material.LongWord }, lesson = confirmed ? Lesson("failed", null) : null },
+            new { name = "Zellbiologie", subtopics = new[] { "Zellkern", Material.LongWord }, lesson = confirmed ? Lesson(first, null) : null },
             new { name = "Genetik", subtopics = Array.Empty<string>(), lesson = confirmed ? Lesson("waiting", "quota") : null },
         },
     };

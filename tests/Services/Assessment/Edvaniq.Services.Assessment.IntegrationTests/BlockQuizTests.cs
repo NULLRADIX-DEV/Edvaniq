@@ -50,7 +50,7 @@ public sealed class BlockQuizTests(ServiceFactory service) : IClassFixture<Servi
 
         Assert.Equal(["blockId", "id", "poolTooSmall", "questions", "topicId"], body.EnumerateObject().Select(property => property.Name).Order());
         Assert.All(body.GetProperty("questions").EnumerateArray(), question => Assert.Equal(
-            ["answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
+            ["aiGenerated", "answered", "correct", "difficulty", "id", "options", "questionId", "source", "text", "topicId", "type"],
             question.EnumerateObject().Select(property => property.Name).Order()));
         Assert.All(body.GetProperty("questions").EnumerateArray(), question => Assert.Equal(
             ["documentId", "model", "promptVersion", "sectionId"],
@@ -141,7 +141,7 @@ public sealed class BlockQuizTests(ServiceFactory service) : IClassFixture<Servi
         var empty = await AddTopicAsync(alice, questions: 0);
         var block = Guid.NewGuid();
 
-        var (_, quiz) = await OpenAsync(alice, small, block, size: 5);
+        var (_, quiz) = await OpenAsync(alice, small, block, size: 15);
         var (emptyStatus, _) = await OpenAsync(alice, empty, Guid.NewGuid(), size: 5);
         var (otherStatus, _) = await OpenAsync(alice, empty, block, size: 5);
 

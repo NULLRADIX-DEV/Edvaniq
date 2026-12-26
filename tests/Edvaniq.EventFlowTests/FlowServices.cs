@@ -87,9 +87,11 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<IDecayedTopicSource, PlanningInfra.LearningEngineDecayedTopics>()
                     .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
 
-                // The result of a session (#403, #406) asks the same two.
+                // The result of a session (#403, #406, #1317) asks the same three.
                 services.AddHttpClient<ISessionAnswers, PlanningInfra.AssessmentAnswers>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+                services.AddHttpClient<ILearnedCards, PlanningInfra.FlashcardsLearnedCards>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards.Server.CreateHandler());
                 services.AddHttpClient<IMasteryChanges, PlanningInfra.LearningEngineMasteryChanges>()
                     .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
             },
@@ -224,6 +226,12 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public Task<T> CardReportsAsync<T>(Func<Edvaniq.Services.Flashcards.Application.IReports, Task<T>> run) => ReportsAsync(Flashcards.Services, run);
 
     public Task<T> SummaryReportsAsync<T>(Func<Edvaniq.Services.Content.Application.IReports, Task<T>> run) => ReportsAsync(Content.Services, run);
+
+    // Both only ask Planning every 30 seconds, often long after the goal's documents and topics are gone
+    public Task HeardOfDeletedGoalAsync(Guid goal) => FlowSteps.WaitForAsync(
+        () => Task.FromResult(QueryContent(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))
+            && QueryKnowledge(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))),
+        "Content or Knowledge did not hear of the deleted learning goal.");
 
     // Waits like the tests do, but works the message out only when the time is up, so it shows the state at the end.
     public static async Task WaitForAsync(Func<Task<bool>> condition, Func<string> because, TimeSpan timeout)

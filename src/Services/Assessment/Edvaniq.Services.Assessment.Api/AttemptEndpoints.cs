@@ -116,6 +116,7 @@ internal sealed record AskRequest(Guid? TopicId);
 // StartedOnly: only the questions the session already has, none are made.
 internal sealed record CheckRequest(Guid? TopicId, Guid? SessionId, bool? StartedOnly);
 
+// AiGenerated is always true, every question comes from Content's analysis
 // Without the solution, that comes with the grade. Type is singleChoice, multipleChoice or trueFalse. Repeated only on
 // POST /attempts: true when the user answered the question recently and the topic has no other left (#387).
 internal sealed record AskedResponse(
@@ -127,11 +128,12 @@ internal sealed record AskedResponse(
     IReadOnlyList<string> Options,
     int Difficulty,
     QuestionSource Source,
+    bool AiGenerated,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Repeated = null)
 {
     public static AskedResponse From(Attempt attempt, Question question) =>
         new(attempt.Id, attempt.TopicId, question.Id, AttemptEndpoints.Name(question.Type), question.Text, question.Options, question.Difficulty,
-            QuestionSource.Of(question));
+            QuestionSource.Of(question), AiGenerated: true);
 }
 
 // Where a question comes from (#349): Content's document and section, and the model and prompt version that made it.
@@ -143,7 +145,7 @@ internal sealed record QuestionSource(Guid DocumentId, Guid SectionId, string Mo
 
 // Answers are the texts of all right options.
 internal sealed record CardContentResponse(
-    Guid QuestionId, Guid TopicId, string Text, IReadOnlyList<string> Answers, string Explanation, QuestionSource Source)
+    Guid QuestionId, Guid TopicId, string Text, IReadOnlyList<string> Answers, string Explanation, QuestionSource Source, bool AiGenerated)
 {
     public static CardContentResponse From(Question question, Guid topicId) => new(
         question.Id,
@@ -151,7 +153,8 @@ internal sealed record CardContentResponse(
         question.Text,
         [.. question.RightOptions.Select(option => question.Options[option])],
         question.Explanation,
-        QuestionSource.Of(question));
+        QuestionSource.Of(question),
+        AiGenerated: true);
 }
 
 // Status is ready with questions, notReady or notStarted without.
@@ -176,7 +179,8 @@ internal sealed record GradedResponse(
     IReadOnlyList<int> Answers,
     string Explanation,
     int ResponseTimeMs,
-    DateTime AnsweredAt)
+    DateTime AnsweredAt,
+    bool AiGenerated)
 {
     public static GradedResponse From(Attempt attempt, Question question) =>
         new(
@@ -192,5 +196,6 @@ internal sealed record GradedResponse(
             question.RightOptions,
             question.Explanation,
             attempt.ResponseTimeMs!.Value,
-            attempt.AnsweredAt!.Value);
+            attempt.AnsweredAt!.Value,
+            AiGenerated: true);
 }

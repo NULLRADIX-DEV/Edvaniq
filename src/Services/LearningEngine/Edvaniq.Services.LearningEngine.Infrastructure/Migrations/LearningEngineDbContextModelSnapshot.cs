@@ -144,6 +144,10 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("ResetAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
                     b.Property<Guid>("TopicId")
                         .HasColumnType("char(36)");
 

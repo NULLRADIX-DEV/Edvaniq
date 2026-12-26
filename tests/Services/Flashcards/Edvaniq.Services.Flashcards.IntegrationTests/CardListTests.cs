@@ -71,10 +71,10 @@ public sealed class CardListTests(ServiceFactory service) : IClassFixture<Servic
         await StoreAsync(own, generated, mistake);
 
         var all = Assert.Single(await PagesAsync(_topic)).ToDictionary(
-            IdOf, card => (card.GetProperty("origin").GetString(), card.GetProperty("textChanged").GetBoolean()));
+            IdOf, card => (card.GetProperty("origin").GetString(), card.GetProperty("textChanged").GetBoolean(), card.GetProperty("aiGenerated").GetBoolean()));
 
         Assert.Equal(
-            new() { [own.Id] = ("own", false), [generated.Id] = ("generated", true), [mistake.Id] = ("mistake", false) }, all);
+            new() { [own.Id] = ("own", false, false), [generated.Id] = ("generated", true, true), [mistake.Id] = ("mistake", false, true) }, all);
         Assert.Equal([mistake.Id], Assert.Single(await PagesAsync(_topic, "&origin=mistake")).Select(IdOf));
         Assert.Equal([own.Id], Assert.Single(await PagesAsync(_topic, "&origin=own")).Select(IdOf));
         Assert.Equal([generated.Id], Assert.Single(await PagesAsync(_topic, "&origin=generated")).Select(IdOf));

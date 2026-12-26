@@ -1,3 +1,4 @@
+using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Content.Domain;
 
@@ -5,40 +6,46 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Edvaniq.Services.Content.Infrastructure;
 
-// The AI usage of all users for the cost report (M6), per UTC day, per user and per document. A day adds the attempts
-// of existing users to the sums of deleted ones, user and document only know existing users. Days are UTC days, as the
-// provider bills them, not study days. Grouped in memory: the MySQL provider doesn't translate every date function,
-// and a range of days is small.
+// AI usage for the cost report per UTC day, user and document, simulated calls only on request.
+// Grouped in memory, the MySQL provider doesn't translate every date function
 public sealed class AiUsageReport(ContentDbContext db)
 {
-    public async Task<IReadOnlyDictionary<DateOnly, AiUsageTotal>> PerDayAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    // Daily sums know no user, the model still tells the smoke test and other test accounts apart
+    private const string Simulated = SimulatedChatClient.Provider;
+
+    public async Task<IReadOnlyDictionary<DateOnly, AiUsageTotal>> PerDayAsync(
+        DateOnly from, DateOnly to, CancellationToken cancellationToken, bool simulated = false)
     {
-        var attempts = await AttemptsAsync(from, to, cancellationToken);
+        var attempts = await AttemptsAsync(from, to, simulated, cancellationToken);
         var (start, end) = RangeOf(from, to);
-        var archived = await db.AiUsageDays.Where(sum => sum.Day >= start && sum.Day < end).ToListAsync(cancellationToken);
+        var archived = await db.AiUsageDays
+            .Where(sum => sum.Day >= start && sum.Day < end && (sum.Model == Simulated) == simulated)
+            .ToListAsync(cancellationToken);
         return attempts.GroupBy(AiUsageDay.DayOf).Select(day => (Key: DateOnly.FromDateTime(day.Key), Total: AiUsageTotal.Of(day)))
             .Concat(archived.Select(sum => (Key: DateOnly.FromDateTime(sum.Day), Total: AiUsageTotal.Of(sum))))
             .GroupBy(day => day.Key)
             .ToDictionary(day => day.Key, day => day.Select(part => part.Total).Aggregate(AiUsageTotal.Plus));
     }
 
-    public async Task<IReadOnlyDictionary<string, AiUsageTotal>> PerUserAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-        (await AttemptsAsync(from, to, cancellationToken))
+    public async Task<IReadOnlyDictionary<string, AiUsageTotal>> PerUserAsync(
+        DateOnly from, DateOnly to, CancellationToken cancellationToken, bool simulated = false) =>
+        (await AttemptsAsync(from, to, simulated, cancellationToken))
             .GroupBy(attempt => attempt.OwnerId)
             .ToDictionary(user => user.Key, AiUsageTotal.Of);
 
-    public async Task<IReadOnlyDictionary<Guid, AiUsageTotal>> PerDocumentAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-        (await AttemptsAsync(from, to, cancellationToken))
+    public async Task<IReadOnlyDictionary<Guid, AiUsageTotal>> PerDocumentAsync(
+        DateOnly from, DateOnly to, CancellationToken cancellationToken, bool simulated = false) =>
+        (await AttemptsAsync(from, to, simulated, cancellationToken))
             // An outline has no document, Guid.Empty over null keeps rows readable after a rollback
             .Where(attempt => attempt.DocumentId != Guid.Empty)
             .GroupBy(attempt => attempt.DocumentId)
             .ToDictionary(document => document.Key, AiUsageTotal.Of);
 
-    private Task<List<AiAttempt>> AttemptsAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    private Task<List<AiAttempt>> AttemptsAsync(DateOnly from, DateOnly to, bool simulated, CancellationToken cancellationToken)
     {
         var (start, end) = RangeOf(from, to);
         return db.AiAttempts.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
-            .Where(attempt => attempt.CalledAt >= start && attempt.CalledAt < end)
+            .Where(attempt => attempt.CalledAt >= start && attempt.CalledAt < end && (attempt.Model == Simulated) == simulated)
             .ToListAsync(cancellationToken);
     }
 

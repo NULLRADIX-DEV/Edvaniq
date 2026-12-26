@@ -938,6 +938,35 @@ public sealed class AnalysisTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Contains(AttemptsOf(id), attempt => attempt is { Purpose: AiAttempt.Questions, Outcome: AiAttemptOutcome.Failed });
     }
 
+    // #555: the list names the step and the wait, both are gone once the questions are there
+    [Fact]
+    public async Task List_NamesTheStep_AndTheWaitForTheAi_UntilItIsOver()
+    {
+        using var client = ClientFor($"alice-{Guid.NewGuid():N}");
+        var id = await PasteAsync(client, Text);
+        Assert.Equal(("waiting", false), await ProgressAsync(client));
+        await AnalyzeAsync(id);
+        Assert.Equal(("questions", false), await ProgressAsync(client));
+        service.Knowledge.TakeOver(Assert.Single(await ReportedAsync(id)));
+        var pools = Pools(new BrokenAnswers(failures: 1, outage: true), delays: [TimeSpan.FromSeconds(3)]);
+
+        Assert.True(await pools.FinishAsync(id, TestContext.Current.CancellationToken));
+        Assert.Equal(("questions", true), await ProgressAsync(client));
+
+        await Task.Delay(TimeSpan.FromSeconds(3.5), TestContext.Current.CancellationToken);
+        Assert.Equal(("questions", false), await ProgressAsync(client));
+        Assert.True(await pools.FinishAsync(id, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, Stored(id).AiOutages);
+        Assert.Equal((null, false), await ProgressAsync(client));
+    }
+
+    private static async Task<(string? Step, bool WaitsForAi)> ProgressAsync(HttpClient client)
+    {
+        var document = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>("/documents", TestContext.Current.CancellationToken))!);
+        return (document.GetProperty("step").GetString(), document.GetProperty("waitsForAi").GetBoolean());
+    }
+
     // A provider that says when to come back is asked no earlier, and the document waits outside the round meanwhile.
     [Fact]
     public async Task RetryAfterOfTheProvider_PostponesTheDocument_AtLeastThatLong()

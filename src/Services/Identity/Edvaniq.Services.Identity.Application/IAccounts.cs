@@ -24,6 +24,9 @@ public interface IAccounts
 
     Task SaveAsync(CancellationToken cancellationToken);
 
+    // Notes the day of a login, false if the account is gone
+    Task<bool> MarkUsedAsync(Guid id, DateOnly day, CancellationToken cancellationToken);
+
     // The user accounts waiting for the operator's approval, oldest confirmation first.
     Task<IReadOnlyList<Account>> AwaitingApprovalAsync(CancellationToken cancellationToken);
 

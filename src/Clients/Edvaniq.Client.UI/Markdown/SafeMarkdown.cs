@@ -26,6 +26,7 @@ public sealed class SafeMarkdown : ComponentBase
         .UsePreciseSourceLocation()
         .UsePipeTables()
         .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
+        .Use<FormulaExtension>()
         .Build();
 
     private static readonly string[] Schemes = [Uri.UriSchemeHttp, Uri.UriSchemeHttps, Uri.UriSchemeMailto];
@@ -318,11 +319,25 @@ public sealed class SafeMarkdown : ComponentBase
                 case AutolinkInline autolink:
                     Link(builder, autolink.IsEmail ? $"mailto:{autolink.Url}" : autolink.Url, Text(autolink.Url));
                     break;
+                case FormulaInline formula when !inline || formula.Root.Width <= FormulaView.LineWidth:
+                    Formula(builder, formula);
+                    break;
                 default:
                     builder.AddContent(6, Source(node));
                     break;
             }
         };
+
+        // A wide one scrolls on its own line, a label or button shows its source instead.
+        private void Formula(RenderTreeBuilder builder, FormulaInline formula)
+        {
+            builder.OpenComponent<FormulaView>(0);
+            builder.AddComponentParameter(1, nameof(FormulaView.Root), formula.Root);
+            builder.AddComponentParameter(2, nameof(FormulaView.Source), formula.Source);
+            builder.AddComponentParameter(3, nameof(FormulaView.IsBlock), !inline && (formula.IsBlock || formula.Root.Width > FormulaView.LineWidth));
+            builder.AddComponentParameter(4, nameof(FormulaView.Inline), inline);
+            builder.CloseComponent();
+        }
 
         private void Link(RenderTreeBuilder builder, string? url, RenderFragment content)
         {

@@ -1,91 +1,3 @@
-.quiz-question {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-width: 0;
-}
-
-.quiz-question legend {
-    margin-bottom: var(--space-6);
-    padding: 0;
-    font-family: var(--font-display);
-    font-size: clamp(2rem, 1.4rem + 2vw, 2.875rem);
-    font-weight: 400;
-    line-height: 1.16;
-    letter-spacing: -0.022em;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-}
-
-.quiz-options {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-/* Forced colors drop the background, the border keeps the shape. */
-.quiz-options li {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.875rem;
-    margin-bottom: 0.625rem;
-    padding: 0 1.25rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    background: var(--color-surface);
-    transition: background-color 0.3s;
-}
-
-.quiz-options li:has(input:checked) {
-    background: var(--color-picked);
-}
-
-.quiz-options input {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 1.25rem 0 0;
-    accent-color: var(--color-accent);
-}
-
-/* The whole row is the target. */
-.quiz-options label {
-    display: flex;
-    flex: 1;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 var(--space-4);
-    min-width: 0;
-    min-height: 3.75rem;
-    padding: var(--space-2) 0;
-    font-size: 1.125rem;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-}
-
-.quiz-option-text {
-    min-width: 0;
-}
-
-.quiz-question:disabled li {
-    color: var(--color-ink-muted);
-}
-
-.quiz-question:disabled label {
-    cursor: default;
-}
-
-.quiz-question .quiz-options .quiz-option-right {
-    background: var(--color-right-surface);
-    color: var(--color-on-right-surface);
-}
-
-.quiz-question .quiz-options .quiz-option-own {
-    background: var(--color-wrong-surface);
-    color: var(--color-on-wrong-surface);
-}
-
 .quiz-mark {
     font-size: 0.9375rem;
 }
@@ -137,11 +49,6 @@
     .quiz-actions .button {
         width: 100%;
     }
-}
-
-.quiz-several {
-    margin: 0 0 var(--space-3);
-    color: var(--color-ink-muted);
 }
 
 .quiz-right-list {

@@ -24,7 +24,7 @@ public sealed class SessionRunnerPageTests(WebShell shell)
         await using var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
         {
             await Material.AnswerPlanAsync(browser, Material.Plan());
-            await Material.AnswerSessionAsync(browser, calls, sizes);
+            await Material.AnswerSessionAsync(browser, calls, sizes, cards: 2);
         });
         var heading = page.Page.Locator("#runner-heading");
         var legend = page.Page.Locator("legend");
@@ -106,7 +106,8 @@ public sealed class SessionRunnerPageTests(WebShell shell)
         await AssertStepAsync(page.Page, "Schritt 3 von 3: Abschluss", "Abschluss");
         await Assertions.Expect(heading).ToBeFocusedAsync();
         await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Stark, alles richtig.");
-        await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("3 von 3 richtig");
+        await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("3 von 3 Fragen richtig");
+        await Assertions.Expect(page.Page.Locator(".session-result-cards")).ToHaveTextAsync("Du hast 2 Karten gelernt.");
         await Assertions.Expect(page.Page.Locator(".session-result-goal")).ToHaveTextAsync("Dein Tagesziel für heute ist noch offen.");
         await Assertions.Expect(page.Page.Locator(".session-result-topic")).ToHaveCountAsync(1);
         await Assertions.Expect(page.Page.Locator(".runner-abort-button")).ToHaveCountAsync(0);
@@ -268,10 +269,35 @@ public sealed class SessionRunnerPageTests(WebShell shell)
         await AssertStepAsync(page.Page, "Schritt 3 von 3: Abschluss", "Abschluss");
         await Assertions.Expect(page.Page.Locator("#runner-heading")).ToBeFocusedAsync();
         await Assertions.Expect(page.Page.Locator(".session-result-title")).ToHaveTextAsync("Pause gemacht.");
-        await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveTextAsync("0 von 0 richtig");
+        await Assertions.Expect(page.Page.Locator(".session-result-counts")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Page.Locator(".session-result-cards")).ToHaveCountAsync(0);
         await AssertCleanAsync(page.Page, "aborted", width);
         await AxeScan.AssertHeadingOrderAsync(page.Page, $"{Path} aborted at {width} px");
         Assert.Equal(["start", "advance 1", "abort"], Snapshot(calls, calls));
+    }
+
+    // #1317: the longest line about cards, the rest of the result stays
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Result_CardsUnknown_SaysSo_WithTheKeyboardOnly(int width)
+    {
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Plan());
+            await Material.AnswerSessionAsync(browser, [], [], cards: null);
+        });
+        var page = open.Page;
+
+        await PressAsync(page, page.Locator(".runner-abort-button"));
+        await PressAsync(page, page.Locator(".runner-abort-confirm"));
+
+        await Assertions.Expect(page.Locator(".session-result-cards")).ToHaveTextAsync(
+            "Wie viele Karten du gelernt hast, lässt sich gerade nicht abrufen. Deine Bewertungen sind gespeichert.");
+        await Assertions.Expect(page.Locator(".session-result-topic")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator(".session-result-next .learn-now-button")).ToBeVisibleAsync();
+        await AssertCleanAsync(page, "result with unknown cards", width);
+        await AxeScan.AssertHeadingOrderAsync(page, $"{Path} result with unknown cards at {width} px");
     }
 
     // The heading names the step, the list marks it as the current one.

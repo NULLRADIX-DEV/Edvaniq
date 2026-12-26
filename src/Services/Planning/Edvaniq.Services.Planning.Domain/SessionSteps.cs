@@ -15,11 +15,22 @@ public enum SessionStepKind
 // not introduced yet, then the quiz. A pure function.
 public static class SessionSteps
 {
-    // The questions of a block's quiz (#393). The client passes it to Assessment as size of POST /quizzes, which keeps
-    // the set it made first, so a later change here only reaches quizzes made after it.
+    // The quiz of a new topic or a review, the rest of their time goes to other steps
     public const int QuizQuestions = 5;
 
-    public static IReadOnlyList<SessionStep> For(BlockKind kind, bool topicIsNew, bool reviewIsEmpty)
+    // Assessment takes no more in one quiz
+    public const int MaxQuizQuestions = 20;
+
+    // #1267: a learn block of a known topic is all quiz, its review has minutes of its own
+    public static int QuestionsFor(Block block, bool topicIsNew)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        return block.Kind == BlockKind.Learn && !topicIsNew
+            ? Math.Clamp(block.Minutes * 60 / TimeNeeds.SecondsPerQuestion, 1, MaxQuizQuestions)
+            : QuizQuestions;
+    }
+
+    public static IReadOnlyList<SessionStep> For(BlockKind kind, bool topicIsNew, bool reviewIsEmpty, int quizQuestions = QuizQuestions)
     {
         var steps = new List<SessionStep> { new(SessionStepKind.Review, Empty: reviewIsEmpty) };
         if (kind == BlockKind.Learn && topicIsNew)
@@ -27,7 +38,7 @@ public static class SessionSteps
             steps.Add(new SessionStep(SessionStepKind.IntroductionUnit));
         }
 
-        steps.Add(new SessionStep(SessionStepKind.Quiz, Questions: QuizQuestions));
+        steps.Add(new SessionStep(SessionStepKind.Quiz, Questions: quizQuestions));
         return steps;
     }
 }

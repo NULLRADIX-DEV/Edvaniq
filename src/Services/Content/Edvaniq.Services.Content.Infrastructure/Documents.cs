@@ -91,7 +91,7 @@ internal sealed class Documents(
         await db.Documents.OrderByDescending(document => document.CreatedAt)
             .Select(document => new DocumentSummary(
                 document.Id, document.Title, document.Status, document.FailureReason, document.FailureCode, document.CreatedAt, document.FileId != null,
-                document.Origin, document.FileFormat, document.LearningGoalId))
+                document.Origin, document.FileFormat, document.LearningGoalId, document.AnalyzedAt, document.AiOutages, document.NextAttemptAt))
             .ToListAsync(cancellationToken);
 
     public Task<Document?> FindAsync(Guid id, CancellationToken cancellationToken) =>
@@ -130,7 +130,7 @@ internal sealed class Documents(
 
         var document = await db.Documents.AsNoTracking()
             .Where(item => item.Id == section.DocumentId)
-            .Select(item => new { item.Id, item.Title, item.FileFormat, item.FileId })
+            .Select(item => new { item.Id, item.Title, item.FileFormat, item.FileId, item.Origin })
             .FirstOrDefaultAsync(cancellationToken);
         if (document is null)
         {
@@ -141,7 +141,7 @@ internal sealed class Documents(
         {
             var pages = await db.DocumentPages.AsNoTracking().Where(page => page.DocumentId == document.Id).ToListAsync(cancellationToken);
             var (from, to) = section.PagesIn(pages);
-            return new SectionSource(document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, from, to, null);
+            return new SectionSource(document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, from, to, null, document.Origin);
         }
 
         var text = await db.Documents.AsNoTracking()
@@ -152,7 +152,8 @@ internal sealed class Documents(
             .Where(item => item.DocumentId == document.Id && item.Ordinal >= section.Ordinal - 1 && item.Ordinal <= section.Ordinal + 1)
             .ToListAsync(cancellationToken);
         return new SectionSource(
-            document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, null, null, SourceWindow.Around(text, section, neighbours));
+            document.Id, section.Id, section.Ordinal, document.Title, document.FileFormat, document.FileId is not null, null, null, SourceWindow.Around(text, section, neighbours),
+            document.Origin);
     }
 
     // The status is a concurrency token: of two retries at once only the first save wins, the second finds the

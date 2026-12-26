@@ -33,6 +33,9 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public Dictionary<Guid, TopicPast> Pasts { get; } = [];
 
+    // runs in the middle of a plan, like another request
+    public Action? WhilePlanning { get; set; }
+
     public DailyBudget Default { get; set; } = DailyBudget.Uniform(30);
 
     public DueCards? Due { get; set; } = DueCards.None;
@@ -135,7 +138,11 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
         return Task.FromResult(Decayed.GetValueOrDefault(learningGoalId, []));
     }
 
-    public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken) => Task.FromResult(Default);
+    public Task<DailyBudget> ForUserAsync(string ownerId, CancellationToken cancellationToken)
+    {
+        WhilePlanning?.Invoke();
+        return Task.FromResult(Default);
+    }
 
     Task<IReadOnlyList<DoneBlock>> IDoneBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DoneBlock>>(Done);
@@ -152,7 +159,14 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
         var today = TodayPlanner.TodayOf(Now);
         Done.Add(DoneBlock.Create(block.Id, Owner, block.LearningGoalId, today, block.Block, Now));
         var past = Pasts.GetValueOrDefault(block.Block.TopicId, TopicPast.None);
-        Pasts[block.Block.TopicId] = block.Block.Kind == BlockKind.Review ? past with { LastReview = today } : past with { FirstLearned = past.FirstLearned ?? today };
+        if (block.Block.Kind == BlockKind.Review)
+        {
+            Pasts[block.Block.TopicId] = past with { LastReview = today };
+        }
+        else if (Standings![block.Block.TopicId].State == TopicState.New)
+        {
+            Pasts[block.Block.TopicId] = past with { FirstLearned = past.FirstLearned ?? today };
+        }
     }
 
     public Task<LearningGoal> CreateAsync(LearningGoalFields fields, CancellationToken cancellationToken) => throw new NotSupportedException();

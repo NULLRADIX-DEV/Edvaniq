@@ -34,6 +34,7 @@ public sealed class EditRaceTests(ServiceFactory service) : IClassFixture<Servic
         var stored = Stored(card.Id)!;
         Assert.Equal(("Neue Frage", null, null), (stored.Front, stored.Stability, stored.DueOn));
         Assert.Equal((1, 1, 1), (stored.ReviewCount, AnswerCount(card.Id), SentCount(card.Id)));
+        Assert.Equal(1, SentCount(card.Id, typeof(ItemFlagged)));
     }
 
     [Fact]
@@ -127,9 +128,9 @@ public sealed class EditRaceTests(ServiceFactory service) : IClassFixture<Servic
 
     private int AnswerCount(Guid cardId) => Query(db => db.Answers.IgnoreQueryFilters().Count(answer => answer.CardId == cardId));
 
-    private int SentCount(Guid cardId)
+    private int SentCount(Guid cardId, Type? type = null)
     {
-        var subject = EventRoute.For(typeof(CardReviewed)).Subject;
+        var subject = EventRoute.For(type ?? typeof(CardReviewed)).Subject;
         return Query(db => db.Set<OutboxMessage>().Where(message => message.Subject == subject).Select(message => message.Payload).ToList())
             .Count(payload => payload.Contains($"{cardId}", StringComparison.Ordinal));
     }

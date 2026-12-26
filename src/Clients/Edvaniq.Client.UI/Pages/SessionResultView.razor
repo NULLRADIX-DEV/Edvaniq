@@ -41,7 +41,14 @@
 
 @if (report is not null)
 {
-    <p class="session-result-counts">@FeedbackTexts.SessionReport.Counts(report.Correct, report.Answered, report.Wrong)</p>
+    @if (report.Answered > 0)
+    {
+        <p class="session-result-counts">@FeedbackTexts.SessionReport.Counts(report.Correct, report.Answered, report.Wrong)</p>
+    }
+    @if (FeedbackTexts.SessionReport.Cards(report.Cards) is { } cards)
+    {
+        <p class="session-result-cards">@cards</p>
+    }
     @if (GoalText is { } goal)
     {
         <p class="session-result-goal">@goal</p>
@@ -144,7 +151,7 @@ else if (State == ViewState.Slow)
 
     private FeedbackText Closing => Aborted || report is { Completed: false }
         ? Paused
-        : report is { } shown
+        : report is { } shown and not { Answered: 0, Cards: null }
             ? FeedbackTexts.For(SessionResults.StateOf(shown))
             : new(FeedbackTexts.Runner.Completed, FeedbackTexts.Runner.CompletedHint);
 

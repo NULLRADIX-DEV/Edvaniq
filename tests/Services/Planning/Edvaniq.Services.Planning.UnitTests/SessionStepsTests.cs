@@ -60,8 +60,31 @@ public class SessionStepsTests
         var block = DayBlocks.WithIds("alice", Goal, Today, [new Block(Topic, 15)])[0];
 
         Assert.Equal(new[] { EmptyReview, Unit, Quiz }, Session.Start(Guid.NewGuid(), "alice", Goal, Today, block, Now, topicIsNew: true).Steps);
-        Assert.Equal(new[] { EmptyReview, Quiz }, Session.Start(Guid.NewGuid(), "alice", Goal, Today, block, Now, topicIsNew: false).Steps);
+        Assert.Equal(
+            new[] { EmptyReview, Quiz with { Questions = 15 } }, Session.Start(Guid.NewGuid(), "alice", Goal, Today, block, Now, topicIsNew: false).Steps);
     }
+
+    // #1267: a minute per question, never more than Assessment takes
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(5, 5)]
+    [InlineData(12, 12)]
+    [InlineData(15, 15)]
+    [InlineData(20, 20)]
+    [InlineData(21, 20)]
+    [InlineData(600, 20)]
+    public void LearnBlockOfAKnownTopic_FillsItsTimeWithQuestions(int minutes, int questions)
+    {
+        Assert.Equal(questions, SessionSteps.QuestionsFor(new Block(Topic, minutes), topicIsNew: false));
+        Assert.True(minutes > SessionSteps.MaxQuizQuestions || questions * TimeNeeds.SecondsPerQuestion == minutes * 60);
+    }
+
+    [Theory]
+    [InlineData(BlockKind.Learn, true)]
+    [InlineData(BlockKind.Review, true)]
+    [InlineData(BlockKind.Review, false)]
+    public void NewTopicAndReview_KeepTheirFiveQuestions(BlockKind kind, bool topicIsNew) =>
+        Assert.All([1, 5, 15], minutes => Assert.Equal(5, SessionSteps.QuestionsFor(new Block(Topic, minutes, kind), topicIsNew)));
 
     // The same rule as the planner: new when LearningEngine says so or doesn't know the topic, a state Planning doesn't
     // know is not new.

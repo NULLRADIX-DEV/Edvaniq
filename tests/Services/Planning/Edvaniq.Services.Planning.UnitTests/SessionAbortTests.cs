@@ -74,6 +74,21 @@ public class SessionAbortTests
         Assert.Equal(SessionOutcome.Running, again.Outcome);
     }
 
+    // #1267: the plan gave the block other minutes meanwhile, the quiz stays as long as it was
+    [Theory]
+    [InlineData(5)]
+    [InlineData(10)]
+    public void StartAgain_AfterThePlanChanged_KeepsTheNumberOfQuestions(int minutes)
+    {
+        var previous = Start(topicIsNew: false);
+        previous.Abort(Now.AddMinutes(5));
+        var changed = Block with { Block = Block.Block with { Minutes = minutes } };
+
+        var again = Session.Start(Guid.NewGuid(), "alice", Goal, Today, changed, Now.AddMinutes(10), previous: previous);
+
+        Assert.Equal((minutes, 15), (again.Minutes, again.Steps[^1].Questions));
+    }
+
     [Fact]
     public void StartAgain_OnlyFromASessionBrokenOffOnTheSameBlock()
     {

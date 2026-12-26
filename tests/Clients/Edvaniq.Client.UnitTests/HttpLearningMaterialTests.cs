@@ -58,6 +58,20 @@ public sealed class HttpLearningMaterialTests
             outcome.Value!.Select(document => (document.Source, document.Format)));
     }
 
+    // #555: an answer without the fields is one from before them
+    [Fact]
+    public async Task Documents_SayTheirStep_AndOldOnesNone()
+    {
+        var material = Material(Json($$"""
+            [{"id":"{{DocumentId}}","title":"Skript","status":"Analyzing","createdAt":"2026-11-11T09:00:00Z","step":"questions","waitsForAi":true},
+             {{DocumentJson}}]
+            """));
+
+        var outcome = await material.ListDocumentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([(DocumentSteps.Questions, true), (null, false)], outcome.Value!.Select(document => (document.Step, document.WaitsForAi)));
+    }
+
     // The tree of Knowledge, both levels with the document they came from.
     [Fact]
     public async Task Topics_AreAskedFromKnowledge_AsATree()

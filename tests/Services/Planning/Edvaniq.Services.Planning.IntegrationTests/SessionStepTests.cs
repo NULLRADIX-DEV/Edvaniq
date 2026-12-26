@@ -6,6 +6,7 @@ using Edvaniq.Services.Planning.Domain;
 using Edvaniq.Services.Planning.Infrastructure;
 using Edvaniq.Testing;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
@@ -36,9 +37,37 @@ public sealed class SessionStepTests(ServiceFactory service) : IClassFixture<Ser
     {
         var token = Seed(Guid.NewGuid(), "building");
 
+        var block = (await GetAsync<Plan>(token, "/plan/today")).Blocks.First(candidate => candidate.Kind == "learn");
         var session = await StartLearnBlockAsync(token);
 
-        Assert.Equal(new[] { EmptyReview, Quiz }, session.Steps);
+        Assert.NotEqual(Quiz.Questions, block.Minutes);
+        Assert.Equal(new[] { EmptyReview, Quiz with { Questions = block.Minutes } }, session.Steps);
+        Assert.Equal(session.Steps, (await GetAsync(token, $"/sessions/{session.Id}")).Steps);
+    }
+
+    // #1267: started before the number was stored, broken off and started again
+    [Fact]
+    public async Task SessionFromBefore_KeepsItsFiveQuestions()
+    {
+        var token = Seed(Guid.NewGuid(), "building");
+        var session = await StartLearnBlockAsync(token);
+        using (var scope = service.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlanningDbContext>();
+            await db.Sessions.IgnoreQueryFilters()
+                .Where(entry => entry.Id == session.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(entry => entry.QuizQuestions, (int?)null), TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(new[] { EmptyReview, Quiz }, (await GetAsync(token, $"/sessions/{session.Id}")).Steps);
+
+        using var client = Client(token);
+        using var aborted = await client.PostAsJsonAsync($"/sessions/{session.Id}/abort", new { }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
+        var again = await StartLearnBlockAsync(token);
+
+        Assert.NotEqual(session.Id, again.Id);
+        Assert.Equal(new[] { EmptyReview, Quiz }, again.Steps);
     }
 
     // LearningEngine down: the topic can't be vouched for, so it gets the unit. The steps are stored, LearningEngine
@@ -103,7 +132,7 @@ public sealed class SessionStepTests(ServiceFactory service) : IClassFixture<Ser
 
     private sealed record Plan(List<PlannedBlock> Blocks);
 
-    private sealed record PlannedBlock(Guid Id, string Kind);
+    private sealed record PlannedBlock(Guid Id, string Kind, int Minutes);
 
     private sealed record Session(Guid Id, List<Step> Steps);
 

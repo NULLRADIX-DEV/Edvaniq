@@ -5,7 +5,7 @@ namespace Edvaniq.Services.Identity.Application;
 public interface IDeletionOperations
 {
     // Saved together with the deletion of the account.
-    void Start(Guid accountId);
+    void Start(Guid accountId, DeletionTrigger trigger);
 
     // Open ones first, each group oldest first.
     IReadOnlyList<DeletionOperation> List();

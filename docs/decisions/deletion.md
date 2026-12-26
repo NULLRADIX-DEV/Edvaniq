@@ -14,7 +14,17 @@ Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu
 | Flashcards | erzeugte Karten und Karten aus falschen Antworten zum Dokument mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
 | LearningEngine | Lern-Nachweise, Übertrag, Einführung und gemeldete Items weggefallener Themen | dasselbe für alle Themen des Lernziels | alles |
 
+Ein Konto löscht nicht nur sein Nutzer. Fehlt die Freigabe 30 Tage lang oder meldet sich 12 Monate niemand an, geht es auf demselben Weg ([Ungenutzte Konten](../tokens.md#ungenutzte-konten)).
+
 Zwei Dinge überleben ein Dokument oder Lernziel in Content. Die verbrauchten Seiten und Generierungen bleiben bis zur Kontolöschung, sonst setzte Löschen und neu Hochladen das Tageslimit zurück. Die KI-Kosten gehen wie immer nach 14 Tagen in Tagessummen ohne Nutzer und Dokument auf. Inhalte stehen in beidem nicht.
+
+## Konten ohne erreichbare Adresse
+
+Vor dem Löschen eines ungenutzten Kontos oder eines Kontos ohne Freigabe steht eine Mail. Gibt es die Adresse nicht mehr, käme sie nie an, und das Konto bliebe für immer. Deshalb löscht Identity es auch ohne Mail, wenn der Mail-Dienst die Adresse an mindestens drei Tagen über mindestens 30 Tage dauerhaft abgelehnt hat, ein ungenutztes Konto außerdem erst nach 15 Monaten.
+
+Ein Ausfall darf nie wie eine tote Adresse aussehen. Es zählt nur die Ablehnung des Empfängers, kein Timeout, keine abgelehnte Anmeldung und kein Netzfehler, und nur, wenn zur selben Zeit eine Mail an ein anderes Konto hinausging. Die letzte Ablehnung darf höchstens einen Tag alt sein. Ohne Mail-Dienst wird also nichts davon gelöscht. Gehen kaum andere Mails hinaus, bleibt ein solches Konto länger liegen.
+
+Manche Mail-Dienste nehmen jede Mail an und melden erst später, dass sie unzustellbar war. Das sieht Identity nicht: Die Ankündigung gilt als verschickt, und das Konto geht nach der normalen Frist.
 
 ## Themen und Lernstand
 

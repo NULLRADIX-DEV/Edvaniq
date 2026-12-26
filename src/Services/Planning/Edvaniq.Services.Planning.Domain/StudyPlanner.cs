@@ -465,6 +465,8 @@ public static class StudyPlanner
     private static int Waited(TopicPast past, DateOnly day, bool isStrength) => past switch
     {
         { LastReview: { } last } => (day.DayNumber - last.DayNumber) * (isStrength ? 1 : 2),
+        // introduced today, the review of today was on another topic already
+        { FirstLearned: { } first } when first == day => 0,
         { FirstLearned: { } first } => day.DayNumber - first.DayNumber + FirstReviewHeadStartDays,
         _ => int.MaxValue,
     };

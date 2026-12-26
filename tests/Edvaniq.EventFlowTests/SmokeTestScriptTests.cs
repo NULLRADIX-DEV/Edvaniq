@@ -4,10 +4,14 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 
+using Edvaniq.Services.Content.Application;
+using Edvaniq.Services.Content.Domain;
+using Edvaniq.Services.Content.Infrastructure;
 using Edvaniq.Services.Flashcards.Domain;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.EventFlowTests;
 
@@ -29,6 +33,9 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         await NeedsShellAsync();
         var bob = $"bob-{Guid.NewGuid():N}";
         var ofBob = await LearnAsync(bob);
+        await browsers.CreateInviteCodeAsync(Cancel);
+        var redeemed = RedeemedInvites();
+        var (paid, simulated, spent) = await CostsAsync();
         var (account, password) = NewAccount();
         var user = await browsers.CreateTestDoubleAsync(account, password, Cancel);
 
@@ -52,6 +59,13 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         await FlowSteps.WaitForAsync(
             () => Task.FromResult(OwnedData.Of(services, user).Values.All(rows => rows.Count == 0)), "A service kept data of the smoke account.");
         Assert.Equal(ofBob, OwnedData.Of(services, bob));
+
+        // #616: nothing in the paid costs, the budget or the invitations, and no account left
+        var after = await CostsAsync();
+        Assert.Equal((paid, spent), (after.Paid, after.Spent));
+        Assert.True(after.Simulated > simulated, "The simulated calls of the walkthrough are missing in their own sums.");
+        Assert.Equal(redeemed, RedeemedInvites());
+        Assert.False(browsers.QueryIdentity(db => db.Accounts.Any(entry => entry.Name == account)));
     }
 
     // Identity holds the account itself, every other service with a database may hold data of its user.
@@ -90,6 +104,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
             () => Task.FromResult(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Any(record => record.OwnerId == user))),
             "LearningEngine never got the answer.");
         AddCard(user);
+        AddPaidCall(user);
         var data = OwnedData.Of(services, user);
         await FlowSteps.WaitForAsync(
             async () =>
@@ -101,8 +116,32 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
             },
             "The data of the other user kept changing.");
         Assert.All(data, service => Assert.NotEmpty(service.Value));
+        Assert.All(["PageCharge: ", "GenerationCharge: "], quota => Assert.Contains(data["content"], row => row.StartsWith(quota, StringComparison.Ordinal)));
         return data;
     }
+
+    private void AddPaidCall(string user) =>
+        services.QueryContent(db =>
+        {
+            db.AiAttempts.Add(AiAttempt.Of(
+                Guid.NewGuid(), 1, user, Guid.NewGuid(), AiAttempt.Topics, "vendor/model-1", "topics-1", DateTime.UtcNow, TimeSpan.FromSeconds(1),
+                10, 3, 0.25m, AiAttemptOutcome.Answered, default));
+            return db.SaveChanges();
+        });
+
+    // Yesterday to tomorrow, midnight may pass on the way
+    private async Task<(AiUsageTotal Paid, int Simulated, decimal Spent)> CostsAsync()
+    {
+        using var scope = services.Content.Services.CreateScope();
+        var report = scope.ServiceProvider.GetRequiredService<AiUsageReport>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var paid = await report.PerDayAsync(today.AddDays(-1), today.AddDays(1), Cancel);
+        var simulated = await report.PerDayAsync(today.AddDays(-1), today.AddDays(1), Cancel, simulated: true);
+        var budget = await scope.ServiceProvider.GetRequiredService<IAiBudget>().StateAsync(Cancel);
+        return (paid.Values.Aggregate(AiUsageTotal.Plus), simulated.Values.Sum(day => day.Calls), budget.Spent);
+    }
+
+    private int RedeemedInvites() => browsers.QueryIdentity(db => db.InviteCodes.Count(invite => invite.RedeemedAt != null));
 
     // No endpoint creates cards yet.
     private void AddCard(string user) =>

@@ -14,5 +14,7 @@ internal sealed class AssessmentExport : ExportPlan
         Table<TopicsSnapshot>("Letzter Stand der Themen je Lernziel");
         Table<ReportDecision>("Entscheidungen zu deinen Meldungen");
         Table<DeletedDocument>("Gelöschte Dokumente");
+
+        AiText<Question>(nameof(Question.Text), nameof(Question.Options), nameof(Question.Explanation));
     }
 }

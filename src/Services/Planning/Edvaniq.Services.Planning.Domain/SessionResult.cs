@@ -20,9 +20,12 @@ public sealed record SessionWindow(DateTime From, DateTime To);
 // introduction a session made, Complete is false and there is no mastery, never an old one (#406).
 public sealed record SessionResult(int Answered, int Correct, bool Complete, IReadOnlyList<TopicChange>? Topics)
 {
+    // Assessment and Flashcards take no more in one call
+    public const int MaxSessions = 20;
+
     public int Wrong => Answered - Correct;
 
-    // The ended sessions of the block up to and including this one, the first first.
+    // The block's ended sessions up to this one, oldest first, never more than the newest MaxSessions
     public static IReadOnlyList<Session> ChainOf(Session session, IEnumerable<Session> sessionsOnBlock)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -34,8 +37,18 @@ public sealed record SessionResult(int Answered, int Correct, bool Complete, IRe
                 .Where(other => other.BlockId == session.BlockId && !other.IsActive && other.StartedAt <= session.StartedAt && other.Id != session.Id)
                 .Append(session)
                 .OrderBy(other => other.StartedAt)
-                .ThenBy(other => other.Id),
+                .ThenBy(other => other.Id)
+                .TakeLast(MaxSessions),
         ];
+    }
+
+    // Assessment gives the whole quiz of the block, older answers belong to sessions left out
+    public static IReadOnlyList<SessionAnswer> AnswersOf(IReadOnlyList<Session> chain, IReadOnlyList<SessionAnswer> given)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        ArgumentNullException.ThrowIfNull(given);
+
+        return chain.Count < MaxSessions ? given : [.. given.Where(answer => answer.AnsweredAt >= chain[0].StartedAt)];
     }
 
     // From the start of the first session to the end of the last, or to the last answer if one came later (a client

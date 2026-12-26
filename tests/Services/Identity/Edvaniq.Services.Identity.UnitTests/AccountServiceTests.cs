@@ -73,6 +73,20 @@ public sealed class AccountServiceTests
         Assert.Equal(account.Id, await service.LoginAsync(login, Password, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Login_NotesItsDay_ButNeverForATeamAccount()
+    {
+        var user = AddUser("anna@example.org", AccountStatus.Active);
+        await service.SetPasswordAsync("ben", Password, TestContext.Current.CancellationToken);
+
+        await service.LoginAsync("anna@example.org", "a wrong long password", TestContext.Current.CancellationToken);
+        await service.LoginAsync("ben", Password, TestContext.Current.CancellationToken);
+        Assert.Empty(accounts.Used);
+        await service.LoginAsync("anna@example.org", Password, TestContext.Current.CancellationToken);
+
+        Assert.Equal((user.Id, DateOnly.FromDateTime(DateTime.UtcNow)), Assert.Single(accounts.Used));
+    }
+
     // Why an account can't log in yet is told only with the right password.
     [Theory]
     [InlineData(AccountStatus.Unconfirmed, LoginRefusal.Unconfirmed)]

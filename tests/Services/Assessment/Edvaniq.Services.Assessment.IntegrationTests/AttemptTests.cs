@@ -41,6 +41,8 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         var graded = await AnswerAsync(alice, attempt.GetProperty("id").GetGuid(), option: 1, responseTimeMs: 0);
 
         Assert.Equal((true, 1, question.Explanation), (graded.Correct, graded.Answer, graded.Explanation));
+        Assert.True(attempt.GetProperty("aiGenerated").GetBoolean());
+        Assert.True(graded.AiGenerated);
     }
 
     // #349: every question names its source, Content's document and section, with the model and prompt version that
@@ -154,7 +156,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         var attempt = await asked.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            ["difficulty", "id", "options", "questionId", "repeated", "source", "text", "topicId", "type"],
+            ["aiGenerated", "difficulty", "id", "options", "questionId", "repeated", "source", "text", "topicId", "type"],
             attempt.EnumerateObject().Select(property => property.Name).Order());
         await AssertShortTestShowsNoSolutionAsync(alice);
         var routes = service.Services.GetServices<EndpointDataSource>()
@@ -363,7 +365,8 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
         int[] Answers,
         string Explanation,
         int ResponseTimeMs,
-        DateTime AnsweredAt);
+        DateTime AnsweredAt,
+        bool AiGenerated);
 
     // A topic of the user known from TopicsChanged, with one question of Content's analysis.
     private async Task<(Guid TopicId, Question Question)> AddTopicAsync(
@@ -409,7 +412,7 @@ public sealed class AttemptTests(ServiceFactory service) : IClassFixture<Service
             var questions = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("questions").EnumerateArray().ToList();
             Assert.NotEmpty(questions);
             Assert.All(questions, question => Assert.Equal(
-                ["answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
+                ["aiGenerated", "answered", "documentId", "id", "options", "questionId", "result", "text", "topicId", "type"],
                 question.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)));
             Assert.All(questions, question => Assert.Equal(JsonValueKind.Null, question.GetProperty("result").ValueKind));
         }

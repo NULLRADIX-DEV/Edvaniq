@@ -1,3 +1,4 @@
+using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Domain;
 
 using Microsoft.EntityFrameworkCore;
@@ -6,9 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+using MySql.Data.MySqlClient;
+
 namespace Edvaniq.Services.Identity.Infrastructure;
 
-// Drops unconfirmed accounts and old links (#266), sync DB calls as OpenAsync can hang
+// Drops unconfirmed and unused accounts and old links, sync DB calls as OpenAsync can hang
 public sealed partial class AccountSweep(
     IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider time, ILogger<AccountSweep> logger) : BackgroundService
 {
@@ -17,6 +20,11 @@ public sealed partial class AccountSweep(
     public static readonly TimeSpan ExpiredFor = TimeSpan.FromDays(7);
 
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+
+    // Limits the damage of a wrong clock or date
+    public const int UnusedPerRound = 50;
+
+    private const int NoReferencedRow = 1452;
 
     // Tests switch the rounds in the background off and sweep by hand.
     public const string Switch = "Accounts:Sweep";
@@ -35,6 +43,7 @@ public sealed partial class AccountSweep(
                 try
                 {
                     Sweep();
+                    await SweepUnusedAsync(stoppingToken);
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
                 {
@@ -88,6 +97,89 @@ public sealed partial class AccountSweep(
         return (accounts, links);
     }
 
+    // One round, returns how many accounts went and how many get a notice
+    public async Task<(int Deleted, int Noticed)> SweepUnusedAsync(CancellationToken cancellationToken)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var now = time.GetUtcNow().UtcDateTime;
+        var today = AccountRetention.DayOf(now);
+
+        // Nobody knows the last login of older accounts, their time starts now
+        db.Accounts
+            .Where(account => account.Kind == AccountKind.User && account.Status != AccountStatus.Unconfirmed && account.UnusedSince == null)
+            .ExecuteUpdate(update => update.SetProperty(account => account.UnusedSince, today));
+
+        var approvalBefore = today.AddDays(-AccountRetention.ApprovalDays);
+        var unusedUntil = today.AddMonths(-AccountRetention.NoticeAfterMonths);
+        var unused = db.Accounts.AsNoTracking()
+            .Where(account => account.Kind == AccountKind.User && account.SuspendedAt == null
+                && (account.Status == AccountStatus.AwaitingApproval && (account.UnusedSince < approvalBefore || account.ApprovalRevokedAt != null)
+                    || account.Status == AccountStatus.Active && account.UnusedSince <= unusedUntil))
+            .OrderBy(account => account.UnusedSince)
+            .ToList();
+
+        var deleted = 0;
+        foreach (var account in unused.Where(account => AccountRetention.DeletionDue(account, now)).Take(UnusedPerRound))
+        {
+            if (await DeleteIfStillDueAsync(account.Id, cancellationToken))
+            {
+                deleted++;
+            }
+        }
+
+        if (deleted > 0)
+        {
+            LogUnused(logger, deleted);
+        }
+
+        var waiting = db.OutgoingMails
+            .Where(mail => (mail.Kind == MailKind.DeletionNotice || mail.Kind == MailKind.ApprovalRevoked) && mail.SentAt == null)
+            .Select(mail => mail.AccountId)
+            .ToHashSet();
+        var noticed = unused
+            .Where(account => AccountRetention.NoticeDue(account, now) is not null
+                && !AccountRetention.DeletionDue(account, now)
+                && !waiting.Contains(account.Id))
+            .Take(UnusedPerRound)
+            .Count(account => QueueNotice(account, AccountRetention.NoticeDue(account, now)!.Value));
+        return (deleted, noticed);
+    }
+
+    // Saved one by one, an account that is gone by now costs only its own notice
+    public bool QueueNotice(Account account, MailKind kind)
+    {
+        using var scope = scopes.CreateScope();
+        scope.ServiceProvider.GetRequiredService<SystemMails>().DeletionNotice(account, kind);
+        try
+        {
+            scope.ServiceProvider.GetRequiredService<IdentityDbContext>().SaveChanges();
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is MySqlException { Number: NoReferencedRow })
+        {
+            return false;
+        }
+    }
+
+    // Checks again under a lock, a login at the same moment wins
+    public async Task<bool> DeleteIfStillDueAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        using var transaction = db.Database.BeginTransaction();
+        var account = db.Accounts.FromSql($"SELECT * FROM Accounts WHERE Id = {accountId} FOR UPDATE").AsEnumerable().SingleOrDefault();
+        if (account is null
+            || !AccountRetention.DeletionDue(account, time.GetUtcNow().UtcDateTime)
+            || !await scope.ServiceProvider.GetRequiredService<AccountDeletion>().DeleteAsync(accountId, DeletionTrigger.Retention, cancellationToken))
+        {
+            return false;
+        }
+
+        transaction.Commit();
+        return true;
+    }
+
     [LoggerMessage(EventId = 34110, Level = LogLevel.Information, Message = "{Count} accounts not confirmed within {Age} are deleted")]
     private static partial void LogAccounts(ILogger logger, int count, TimeSpan age);
 
@@ -99,4 +191,7 @@ public sealed partial class AccountSweep(
 
     [LoggerMessage(EventId = 34112, Level = LogLevel.Error, Message = "Clearing up accounts failed ({Error}), the next round starts in {Interval}")]
     private static partial void LogFailed(ILogger logger, string error, TimeSpan interval);
+
+    [LoggerMessage(EventId = 34114, Level = LogLevel.Information, Message = "{Count} accounts without approval or login are deleted")]
+    private static partial void LogUnused(ILogger logger, int count);
 }

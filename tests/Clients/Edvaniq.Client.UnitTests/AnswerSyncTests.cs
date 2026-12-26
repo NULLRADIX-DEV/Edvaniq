@@ -24,7 +24,7 @@ public sealed class AnswerSyncTests
             .Answer(new TopicProgress(Topic, 50, TopicState.New, Earlier))
             .Answer(CallOutcome<IReadOnlyList<TopicProgress>>.Failed())
             .Answer(new TopicProgress(Topic, 62, TopicState.Building, Answer));
-        var sync = new AnswerSync(progress, timing: Fast);
+        var sync = new AnswerSync(progress, timing: Fast, time: new SkippingTime());
         sync.Track(Topic, Answer);
 
         var result = await sync.WaitAsync(TestContext.Current.CancellationToken);
@@ -42,7 +42,7 @@ public sealed class AnswerSyncTests
         var progress = new FakeLearningProgress()
             .Answer(new TopicProgress(Topic, 62, TopicState.Building, Earlier))
             .Answer(new TopicProgress(Topic, 62, TopicState.Building, Answer));
-        var sync = new AnswerSync(progress, timing: Fast);
+        var sync = new AnswerSync(progress, timing: Fast, time: new SkippingTime());
         sync.Track(Topic, Answer);
 
         var result = await sync.WaitAsync(TestContext.Current.CancellationToken);
@@ -56,14 +56,14 @@ public sealed class AnswerSyncTests
     public async Task GivesUpAfterTheLimit_AndKeepsTheAnswer()
     {
         var progress = new FakeLearningProgress().Answer(new TopicProgress(Topic, 50, TopicState.New, Earlier));
-        var sync = new AnswerSync(progress, timing: Fast);
+        var sync = new AnswerSync(progress, timing: Fast, time: new SkippingTime());
         sync.Track(Topic, Answer);
 
         var result = await sync.WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.False(result.Arrived);
         Assert.True(sync.HasPending);
-        Assert.True(progress.Calls > 1);
+        Assert.Equal(41, progress.Calls);
     }
 
     // Several topics: done only when each has its answer.
@@ -74,7 +74,7 @@ public sealed class AnswerSyncTests
         var progress = new FakeLearningProgress()
             .Answer(new TopicProgress(Topic, 62, TopicState.Building, Answer), new TopicProgress(Other, 50, TopicState.New, null))
             .Answer(new TopicProgress(Topic, 62, TopicState.Building, Answer), new TopicProgress(Other, 37, TopicState.Weakness, otherAnswer));
-        var sync = new AnswerSync(progress, timing: Fast);
+        var sync = new AnswerSync(progress, timing: Fast, time: new SkippingTime());
         sync.Track(Topic, Answer);
         sync.Track(Other, otherAnswer);
 
@@ -88,7 +88,7 @@ public sealed class AnswerSyncTests
     public async Task SignedOut_StopsAtOnce()
     {
         var progress = new FakeLearningProgress().Answer(CallOutcome<IReadOnlyList<TopicProgress>>.SignedOut);
-        var sync = new AnswerSync(progress, timing: Fast);
+        var sync = new AnswerSync(progress, timing: Fast, time: new SkippingTime());
         sync.Track(Topic, Answer);
 
         var result = await sync.WaitAsync(TestContext.Current.CancellationToken);
@@ -108,6 +108,22 @@ public sealed class AnswerSyncTests
         authentication.Change();
 
         Assert.False(sync.HasPending);
+    }
+
+    // Every wait is over at once, a busy machine can't use up the limit
+    private sealed class SkippingTime : TimeProvider
+    {
+        private long now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            now += dueTime.Ticks;
+            return System.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
     }
 
     private sealed class TestAuthentication : AuthenticationStateProvider
