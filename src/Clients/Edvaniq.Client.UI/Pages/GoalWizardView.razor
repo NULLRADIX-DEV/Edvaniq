@@ -78,6 +78,14 @@
             <a href="@Topics.LinkTo(saved.Id)">@FeedbackTexts.Goal.ToTopics</a>
         </StateActions>
 
+        @if (!IsExam)
+        {
+            <div class="goal-outline">
+                <p>@FeedbackTexts.Outline.EntryHint</p>
+                <a href="@GoalOutline.PathOf(saved.Id)">@FeedbackTexts.Outline.EntryLink</a>
+            </div>
+        }
+
         <MaterialView FixedGoal="saved.Id" />
     </section>
 }
@@ -311,7 +319,7 @@ else
 
     protected override void OnInitialized()
     {
-        // Back from the login: what was entered, on the step where saving stopped.
+        // Back from the login or another page, on the step where it stopped
         if (Services.GetService<Drafts>()?.Take<GoalDraft>(DraftKey) is { } draft)
         {
             (step, kind, name, examType, examDate, goal, level, language) =
@@ -638,10 +646,10 @@ else
         string Language,
         IReadOnlyList<string>? Topics = null);
 
-    // Leaving for the login keeps what was entered, for the same account only (Drafts).
+    // Leaving keeps what was entered, in memory and for the same account only
     public void Dispose()
     {
-        if (signedOut && saved is null)
+        if (Unsaved)
         {
             Services.GetService<Drafts>()?.Keep(DraftKey, new GoalDraft(step, kind, name, examType, examDate, goal, level, language, [.. topics]));
         }

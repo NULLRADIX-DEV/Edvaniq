@@ -6,6 +6,21 @@
     margin: 0 0 var(--space-6);
 }
 
+.goal-outline {
+    margin-bottom: var(--space-6);
+    overflow-wrap: anywhere;
+}
+
+.goal-outline p {
+    margin-bottom: 0;
+}
+
+.goal-outline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+}
+
 .goal-step h2 {
     overflow-wrap: anywhere;
 }
