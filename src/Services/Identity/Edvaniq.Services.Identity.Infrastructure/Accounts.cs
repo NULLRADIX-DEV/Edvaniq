@@ -26,6 +26,11 @@ internal sealed class Accounts(IdentityDbContext db) : IAccounts
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
+    public async Task<bool> MarkUsedAsync(Guid id, DateOnly day, CancellationToken cancellationToken) =>
+        await db.Accounts
+            .Where(account => account.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(account => account.UnusedSince, day), cancellationToken) > 0;
+
     public async Task<IReadOnlyList<Account>> AwaitingApprovalAsync(CancellationToken cancellationToken) =>
         await db.Accounts.AsNoTracking()
             .Where(account => account.Status == AccountStatus.AwaitingApproval)

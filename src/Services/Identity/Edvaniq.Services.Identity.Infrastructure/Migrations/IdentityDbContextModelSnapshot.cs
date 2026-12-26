@@ -109,6 +109,9 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("char(36)");
 
+                    b.Property<DateTime?>("ApprovalRevokedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime?>("ApprovedAt")
                         .HasColumnType("datetime(6)");
 
@@ -122,6 +125,9 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletionNoticeAt")
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Email")
@@ -138,6 +144,15 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                     b.Property<string>("Name")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
+
+                    b.Property<int>("NoticeRefusals")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NoticeRefusedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("NoticeRefusedSince")
+                        .HasColumnType("date");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -169,6 +184,9 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                     b.Property<string>("TermsVersion")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");
+
+                    b.Property<DateTime?>("UnusedSince")
+                        .HasColumnType("date");
 
                     b.Property<bool>("UsesTestDouble")
                         .HasColumnType("tinyint(1)");

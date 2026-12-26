@@ -20,6 +20,14 @@ internal sealed class InMemoryAccounts : IAccounts
 
     public void Remove(Account account) => All.Remove(account);
 
+    public List<(Guid Id, DateOnly Day)> Used { get; } = [];
+
+    public Task<bool> MarkUsedAsync(Guid id, DateOnly day, CancellationToken cancellationToken)
+    {
+        Used.Add((id, day));
+        return Task.FromResult(All.Any(account => account.Id == id));
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task<bool> SaveUnlessTakenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
