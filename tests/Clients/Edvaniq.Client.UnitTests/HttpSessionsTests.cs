@@ -254,16 +254,17 @@ public sealed class HttpSessionsTests
 
     // #402: Planning fills it only when asked for the session, everywhere else it is missing or null
     [Theory]
-    [InlineData("", false)]
-    [InlineData("\"topicRemoved\":null,", false)]
-    [InlineData("\"topicRemoved\":true,", true)]
-    public async Task TopicRemoved_IsOnlyWhatPlanningSays(string field, bool expected)
+    [InlineData("", false, false)]
+    [InlineData("\"topicRemoved\":null,\"goalCompleted\":null,", false, false)]
+    [InlineData("\"topicRemoved\":true,", true, false)]
+    [InlineData("\"goalCompleted\":true,", false, true)]
+    public async Task TheReasonOfAnEnd_IsOnlyWhatPlanningSays(string field, bool topicRemoved, bool goalCompleted)
     {
         var body = string.Concat("{", field, Body().Trim().AsSpan(1));
 
         var outcome = await Sessions([], Answer(HttpStatusCode.OK, body)).GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
 
-        Assert.Equal(expected, outcome.Value!.TopicRemoved);
+        Assert.Equal((topicRemoved, goalCompleted), (outcome.Value!.TopicRemoved, outcome.Value.GoalCompleted));
     }
 
     // #459: what the review holds, and what gave Planning no answer

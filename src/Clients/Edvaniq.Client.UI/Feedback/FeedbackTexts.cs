@@ -883,10 +883,14 @@ public static class FeedbackTexts
 
         public const string AbortFailed = "Die Session ließ sich gerade nicht abbrechen.";
 
-        // #402: on Home, sent there because the session's topic or its questions are gone
-        public const string TopicGone = "Deine Session ist beendet.";
+        // #402, #523: on Home, sent there because the session's topic or goal is gone or completed
+        public const string EndedFromOutside = "Deine Session ist beendet.";
 
         public const string TopicGoneHint = "Zu diesem Thema wurde etwas gelöscht, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
+
+        public const string GoalDeletedHint = "Das Lernziel dazu gibt es nicht mehr, deshalb ging es dort nicht weiter. Hier siehst du deinen aktuellen Plan.";
+
+        public const string GoalCompletedHint = "Du hast das Lernziel dazu beendet. Was du beantwortet hast, zählt. Hier siehst du deinen aktuellen Plan.";
 
         public const string ToHome = "Zur Startseite";
 

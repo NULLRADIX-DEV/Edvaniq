@@ -29,7 +29,9 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<ILearningGoals, LearningGoals>();
         builder.Services.AddScoped<IGoalProfiles, GoalProfiles>();
         builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
+        builder.Services.AddScoped<GoalChanges>();
         builder.Services.AddScoped<ILearningGoalDeletion, LearningGoalDeletion>();
+        builder.Services.AddScoped<ILearningGoalCompletion, LearningGoalCompletion>();
         builder.Services.AddHostedService<DeletedLearningGoalRetention>();
         builder.Services.AddHostedService<SessionRetention>();
         builder.Services.TryAddSingleton(TimeProvider.System);

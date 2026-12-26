@@ -98,6 +98,7 @@ internal sealed record SessionBody(
     bool Existing = false,
     bool Bonus = false,
     bool? TopicRemoved = null,
+    bool? GoalCompleted = null,
     SessionReviewBody? Review = null)
 {
     // A session without steps, or standing on a step it doesn't have, can't be run.
@@ -119,6 +120,7 @@ internal sealed record SessionBody(
                 },
                 Bonus,
                 TopicRemoved ?? false,
+                GoalCompleted ?? false,
                 Review?.ToReview())
             : null;
 }

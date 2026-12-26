@@ -2,10 +2,10 @@
 
 @* #402: why the user landed here, the focus is on the h1 already *@
 <div class="session-ended-status" role="status">
-    @if (shown)
+    @if (hint is not null)
     {
-        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.TopicGone" class="session-ended-note">
-            <p>@FeedbackTexts.Runner.TopicGoneHint</p>
+        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Runner.EndedFromOutside" class="session-ended-note">
+            <p>@hint</p>
         </Notice>
     }
 </div>
@@ -15,23 +15,39 @@
 
     public const string Path = $"?{Query}={TopicGone}";
 
+    public const string GoalDeletedPath = $"?{Query}={GoalDeleted}";
+
+    public const string GoalCompletedPath = $"?{Query}={GoalCompleted}";
+
     private const string TopicGone = "thema";
+
+    private const string GoalDeleted = "ziel-geloescht";
+
+    private const string GoalCompleted = "ziel-beendet";
 
     [Parameter]
     public string? Reason { get; set; }
 
-    private bool shown;
+    private string? hint;
 
     // After a render, a live region only reads out what comes later. A reload must not repeat it
     protected override void OnAfterRender(bool firstRender)
     {
-        if (shown || Reason != TopicGone)
+        if (hint is not null || HintOf(Reason) is not { } known)
         {
             return;
         }
 
-        shown = true;
+        hint = known;
         StateHasChanged();
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameter(Query, (string?)null), replace: true);
     }
+
+    private static string? HintOf(string? reason) => reason switch
+    {
+        TopicGone => FeedbackTexts.Runner.TopicGoneHint,
+        GoalDeleted => FeedbackTexts.Runner.GoalDeletedHint,
+        GoalCompleted => FeedbackTexts.Runner.GoalCompletedHint,
+        _ => null,
+    };
 }

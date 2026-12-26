@@ -486,6 +486,57 @@ public sealed class ReviewStepTests : BunitContext
     }
 
     // The shell leads to the login, nothing here claims a lost connection
+    // #523: the goal ends in the middle of the cards, what was rated and answered stays
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GoalEndedDuringTheReview_LeadsHome(bool deleted)
+    {
+        cards.Today(0, FirstCard);
+        quizzes.Review(QuizOf(FirstQuestion));
+        answers.Answer(Graded(FirstQuestion, correct: true));
+        var sessions = SessionWith(Both, Quiz);
+        var view = Open(sessions);
+        sessions.Answer("advance", new(deleted ? CallResult.NotFound : CallResult.Rejected)).Answer("get", GoalEnded(sessions, deleted));
+
+        Rate(view, "Good");
+        Answer(view);
+        view.Find(".runner-go-on").Click();
+
+        Assert.Equal((1, 1), (cards.Reviewed.Count, answers.Answered.Count));
+        AssertHome(deleted);
+        Assert.Equal([StartCall, "advance 1", "get"], sessions.Calls);
+    }
+
+    // #523: with the goal its questions are gone, so the review has no button left to press
+    [Fact]
+    public void GoalDeletedDuringTheReview_NothingLeft_LeadsHome()
+    {
+        cards.Today(0);
+        quizzes.Review(new CallOutcome<ReviewQuiz>(CallResult.NotReady));
+        var sessions = SessionWith(Both, Quiz);
+        sessions.Answer("advance", new(CallResult.NotFound)).Answer("get", GoalEnded(sessions, deleted: true));
+
+        Open(sessions);
+
+        AssertHome(deleted: true);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GoalEnded_AskedAgainForWhatIsMissing_LeadsHome(bool deleted)
+    {
+        quizzes.Review(QuizOf(FirstQuestion));
+        var sessions = SessionWith(OnlyQuestions with { CardsMissing = true }, Quiz);
+        sessions.Answer("review", new(deleted ? CallResult.NotFound : CallResult.Rejected)).Answer("get", GoalEnded(sessions, deleted));
+        var view = Open(sessions);
+
+        view.Find(".review-again button").Click();
+
+        AssertHome(deleted);
+    }
+
     [Fact]
     public void SignedOut_ShowsNoFailure()
     {
@@ -506,6 +557,16 @@ public sealed class ReviewStepTests : BunitContext
 
     private static FakeSessions SessionWith(SessionReview review, params SessionStep[] steps) =>
         new(FakeSessions.Of([Step, .. steps]) with { Review = review });
+
+    private static CallOutcome<SessionInfo> GoalEnded(FakeSessions sessions, bool deleted) => deleted
+        ? new(CallResult.NotFound)
+        : CallOutcome<SessionInfo>.Ok(sessions.Session with { Outcome = SessionOutcome.Aborted, GoalCompleted = true });
+
+    private void AssertHome(bool deleted)
+    {
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        Assert.Equal(navigation.BaseUri + (deleted ? SessionEndedNote.GoalDeletedPath : SessionEndedNote.GoalCompletedPath), navigation.Uri);
+    }
 
     private static void Rate(IRenderedComponent<SessionRunnerView> view, string rating)
     {
