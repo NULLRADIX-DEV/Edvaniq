@@ -136,6 +136,7 @@ app.MapCardRequestEndpoints();
 app.MapOutlineEndpoints();
 app.MapDemoEndpoints();
 app.MapSourceEndpoints();
+app.MapAiProviderEndpoints();
 
 app.Run();
 

@@ -32,6 +32,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<AiSwitch> AiSwitches => Set<AiSwitch>();
 
+    public DbSet<AiProviderCheck> AiProviderChecks => Set<AiProviderCheck>();
+
     public DbSet<PageCharge> PageCharges => Set<PageCharge>();
 
     public DbSet<GenerationCharge> GenerationCharges => Set<GenerationCharge>();
@@ -163,6 +165,8 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         var aiSwitch = modelBuilder.Entity<AiSwitch>();
         aiSwitch.Property(item => item.Id).ValueGeneratedNever();
         aiSwitch.Property(item => item.MonthlyBudget).HasPrecision(18, 6);
+
+        modelBuilder.Entity<AiProviderCheck>().Property(item => item.Id).ValueGeneratedNever();
 
         var day = modelBuilder.Entity<AiUsageDay>();
         day.HasKey(item => new { item.Day, item.Purpose, item.Model, item.PromptVersion });

@@ -89,6 +89,25 @@ public sealed class SessionReviewsTests
         Assert.Equal(1 + 10, (await world.Plans().TodayWithCardsAsync(TestContext.Current.CancellationToken)).CardsToReview);
     }
 
+    // #449: /cards/due counts them, the plan doesn't
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CardsOfTheDay_LeaveOutACompletedGoal(bool anotherGoal)
+    {
+        var over = world.AddGoal("Vorbei", Day.AddDays(-1));
+        var due = new List<DueCardsOfTopic> { new(world.AddTopic(over), 5, 2) };
+        if (anotherGoal)
+        {
+            due.Add(new(world.AddTopic(world.AddGoal("Frei")), 3, 0));
+        }
+
+        world.Due = new(due, 10);
+        world.Complete(over);
+
+        Assert.Equal(anotherGoal ? 3 : 0, (await world.Plans().TodayWithCardsAsync(TestContext.Current.CancellationToken)).CardsToReview);
+    }
+
     [Fact]
     public async Task OnlyThePlanWithCards_AsksFlashcards()
     {

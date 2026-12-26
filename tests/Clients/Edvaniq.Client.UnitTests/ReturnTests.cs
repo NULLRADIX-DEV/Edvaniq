@@ -51,7 +51,7 @@ public sealed class ReturnTests : BunitContext
             .Topics()
             .Topics(NewTopic);
         var page = RenderTopics(material);
-        Assert.Contains("Du hast noch keinen Text eingefügt.", page.Find("[role=status]").TextContent);
+        Assert.Contains(FeedbackTexts.Plan.NoGoal, page.Find("[role=status]").TextContent);
 
         signal.Return();
 
@@ -98,7 +98,7 @@ public sealed class ReturnTests : BunitContext
 
         signal.Return();
 
-        page.WaitForAssertion(() => Assert.Contains("Du hast noch keinen Text eingefügt.", page.Find("[role=status]").TextContent));
+        page.WaitForAssertion(() => Assert.Contains(FeedbackTexts.Plan.NoGoal, page.Find("[role=status]").TextContent));
         Assert.Equal("Noch nicht gesendet.", page.Find("#paste-text").GetAttribute("value"));
     }
 

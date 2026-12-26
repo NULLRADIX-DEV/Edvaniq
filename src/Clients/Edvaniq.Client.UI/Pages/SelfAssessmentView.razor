@@ -181,6 +181,9 @@
     [Parameter]
     public bool FromDirectory { get; set; }
 
+    [Parameter]
+    public bool FromStart { get; set; }
+
     // The topic with the focus, the curve grows with each rating
     private RatedTopic? rated;
 
@@ -205,7 +208,7 @@
     }
 
     // #552: the short test comes in between, but never on the way back to the directory.
-    private string Next => offered ? PlacementTest.PathOf(Id) : SelfAssessment.NextOf(Id, FromDirectory);
+    private string Next => offered ? PlacementTest.PathOf(Id, fromStart: FromStart) : SelfAssessment.NextOf(Id, FromDirectory, FromStart);
 
     private string SkipText => FromDirectory ? FeedbackTexts.GoalEdit.ToTopics : FeedbackTexts.SelfAssessment.Skip;
 

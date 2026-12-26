@@ -167,6 +167,8 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                     .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IDailyMinutes, FlashcardsInfra.PlanningDailyMinutes>()
                     .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ICompletedGoals, FlashcardsInfra.PlanningCompletedGoals>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
             },
             new()
             {
