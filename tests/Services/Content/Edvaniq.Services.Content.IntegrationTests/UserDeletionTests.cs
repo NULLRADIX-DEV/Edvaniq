@@ -25,6 +25,10 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
 {
     private const string Consumer = $"{InfrastructureExtensions.ServiceKey}-UserDeletedHandler";
 
+    private const string UnwrittenLesson = "Zelle";
+
+    private const string WrittenLesson = "Bindung";
+
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     private InMemoryTransport Broker => service.Services.GetRequiredService<InMemoryTransport>();
@@ -81,9 +85,13 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(["answer"], UserExport.AiFields(export.Tables.GetProperty("aiAnswer")[0]));
         Assert.Equal(["text"], UserExport.AiFields(export.Tables.GetProperty("poolQuestion")[0]));
+        var documents = export.Tables.GetProperty("document").EnumerateArray().ToList();
+        JsonElement Titled(string title) => Assert.Single(documents, document => document.GetProperty("title").GetString() == title);
+        Assert.Equal(["text"], UserExport.AiFields(Titled(WrittenLesson)));
+        Assert.Empty(UserExport.AiFields(Titled(UnwrittenLesson)));
         Assert.All(
-            export.Tables.GetProperty("document").EnumerateArray(),
-            document => Assert.Equal(document.GetProperty("origin").GetString() == "Synthetic" ? ["text"] : [], UserExport.AiFields(document)));
+            documents.Where(document => document.GetProperty("origin").GetString() != "Synthetic"),
+            document => Assert.Empty(UserExport.AiFields(document)));
     }
 
     private async Task SeedEveryTableAsync(string user)
@@ -114,9 +122,12 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         db.DeletedLearningGoals.Add(DeletedLearningGoal.Of(user, Guid.NewGuid(), DateTime.UtcNow, deleteOwnCards: false));
         var outline = TopicOutline.Request(user, Guid.NewGuid(), "Chemie", "Abitur", 4, false, DateTime.UtcNow);
         db.TopicOutlines.Add(outline);
-        var learningText = Document.Paste(user, outline.LearningGoalId, "Zelle", "", DateTime.UtcNow, origin: DocumentOrigin.Synthetic);
-        db.Documents.Add(learningText);
-        db.Lessons.Add(Lesson.For(outline, 0, new OutlineTopic("Zelle", []), learningText));
+        var unwritten = Document.Paste(user, outline.LearningGoalId, UnwrittenLesson, "", DateTime.UtcNow, origin: DocumentOrigin.Synthetic);
+        var written = Document.Paste(user, outline.LearningGoalId, WrittenLesson, "", DateTime.UtcNow, origin: DocumentOrigin.Synthetic);
+        db.Documents.AddRange(unwritten, written);
+        var lesson = Lesson.For(outline, 1, new OutlineTopic(WrittenLesson, []), written);
+        db.Lessons.AddRange(Lesson.For(outline, 0, new OutlineTopic(UnwrittenLesson, []), unwritten), lesson);
+        db.Sections.AddRange(written.TakeLesson(lesson.Sections(), ["Atome teilen sich Elektronen."], DateTime.UtcNow));
         db.AiAttempts.Add(AiAttempt.Of(
             Guid.NewGuid(), 1, user, Guid.Empty, AiAttempt.Outline, "Simulated", TopicOutlineGeneration.PromptVersion, DateTime.UtcNow,
             TimeSpan.FromSeconds(1), 100, 20, 0.1m, AiAttemptOutcome.Answered, AiReference.Outline(outline.Id)));
