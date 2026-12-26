@@ -38,8 +38,8 @@ public class AnswerRecordedContractTests
             (Id("answerId"), Text("userId"), Id("topicId"), Id("itemId"), Optional<Guid>("sessionId"), message["correct"]!.GetValue<bool>()),
             (record.AnswerId, record.OwnerId, record.TopicId, record.ItemId, record.SessionId, record.Correct));
         Assert.Equal(
-            (Optional<int>("difficulty"), message["responseTimeMs"]!.GetValue<int>(), Optional<int>("confidence"), (Domain.Mode)message["source"]!.GetValue<int>()),
-            (record.Difficulty, record.ResponseTimeMs, record.Confidence, record.Source));
+            (Optional<int>("difficulty"), Optional<int>("confidence"), (Domain.Mode)message["source"]!.GetValue<int>()),
+            (record.Difficulty, record.Confidence, record.Source));
         Assert.Equal(DateTime.Parse(Text("answeredAt"), System.Globalization.CultureInfo.InvariantCulture).ToUniversalTime(), record.AnsweredAt);
         Assert.Equal(DateTimeKind.Utc, record.AnsweredAt.Kind);
 

@@ -97,7 +97,7 @@ public sealed class HiddenTopicMasteryTests(ServiceFactory service) : IClassFixt
     private static string NewUser(string name) => $"{name}-{Guid.NewGuid():N}";
 
     private static LearningRecord Record(string owner, Guid topicId, bool correct, DateTime answeredAt) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, 2, 4200, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, correct, 2, null, Mode.Practice, answeredAt);
 
     private async Task SeedAsync(IEnumerable<LearningRecord> records)
     {

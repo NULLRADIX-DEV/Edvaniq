@@ -151,5 +151,5 @@ public sealed class TopicIntroductionTests
 
     private static LearningRecord Answer(bool correct, DateTime answeredAt, Guid? session) =>
         LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), session, correct, 2, 4200, null, Mode.Practice, answeredAt);
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), session, correct, 2, null, Mode.Practice, answeredAt);
 }

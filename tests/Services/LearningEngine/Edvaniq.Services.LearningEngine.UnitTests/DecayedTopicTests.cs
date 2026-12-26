@@ -109,5 +109,5 @@ public sealed class DecayedTopicTests
 
     private static LearningRecord Answer(bool correct, DateTime answeredAt, int difficulty = 2) =>
         LearningRecord.Create(
-            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt);
+            Guid.NewGuid(), "alice", Guid.Empty, Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
 }

@@ -166,8 +166,8 @@ public sealed class CardMasteryTests
 
     private static LearningRecord Card(CardRating rating, DateTime answeredAt) =>
         LearningRecord.Create(
-            Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), null, rating != CardRating.Again, null, 3000, null, Mode.Practice, answeredAt, rating);
+            Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), null, rating != CardRating.Again, null, null, Mode.Practice, answeredAt, rating);
 
     private static LearningRecord Question(bool correct, DateTime answeredAt, int? difficulty) =>
-        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), null, correct, difficulty, 3000, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), Alice, Topic, Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
 }
