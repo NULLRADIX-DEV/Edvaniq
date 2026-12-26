@@ -185,6 +185,40 @@ public sealed class PlacementTestTests : BunitContext
         Assert.Equal((FeedbackTexts.SelfAssessment.Next, "./"), Link(page.Find(".state-actions a")));
     }
 
+    // #569: the button that had the focus stays until the end is there
+    [Fact]
+    public async Task FinishingAgain_KeepsTheButton_UntilTheEndIsThere()
+    {
+        var page = Begin(First);
+        placement.Finishes.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        placement.Finishes.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        placement.Finishes.Enqueue(Finished(First with { Answered = true, Result = new(true, [0], [0], "Ja.") }));
+        Choose(page, 0);
+        Save(page);
+        Assert.Contains(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+
+        await FinishAgainAsync();
+        Assert.Contains(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+        await FinishAgainAsync();
+
+        Assert.Equal(FeedbackTexts.Placement.Done, page.Find("h2.placement-done").TextContent);
+        Assert.Equal(3, placement.Calls.Count(call => call == "finish"));
+
+        string Status() => page.Find(".placement-status").TextContent;
+
+        // The region empties in between, or a second failure would stay silent
+        async Task FinishAgainAsync()
+        {
+            placement.FinishGate = new TaskCompletionSource();
+            var again = page.Find(".state-actions button").ClickAsync();
+            Assert.Equal(FeedbackTexts.Connection.Retrying, page.Find(".state-actions button").TextContent);
+            Assert.DoesNotContain(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+            await page.Find(".state-actions button").ClickAsync();
+            placement.FinishGate.SetResult();
+            await again;
+        }
+    }
+
     [Fact]
     public void LeftOutQuestions_ComeBackAtTheEnd()
     {

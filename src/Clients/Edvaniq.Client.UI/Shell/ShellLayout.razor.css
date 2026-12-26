@@ -292,7 +292,10 @@
     }
 }
 
+/* The drawing can reach over the last row, the links have to stay on top. */
 .shell-footer {
+    position: relative;
+    z-index: 1;
     padding: var(--space-4) var(--page-gap);
 }
 

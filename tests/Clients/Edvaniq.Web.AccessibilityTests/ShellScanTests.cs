@@ -34,6 +34,29 @@ public sealed class ShellScanTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{path} signed in at {width} px");
     }
 
+    // #569: Full HD at 200 % zoom, the drawing stood in front of the last links
+    [Theory]
+    [InlineData(960, 540)]
+    [InlineData(853, 480)]
+    public async Task FooterLinks_AreInFrontOfTheDrawing(int width, int height)
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/login", width);
+        await page.Page.SetViewportSizeAsync(width, height);
+        await Assertions.Expect(page.Page.Locator(".thread-shown")).ToBeVisibleAsync();
+
+        foreach (var link in await page.Page.Locator(".shell-footer a").AllAsync())
+        {
+            await link.ScrollIntoViewIfNeededAsync();
+            var hit = await link.EvaluateAsync<bool>("""
+                link => {
+                    const box = link.getBoundingClientRect();
+                    return link.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+                }
+                """);
+            Assert.True(hit, $"Something covers {await link.InnerTextAsync()} at {width}x{height}.");
+        }
+    }
+
     [Fact]
     public async Task OpenMenu_HasNoViolations()
     {

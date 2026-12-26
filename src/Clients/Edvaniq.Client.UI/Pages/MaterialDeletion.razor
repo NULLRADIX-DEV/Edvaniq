@@ -1,7 +1,7 @@
 @* #533: the delete button of one document, and in its place the warning once it was pressed. *@
 @if (Open)
 {
-    <section class="material-delete" aria-labelledby="@HeadingId">
+    <section class="material-delete" aria-labelledby="@HeadingId" @onkeydown="CloseOnEscapeAsync" @onkeydown:stopPropagation>
         <h3 id="@HeadingId" tabindex="-1" @ref="heading">@FeedbackTexts.MaterialList.DeleteQuestion(Document.Title)</h3>
         <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.MaterialList.WhatGoes" class="material-delete-warning">
             <ul>
@@ -155,6 +155,8 @@ else
         focusButton = true;
         await OnCancel.InvokeAsync();
     }
+
+    private Task CloseOnEscapeAsync(KeyboardEventArgs key) => key.Key == "Escape" && !Running ? CancelAsync() : Task.CompletedTask;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

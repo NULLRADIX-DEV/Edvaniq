@@ -7,7 +7,7 @@
 @* #522: the delete button, once pressed the warning in its place *@
 @if (open)
 {
-    <section class="goal-delete" aria-labelledby="goal-delete-heading">
+    <section class="goal-delete" aria-labelledby="goal-delete-heading" @onkeydown="CloseOnEscape" @onkeydown:stopPropagation>
         <h2 id="goal-delete-heading" tabindex="-1" @ref="heading">@FeedbackTexts.MaterialList.DeleteQuestion(Name)</h2>
         <Notice Kind="NoticeKind.Warning" Title="@FeedbackTexts.MaterialList.WhatGoes" class="goal-delete-warning">
             <ul>
@@ -140,6 +140,14 @@ else
         StopCounting();
         open = false;
         focusNext = Focus.Button;
+    }
+
+    private void CloseOnEscape(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape" && !deleting)
+        {
+            Cancel();
+        }
     }
 
     private async Task CountAsync(CancellationToken cancellationToken)

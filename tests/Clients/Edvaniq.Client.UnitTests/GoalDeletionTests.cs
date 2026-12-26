@@ -80,6 +80,32 @@ public sealed class GoalDeletionTests : BunitContext
         Assert.Empty(goals.Deleted);
     }
 
+    [Fact]
+    public void Escape_ClosesTheWarning_AndDeletesNothing()
+    {
+        var page = Ask();
+
+        page.Find("#goal-delete-heading").KeyDown("Escape");
+
+        Assert.Empty(page.FindAll(".goal-delete-warning"));
+        Assert.NotNull(page.Find(".goal-delete-open"));
+        Assert.Empty(goals.Deleted);
+    }
+
+    [Fact]
+    public async Task Escape_DoesNothing_WhileTheGoalIsDeleted()
+    {
+        goals.HoldDeletion = new TaskCompletionSource();
+        var page = Ask();
+        var deleting = page.Find(".goal-delete-confirm").ClickAsync();
+
+        await page.Find(".goal-delete-confirm").KeyDownAsync("Escape");
+
+        Assert.Equal(FeedbackTexts.MaterialList.Deleting, page.Find(".goal-delete-confirm").TextContent);
+        goals.HoldDeletion.SetResult();
+        await deleting;
+    }
+
     // Subtopics and hidden topics go with the goal, other goals keep theirs
     [Fact]
     public void Question_CountsTheCardsOfThisGoal_AndKeepsThemByDefault()
