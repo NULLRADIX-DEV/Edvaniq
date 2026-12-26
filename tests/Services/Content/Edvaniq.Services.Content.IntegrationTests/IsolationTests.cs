@@ -28,6 +28,8 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Exempt("POST", "/documents/files", "Adds a document of the caller, a foreign goal is Planning's.",
             nameof(LearningGoalTests.PastedTextAndUpload_IntoAForeignOrUnknownGoal_GetTheSameAnswer))
         .Exempt("GET", "/quota", "Only the caller's own count.", nameof(OtherUser_HasTheirOwnQuota))
+        .Exempt("GET", "/ai/provider", "The state of the AI provider, nobody's data.",
+            nameof(AiProviderTests.OnlyATestAccount_FindsTheRoute_WithStateAndTimesOnly))
         .Exempt("GET", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.SecondRequest_GivesTheSameDemo_AndGetFindsIt))
         .Exempt("POST", "/demo", "A goal id in the body, a foreign goal is Planning's.", nameof(DemoTests.EveryAccount_MakesAndDeletesADemo_OnlyTheResetNeedsTheRight))
         .Exempt("DELETE", "/demo", "Only the caller's own demo, no id in the request.", nameof(DemoTests.Delete_TakesTheDemoDocuments_OthersStay))

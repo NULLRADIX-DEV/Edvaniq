@@ -38,6 +38,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         var (paid, simulated, spent) = await CostsAsync();
         var (account, password) = NewAccount();
         var user = await browsers.CreateTestDoubleAsync(account, password, Cancel);
+        ProviderIsDown(new DateTime(2026, 12, 24, 18, 30, 0, DateTimeKind.Utc));
 
         var (exitCode, output) = await RunAsync(account, password, async stop =>
         {
@@ -50,6 +51,10 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         Assert.True(exitCode == 0, output);
         Assert.Contains("Walkthrough step 13/13: result", output, StringComparison.Ordinal);
         Assert.Contains("Walkthrough passed", output, StringComparison.Ordinal);
+
+        // #618: an outage of the real provider is told, the deploy stays
+        Assert.Contains("::warning::KI-Anbieter nicht erreichbar seit 2026-12-24 18:30 UTC", output, StringComparison.Ordinal);
+        Assert.Contains("Summary: KI-Anbieter nicht erreichbar seit 2026-12-24 18:30 UTC", output, StringComparison.Ordinal);
         Assert.DoesNotContain(password, output, StringComparison.Ordinal);
         AddCard(user);
         Assert.All(OwnedData.Of(services, user), service => Assert.NotEmpty(service.Value));
@@ -120,6 +125,17 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         return data;
     }
 
+    private void ProviderIsDown(DateTime since) =>
+        services.QueryContent(db =>
+        {
+            db.AiProviderChecks.ExecuteDelete();
+            var check = AiProviderCheck.Start(since);
+            check.Record(AiProviderHealth.Unreachable, since);
+            check.Record(AiProviderHealth.Unreachable, DateTime.UtcNow);
+            db.AiProviderChecks.Add(check);
+            return db.SaveChanges();
+        });
+
     private void AddPaidCall(string user) =>
         services.QueryContent(db =>
         {
@@ -172,6 +188,8 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         using var certificate = NewCertificate();
         var trusted = Path.Combine(Path.GetTempPath(), $"edvaniq-smoke-{Guid.NewGuid():N}.pem");
         await File.WriteAllTextAsync(trusted, certificate.ExportCertificatePem(), Cancel);
+        var summary = Path.ChangeExtension(trusted, ".md");
+        await File.WriteAllTextAsync(summary, "", Cancel);
         try
         {
             var start = Bash(Path.Combine(Root(), "deploy", "smoke-test.sh"));
@@ -179,6 +197,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
             start.Environment["SMOKE_TRIES"] = "1";
             start.Environment["SMOKE_ACCOUNT"] = account;
             start.Environment["SMOKE_PASSWORD"] = password;
+            start.Environment["GITHUB_STEP_SUMMARY"] = summary;
 
             // curl and Python still check the certificate, they only trust this one
             start.Environment["CURL_CA_BUNDLE"] = trusted;
@@ -198,7 +217,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
                 }
 
                 await exit;
-                var text = await output + await error;
+                var text = $"{await output}{await error}Summary: {await File.ReadAllTextAsync(summary, stop.Token)}";
                 await stop.CancelAsync();
                 try
                 {
@@ -222,6 +241,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         finally
         {
             File.Delete(trusted);
+            File.Delete(summary);
         }
     }
 

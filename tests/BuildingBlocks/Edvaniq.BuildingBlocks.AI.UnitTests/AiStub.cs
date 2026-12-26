@@ -95,6 +95,7 @@ internal sealed class AiStub : HttpMessageHandler
         builder.Services.ConfigureHttpClientDefaults(http => http.AddStandardResilienceHandler());
         builder.AddAi();
         builder.Services.AddHttpClient("ai").ConfigurePrimaryHttpMessageHandler(() => this);
+        builder.Services.AddHttpClient("ai-probe").ConfigurePrimaryHttpMessageHandler(() => this);
         return builder.Build();
     }
 
