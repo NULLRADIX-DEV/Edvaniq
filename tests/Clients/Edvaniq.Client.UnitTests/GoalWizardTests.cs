@@ -28,6 +28,7 @@ public sealed class GoalWizardTests : BunitContext
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicOutlines>(new FakeTopicOutlines());
+        Services.AddSingleton<IDemo>(new FakeDemo());
         Services.AddSingleton<ITopicEntries>(topics);
         Services.AddSingleton<ILearningMaterial>(material);
         Services.AddSingleton(drafts);
