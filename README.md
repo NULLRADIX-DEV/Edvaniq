@@ -51,4 +51,4 @@ Hängt der Start oder bricht er ab, hilft meist einer dieser Punkte:
 | [docs/decisions/broker.md](docs/decisions/broker.md) | Warum NATS JetStream die Integration Events verteilt |
 | [docs/decisions/spaced-repetition.md](docs/decisions/spaced-repetition.md) | Warum Karteikarten mit FSRS-6 wiederkommen |
 | [docs/decisions/deletion.md](docs/decisions/deletion.md) | Was beim Löschen von Dokument, Lernziel und Konto in jedem Service passiert |
-| [docs/decisions/android-app.md](docs/decisions/android-app.md) | Die App mit der gemeinsamen UI auf einem Android-Gerät starten, signiertes Bundle für den Play Store, Hindernisse und Grenzen |
+| [docs/decisions/android-app.md](docs/decisions/android-app.md) | Die App mit der gemeinsamen UI auf einem Android-Gerät starten, signiertes Bundle für den Play Store, Aussehen und Grenzen |
