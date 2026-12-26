@@ -43,6 +43,21 @@ public sealed class UserDataExportTests(MySqlTestServer mysql) : IAsyncLifetime
         Assert.DoesNotContain(alice, service.Logs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Origin_NamesEveryFileWithItsHash_ButNotTheAccount()
+    {
+        var alice = NewUser("alice");
+        Seed(alice);
+        uploads.Files = [new ExportFile("a.txt", "a", () => new MemoryStream([1])), new ExportFile("gone.txt", "gone", () => null)];
+
+        var export = UserExport.Of(service!.Host.Services, alice);
+
+        Assert.Equal(["files/a.txt", "notes.html", "notes.json"], export.NamedHashes.Keys);
+        Assert.Equal(export.Hashes, export.NamedHashes);
+        Assert.Equal(export.Root.GetProperty("exportedAt").GetDateTime(), export.Origin.GetProperty("createdAt").GetDateTime());
+        Assert.DoesNotContain(alice, export.Origin.GetRawText(), StringComparison.Ordinal);
+    }
+
     // "Alice" and "alice" are two users.
     [Fact]
     public void Export_OfTheSameNameInOtherCase_IsEmpty()
