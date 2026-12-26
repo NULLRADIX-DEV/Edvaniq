@@ -24,7 +24,7 @@ public interface IMasteries
 
     Task<LearningStatistics> StatisticsAsync(CancellationToken cancellationToken);
 
-    // How the user's topics stood at from and at to, and how many answers and card reviews haven't arrived.
+    // How the user's topics stood at from and at to, and what LearningEngine is still missing.
     Task<MasteryChanges> ChangesAsync(
         IReadOnlyCollection<Guid> topicIds,
         DateTime from,
