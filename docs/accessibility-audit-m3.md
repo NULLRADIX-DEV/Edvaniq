@@ -21,7 +21,7 @@ Die Abläufe von einem Zustand zum nächsten haben eigene Tests. Die meisten dav
 
 | Ansicht | Adresse | Geprüfte Zustände | Abläufe |
 |---|---|---|---|
-| Home | `/` | Plan mit Blöcken | `TodayPlanPageTests`, `LearnNowPageTests`, `FocusTests` |
+| Home | `/` | Plan mit Blöcken | `TodayPlanPageTests`, `LearnNowPageTests`, `ExamOverPageTests`, `FocusTests` |
 | Wochenplan | `/plan` | Woche mit Blöcken | `WeekPlanPageTests`, `FocusTests` |
 | Zusammenfassung | `/themen/{id}/zusammenfassung` | Text mit Codeblock und geöffneter Quelle, Melden | `SummaryPageTests`, `ReportPageTests`, `CodeBlockPageTests`, `CoreViewTests` |
 | Quiz | `/themen/{id}/ueben` | Frage, beantwortete Frage, Melden | `QuizPageTests`, `ReportPageTests`, `SourcePageTests`, `CoreViewTests` |

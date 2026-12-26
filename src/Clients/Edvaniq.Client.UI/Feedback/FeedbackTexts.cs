@@ -1843,6 +1843,49 @@ public static class FeedbackTexts
 
         // {0} is the exam type.
         public const string ExamWithoutDate = "{0}, noch ohne Termin";
+
+        public const string Completed = "Beendet";
+
+        public const string ExamOver = "Termin vorbei";
+    }
+
+    // #521: asks on Home what comes after the exam
+    public static class ExamOver
+    {
+        // {0} is the goal's name.
+        public const string Heading = "Geschafft: Der Termin für „{0}“ ist vorbei.";
+
+        public const string Question =
+            "Schön, dass du drangeblieben bist. Möchtest du das Lernziel beenden oder mit einem neuen Termin weiterlernen?";
+
+        public const string Kept = "Beim Beenden bleiben dein Material, deine Karten und dein Lernstand erhalten.";
+
+        public const string Complete = "Lernziel beenden";
+
+        public const string NewDate = "Neuer Termin";
+
+        public const string Later = "Später entscheiden";
+
+        public const string DateLabel = "Neuer Prüfungstermin";
+
+        public const string DateMissing = "Wähle einen Termin aus.";
+
+        // Planning's words for the same date
+        public const string DatePast = "Der Prüfungstermin darf nicht in der Vergangenheit liegen.";
+
+        public const string Save = "Termin speichern";
+
+        public const string Back = "Zurück";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Failed = "Das hat gerade nicht geklappt.";
+
+        public const string Extended = "Dieses Lernziel hat inzwischen einen neuen Termin und läuft weiter.";
+
+        public const string GoOn = "Weiter";
+
+        public const string ChangedHint = "Dein neuer Termin ist noch nicht gespeichert. Speichere ihn einfach noch einmal.";
     }
 
     // Changing a goal (#517), its fields are named as in Goal.

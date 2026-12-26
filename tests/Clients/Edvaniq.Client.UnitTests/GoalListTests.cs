@@ -56,6 +56,17 @@ public sealed class GoalListTests : BunitContext
         Assert.Equal("lernziele/neu", page.Find(".state-actions a").GetAttribute("href"));
     }
 
+    // #521: a goal whose exam is over, or that is completed, doesn't look like a running one
+    [Fact]
+    public void Status_IsNamed_OnceTheExamIsOver()
+    {
+        goals.List(Csharp, Bio with { Status = LearningGoalValues.NeedsDecision }, Bio with { Id = Guid.NewGuid(), Status = LearningGoalValues.Completed });
+
+        var page = Render<GoalList>();
+
+        Assert.Equal([null, "Termin vorbei", "Beendet"], page.FindAll(".goal-card").Select(card => card.QuerySelector(".goal-status")?.TextContent));
+    }
+
     // #532: every goal leads to its own material.
     [Fact]
     public void EveryGoal_LeadsToItsMaterial()

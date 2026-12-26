@@ -22,6 +22,11 @@
     font-size: 1.75rem;
 }
 
+.goal-status {
+    margin-bottom: 0;
+    font-weight: 600;
+}
+
 .goal-kind,
 .goal-exam {
     margin-bottom: 0;
