@@ -4,7 +4,8 @@
 
 @* #406: counts at once, the mastery only once complete and never an old one *@
 @* #405: the closing screen, its text from the counts and one main button to the next step *@
-<p class="session-result-title"><strong>@Closing.Title</strong></p>
+<ThreadScene Shape="Drawing" />
+<h3 class="session-result-title">@Closing.Title</h3>
 <p class="session-result-body">@Closing.Body</p>
 
 <div class="session-result-status" role="status">
@@ -131,6 +132,11 @@ else if (State == ViewState.Slow)
         { waiting: true } => ViewState.Evaluating,
         _ => ViewState.Slow,
     };
+
+    // The mastery as a ring, the finished way while there is none
+    private ThreadShape Drawing => State == ViewState.Ready && report!.Topics?.FirstOrDefault(topic => topic.After is not null) is { After: { } after }
+        ? new(ThreadKind.Ring) { Percent = after.Mastery }
+        : new(ThreadKind.Path) { Steps = [ThreadStep.Done, Aborted || report is { Completed: false } ? ThreadStep.Next : ThreadStep.Done] };
 
     private FeedbackText Paused => Bonus || report is { Bonus: true }
         ? FeedbackTexts.For(SessionResult.Cancelled) with { Body = FeedbackTexts.Runner.BonusAbortHint }

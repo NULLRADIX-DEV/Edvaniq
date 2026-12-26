@@ -1,3 +1,37 @@
 .session-result-title {
-    margin-top: 0;
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 1.5rem + 3.4vw, 4.25rem);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.session-result-body {
+    font-size: 1.125rem;
+}
+
+.session-result-counts,
+.session-result-goal,
+.session-result-topics {
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    color: var(--color-ink-muted);
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.session-result-topic {
+    color: var(--color-ink);
+}
+
+.session-result-next {
+    margin: var(--space-8) 0 0;
+}
+
+@media (max-width: 49.99rem) {
+    .session-result-next .button {
+        width: 100%;
+    }
 }

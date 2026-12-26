@@ -125,7 +125,7 @@ public sealed class StartPageTests : BunitContext
 
     private static void AssertHome(IRenderedComponent<Home> page)
     {
-        Assert.Equal("Start", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.StartsWith("Heute", Assert.Single(page.FindAll("h1")).TextContent, StringComparison.Ordinal);
         Assert.Empty(page.FindComponents<StartPage>());
     }
 

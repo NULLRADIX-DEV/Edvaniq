@@ -742,7 +742,7 @@ public static class FeedbackTexts
 
         public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";
 
-        public const string Abort = "Session abbrechen";
+        public const string Abort = "Abbrechen";
 
         public const string AbortQuestion = "Session jetzt abbrechen?";
 
@@ -1305,14 +1305,12 @@ public static class FeedbackTexts
 
         public const string Minutes = "Minuten";
 
-        // The summary above the blocks (#382): "30 Minuten in 3 Blöcken". {0} and {2} are the numbers, {1} and {3} the words.
-        public const string Summary = "{0} {1} in {2} {3}";
+        // The heading (#382), "Heute 30 Minuten" once there is a plan
+        public const string Today = "Heute";
 
         public const string Block = "Block";
 
         public const string Blocks = "Blöcken";
-
-        public const string SummaryLabel = "Heute";
 
         // The countdown to the next exam. {0} is the days, {1} the date, {2} the learning goal.
         public const string ExamInDays = "Noch {0} Tage bis zur Prüfung „{2}“ am {1}";

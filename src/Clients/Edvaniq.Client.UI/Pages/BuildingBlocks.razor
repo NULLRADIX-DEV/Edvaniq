@@ -76,6 +76,8 @@
     private static readonly Dictionary<string, ThreadShape> Shapes = new()
     {
         ["path"] = new(ThreadKind.Path) { Steps = [ThreadStep.Done, ThreadStep.Next, ThreadStep.Open] },
+        ["reading"] = new(ThreadKind.Reading),
+        ["search"] = new(ThreadKind.Search),
         ["question"] = new(ThreadKind.Question),
         ["picked"] = new(ThreadKind.Question) { Picked = true },
         ["right"] = new(ThreadKind.Right),
@@ -86,6 +88,8 @@
     private static readonly ChoiceOption[] ShapeOptions =
     [
         new("path", "Weg durch den Tag"),
+        new("reading", "Text zum Lesen"),
+        new("search", "Lineare Suche"),
         new("question", "Offene Frage"),
         new("picked", "Antwort gewählt"),
         new("right", "Richtig"),

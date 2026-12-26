@@ -38,7 +38,7 @@ public sealed class SourceTests : BunitContext
     {
         var page = RenderQuiz(Question(Pdf), Documents(Doc(Pdf, "Skript Biologie")));
 
-        var note = page.Find(".quiz-form .ai-note");
+        var note = page.Find(".quiz-note .ai-note");
         Assert.Equal("group", note.GetAttribute("role"));
         Assert.Equal(FeedbackTexts.Sources.NoteLabel, note.GetAttribute("aria-label"));
         Assert.Equal(FeedbackTexts.Sources.AiGenerated, note.QuerySelector(".ai-label")!.TextContent);
@@ -137,7 +137,7 @@ public sealed class SourceTests : BunitContext
     {
         var page = RenderQuiz(Question(Pdf), Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
 
-        page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Sources.AiWithoutMaterial, page.Find(".quiz-form .ai-label").TextContent));
+        page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Sources.AiWithoutMaterial, page.Find(".quiz-note .ai-label").TextContent));
         Answer(page);
 
         Assert.Equal("Erklärtext", page.Find(".source-title").TextContent);
@@ -154,7 +154,7 @@ public sealed class SourceTests : BunitContext
     {
         var page = RenderQuiz(Question(Pdf), Documents(Doc(Pdf, "Skript", origin: origin)));
 
-        page.WaitForAssertion(() => Assert.Equal(label, page.Find(".quiz-form .ai-label").TextContent));
+        page.WaitForAssertion(() => Assert.Equal(label, page.Find(".quiz-note .ai-label").TextContent));
         Answer(page);
 
         Assert.NotNull(page.Find(".source-toggle"));

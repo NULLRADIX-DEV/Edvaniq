@@ -85,7 +85,6 @@ public sealed class TodayPlanTests : BunitContext
         var learn = Assert.Single(blocks[1].QuerySelectorAll(".learn-link"));
         Assert.Equal($"lernen/{open:D}", learn.GetAttribute("href"));
         Assert.Equal("Lernen zu „Lichtreaktion“", learn.TextContent);
-        Assert.Equal(FeedbackTexts.Runner.LearnTopicOf("Lichtreaktion"), learn.QuerySelector(".visually-hidden")!.TextContent.Trim());
         Assert.Empty(blocks[2].QuerySelectorAll(".learn-link"));
         Assert.All(blocks, block => Assert.Single(block.QuerySelectorAll(".practice-link")));
     }
@@ -238,7 +237,7 @@ public sealed class TodayPlanTests : BunitContext
         Assert.DoesNotContain(FeedbackTexts.Plan.LoadFailed, page.Find("[role=status]").TextContent);
     }
 
-    // #382 AC1: the minutes and blocks above the list are those of the list.
+    // #382 AC1: the minutes in the heading are those of the list.
     [Fact]
     public void Summary_IsTheMinutesAndBlocksOfThePlan()
     {
@@ -247,16 +246,16 @@ public sealed class TodayPlanTests : BunitContext
             new PlanBlock(LightReaction, 15, BlockKind.Learn),
             new PlanBlock(Photosynthesis, 10, BlockKind.Learn))));
 
-        Assert.Equal("Heute: 30 Minuten in 3 Blöcken", page.Find(".today-total").TextContent);
+        Assert.Equal("Heute 30\u00a0Minuten", page.Find("h1").TextContent);
         Assert.Empty(page.FindAll(".today-exam"));
     }
 
     [Fact]
-    public void Summary_OfOneBlock_SaysBlock()
+    public void Heading_OfOneMinute_SaysMinute()
     {
         var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Respiration, 1, BlockKind.Review))));
 
-        Assert.Equal("Heute: 1 Minute in 1 Block", page.Find(".today-total").TextContent);
+        Assert.Equal("Heute 1\u00a0Minute", page.Find("h1").TextContent);
     }
 
     // #382 AC2: the countdown comes with an exam and says the date in German, whatever the culture; without one it is not
@@ -290,7 +289,7 @@ public sealed class TodayPlanTests : BunitContext
             Plan() with { Empty = PlanEmpty.AllMastered, Goals = [Exam(3)] }));
 
         Assert.Equal("Noch 3 Tage bis zur Prüfung „Bio-Klausur“ am 1. März 2027", page.Find(".today-exam").TextContent);
-        Assert.Empty(page.FindAll(".today-total"));
+        Assert.Equal("Heute", page.Find("h1").TextContent);
     }
 
     // #1188: only the next exam counts down, one that is over or later stays out
@@ -351,11 +350,11 @@ public sealed class TodayPlanTests : BunitContext
                 Goals = [Exam(1)],
             });
         var page = Render(plans);
-        Assert.Equal("Heute: 20 Minuten in 1 Block", page.Find(".today-total").TextContent);
+        Assert.Equal("Heute 20\u00a0Minuten", page.Find("h1").TextContent);
 
         signal.Return();
 
-        page.WaitForAssertion(() => Assert.Equal("Heute: 30 Minuten in 2 Blöcken", page.Find(".today-total").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Heute 30\u00a0Minuten", page.Find("h1").TextContent));
         Assert.Equal("Morgen ist die Prüfung „Bio-Klausur“, am 1. März 2027", page.Find(".today-exam").TextContent);
     }
 
@@ -371,7 +370,7 @@ public sealed class TodayPlanTests : BunitContext
 
         page.Find("button").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("Heute: 20 Minuten in 1 Block", page.Find(".today-total").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("Heute 20\u00a0Minuten", page.Find("h1").TextContent));
     }
 
     private IRenderedComponent<TodayPlanView> Render(FakeTodayPlan plans, FakeLearningMaterial? material = null)

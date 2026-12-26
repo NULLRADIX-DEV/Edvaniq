@@ -27,6 +27,8 @@ public sealed partial class ContrastTests
         { "--color-alert", "--color-alert-surface", 3.0 },
         { "--color-on-right-surface", "--color-right-surface", 4.5 },
         { "--color-right", "--color-right-surface", 3.0 },
+        { "--color-on-wrong-surface", "--color-wrong-surface", 4.5 },
+        { "--color-ink", "--color-picked", 4.5 },
         { "--color-right", "--color-surface", 4.5 },
         // building blocks: an invalid field on page and field, the glyph of each symbol on its shape
         { "--color-alert", "--color-paper", 4.5 },

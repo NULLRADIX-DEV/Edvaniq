@@ -8,6 +8,8 @@
    page, the block quiz and later the learning unit (#357). It reports the grade and leaves what comes next to the caller,
    whose buttons go below the feedback (Next). *@
 
+<ThreadScene Shape="Shape" />
+
 @* Reloading or closing the page would throw away a ticked answer not checked yet, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unchecked" />
 
@@ -86,13 +88,6 @@
         </ul>
     </fieldset>
 
-    @* Label and hint stand from the start, they give nothing away. The source comes with the feedback: its page and
-       passage often hold the answer. *@
-    <div class="quiz-note">
-        <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(sourceOrigin)" FromDemo="DocumentOrigins.IsDemo(sourceOrigin)" />
-        <ReportButton @key="(Question.Id, Round)" Kind="ReportKind.Question" Send="ReportAsync" OnReported="ReportedAsync" />
-    </div>
-
     @* Always there, so a screen reader announces each hint. *@
     <div role="alert">
         @if (answerMessage is NotThrough)
@@ -147,11 +142,12 @@
         }
         else
         {
-            <p><strong>Richtige Antwort:</strong> <SafeMarkdown Text="@RightOption" Inline /></p>
+            @* The marked option shows it, the focus jumps past it. *@
+            <p class="visually-hidden"><strong>Richtige Antwort:</strong> <SafeMarkdown Text="@RightOption" Inline /></p>
         }
         @* Below the h2 above, so a heading in the text starts at h3. *@
         <div class="quiz-explanation">
-            <p><strong>Erklärung:</strong></p>
+            <p class="visually-hidden"><strong>Erklärung:</strong></p>
             <SafeMarkdown Text="@graded.Explanation" HeadingOffset="2" />
         </div>
         @if (Question.Source is { } source)
@@ -172,6 +168,13 @@
         @Next
     }
 }
+
+@* Label and hint stand from the start, they give nothing away. The source comes with the feedback: its page and
+   passage often hold the answer. *@
+<div class="quiz-note">
+    <AiNote WithoutMaterial="DocumentOrigins.IsSynthetic(sourceOrigin)" FromDemo="DocumentOrigins.IsDemo(sourceOrigin)" />
+    <ReportButton @key="(Question.Id, Round)" Kind="ReportKind.Question" Send="ReportAsync" OnReported="ReportedAsync" />
+</div>
 
 @code {
     private const string NotThrough = FeedbackTexts.Quiz.NotThrough;
@@ -265,6 +268,10 @@
 
     // What the server graded counts, not what is ticked here: a second answer to the same attempt brings the first.
     private int? Chosen => graded?.Option ?? selected;
+
+    private ThreadShape? Shape => reported is not null ? null
+        : graded is null ? new(ThreadKind.Question) { Picked = selected is not null || ticked.Count > 0 }
+        : new(graded.Correct ? ThreadKind.Right : ThreadKind.Wrong);
 
     private bool IsTicked(int option) => graded is not null ? graded.Chosen.Contains(option) : ticked.Contains(option);
 

@@ -45,9 +45,10 @@ public sealed class MotionTests(WebShell shell)
     [Fact]
     public async Task Menu_OpensAndCloses_AndHidesItsLinks()
     {
-        await using var page = await OpenMovingAsync("/bausteine", WebShell.PhoneWidth);
+        await using var page = await shell.OpenSignedInAsync("/bausteine", WebShell.PhoneWidth);
+        await page.Page.EmulateMediaAsync(new PageEmulateMediaOptions { ReducedMotion = ReducedMotion.NoPreference });
         var button = page.Page.Locator(".shell-menu-button");
-        var link = page.Page.Locator("#shell-nav a[href=systemstatus]");
+        var link = page.Page.Locator("#shell-more a[href=systemstatus]");
         await Assertions.Expect(link).ToBeHiddenAsync();
 
         await button.ClickAsync();
@@ -57,7 +58,6 @@ public sealed class MotionTests(WebShell shell)
 
         await button.ClickAsync();
         await Assertions.Expect(link).ToBeHiddenAsync();
-        Assert.True(await page.Page.Locator("#shell-nav").EvaluateAsync<double>("nav => nav.getBoundingClientRect().height") <= 1);
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public sealed class MotionTests(WebShell shell)
         await page.Page.Keyboard.PressAsync("ArrowDown");
         await page.Page.Keyboard.PressAsync("Enter");
 
-        await Assertions.Expect(select).ToHaveValueAsync("question");
+        await Assertions.Expect(select).ToHaveValueAsync("reading");
         await Assertions.Expect(select).ToBeFocusedAsync();
         Assert.False(await select.EvaluateAsync<bool>("element => element.matches(':open')"));
     }

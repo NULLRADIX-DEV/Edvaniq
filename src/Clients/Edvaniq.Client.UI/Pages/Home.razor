@@ -4,8 +4,6 @@
     <Authorized>
         <PageTitle>Start – Edvaniq</PageTitle>
 
-        <h1>Start</h1>
-
         @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
         @if (RendererInfo.IsInteractive)
         {
@@ -20,6 +18,7 @@
         }
         else
         {
+            <h1>@FeedbackTexts.Plan.Today</h1>
             <PageLoading />
         }
     </Authorized>

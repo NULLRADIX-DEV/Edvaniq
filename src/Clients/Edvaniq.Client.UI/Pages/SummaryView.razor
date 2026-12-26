@@ -7,7 +7,8 @@
 
 @if (Embedded)
 {
-    <h2>@Heading</h2>
+    <h2 class="summary-topic">@(topicName ?? Heading)</h2>
+    <ThreadScene Shape="Drawing" />
 }
 else
 {
@@ -212,6 +213,11 @@ else
     private TopicSummary? Current => summaries.GetValueOrDefault(selected);
 
     private string Heading => topicName is null ? "Zusammenfassung" : $"Zusammenfassung zu „{topicName}“";
+
+    // The demo's linear search runs through a list, every other text is read line by line
+    private ThreadShape Drawing => new(topicName == "Lineare Suche" && Current is { } current && FromDemo(current.Sources)
+        ? ThreadKind.Search
+        : ThreadKind.Reading);
 
     private string SourcesHeading => Current!.Sources.Count == 1 ? FeedbackTexts.Sources.Heading : FeedbackTexts.Sources.HeadingMany;
 

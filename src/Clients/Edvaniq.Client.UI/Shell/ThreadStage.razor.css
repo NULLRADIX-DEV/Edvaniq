@@ -15,7 +15,7 @@
 }
 
 /* Beside the text, and it stays in view while a long page scrolls. */
-@media (min-width: 64rem) {
+@media (min-width: 50rem) {
     .thread-shown {
         position: sticky;
         top: 0;

@@ -58,9 +58,9 @@ public sealed class KeyboardTests(WebShell shell)
     [Fact]
     public async Task Menu_OpensAndClosesWithTheKeyboard()
     {
-        await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.PhoneWidth);
+        await using var page = await shell.OpenSignedInAsync("/systemstatus", WebShell.PhoneWidth);
         var button = page.Page.Locator(".shell-menu-button");
-        var nav = page.Page.Locator("#shell-nav");
+        var nav = page.Page.Locator("#shell-more");
 
         await TabToAsync(page.Page, button);
         await Assertions.Expect(button).ToHaveAttributeAsync("aria-expanded", "false");
@@ -119,7 +119,7 @@ public sealed class KeyboardTests(WebShell shell)
     // Presses Tab until the element has the focus, so a new stop in front of it does not break the test.
     private static async Task TabToAsync(IPage page, ILocator target)
     {
-        for (var press = 0; press < 10; press++)
+        for (var press = 0; press < 20; press++)
         {
             await page.Keyboard.PressAsync("Tab");
             if (await target.EvaluateAsync<bool>("element => element === document.activeElement"))
@@ -128,6 +128,6 @@ public sealed class KeyboardTests(WebShell shell)
             }
         }
 
-        Assert.Fail("The element did not get the focus within 10 presses of Tab");
+        Assert.Fail("The element did not get the focus within 20 presses of Tab");
     }
 }

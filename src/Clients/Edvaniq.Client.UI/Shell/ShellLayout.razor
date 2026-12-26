@@ -2,48 +2,61 @@
 @implements IDisposable
 @inject NavigationManager Navigation
 
-<a class="skip-link" href="@SkipLinkHref" @onclick="FocusMainAsync">Zum Inhalt springen</a>
+<a class="skip-link" href="@HrefTo("main")" @onclick="FocusMainAsync">Zum Inhalt springen</a>
 
 @* Escape closes the menu wherever the focus is, also on the menu button right after opening. *@
-<div class="shell" @onkeydown="CloseMenuOnEscapeAsync">
+<div class="shell @(RendererInfo.IsInteractive ? "ready" : null)" @onkeydown="CloseMenuOnEscapeAsync">
     <header class="shell-header">
         <a class="shell-brand" href="">Edvaniq</a>
-        @* Until the runtime has loaded, a button would do nothing. Until then the navigation simply stays open. *@
-        @if (RendererInfo.IsInteractive)
-        {
-            <button type="button" class="shell-menu-button" @ref="menuButton"
-                    aria-expanded="@(menuOpen ? "true" : "false")" aria-controls="shell-nav"
-                    @onclick="ToggleMenu">
-                Menü
-            </button>
-        }
     </header>
 
-    <nav id="shell-nav" class="shell-nav @(NavigationOpen ? "open" : null) @(menuUsed ? "used" : null)" aria-label="Hauptnavigation">
-        <ul>
-            <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
-            <li><NavLink href="lernziele"><span>Lernziele</span></NavLink></li>
-            <li><NavLink href="plan"><span>Plan</span></NavLink></li>
-            <li><SectionLink href="@Pages.Topics.Path" Except="@Pages.TopicDirectory.Path"><span>Themen</span></SectionLink></li>
-            <li><NavLink href="@Pages.TopicDirectory.Path"><span>@FeedbackTexts.TopicDirectory.Link</span></NavLink></li>
-            <li><NavLink href="karten"><span>Karten</span></NavLink></li>
-            <li><NavLink href="einstellungen"><span>Einstellungen</span></NavLink></li>
-            <li><NavLink href="systemstatus"><span>Systemstatus</span></NavLink></li>
-            @* Signing out needs the runtime. Until it has loaded, a signed-in user simply sees no button yet. *@
-            <AuthorizeView>
-                <Authorized>
+    <nav id="shell-nav" class="shell-nav @(menuOpen ? "open" : null) @(menuUsed ? "used" : null)" aria-label="Hauptnavigation">
+        <AuthorizeView>
+            <Authorized>
+                <ul class="shell-tabs">
+                    <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
+                    <li><NavLink href="plan"><span>Plan</span></NavLink></li>
+                    <li><SectionLink href="@Pages.Topics.Path" Except="@Pages.TopicDirectory.Path"><span>Themen</span></SectionLink></li>
+                    <li><NavLink href="karten"><span>Karten</span></NavLink></li>
+                    <li>
+                        @* Until the runtime has loaded a button does nothing, the link opens the same list. *@
+                        @if (RendererInfo.IsInteractive)
+                        {
+                            <button type="button" class="shell-menu-button" @ref="menuButton"
+                                    aria-expanded="@(menuOpen ? "true" : "false")" aria-controls="shell-more"
+                                    @onclick="ToggleMenu"><span>Mehr</span></button>
+                        }
+                        else
+                        {
+                            <a class="shell-menu-link" href="@HrefTo("shell-more")"><span>Mehr</span></a>
+                        }
+                    </li>
+                </ul>
+                <ul id="shell-more" class="shell-more">
+                    <li><NavLink href="lernziele"><span>Lernziele</span></NavLink></li>
+                    <li><NavLink href="@Pages.TopicDirectory.Path"><span>@FeedbackTexts.TopicDirectory.Link</span></NavLink></li>
+                    <li><NavLink href="einstellungen"><span>Einstellungen</span></NavLink></li>
+                    <li><NavLink href="systemstatus"><span>Systemstatus</span></NavLink></li>
                     @if (RendererInfo.IsInteractive)
                     {
                         <AccountName Account="@context.User.FindFirst(SessionAuthenticationState.AccountClaim)?.Value" />
                         <li><SignOutButton /></li>
                     }
-                </Authorized>
-                <NotAuthorized>
+                </ul>
+            </Authorized>
+            <NotAuthorized>
+                <ul class="shell-tabs">
+                    <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
+                    <li><NavLink href="registrieren"><span>@FeedbackTexts.Login.ToRegistration</span></NavLink></li>
                     <li><NavLink href="login"><span>Anmelden</span></NavLink></li>
-                </NotAuthorized>
-            </AuthorizeView>
-        </ul>
+                </ul>
+            </NotAuthorized>
+        </AuthorizeView>
     </nav>
+    @if (menuOpen)
+    {
+        <div class="shell-backdrop" @onclick="CloseMenu"></div>
+    }
 
     <ThreadStage Board="thread" />
     <PageChange Main="main" />
@@ -81,10 +94,8 @@
     private ElementReference menuButton;
     private ElementReference main;
 
-    private bool NavigationOpen => menuOpen || !RendererInfo.IsInteractive;
-
     // The fragment needs the current path. With <base href="/"> a bare "#main" would lead back to the start page.
-    private string SkipLinkHref => Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0] + "#main";
+    private string HrefTo(string id) => $"{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#{id}";
 
     protected override void OnInitialized() => Navigation.LocationChanged += CloseMenuOnNavigation;
 
@@ -93,6 +104,8 @@
         menuOpen = !menuOpen;
         menuUsed = true;
     }
+
+    private void CloseMenu() => menuOpen = false;
 
     private async Task CloseMenuOnEscapeAsync(KeyboardEventArgs args)
     {
