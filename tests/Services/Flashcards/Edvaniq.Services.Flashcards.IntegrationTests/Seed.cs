@@ -67,7 +67,7 @@ internal static class Seed
         card.Flag(Now);
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
-        db.ReportDecisions.Add(ReportDecision.Of(card, ReportVerdict.Deleted, Now));
+        db.ReportDecisions.Add(ReportDecision.Of(card, ReportVerdict.Deleted, DateTime.UtcNow));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 

@@ -3,14 +3,16 @@
 @inject AnswerSync Sync
 
 @* Loads the mastery of all topics at once and says if it is missing or late. *@
+@if (QuietLoading && Waiting is { } text)
+{
+    <Loading Text="@text" />
+}
+
 <div class="standings-status" role="status">
     @switch (state)
     {
-        case LoadState.Loading:
-            <Loading Text="@FeedbackTexts.Progress.Loading" />
-            break;
-        case LoadState.Updating:
-            <Loading Text="@FeedbackTexts.Progress.Updating" />
+        case LoadState.Loading or LoadState.Updating when !QuietLoading:
+            <Loading Text="@(Waiting!)" />
             break;
         case LoadState.Late:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Progress.Late">
@@ -44,9 +46,20 @@
     [Parameter, EditorRequired]
     public EventCallback<IReadOnlyList<TopicProgress>> OnLoaded { get; set; }
 
+    // For a page that already says it loads
+    [Parameter]
+    public bool QuietLoading { get; set; }
+
     // What still works on this page without the mastery.
     [Parameter]
     public string? FailedHint { get; set; }
+
+    private string? Waiting => state switch
+    {
+        LoadState.Loading => FeedbackTexts.Progress.Loading,
+        LoadState.Updating => FeedbackTexts.Progress.Updating,
+        _ => null,
+    };
 
     protected override Task OnInitializedAsync() => LoadAsync();
 

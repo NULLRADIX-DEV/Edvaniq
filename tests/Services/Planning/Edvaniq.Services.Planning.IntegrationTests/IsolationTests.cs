@@ -32,6 +32,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Item("GET", "/learning-goals/{id:guid}")
         .Item("PUT", "/learning-goals/{id:guid}", new { name = "Ziel von B" })
         .Item("PUT", "/learning-goals/{id:guid}/completed")
+        .Item("DELETE", "/learning-goals/{id:guid}")
         .Item("GET", "/learning-goals/{id:guid}/profile")
         .Exempt("POST", "/learning-goals", "Adds a goal of the caller.")
         .Exempt("POST", "/learning-goals/default", "The caller's own default goal.");
@@ -43,6 +44,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         .Item("POST", "/sessions/{id:guid}/complete")
         .Item("POST", "/sessions/{id:guid}/advance", new { step = 1 })
         .Item("POST", "/sessions/{id:guid}/activity")
+        .Item("POST", "/sessions/{id:guid}/review")
         .Exempt("POST", "/sessions", "A block id in the body.", nameof(OtherUser_CannotStartAForeignBlock))
         .Exempt("POST", "/sessions/bonus", "No id in the request, only the caller's own topics.", nameof(BonusSessionTests.EachUser_GetsABonusReviewOnTheirOwnTopics))
         .Exempt("GET", "/sessions/active", "Only the caller's own state, no id in the request.", nameof(OtherUser_SeesNothingOfAForeignPlanOrSession));

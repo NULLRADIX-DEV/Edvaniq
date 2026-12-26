@@ -9,8 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Client.UnitTests;
 
-// #379: /plan lists the days from today on, each with its blocks or a note that nothing is planned, marks shortened
-// topics in words and leads to a new learning goal while there are no topics.
+// #379: the days from today on with their blocks, an empty week names the next step
 public sealed class WeekPlanTests : BunitContext
 {
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -20,6 +19,9 @@ public sealed class WeekPlanTests : BunitContext
     private static readonly Guid Photosynthesis = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
     private static readonly Guid Respiration = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
 
+    private static readonly LearningGoalInfo Biology = new(
+        Guid.NewGuid(), LearningGoalValues.FreeLearning, "Biologie", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: true);
+
     private static readonly TopicInfo[] Topics =
     [
         new(Photosynthesis, "Photosynthese", []),
@@ -27,6 +29,8 @@ public sealed class WeekPlanTests : BunitContext
     ];
 
     private readonly FakeReturnSignal signal = new();
+    private readonly FakeLearningGoals goals = new();
+    private readonly FakeLearningMaterial material = new FakeLearningMaterial().Topics(Topics);
 
     public WeekPlanTests()
     {
@@ -61,13 +65,47 @@ public sealed class WeekPlanTests : BunitContext
         Assert.Empty(page.FindAll(".week-shortened"));
     }
 
+    // Only the next day with blocks stands open, the others say how long they are
+    [Fact]
+    public void LaterDays_AreFoldedUp_AndOpenOnTheirOwn()
+    {
+        var page = Render(new FakeWeekPlan()
+            .Answer(Week(
+                [],
+                [new PlanBlock(Respiration, 5, BlockKind.Review), new PlanBlock(Photosynthesis, 25, BlockKind.Learn)],
+                [new PlanBlock(Photosynthesis, 20, BlockKind.Learn)]))
+            .Answer(Week([], [new PlanBlock(Respiration, 5, BlockKind.Review)], [new PlanBlock(Photosynthesis, 20, BlockKind.Learn)])));
+        Assert.Equal([false, true], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+        Assert.Equal(["30 Minuten", "20 Minuten"], page.FindAll(".week-sum").Select(sum => sum.TextContent));
+
+        page.FindAll(".week-date button")[1].Click();
+        page.FindAll(".week-date button")[0].Click();
+        Assert.Equal([true, false], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+        Assert.Equal(["false", "true"], page.FindAll(".week-date button").Select(button => button.GetAttribute("aria-expanded")));
+
+        signal.Return();
+
+        page.WaitForAssertion(() => Assert.Equal("5 Minuten", page.Find(".week-sum").TextContent));
+        Assert.Equal([true, false], page.FindAll(".week-blocks").Select(list => list.HasAttribute("hidden")));
+    }
+
+    [Fact]
+    public void OnlyGoal_IsNotNamedAtEveryBlock()
+    {
+        PlanGoal biology = new(Guid.NewGuid(), "Bio-Klausur");
+        var page = Render(new FakeWeekPlan().Answer(
+            Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn, LearningGoalId: biology.Id)]) with { Goals = [biology] }));
+
+        Assert.Empty(page.FindAll(".block-goal"));
+    }
+
     // Each day's list is named by its heading, so a screen reader says which day a block belongs to.
     [Fact]
     public void EachList_IsNamedByItsDay()
     {
         var page = Render(new FakeWeekPlan().Answer(Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn)])));
 
-        var heading = page.Find(".week-date");
+        var heading = page.Find(".week-date button");
         Assert.Equal(heading.Id, page.Find(".week-blocks").GetAttribute("aria-labelledby"));
     }
 
@@ -88,7 +126,67 @@ public sealed class WeekPlanTests : BunitContext
         Assert.Equal(["Zellatmung"], page.FindAll(".plan-shortened li").Select(item => item.TextContent));
     }
 
-    // AC: without topics the next step is a new learning goal.
+    [Fact]
+    public void GoalWithoutMaterial_LeadsToTheMaterial()
+    {
+        goals.List(Biology);
+
+        var page = Render(new FakeWeekPlan().Answer(Week([]) with { Empty = PlanEmpty.NoTopics }));
+
+        var status = page.Find("[role=status]").TextContent;
+        Assert.Contains(FeedbackTexts.Week.NoTopics, status);
+        Assert.Contains(FeedbackTexts.Plan.NoTopicsHint, status);
+        AssertStep(page, "themen", FeedbackTexts.Plan.NoTopicsLink);
+    }
+
+    [Theory]
+    [InlineData(DocumentStatus.Uploaded)]
+    [InlineData(DocumentStatus.Analyzing)]
+    public void MaterialInTheAnalysis_IsNamed(DocumentStatus status)
+    {
+        goals.List(Biology);
+        material.Documents(new DocumentInfo(Guid.NewGuid(), "Skript Bio", status, DateTimeOffset.UnixEpoch));
+
+        var page = Render(new FakeWeekPlan().Answer(Week([]) with { Empty = PlanEmpty.NoTopics }));
+
+        Assert.Contains("„Skript Bio“ wird gerade analysiert.", page.Find("[role=status]").TextContent);
+        AssertStep(page, "themen", FeedbackTexts.Plan.AnalyzingLink);
+    }
+
+    [Fact]
+    public void GoalsFailed_KeepTheHintOnTheGoal()
+    {
+        goals.List(CallOutcome<IReadOnlyList<LearningGoalInfo>>.Failed(TraceId));
+
+        var page = Render(new FakeWeekPlan().Answer(Week([]) with { Empty = PlanEmpty.NoTopics }));
+
+        AssertStep(page, "lernziele/neu", FeedbackTexts.Week.NoTopicsLink);
+    }
+
+    [Fact]
+    public void WhileTheGoalsLoad_NoStepShows()
+    {
+        var answer = new TaskCompletionSource<CallOutcome<IReadOnlyList<LearningGoalInfo>>>();
+        goals.HoldList = answer.Task;
+
+        var page = Render(new FakeWeekPlan().Answer(Week([]) with { Empty = PlanEmpty.NoTopics }));
+
+        Assert.Empty(page.FindAll(".state-actions"));
+        Assert.DoesNotContain(FeedbackTexts.Week.NoTopics, page.Markup);
+
+        answer.SetResult(CallOutcome<IReadOnlyList<LearningGoalInfo>>.Ok([Biology]));
+
+        page.WaitForAssertion(() => AssertStep(page, "themen", FeedbackTexts.Plan.NoTopicsLink));
+    }
+
+    [Fact]
+    public void PlannedWeek_AsksForNoGoals()
+    {
+        Render(new FakeWeekPlan().Answer(Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn)])));
+
+        Assert.Equal(0, goals.ListCalls);
+    }
+
     [Fact]
     public void WithoutTopics_LeadsToANewLearningGoal()
     {
@@ -159,9 +257,16 @@ public sealed class WeekPlanTests : BunitContext
     private IRenderedComponent<WeekPlanView> Render(FakeWeekPlan plans)
     {
         Services.AddSingleton<IWeekPlan>(plans);
-        Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(Topics));
+        Services.AddSingleton<ILearningMaterial>(material);
+        Services.AddSingleton<ILearningGoals>(goals);
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return Render<WeekPlanView>();
+    }
+
+    private static void AssertStep(IRenderedComponent<WeekPlanView> page, string href, string text)
+    {
+        var link = page.Find(".state-actions a");
+        Assert.Equal((href, text), (link.GetAttribute("href"), link.TextContent));
     }
 
     private static WeekPlan Week(params PlanBlock[][] days) =>

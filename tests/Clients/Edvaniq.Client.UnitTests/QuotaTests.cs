@@ -78,7 +78,7 @@ public sealed class QuotaTests : BunitContext
         Assert.Equal("upload-hint upload-privacy", page.Find("input#upload-file").GetAttribute("aria-describedby"));
         Assert.Empty(page.FindAll(".connection-problem"));
         Assert.Empty(UploadAlert(page).Children);
-        Assert.NotNull(page.Find("#upload-heading ~ button"));
+        Assert.NotNull(page.Find("#upload-send"));
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public sealed class QuotaTests : BunitContext
         page.Confirm();
 
         Choose(page);
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         page.WaitForAssertion(() => Assert.Equal("Heute sind noch 39 von 200 Seiten frei.", page.Find("#upload-quota").TextContent), TimeSpan.FromSeconds(10));
         Assert.Equal(2, quotas.Calls);
@@ -122,7 +122,7 @@ public sealed class QuotaTests : BunitContext
         page.Confirm();
 
         Choose(page);
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Equal(sentence, UploadAlert(page).QuerySelector(".notice-warning .notice-title")!.TextContent);
         Assert.Empty(page.FindAll(".request-id"));
@@ -171,7 +171,7 @@ public sealed class QuotaTests : BunitContext
         page.Confirm();
 
         Choose(page);
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Equal(GoalFull, UploadAlert(page).QuerySelector(".notice-title")!.TextContent);
         Assert.DoesNotContain(FeedbackTexts.Upload.NotThrough, UploadAlert(page).TextContent);
@@ -192,10 +192,10 @@ public sealed class QuotaTests : BunitContext
     }
 
     private static AngleSharp.Dom.IElement UploadAlert(IRenderedComponent<Topics> page) =>
-        page.Find("section[aria-labelledby=upload-heading] [role=alert]");
+        page.Find(".upload-status[role=alert]");
 
     private static AngleSharp.Dom.IElement PasteAlert(IRenderedComponent<Topics> page) =>
-        page.Find(".paste-form [role=alert]");
+        page.Find(".paste-status[role=alert]");
 
     private static DocumentInfo Document(DocumentStatus status) =>
         new(Guid.Parse("6b7c8d9e-0f1a-4b2c-8d3e-4f5a6b7c8d9e"), "Notizen", status, Created, Source: DocumentSource.File);

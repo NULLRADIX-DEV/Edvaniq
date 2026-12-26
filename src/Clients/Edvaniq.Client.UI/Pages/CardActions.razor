@@ -1,0 +1,177 @@
+@using Microsoft.JSInterop
+@inject ICards Cards
+
+@* Editing, suspending and deleting one card. Deleting asks in place, there is no way back. *@
+@if (asking)
+{
+    <div class="card-delete" role="group" aria-labelledby="@headingId">
+        <p class="card-delete-heading" id="@headingId" tabindex="-1" @ref="heading">@FeedbackTexts.CardEditing.AskDelete</p>
+        <p>@FeedbackTexts.CardEditing.DeleteConsequence</p>
+        @if (Card.PairId is not null)
+        {
+            <p>@FeedbackTexts.CardEditing.PairStays</p>
+        }
+        <div role="alert">
+            @if (failure is not null)
+            {
+                <ConnectionProblem Title="@FeedbackTexts.CardEditing.NotDeleted" Problem="@failure" />
+            }
+        </div>
+        <div class="card-ways">
+            <button type="button" class="card-action card-delete-yes" @onclick="DeleteAsync">@(running ? FeedbackTexts.CardEditing.Deleting : FeedbackTexts.CardEditing.Delete)</button>
+            @if (!running)
+            {
+                <button type="button" class="card-action" @onclick="Cancel">@FeedbackTexts.CardEditing.Cancel</button>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="card-ways">
+        <button type="button" class="card-action card-edit" aria-label="@FeedbackTexts.CardEditing.EditCard" @onclick="OnEdit">@FeedbackTexts.CardEditing.Edit</button>
+        @if (CanSuspend)
+        {
+            <button type="button" class="card-action card-suspend" aria-label="@(Card.Suspended ? FeedbackTexts.CardEditing.ResumeCard : FeedbackTexts.CardEditing.SuspendCard)" @onclick="SuspendAsync">
+                @(running ? FeedbackTexts.CardEditing.Saving : Card.Suspended ? FeedbackTexts.CardEditing.Resume : FeedbackTexts.CardEditing.Suspend)
+            </button>
+        }
+        <button type="button" class="card-action card-delete-open" aria-label="@FeedbackTexts.CardEditing.DeleteCard" @ref="deleteButton" @onclick="Ask">@FeedbackTexts.CardEditing.Delete</button>
+    </div>
+    <div role="status">
+        @if (failed)
+        {
+            <ConnectionProblem Title="@FeedbackTexts.CardEditing.NotChanged" Problem="@failure" />
+        }
+        else if (Message is not null)
+        {
+            <p>@Message</p>
+        }
+    </div>
+}
+
+@code {
+    private readonly string headingId = $"card-delete-{Guid.NewGuid():N}";
+    private ElementReference heading;
+    private ElementReference deleteButton;
+    private bool asking;
+    private bool running;
+    private bool failed;
+    private bool focusHeading;
+    private bool focusDelete;
+    private CallProblem? failure;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    // A card without a topic pauses anyway
+    [Parameter]
+    public bool CanSuspend { get; set; } = true;
+
+    // What the last change did
+    [Parameter]
+    public string? Message { get; set; }
+
+    [Parameter, EditorRequired]
+    public CancellationToken Life { get; set; }
+
+    [Parameter]
+    public EventCallback OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<CardInfo> OnSuspended { get; set; }
+
+    [Parameter]
+    public EventCallback<CardExit> OnGone { get; set; }
+
+    private void Ask()
+    {
+        if (running)
+        {
+            return;
+        }
+
+        asking = focusHeading = true;
+        failed = false;
+        failure = null;
+    }
+
+    private void Cancel()
+    {
+        asking = failed = false;
+        failure = null;
+        focusDelete = true;
+    }
+
+    private async Task SuspendAsync()
+    {
+        if (await RunAsync(() => Cards.SuspendAsync(Card.Id, !Card.Suspended, Life)) is not { } outcome)
+        {
+            return;
+        }
+
+        if (outcome is { Result: CallResult.Ok, Value: { } changed })
+        {
+            await OnSuspended.InvokeAsync(changed);
+        }
+        else if (outcome.Result == CallResult.NotFound)
+        {
+            await OnGone.InvokeAsync(CardExit.Missing);
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (await RunAsync(() => Cards.DeleteAsync(Card.Id, Life)) is { Result: CallResult.Ok or CallResult.NotFound })
+        {
+            await OnGone.InvokeAsync(CardExit.Deleted);
+        }
+    }
+
+    // Null when another call still runs or the page went away
+    private async Task<CallOutcome<T>?> RunAsync<T>(Func<Task<CallOutcome<T>>> call)
+    {
+        if (running)
+        {
+            return null;
+        }
+
+        running = true;
+        failed = false;
+        failure = null;
+        try
+        {
+            var outcome = await call();
+            failed = outcome.Result is not (CallResult.Ok or CallResult.NotFound or CallResult.SignedOut);
+            failure = failed ? outcome.Problem ?? new CallProblem(null) : null;
+            return outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            running = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var target = focusHeading ? heading : focusDelete ? deleteButton : (ElementReference?)null;
+        focusHeading = focusDelete = false;
+        if (target is not { } element)
+        {
+            return;
+        }
+
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+}

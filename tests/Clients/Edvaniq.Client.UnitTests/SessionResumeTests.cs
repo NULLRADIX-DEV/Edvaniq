@@ -340,7 +340,9 @@ public sealed class SessionResumeTests : BunitContext
         var clicks = Task.WhenAll(retry.ClickAsync(new()), retry.ClickAsync(new()));
         if (!runnerIsAsking)
         {
-            Assert.Equal(FeedbackTexts.Connection.Retrying, view.Find(".runner-status ~ .state-actions button").TextContent);
+            // the click only queues up while the renderer is still busy
+            view.WaitForAssertion(
+                () => Assert.Equal(FeedbackTexts.Connection.Retrying, view.Find(".runner-status ~ .state-actions button").TextContent), Wait);
         }
 
         await Task.Delay(200, Xunit.TestContext.Current.CancellationToken);

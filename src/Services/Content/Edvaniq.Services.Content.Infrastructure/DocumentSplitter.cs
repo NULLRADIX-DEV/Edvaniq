@@ -67,6 +67,8 @@ public sealed class DocumentSplitter(
         return await scope.ServiceProvider.GetRequiredService<ContentDbContext>().Documents
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(document => document.Status == DocumentStatus.Uploaded && (document.FileId == null || document.TextExtractedAt != null))
+            // A learning text is still to be written and brings its own sections
+            .Where(document => document.Origin != DocumentOrigin.Synthetic)
             .OrderBy(document => document.CreatedAt)
             .Select(document => document.Id)
             .Take(Batch)
@@ -79,7 +81,7 @@ public sealed class DocumentSplitter(
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
         var document = await db.Documents.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .SingleOrDefaultAsync(item => item.Id == documentId, cancellationToken);
-        if (document is not { Status: DocumentStatus.Uploaded, WaitsForText: false })
+        if (document is not { Status: DocumentStatus.Uploaded, WaitsForText: false } || document.Origin == DocumentOrigin.Synthetic)
         {
             return;
         }

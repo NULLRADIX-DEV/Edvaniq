@@ -27,6 +27,10 @@ public sealed class DocumentFailureTests
         Assert.Equal(Enum.GetValues<FailureCode>().Order(), DocumentFailures.All.Select(failure => failure.Code).Distinct().Order());
 
     [Fact]
+    public void OffersHelp_OnlyForViolenceOrSelfHarm() =>
+        Assert.Equal([DocumentFailures.RejectedForHarm], DocumentFailures.All.Where(failure => DocumentFailures.OffersHelp(failure.Text)));
+
+    [Fact]
     public void Fail_StoresTextAndCode_AndRetryClearsBoth()
     {
         var document = Document.Paste("alice", Guid.NewGuid(), null, "Licht spaltet Wasser.", Now);

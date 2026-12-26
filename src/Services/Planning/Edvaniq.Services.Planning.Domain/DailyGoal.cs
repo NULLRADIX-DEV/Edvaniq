@@ -13,9 +13,7 @@ public enum DailyGoalState
 
 public static class DailyGoal
 {
-    // Judges the blocks as today's plan shows them, after DayBlocks.WithDone and its budget cut: done blocks that filled
-    // the budget leave no open ones, and that counts as reached. The blocks are those of one study day, so blocks done
-    // for yesterday never count for today. An empty plan, whatever the reason, is never open.
+    // the blocks of one study day as the plan shows them, an empty plan is never open
     public static DailyGoalState Of(IReadOnlyList<DayBlock> blocks)
     {
         ArgumentNullException.ThrowIfNull(blocks);

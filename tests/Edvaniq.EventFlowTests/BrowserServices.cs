@@ -144,6 +144,21 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     public HttpClient CreateBrowser() =>
         web.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
 
+    // A new account, registered, confirmed and signed in
+    public async Task<HttpClient> SignedInAsync(CancellationToken cancellationToken)
+    {
+        var browser = CreateBrowser();
+        var email = $"flow-{Guid.NewGuid():N}@edvaniq.test";
+        using var registered = await RegisterAsync(browser, email, await CreateInviteCodeAsync(cancellationToken), cancellationToken);
+        Assert.Equal(HttpStatusCode.Accepted, registered.StatusCode);
+        var token = await ConfirmationTokenAsync(email, cancellationToken);
+        using var confirmed = await browser.PostAsJsonAsync("/api/identity/accounts/confirmations", new { token }, cancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, confirmed.StatusCode);
+        using var login = await LoginAsync(browser, email, cancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+        return browser;
+    }
+
     // One more web host on a real port, a process outside the test can reach it.
     public string ListenOnHttps(X509Certificate2 certificate)
     {

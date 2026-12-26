@@ -177,15 +177,15 @@ internal sealed record SectionResponse(Guid SectionId, int Position, int? PageFr
 // #285: Format is the kind of an uploaded file, Pdf, Docx, Text or Markdown, null for pasted text
 internal sealed record DocumentResponse(
     Guid Id, string Title, string Status, string? FailureReason, DateTime CreatedAt, string Source, string? FailureCode, string Origin, string? Format,
-    Guid? LearningGoalId)
+    Guid? LearningGoalId, bool OffersHelp)
 {
     public static DocumentResponse From(Document document) =>
         new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin), document.FileFormat?.ToString(), document.LearningGoalId);
+            Origins.Name(document.Origin), document.FileFormat?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason));
 
     public static DocumentResponse From(DocumentSummary document) =>
         new(document.Id, document.Title, document.Status.ToString(), document.FailureReason, document.CreatedAt, SourceOf(document.IsFromFile), document.FailureCode?.ToString(),
-            Origins.Name(document.Origin), document.Format?.ToString(), document.LearningGoalId);
+            Origins.Name(document.Origin), document.Format?.ToString(), document.LearningGoalId, DocumentFailures.OffersHelp(document.FailureReason));
 
     private static string SourceOf(bool isFromFile) => isFromFile ? "File" : "Text";
 }

@@ -44,7 +44,7 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(
-                    new { topics, newCardsLeft = flashcards.newCardsLeft.TryGetValue(token, out var left) ? left : 10 }, options: JsonSerializerOptions.Web),
+                    new { topics, newCardsLeft = flashcards.newCardsLeft.TryGetValue(token, out var left) ? left : 20 }, options: JsonSerializerOptions.Web),
             };
         }
     }

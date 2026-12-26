@@ -15,7 +15,7 @@ public sealed class SessionReviews(IMistakeSource mistakes, IDecayedTopicSource 
 
         if (minutes <= 0)
         {
-            return Review.Create(session.Id, session.OwnerId, ReviewContent.Empty, ReviewSources.None);
+            return Review.Create(session.Id, session.OwnerId, 0, ReviewContent.Empty, ReviewSources.None);
         }
 
         var topics = today.GoalOfTopic.Where(topic => topic.Value == session.LearningGoalId).Select(topic => topic.Key).ToHashSet();
@@ -47,6 +47,6 @@ public sealed class SessionReviews(IMistakeSource mistakes, IDecayedTopicSource 
             [.. (faded ?? []).Where(Introduced)]);
         PlanningLog.ReviewComposed(
             logger, session.Id, content.CardLimit, content.QuestionIds.Count, content.Refresh.Count, content.Minutes, missing);
-        return Review.Create(session.Id, session.OwnerId, content, missing);
+        return Review.Create(session.Id, session.OwnerId, minutes, content, missing);
     }
 }

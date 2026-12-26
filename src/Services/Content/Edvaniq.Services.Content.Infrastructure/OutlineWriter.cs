@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.AI;
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Application;
@@ -118,6 +119,7 @@ public sealed partial class OutlineWriter(
         if (await EarlierAsync(db, outline, inputHash, cancellationToken) is { } earlier)
         {
             outline.Reuse(earlier, time.GetUtcNow().UtcDateTime);
+            await TakeOverAsync(scope.ServiceProvider, db, outline, cancellationToken);
             if (await SavedAsync(db, outline, cancellationToken))
             {
                 LogReused(outline.Id, earlier.Id);
@@ -145,20 +147,20 @@ public sealed partial class OutlineWriter(
         var checks = new List<OutlineCheck>();
         var answer = await chat.AskAsync(
             [
-                new ChatMessage(ChatRole.System, TopicOutlineGeneration.System(profile, outline.Weeks)),
+                new ChatMessage(ChatRole.System, TopicOutlineGeneration.System(profile, outline)),
                 new ChatMessage(ChatRole.User, TopicOutlineGeneration.User(outline.Subject, outline.Goal)),
             ],
             text =>
             {
-                var check = TopicOutlineGeneration.Check(text, outline.Weeks);
+                var check = TopicOutlineGeneration.Check(text, outline);
                 checks.Add(check);
-                return check.Topics;
+                return check.Topics is null ? null : check;
             },
-            new StructuredRequest(AiTimeout, ContentAi.OutlineFormat),
+            new StructuredRequest(AiTimeout, outline.Direct ? ContentAi.DirectOutlineFormat : ContentAi.OutlineFormat),
             time,
             cancellationToken);
         await usage.RecordOutlineAsync(
-            outline, AiAttempt.Outline, TopicOutlineGeneration.PromptVersion, answer.Tries, ContentAi.ModelOf(chat, null), cancellationToken);
+            outline, AiAttempt.Outline, TopicOutlineGeneration.VersionOf(outline), answer.Tries, ContentAi.ModelOf(chat, null), cancellationToken);
 
         if (answer.Failure is { } failure)
         {
@@ -166,7 +168,7 @@ public sealed partial class OutlineWriter(
             return;
         }
 
-        if (answer.Value is not { } topics)
+        if (answer.Value is not { Topics: { } topics } found)
         {
             foreach (var (check, attempt) in checks.Zip(answer.Tries.Where(attempt => attempt.Outcome == AiTryOutcome.Unusable)))
             {
@@ -180,18 +182,42 @@ public sealed partial class OutlineWriter(
         }
 
         if (!await PassesAsync(
-            db, quota, outline, chat, [TopicOutlineGeneration.Text(topics)], DocumentFailures.OutlineInappropriate, cancellationToken))
+            db, quota, outline, chat, [found.Areas is null ? TopicOutlineGeneration.Text(topics) : string.Join('\n', found.Areas)], DocumentFailures.OutlineInappropriate, cancellationToken))
         {
             return;
         }
 
-        outline.Finish(
-            topics, ContentAi.ModelOf(chat, answer.ModelId), TopicOutlineGeneration.PromptVersion, inputHash, time.GetUtcNow().UtcDateTime);
+        var (model, version, ready) = (ContentAi.ModelOf(chat, answer.ModelId), TopicOutlineGeneration.VersionOf(outline), time.GetUtcNow().UtcDateTime);
+        if (found.Areas is { } areas)
+        {
+            outline.AskBack(areas, model, version, inputHash, ready);
+        }
+        else
+        {
+            outline.Finish(topics, model, version, inputHash, ready);
+            await TakeOverAsync(scope.ServiceProvider, db, outline, cancellationToken);
+        }
+
         quota.Charge(outline);
         if (await SavedAsync(db, outline, cancellationToken))
         {
             LogReady(outline.Id, topics.Count, topics.Sum(topic => topic.Subtopics.Count), (long)time.GetElapsedTime(started).TotalMilliseconds);
         }
+    }
+
+    // Saved together with the outline. With texts already there it stays a proposal
+    private async Task TakeOverAsync(IServiceProvider services, ContentDbContext db, TopicOutline outline, CancellationToken cancellationToken)
+    {
+        if (!outline.Direct || outline.AreasJson is not null
+            || await db.DeletedLearningGoals.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                .AnyAsync(goal => goal.OwnerId == outline.OwnerId && goal.LearningGoalId == outline.LearningGoalId, cancellationToken)
+            || await db.Lessons.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                .AnyAsync(lesson => lesson.OwnerId == outline.OwnerId && lesson.LearningGoalId == outline.LearningGoalId, cancellationToken))
+        {
+            return;
+        }
+
+        TopicOutlines.Confirm(db, services.GetRequiredService<IEventOutbox>(), outline, outline.TopicList(), time.GetUtcNow().UtcDateTime);
     }
 
     private static Task<TopicOutline?> EarlierAsync(

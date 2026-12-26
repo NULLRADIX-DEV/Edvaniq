@@ -7,11 +7,12 @@ namespace Edvaniq.Services.Knowledge.Domain;
 // with the user (UserDeleted).
 public sealed class DeletedDocument : IOwnedByUser
 {
-    private DeletedDocument(string ownerId, Guid documentId, DateTime deletedAt)
+    private DeletedDocument(string ownerId, Guid documentId, DateTime deletedAt, bool? deleteOwnCards)
     {
         OwnerId = ownerId;
         DocumentId = documentId;
         DeletedAt = deletedAt;
+        DeleteOwnCards = deleteOwnCards;
     }
 
     public Guid DocumentId { get; private set; }
@@ -21,5 +22,9 @@ public sealed class DeletedDocument : IOwnedByUser
     // UTC.
     public DateTime DeletedAt { get; private set; }
 
-    public static DeletedDocument Of(string ownerId, Guid documentId, DateTime deletedAt) => new(ownerId, documentId, deletedAt);
+    // The user's choice, needed again after a restore. Null if nobody asked them.
+    public bool? DeleteOwnCards { get; private set; }
+
+    public static DeletedDocument Of(string ownerId, Guid documentId, DateTime deletedAt, bool? deleteOwnCards = null) =>
+        new(ownerId, documentId, deletedAt, deleteOwnCards);
 }

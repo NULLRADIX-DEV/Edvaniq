@@ -12,7 +12,7 @@ internal static partial class DeletionCommand
     public const int Failed = 1;
     public const int Invalid = 2;
 
-    public static bool Matches(string[] args) => args is ["deletions", ..];
+    public static bool Matches(string[] args) => args is ["deletions", "list", ..];
 
     public static async Task<int> RunAsync(IServiceProvider services, string[] args, TextWriter output, TextWriter error)
     {

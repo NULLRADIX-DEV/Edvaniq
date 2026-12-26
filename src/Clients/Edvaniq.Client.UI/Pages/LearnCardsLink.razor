@@ -1,0 +1,9 @@
+<a class="learn-cards-link" href="themen/@TopicId.ToString("D")/karten/lernen">@FeedbackTexts.LearnCards.Heading<span class="visually-hidden"> zu „@Name“</span></a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TopicId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

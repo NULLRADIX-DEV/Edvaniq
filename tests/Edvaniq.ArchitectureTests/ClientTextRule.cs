@@ -11,17 +11,23 @@ internal static class ClientTextRule
     [
         // names, titles and terms show exactly as they are written
         "CardText.Plain",
+        "CardText.Raw",
         "DocumentInfo.Title",
         "EditedTopic.Name",
         "KeyTermInfo.Definition",
         "KeyTermInfo.Term",
         "LearningGoalInfo.Goal",
         "LearningGoalInfo.Name",
+        "OutlineTopic.Name",
+        "OutlineTopic.Subtopics",
         "PlanGoal.Name",
         "SectionSource.Title",
         "SubtopicInfo.Name",
         "SummarySource.DocumentTitle",
         "TopicInfo.Name",
+        "TopicOutline.Areas",
+        "TopicOutline.Goal",
+        "TopicOutline.Subject",
 
         // the user's own document shows as its source
         "SectionSource.Text",
@@ -31,12 +37,16 @@ internal static class ClientTextRule
         "CallOutcome.FieldErrors",
         "CallOutcome.Messages",
         "CallProblem.Limit",
+        "CardBatch.FailureReason",
         "ConfirmOutcome.Title",
         "DocumentInfo.FailureReason",
         "MailSent.Note",
+        "OutlineLesson.FailureReason",
+        "OutlineNameError.Text",
         "ResendOutcome.Note",
         "ResetOutcome.Title",
         "SignInOutcome.Title",
+        "TopicOutline.FailureReason",
         "TopicSummary.FailureReason",
 
         // fixed values, versions and trace ids
@@ -66,6 +76,11 @@ internal static class ClientTextRule
         "SummarySource.Origin",
 
         // typed by the user and only sent
+        "EditedCard.Back",
+        "EditedCard.Explanation",
+        "EditedCard.Front",
+        "NewCard.Back",
+        "NewCard.Front",
         "EditedLearningGoal.ExamDate",
         "EditedLearningGoal.ExamType",
         "EditedLearningGoal.Goal",
@@ -83,6 +98,8 @@ internal static class ClientTextRule
         "NewLearningGoal.Level",
         "NewLearningGoal.Name",
         "NewLearningGoal.OutputLanguage",
+        "OutlineRequest.Goal",
+        "OutlineRequest.Subject",
     ];
 
     public static IEnumerable<string> Violations(Assembly core) => Check(core.GetExportedTypes(), PlainText);

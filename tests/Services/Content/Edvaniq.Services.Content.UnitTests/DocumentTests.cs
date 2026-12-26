@@ -268,6 +268,38 @@ public class DocumentTests
     }
 
     [Fact]
+    public void Release_StartsTheAnalysisAgain_AndSurvivesALaterRetry()
+    {
+        var document = Document.Paste("alice", Goal, null, "Licht spaltet Wasser.", Now);
+        document.Split();
+        document.Reject(DocumentFailures.RejectedForHarm, humanReviewPossible: true);
+
+        document.Release(Now.AddDays(1));
+
+        Assert.Equal((DocumentStatus.Uploaded, (string?)null, (bool?)null, (DateTime?)Now.AddDays(1)),
+            (document.Status, document.FailureReason, document.HumanReviewPossible, document.ReleasedAt));
+
+        document.Fail(DocumentFailures.AnalysisFailed);
+        document.Retry(Now.AddDays(2));
+        Assert.Equal(Now.AddDays(1), document.ReleasedAt);
+    }
+
+    [Fact]
+    public void Release_WithoutAHumanReview_IsRefused()
+    {
+        var locked = Document.Paste("alice", Goal, null, "Licht spaltet Wasser.", Now);
+        locked.Reject(DocumentFailures.RejectedForSex, humanReviewPossible: false);
+        Assert.Throws<InvalidOperationException>(() => locked.Release(Now));
+
+        var failed = Document.Paste("alice", Goal, null, "Licht spaltet Wasser.", Now);
+        failed.Reject(DocumentFailures.RejectedForSex, humanReviewPossible: true);
+        failed.Retry(Now);
+        failed.Fail(DocumentFailures.AnalysisFailed);
+        Assert.Throws<InvalidOperationException>(() => failed.Release(Now));
+        Assert.Null(failed.ReleasedAt);
+    }
+
+    [Fact]
     public void PasteWithoutTitle_CutsALongFirstLine()
     {
         var line = new string('a', Document.TitleMaxLength - 1) + " und noch viel mehr";

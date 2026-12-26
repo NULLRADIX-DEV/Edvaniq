@@ -1,0 +1,262 @@
+@using Edvaniq.Client.UI.Shell
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ICards Cards
+@inject ITopicDirectory Directory
+@inject ILearningGoals Goals
+@inject IServiceProvider Services
+
+@* One card after the other: the topic stays chosen, the texts are empty again after saving. *@
+<div role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.NewCard.LoadFailed" Problem="@problem" />
+            break;
+        case ViewState.Shown when choices.Count == 0:
+            <EmptyState Title="@FeedbackTexts.NewCard.NoTopic" />
+            break;
+        case ViewState.Shown when saved > 0:
+            <Notice Kind="NoticeKind.Success" class="new-card-saved">
+                <p>@(saved > 1 ? FeedbackTexts.NewCard.BothSaved : FeedbackTexts.NewCard.OneSaved)</p>
+            </Notice>
+            break;
+    }
+</div>
+
+@if (state == ViewState.LoadFailed || retrying)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
+}
+else if (state == ViewState.Shown && choices.Count == 0)
+{
+    <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
+}
+else if (state == ViewState.Shown)
+{
+    <form class="new-card" @onsubmit="SaveAsync" novalidate>
+        <SelectField @ref="topicField" Id="new-card-topic" Label="@FeedbackTexts.NewCard.Topic" Required="true" Options="Options"
+                     Value="@topic" ValueChanged="value => topic = value" Error="@ErrorOf(CardFields.Topic)" />
+        <TextField @ref="frontField" Id="new-card-front" Label="@FeedbackTexts.CardEditing.Front" Required="true" Multiline="true" Rows="3"
+                   Value="@front" ValueChanged="value => front = value" Error="@ErrorOf(CardFields.Front)" />
+        <TextField @ref="backField" Id="new-card-back" Label="@FeedbackTexts.CardEditing.Back" Required="true" Multiline="true" Rows="4"
+                   Value="@back" ValueChanged="value => back = value" Error="@ErrorOf(CardFields.Back)" />
+        <div class="new-card-both">
+            <input id="new-card-both" type="checkbox" @bind="both" aria-describedby="new-card-both-hint" />
+            <label for="new-card-both">@FeedbackTexts.NewCard.Both</label>
+        </div>
+        <p id="new-card-both-hint" class="field-hint">@FeedbackTexts.NewCard.BothHint</p>
+
+        <div role="alert">
+            @if (failure is { Value.Refusal: TopicRefusal.Unavailable })
+            {
+                <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.CardEditing.NotSaved">
+                    <p>@FeedbackTexts.LooseCards.NothingChanged</p>
+                    <RequestId Value="@failure.TraceId" />
+                </Notice>
+            }
+            else if (failure is { Result: CallResult.Limited })
+            {
+                <ConnectionProblem Title="@FeedbackTexts.CardEditing.NotSaved" Problem="@failure.Problem" />
+            }
+            else if (failure is not null)
+            {
+                <Notice Kind="NoticeKind.Warning" class="new-card-unsure">
+                    <p>@FeedbackTexts.NewCard.Unsure</p>
+                    <RequestId Value="@failure.TraceId" />
+                </Notice>
+            }
+        </div>
+        <div class="new-card-ways">
+            <button type="submit" class="button">@(saving ? FeedbackTexts.CardEditing.Saving : FeedbackTexts.NewCard.Create)</button>
+            <a href="@(Chosen is { } id ? CardList.LinkTo(id) : CardList.Path)">@FeedbackTexts.NewCard.ToCards</a>
+        </div>
+    </form>
+}
+
+@code {
+    private const string DraftKey = nameof(NewCardView);
+
+    private readonly CancellationTokenSource life = new();
+    private SelectField topicField = default!;
+    private TextField frontField = default!;
+    private TextField backField = default!;
+    private ViewState state = ViewState.Loading;
+    private CallProblem? problem;
+    private bool retrying;
+    private IReadOnlyList<TopicChoice> choices = [];
+    private string? topic;
+    private string front = "";
+    private string back = "";
+    private bool both;
+    private bool saving;
+    private int saved;
+    private IReadOnlyDictionary<string, string>? errors;
+    private CallOutcome<CreatedCards>? failure;
+
+    [Parameter]
+    public Guid? Topic { get; set; }
+
+    private IReadOnlyList<ChoiceOption> Options => [.. choices.Select(choice => new ChoiceOption(choice.Id.ToString(), choice.Text))];
+
+    private Guid? Chosen => choices.FirstOrDefault(choice => choice.Id.ToString() == topic)?.Id;
+
+    // Nobody knows if this text is a card already
+    private bool Unsure => failure is { Result: not CallResult.Limited, Value: null };
+
+    protected override Task OnInitializedAsync()
+    {
+        topic = Topic?.ToString();
+        if (Services.GetService<Drafts>()?.Take<Draft>(DraftKey) is { } draft)
+        {
+            (topic, front, back, both) = (draft.Topic ?? topic, draft.Front, draft.Back, draft.Both);
+        }
+
+        return LoadAsync();
+    }
+
+    // The button has the focus and stays while it runs
+    private async Task RetryAsync()
+    {
+        retrying = true;
+        await LoadAsync();
+        retrying = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        state = ViewState.Loading;
+        try
+        {
+            var topicCall = Directory.ListTopicsAsync(life.Token);
+            var goalCall = Goals.ListAsync(life.Token);
+            var topicList = await topicCall;
+            var goalList = await goalCall;
+            if (topicList.Result == CallResult.SignedOut || goalList.Result == CallResult.SignedOut)
+            {
+                // The shell says the login ran out
+                state = ViewState.SignedOut;
+            }
+            else if (topicList.Value is not { } topics || goalList.Value is not { } goals)
+            {
+                problem = topicList.Problem ?? goalList.Problem;
+                state = ViewState.LoadFailed;
+            }
+            else
+            {
+                choices = TopicChoice.Of(topics, goals);
+                topic = Chosen?.ToString();
+                state = ViewState.Shown;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string? ErrorOf(string field) => errors?.GetValueOrDefault(field);
+
+    private async Task SaveAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        saved = 0;
+        failure = null;
+        errors = null;
+        if (Chosen is not { } topicId)
+        {
+            await RefuseAsync(CardFields.Topic, FeedbackTexts.LooseCards.ChooseTopic);
+            return;
+        }
+
+        saving = true;
+        CallOutcome<CreatedCards> outcome;
+        try
+        {
+            outcome = await Cards.CreateAsync(new NewCard(topicId, front, back, both), life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+                saved = outcome.Value!.Count;
+                front = back = "";
+                await FocusAsync(frontField.FocusAsync);
+                break;
+            case CallResult.Rejected when outcome.Value is { } refused:
+                await RefuseAsync(
+                    CardFields.Topic, refused.Refusal == TopicRefusal.TopicHidden ? FeedbackTexts.LooseCards.TopicHidden : FeedbackTexts.LooseCards.TopicGone);
+                break;
+            case CallResult.Rejected:
+                errors = outcome.FieldErrors;
+                await FocusErrorAsync();
+                break;
+            case CallResult.SignedOut:
+                // The shell says so and leads to the login
+                break;
+            default:
+                failure = outcome;
+                break;
+        }
+    }
+
+    private Task RefuseAsync(string field, string message)
+    {
+        errors = new Dictionary<string, string> { [field] = message };
+        return FocusErrorAsync();
+    }
+
+    private Task FocusErrorAsync() => FocusAsync(
+        ErrorOf(CardFields.Topic) is not null ? topicField.FocusAsync
+        : ErrorOf(CardFields.Front) is not null ? frontField.FocusAsync
+        : backField.FocusAsync);
+
+    private static async Task FocusAsync(Func<ValueTask> focus)
+    {
+        try
+        {
+            await focus();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus
+        }
+    }
+
+    // The text also waits while the user looks for the card in the list
+    public void Dispose()
+    {
+        if ((front.Length > 0 || back.Length > 0) && (Unsure || Services.GetService<SessionWatch>()?.Ended == true))
+        {
+            Services.GetService<Drafts>()?.Keep(DraftKey, new Draft(topic, front, back, both));
+        }
+
+        life.Cancel();
+        life.Dispose();
+    }
+
+    private sealed record Draft(string? Topic, string Front, string Back, bool Both);
+
+    private enum ViewState
+    {
+        Loading,
+        SignedOut,
+        LoadFailed,
+        Shown,
+    }
+}

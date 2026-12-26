@@ -33,7 +33,7 @@ public sealed class SessionEndsTests
             .AbortAsync(Id, cancel);
         var other = Start();
         var topics = new Topics();
-        var handler = new TopicsChangedHandler(topics, new Cleanup(other), byTopic, new FixedTime(Now), NullLogger<TopicsChangedHandler>.Instance);
+        var handler = new TopicsChangedHandler(topics, new FakeDeletedGoals(), new Cleanup(other), byTopic, new FixedTime(Now), NullLogger<TopicsChangedHandler>.Instance);
         await handler.HandleAsync(new TopicsChanged(User, Goal, Started, [Topic], []), cancel);
         await handler.HandleAsync(new TopicsChanged(User, Goal, Started.AddSeconds(1), [], []), cancel);
 
@@ -68,6 +68,9 @@ public sealed class SessionEndsTests
 
         public Task<Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<bool> TryAddAsync(Session session, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
@@ -100,6 +103,8 @@ public sealed class SessionEndsTests
         public void Add(KnownTopic topic) => topics.Add(topic);
 
         public void Remove(KnownTopic topic) => topics.Remove(topic);
+
+        public void Remove(TopicsSnapshot snapshot) => throw new NotSupportedException();
     }
 
     private sealed class NoDoneBlocks : IDoneBlocks

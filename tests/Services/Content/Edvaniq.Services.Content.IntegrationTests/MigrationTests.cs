@@ -1,4 +1,3 @@
-using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
@@ -51,26 +50,29 @@ public sealed class MigrationTests(ServiceFactory service) : IClassFixture<Servi
         Assert.All(columns, column => Assert.True(column.Collation == "utf8mb4_0900_bin", $"{column.Table}.OwnerId has the collation {column.Collation}."));
     }
 
-    // #1236: the migration empties the table and leaves it for the version before
+    // #1236: down brings the table back as it was, for a step back past this version
     [Fact]
-    public void Migrate_RemovesTheCardCopies()
+    public void Migrate_DropsTheCards_AndDownBringsThemBack()
     {
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
-        var migrations = db.Database.GetMigrations().ToList();
-        var before = migrations[migrations.FindIndex(name => name.EndsWith("_CardCopies", StringComparison.Ordinal)) - 1];
-        var document = Document.Paste("alice", Guid.NewGuid(), null, "Licht spaltet Wasser.", DateTime.UtcNow);
-        db.Documents.Add(document);
-        db.SaveChanges();
-        db.GetService<IMigrator>().Migrate(before);
-        OldCards.Add(db, "alice", document.Id);
-        Assert.Equal(1, OldCards.Count(db, document.Id));
+        Assert.Empty(ColumnsOfCards(db));
+
+        db.GetService<IMigrator>().Migrate(db.Database.GetMigrations().Single(name => name.EndsWith("_CardCopies", StringComparison.Ordinal)));
+        Assert.Equal(
+            ["Back", "CreatedAt", "DocumentId", "Front", "Id", "ModelId", "OwnerId:utf8mb4_0900_bin", "PromptVersion", "SectionId", "SentAt", "TopicId"],
+            ColumnsOfCards(db));
 
         db.Database.Migrate();
-
-        Assert.Equal(0, OldCards.Count(db, document.Id));
+        Assert.Empty(ColumnsOfCards(db));
         Assert.Empty(db.Database.GetPendingMigrations());
     }
+
+    private static List<string> ColumnsOfCards(ContentDbContext db) =>
+        [.. db.Database.SqlQuery<string>($"""
+            SELECT CONCAT(COLUMN_NAME, IF(COLUMN_NAME = 'OwnerId', CONCAT(':', COLLATION_NAME), '')) AS Value
+            FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'Cards'
+            """).AsEnumerable().Order(StringComparer.Ordinal)];
 
     [Fact]
     public void Migrate_RunAgain_ChangesNothing()

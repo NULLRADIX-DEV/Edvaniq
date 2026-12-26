@@ -83,6 +83,55 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(before, State(alice, document.DocumentId));
     }
 
+    // #562: a confirmed main topic has no section of its own, only its subtopics do
+    [Fact]
+    public async Task MainTopicWithoutSections_GoesWithItsSubtopics_OneWithOtherMaterialStays()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var goal = Guid.NewGuid();
+        using var client = ClientFor(alice);
+        await DeliverAsync(Analysis(alice, goal, ("Genetik", null)));
+        var known = Ids(alice)["Genetik"];
+        await HideAsync(client, known);
+        DocumentAnalyzed Lesson(string name) => new(
+            alice, Guid.NewGuid(), [new(name, null, []), new($"{name} eins", 0, [Guid.NewGuid()]), new($"{name} zwei", 0, [Guid.NewGuid()])], goal);
+        var cell = Lesson("Zelle");
+        var genetics = Lesson("Genetik");
+        await DeliverAsync(cell);
+        await DeliverAsync(genetics);
+
+        var ofCell = await PreviewAsync(client, cell.DocumentId);
+        var ofGenetics = await PreviewAsync(client, genetics.DocumentId);
+        await DeliverAsync(new DocumentDeleted(alice, cell.DocumentId, goal));
+        await DeliverAsync(new DocumentDeleted(alice, genetics.DocumentId, goal));
+
+        Assert.Equal(["Zelle", "Zelle eins", "Zelle zwei"], ofCell.Select(topic => topic.Name));
+        Assert.Equal([("Genetik eins", known, true), ("Genetik zwei", known, true)], ofGenetics.Select(topic => (topic.Name, topic.ParentId!.Value, topic.Hidden)));
+        Assert.Equal([("Genetik", known)], Ids(alice).Select(topic => (topic.Key, topic.Value)));
+    }
+
+    // Names Knowledge can't tell apart share a topic, the texts of both stay
+    [Fact]
+    public async Task TextsOfCSharpAndCPlusPlus_ShareATopic_UntilTheLastIsDeleted()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var goal = Guid.NewGuid();
+        using var client = ClientFor(alice);
+        var sharp = Analysis(alice, goal, ("C#", null));
+        var plus = Analysis(alice, goal, ("C++", null));
+        await DeliverAsync(sharp);
+        await DeliverAsync(plus);
+
+        Assert.Equal("C#", Assert.Single(Ids(alice)).Key);
+        Assert.Equal((1, 1), (Sections(sharp.DocumentId), Sections(plus.DocumentId)));
+        Assert.Empty(await PreviewAsync(client, sharp.DocumentId));
+
+        await DeliverAsync(new DocumentDeleted(alice, sharp.DocumentId, goal));
+
+        Assert.Equal("C#", Assert.Single(Ids(alice)).Key);
+        Assert.Equal("C#", Assert.Single(await PreviewAsync(client, plus.DocumentId)).Name);
+    }
+
     [Fact]
     public async Task ForeignUnknownAndEmptyDocuments_LookTheSame()
     {
@@ -114,6 +163,8 @@ public sealed class RemovedTopicTests(ServiceFactory service) : IClassFixture<Se
     // One section per topic, a parent is the index of an earlier topic.
     private static DocumentAnalyzed Analysis(string user, Guid goal, params (string Name, int? Parent)[] topics) =>
         new(user, Guid.NewGuid(), [.. topics.Select(topic => new TopicSuggestion(topic.Name, topic.Parent, [Guid.NewGuid()]))], goal);
+
+    private int Sections(Guid document) => Query(db => db.TopicSections.IgnoreQueryFilters().Count(section => section.DocumentId == document));
 
     private async Task DeliverAsync<T>(T integrationEvent)
     {

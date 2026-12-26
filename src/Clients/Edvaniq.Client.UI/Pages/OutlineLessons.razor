@@ -1,0 +1,234 @@
+@using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ITopicOutlines Outlines
+@inject ILearningMaterial Material
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* How far the texts to the topics are. They are written without this page, it only looks. *@
+<RefreshOnReturn OnReturn="LookAsync" />
+
+<h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Outline.LessonsHeading</h2>
+
+<div class="lessons-status" role="status">
+    <p class="lessons-done">@Progress</p>
+    @if (loadProblem is { Result: not CallResult.SignedOut })
+    {
+        <ConnectionProblem Title="@FeedbackTexts.Outline.LoadFailed" Problem="@loadProblem.Problem" />
+    }
+    @if (retryProblem is { Result: CallResult.Limited })
+    {
+        <Notice Kind="NoticeKind.Warning" class="lessons-limited">
+            @foreach (var sentence in FeedbackTexts.Limit.Or(retryProblem.Messages))
+            {
+                <p>@sentence</p>
+            }
+        </Notice>
+    }
+    else if (retryProblem is not null)
+    {
+        <ConnectionProblem Title="@FeedbackTexts.Outline.RetryFailed" Problem="@retryProblem.Problem" />
+    }
+</div>
+
+@if (Unfinished)
+{
+    <p>@FeedbackTexts.Outline.GoesOn</p>
+}
+
+<ol class="lessons-list">
+    @foreach (var topic in outline.Topics)
+    {
+        var lesson = topic.Lesson;
+        <li>
+            <h3 class="lesson-topic">@topic.Name</h3>
+            <p class="lesson-state"><StatusSymbol Kind="@SymbolOf(lesson?.Status)" />@(lesson is null ? FeedbackTexts.Outline.LessonDeleted : FeedbackTexts.Outline.Lessons[lesson.Status])</p>
+            @if (lesson is { Status: LessonStatus.Failed })
+            {
+                @if (lesson.FailureReason is not null)
+                {
+                    <p class="lesson-reason">@lesson.FailureReason</p>
+                }
+                @if (lesson.DocumentId is { } document)
+                {
+                    <button type="button" class="button-secondary lesson-retry" aria-label="@($"{FeedbackTexts.Outline.TryAgain}: {topic.Name}")"
+                            @onclick="() => RetryAsync(document)">@(retrying == document ? FeedbackTexts.Connection.Retrying : FeedbackTexts.Outline.TryAgain)</button>
+                }
+            }
+        </li>
+    }
+</ol>
+
+@if (Unfinished && !following)
+{
+    <StateActions ActionText="@FeedbackTexts.Outline.CheckAgain" OnAction="LookAsync" />
+}
+@if (Statuses.Count > 0)
+{
+    <p><SelfAssessmentLink GoalId="outline.LearningGoalId" Topics="Statuses.Count" FromDirectory="true" /></p>
+}
+<StateActions Href="@TopicDirectory.LinkToGoal(outline.LearningGoalId)" LinkText="@FeedbackTexts.GoalEdit.ToTopics" />
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private SummaryPolling polling = SummaryPolling.Default;
+    private TopicOutline outline = default!;
+    private CallOutcome<TopicOutline>? loadProblem;
+    private CallOutcome<DocumentInfo>? retryProblem;
+    private Guid? retrying;
+    private bool following;
+    private bool looking;
+
+    // As it was when the page opened, the view follows it from there.
+    [Parameter, EditorRequired]
+    public TopicOutline Outline { get; set; } = default!;
+
+    // Without the texts the user deleted.
+    private IReadOnlyList<LessonStatus> Statuses => [.. outline.Topics.Select(topic => topic.Lesson?.Status).OfType<LessonStatus>()];
+
+    private int Done => Statuses.Count(status => status == LessonStatus.Ready);
+
+    private bool AllDone => Done == Statuses.Count;
+
+    // Comes without the user, a failed one needs a retry.
+    private bool Unfinished => Statuses.Any(status => status is not (LessonStatus.Ready or LessonStatus.Failed));
+
+    private string Progress => Statuses.Count == 0 ? FeedbackTexts.Outline.AllLessonsDeleted
+        : AllDone ? FeedbackTexts.Outline.AllLessonsDone
+        : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Outline.LessonsDone, Done, Statuses.Count);
+
+    // Nothing moves while the rest waits for tomorrow or for the user.
+    private bool Moving => Statuses.Any(status => status is LessonStatus.Waiting or LessonStatus.Writing or LessonStatus.Questions);
+
+    protected override void OnInitialized()
+    {
+        polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
+        outline = Outline;
+        _ = FollowAsync();
+    }
+
+    private static NoticeKind SymbolOf(LessonStatus? status) => status switch
+    {
+        LessonStatus.Ready => NoticeKind.Success,
+        LessonStatus.Failed => NoticeKind.Error,
+        _ => NoticeKind.Info,
+    };
+
+    // Asks until nothing moves, up to the limit. The button takes over from there.
+    private async Task FollowAsync()
+    {
+        if (following || !Moving)
+        {
+            return;
+        }
+
+        following = true;
+        var waited = TimeSpan.Zero;
+        try
+        {
+            while (Moving && loadProblem is null && waited < polling.Limit)
+            {
+                await Task.Delay(polling.Interval, life.Token);
+                waited += polling.Interval;
+                if (await FetchAsync() is { } pause)
+                {
+                    await Task.Delay(pause, life.Token);
+                    waited += pause;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            following = false;
+        }
+
+        StateHasChanged();
+    }
+
+    // One look now, and on from there while something moves.
+    private async Task LookAsync()
+    {
+        if (looking || AllDone)
+        {
+            return;
+        }
+
+        looking = true;
+        try
+        {
+            loadProblem = null;
+            await FetchAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            looking = false;
+        }
+
+        _ = FollowAsync();
+    }
+
+    // Returns how long to wait after a limit.
+    private async Task<TimeSpan?> FetchAsync()
+    {
+        var outcome = await Outlines.LatestAsync(outline.LearningGoalId, life.Token);
+        switch (outcome)
+        {
+            case { Result: CallResult.Ok, Value: { Confirmed: true } latest }:
+                outline = latest;
+                loadProblem = null;
+                return null;
+            case { Result: CallResult.Limited, RetryAfter: { } pause }:
+                return pause;
+            default:
+                loadProblem = outcome;
+                return null;
+        }
+    }
+
+    private async Task RetryAsync(Guid document)
+    {
+        if (retrying is not null)
+        {
+            return;
+        }
+
+        retryProblem = null;
+        retrying = document;
+        try
+        {
+            var outcome = await Material.RetryAsync(document, life.Token);
+            retryProblem = outcome.Result is CallResult.Ok or CallResult.SignedOut ? null : outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            retrying = null;
+        }
+
+        // also after a refusal, the text may have moved on elsewhere
+        await LookAsync();
+        StateHasChanged();
+        await LostFocus.RescueAsync(JS);
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

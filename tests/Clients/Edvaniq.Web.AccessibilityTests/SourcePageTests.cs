@@ -30,8 +30,8 @@ public sealed class SourcePageTests(WebShell shell)
             position = 1,
         }));
 
-        await Assertions.Expect(page.Page.Locator(".quiz-form .ai-note")).ToContainTextAsync("KI-generiert");
-        await Assertions.Expect(page.Page.Locator(".quiz-form .ai-note")).ToContainTextAsync("KI kann Fehler machen.");
+        await Assertions.Expect(page.Page.Locator(".quiz-note .ai-note")).ToContainTextAsync("KI-generiert");
+        await Assertions.Expect(page.Page.Locator(".quiz-note .ai-note")).ToContainTextAsync("KI kann Fehler machen.");
         await Assertions.Expect(page.Page.Locator(".source")).ToHaveCountAsync(0);
         await AnswerWithTheKeyboardAsync(page.Page);
 

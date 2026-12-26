@@ -1,0 +1,56 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* Counts the topics still open. Without an answer it's a plain link. *@
+<a class="assessment-link" href="@SelfAssessment.PathOf(GoalId, FromDirectory)">@FeedbackTexts.SelfAssessment.Heading@(open > 0 ? $" ({FeedbackTexts.SelfAssessment.Open(open)})" : null)</a>
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private (Guid Goal, int Topics)? asked;
+    private int open;
+
+    [Parameter, EditorRequired]
+    public Guid GoalId { get; set; }
+
+    // How many topics the page shows, with more of them it counts again.
+    [Parameter]
+    public int Topics { get; set; }
+
+    [Parameter]
+    public bool FromDirectory { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var ask = (GoalId, Topics);
+        if (asked == ask || Services.GetService<ISelfAssessments>() is not { } assessments)
+        {
+            return;
+        }
+
+        if (asked?.Goal != GoalId)
+        {
+            open = 0;
+        }
+
+        asked = ask;
+        try
+        {
+            var outcome = await assessments.ListAsync(GoalId, life.Token);
+            if (outcome.Result == CallResult.Ok && asked == ask)
+            {
+                open = outcome.Value!.Count(topic => topic is { Rating: null, Locked: false });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is gone
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

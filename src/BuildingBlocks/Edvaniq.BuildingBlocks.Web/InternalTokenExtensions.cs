@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -41,6 +43,9 @@ public static class InternalTokenExtensions
 
         return builder;
     }
+
+    // The client that calls, on an endpoint with RequireInternalClient
+    public static string? InternalClient(this ClaimsPrincipal caller) => caller.FindFirst(ClientClaim)?.Value;
 
     // Only a token of one of these clients itself, its subject is the client and no user
     public static TBuilder RequireInternalClient<TBuilder>(this TBuilder endpoints, string clientId, params string[] otherClientIds)

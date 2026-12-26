@@ -243,9 +243,9 @@ public sealed class QuestionPools(
                 {
                     AiOutage.Handle(document, AiAttempt.Questions, failure, time.GetUtcNow().UtcDateTime, OutageDelays, logger);
                 }
-                else if (flagged)
+                else if (flagged is not null)
                 {
-                    document.Fail(DocumentFailures.Inappropriate);
+                    document.Reject(DocumentFailures.AiOutputRejected, flagged.HumanReviewPossible);
                 }
                 else
                 {

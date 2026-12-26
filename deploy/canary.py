@@ -42,6 +42,9 @@ def settings_of(file, broken):
                  "Tokens__Clients__web__Secret": word, "Tokens__Clients__content__Secret": secrets.token_hex(24),
                  "Tokens__Clients__knowledge__Secret": secrets.token_hex(24)}
         return {**found, "Mail__PublicBaseUrl": "https://edvaniq.example.org/"}, found
+    if file == "identity-mail.env":
+        hidden = {"Mail__Smtp__Password": word}
+        return {**hidden, "Mail__Provider": "Smtp", "Mail__Smtp__Host": NOWHERE, "Mail__Smtp__UserName": "edvaniq@example.org"}, hidden
     if file == "web.env":
         return {"BackendToken__ClientSecret": word}, {"BackendToken__ClientSecret": word}
     if file in ("content-token.env", "knowledge-token.env"):

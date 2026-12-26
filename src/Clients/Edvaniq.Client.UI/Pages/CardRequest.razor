@@ -1,0 +1,286 @@
+@using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject ICardRequests Requests
+@inject ICards Cards
+@inject IServiceProvider Services
+
+@* One button for every state, so the focus never gets lost *@
+<div class="card-request">
+    <button type="button" class="@Look card-request-button" aria-disabled="@(Locked ? "true" : null)" @onclick="PressAsync">
+        @ButtonText@if (Name is not null)
+        {
+            <span class="visually-hidden">@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardRequest.ForTopic, Name)</span>
+        }
+    </button>
+    <div class="card-request-status" role="status">
+        @switch (phase)
+        {
+            case Phase.Writing:
+                <Loading Text="@FeedbackTexts.CardRequest.Writing" />
+                <p class="card-request-hint">@FeedbackTexts.CardRequest.WritingHint</p>
+                break;
+            case Phase.Slow:
+                <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.CardRequest.Slow"><p>@FeedbackTexts.CardRequest.SlowHint</p></Notice>
+                break;
+            case Phase.Done:
+                <Notice Kind="NoticeKind.Success"><p>@DoneText</p></Notice>
+                break;
+            case Phase.NothingNew:
+                <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.CardRequest.NothingNew"><p>@FeedbackTexts.CardRequest.NothingNewHint</p></Notice>
+                break;
+            case Phase.Failed:
+                <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.CardRequest.Failed"><p>@(reason ?? FeedbackTexts.CardRequest.FailedHint)</p></Notice>
+                break;
+            case Phase.NoMaterial or Phase.Limited:
+                <Notice Kind="@(phase == Phase.Limited ? NoticeKind.Warning : NoticeKind.Info)">
+                    @foreach (var message in FeedbackTexts.Limit.Or(problem?.Messages))
+                    {
+                        <p>@message</p>
+                    }
+                </Notice>
+                break;
+            case Phase.Gone:
+                <Notice Kind="NoticeKind.Error"><p>@FeedbackTexts.CardRequest.TopicGone</p></Notice>
+                break;
+            case Phase.NotThrough or Phase.NotFollowed:
+                <ConnectionProblem Title="@(phase == Phase.NotThrough ? FeedbackTexts.CardRequest.NotThrough : FeedbackTexts.CardRequest.NotFollowed)" Problem="@problem?.Problem" />
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    // An older failure says nothing about now
+    private static readonly TimeSpan StillNews = TimeSpan.FromHours(1);
+
+    // Flashcards takes the cards over a moment after Content is done
+    private const int ArrivalLooks = 6;
+
+    private readonly CancellationTokenSource life = new();
+    private SummaryPolling polling = SummaryPolling.Default;
+    private Phase phase;
+    private string? reason;
+    private CallOutcome<CardBatch>? problem;
+    private int newCards;
+    private bool arrived;
+    private int? before;
+
+    [Parameter, EditorRequired]
+    public Guid TopicId { get; set; }
+
+    // For a screen reader
+    [Parameter]
+    public string? Name { get; set; }
+
+    [Parameter]
+    public string Look { get; set; } = "button-secondary";
+
+    // The topic already has some
+    [Parameter]
+    public bool HasCards { get; set; }
+
+    // The new cards are in the list
+    [Parameter]
+    public EventCallback OnArrived { get; set; }
+
+    private bool Locked => phase is Phase.Writing or Phase.Gone;
+
+    private string ButtonText => phase switch
+    {
+        Phase.Slow or Phase.NotFollowed => FeedbackTexts.CardRequest.CheckAgain,
+        Phase.Failed or Phase.Limited or Phase.NotThrough => FeedbackTexts.CardRequest.TryAgain,
+        _ => HasCards || phase == Phase.Done ? FeedbackTexts.CardRequest.MoreButton : FeedbackTexts.CardRequest.Button,
+    };
+
+    private string DoneText =>
+        !arrived ? FeedbackTexts.CardRequest.Late
+        : newCards == 1 ? FeedbackTexts.CardRequest.OneNew
+        : string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardRequest.SeveralNew, newCards);
+
+    // A round may be under way from an earlier visit
+    protected override async Task OnInitializedAsync()
+    {
+        polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
+        var time = Services.GetService<TimeProvider>() ?? TimeProvider.System;
+        try
+        {
+            var outcome = await Requests.GetAsync(TopicId, life.Token);
+            if (phase != Phase.Idle || outcome.Value is not { } round)
+            {
+                return;
+            }
+
+            if (round.Status == CardBatchStatus.Pending)
+            {
+                phase = Phase.Writing;
+                before = await CountAsync();
+                await FollowAsync();
+            }
+            else if (round.Status == CardBatchStatus.Failed && time.GetUtcNow().UtcDateTime - round.RequestedAt < StillNews)
+            {
+                (phase, reason) = (Phase.Failed, round.FailureReason);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task PressAsync()
+    {
+        if (Locked)
+        {
+            return;
+        }
+
+        var running = phase is Phase.Slow or Phase.NotFollowed;
+        phase = Phase.Writing;
+        problem = null;
+        reason = null;
+        try
+        {
+            if (!running)
+            {
+                var count = CountAsync();
+                var outcome = await Requests.RequestAsync(TopicId, life.Token);
+                before = await count;
+                if (await TakeAsync(outcome, asked: true))
+                {
+                    return;
+                }
+            }
+
+            await FollowAsync(lookFirst: running);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task FollowAsync(bool lookFirst = false)
+    {
+        for (var waited = TimeSpan.Zero; waited < polling.Limit; waited += polling.Interval)
+        {
+            if (!lookFirst)
+            {
+                await Task.Delay(polling.Interval, life.Token);
+            }
+
+            lookFirst = false;
+            var outcome = await Requests.GetAsync(TopicId, life.Token);
+            if (outcome is { Result: CallResult.Limited, RetryAfter: { } pause })
+            {
+                await Task.Delay(pause, life.Token);
+                waited += pause;
+            }
+            else if (await TakeAsync(outcome, asked: false))
+            {
+                return;
+            }
+        }
+
+        Show(Phase.Slow);
+    }
+
+    // False while the round still runs
+    private async Task<bool> TakeAsync(CallOutcome<CardBatch> outcome, bool asked)
+    {
+        if (outcome.Value is { } round)
+        {
+            switch (round.Status)
+            {
+                case CardBatchStatus.Pending:
+                    return false;
+                case CardBatchStatus.Failed:
+                    reason = round.FailureReason;
+                    Show(Phase.Failed);
+                    return true;
+                default:
+                    await FinishAsync(round.NewCards);
+                    return true;
+            }
+        }
+
+        problem = outcome;
+        if (outcome.Result == CallResult.NotFound && !asked)
+        {
+            reason = FeedbackTexts.CardRequest.MaterialChanged;
+            Show(Phase.Failed);
+            return true;
+        }
+
+        Show(outcome.Result switch
+        {
+            // The shell says the login ran out
+            CallResult.SignedOut => Phase.Idle,
+            CallResult.NotFound => Phase.Gone,
+            CallResult.NotReady => Phase.NoMaterial,
+            CallResult.Limited => Phase.Limited,
+            _ => asked ? Phase.NotThrough : Phase.NotFollowed,
+        });
+        return true;
+    }
+
+    private async Task FinishAsync(int count)
+    {
+        newCards = count;
+        if (count == 0)
+        {
+            Show(Phase.NothingNew);
+            return;
+        }
+
+        arrived = false;
+        for (var look = 0; look < ArrivalLooks && !arrived; look++)
+        {
+            if (look > 0)
+            {
+                await Task.Delay(polling.Interval / 2, life.Token);
+            }
+
+            arrived = before is { } known && await CountAsync() is { } now && now > known;
+        }
+
+        Show(Phase.Done);
+        if (arrived)
+        {
+            await OnArrived.InvokeAsync();
+        }
+    }
+
+    // Null when nobody can tell
+    private async Task<int?> CountAsync() =>
+        await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } counts }
+            ? counts.FirstOrDefault(count => count.TopicId == TopicId)?.Cards ?? 0
+            : null;
+
+    private void Show(Phase next)
+    {
+        phase = next;
+        StateHasChanged();
+    }
+
+    private enum Phase
+    {
+        Idle,
+        Writing,
+        Slow,
+        Done,
+        NothingNew,
+        Failed,
+        NoMaterial,
+        Limited,
+        Gone,
+        NotThrough,
+
+        // The round may well be running
+        NotFollowed,
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

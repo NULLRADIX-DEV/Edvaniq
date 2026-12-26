@@ -1,5 +1,5 @@
-@* #396: into a block's session, topic name for screen readers, the space sits in the expression *@
-<a class="learn-link" href="lernen/@BlockId.ToString("D")">@FeedbackTexts.Runner.Learn<span class="visually-hidden">@($" {FeedbackTexts.Runner.LearnTopicOf(Name)}")</span></a>
+@* #396: into a block's session. It covers the row it stands in, the row already shows the name. *@
+<a class="learn-link" href="lernen/@BlockId.ToString("D")"><span class="visually-hidden">@($"{FeedbackTexts.Runner.Learn} {FeedbackTexts.Runner.LearnTopicOf(Name)}")</span></a>
 
 @code {
     [Parameter, EditorRequired]

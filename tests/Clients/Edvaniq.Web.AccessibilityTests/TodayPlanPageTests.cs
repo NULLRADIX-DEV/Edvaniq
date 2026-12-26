@@ -79,7 +79,7 @@ public sealed class TodayPlanPageTests(WebShell shell)
         await using var page = await shell.OpenSignedInAsync("/", width, prepare: browser =>
             Material.AnswerPlanAsync(browser, Material.Plan(daysToExam: 110)));
 
-        await Assertions.Expect(page.Page.Locator(".today-total")).ToHaveTextAsync("Heute: 45 Minuten in 3 Blöcken");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
         await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveTextAsync($"Noch 110 Tage bis zur Prüfung „Biologie-Klausur {Material.LongWord}“ am 1. März 2027");
 
         await AssertNoSidewaysScrollAsync(page.Page);
@@ -93,7 +93,7 @@ public sealed class TodayPlanPageTests(WebShell shell)
         await using var page = await shell.OpenSignedInAsync("/", WebShell.PhoneWidth, prepare: browser =>
             Material.AnswerPlanAsync(browser, Material.Plan()));
 
-        await Assertions.Expect(page.Page.Locator(".today-total")).ToHaveTextAsync("Heute: 45 Minuten in 3 Blöcken");
+        await Assertions.Expect(page.Page.Locator("h1")).ToHaveTextAsync("Heute 45 Minuten");
         await Assertions.Expect(page.Page.Locator(".today-exam")).ToHaveCountAsync(0);
     }
 

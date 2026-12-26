@@ -1,12 +1,11 @@
-/* Phone first: header with a menu button, the navigation opens below it. From 48rem the navigation stands as a column
-   on the left and the button goes away. */
+/* Phone first, from 50rem the navigation stands next to the brand. */
 
 .skip-link {
     position: absolute;
     left: var(--space-2);
     top: -10rem;
     z-index: 10;
-    padding: var(--space-2) var(--space-4);
+    padding: var(--space-3) var(--space-4);
     background: var(--color-accent);
     color: var(--color-on-accent);
     font-weight: 600;
@@ -19,98 +18,282 @@
 
 /* In the app on a phone with a notch the page reaches under it (viewport-fit=cover). In a browser the insets are 0. */
 .shell {
+    display: flex;
+    position: relative;
+    flex-direction: column;
     min-height: 100vh;
     min-height: 100dvh;
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* Always in view, like the bar at the bottom of a phone. */
 .shell-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-line);
+    gap: var(--space-2) var(--space-4);
+    min-height: 4.25rem;
+    padding: var(--space-2) var(--page-gap);
+    background: var(--color-paper);
 }
 
 .shell-brand {
-    color: var(--color-accent);
-    font-size: 1.375rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 1.4375rem;
+    letter-spacing: -0.01em;
     text-decoration: none;
 }
 
-.shell-menu-button {
-    min-height: 2.75rem;
-    padding: var(--space-2) var(--space-4);
-    border: 1px solid var(--color-line);
-    background: var(--color-surface);
-    color: var(--color-ink);
-    font-weight: 600;
-}
-
-.shell-menu-button[aria-expanded="true"] {
-    border-color: var(--color-accent);
-}
-
+/* A bar at the thumb, always in view. */
 .shell-nav {
-    display: none;
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-line);
-}
-
-.shell-nav.open {
-    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    order: 1;
+    padding: 0 var(--page-gap) env(safe-area-inset-bottom, 0px);
+    background: var(--color-paper);
 }
 
 .shell-nav ul {
-    list-style: none;
     margin: 0;
-    padding: var(--space-2) var(--space-4) var(--space-4);
+    padding: 0;
+    list-style: none;
 }
 
-.shell-nav ::deep a {
-    display: block;
-    padding: var(--space-3) var(--space-2);
+.shell-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-top: 1px solid var(--color-line);
+}
+
+.shell-nav ::deep a,
+.shell-nav ::deep button {
+    display: flex;
+    align-items: center;
+    min-width: min(2.75rem, 11vw);
+    /* large text must not turn the bar into half the screen */
+    min-height: min(3.5rem, 14vw);
+    padding: 0 min(0.375rem, 1.5vw);
+    border: 0;
+    background: none;
+    color: var(--color-ink-muted);
+    font-size: min(0.9375rem, 5vw);
+    text-align: left;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    transition: color 0.3s;
+}
+
+.shell-nav ::deep a:hover,
+.shell-nav ::deep button:hover,
+.shell-menu-button[aria-expanded="true"] {
+    color: var(--color-ink);
+}
+
+/* Weight too, the color alone is too small a difference. */
+.shell-nav ::deep a.active,
+.shell-nav:has(.shell-more .active) .shell-menu-button,
+.shell-nav:has(.shell-more .active) .shell-menu-link {
     color: var(--color-ink);
     font-weight: 600;
-    text-decoration: none;
-    border-radius: var(--radius);
 }
 
-.shell-nav ::deep a:hover {
-    color: var(--color-accent);
+/* The rest of the pages, above the bar. */
+.shell-more {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    max-height: calc(100vh - 9rem);
+    overflow-y: auto;
+    border-top: 1px solid var(--color-line);
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--color-surface);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(1rem);
 }
 
-/* The current page is marked like a word run over with a highlighter: a band behind the text only, sitting a little
-   low, with uneven ends. The link around it stays as wide as the column, so it is easy to hit. */
-.shell-nav ::deep a.active {
-    color: var(--color-on-highlight);
+.shell-nav .shell-more {
+    padding: var(--space-4) var(--page-gap);
 }
 
-.shell-nav ::deep a.active span {
-    background: linear-gradient(transparent 28%, var(--color-highlight) 28%, var(--color-highlight) 90%, transparent 90%);
-    margin: 0 -0.35em;
-    padding: 0 0.35em;
-    border-radius: 0.2em 0.6em 0.3em 0.7em;
+.shell-nav.open .shell-more,
+.shell:not(.ready) .shell-more:target {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+}
+
+.shell-nav.used .shell-more {
+    transition: opacity 0.2s, transform 0.45s var(--ease-out), visibility 0.2s;
+}
+
+.shell-more ::deep a,
+.shell-more ::deep button {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-2) 0;
+    font-size: 1.0625rem;
+}
+
+/* Long names wrap, even without a space. */
+.shell-nav ::deep .shell-nav-name {
+    margin-top: var(--space-2);
+    padding: var(--space-3) 0 0;
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+}
+
+.shell-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+/* With a warning on top the session stays below it, in the normal flow. */
+@media (max-width: 49.99rem) {
+    .shell:has(.runner-bar):not(:has(.backend-banner .button, .session-ended a)) .shell-header {
+        width: fit-content;
+    }
+
+    .shell:has(.runner-bar):not(:has(.backend-banner .button, .session-ended a)) .shell-main {
+        padding-top: 0;
+    }
+
+    .shell:not(:has(.backend-banner .button, .session-ended a)) ::deep .runner-bar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        min-height: 4.25rem;
+        margin: -4.25rem 0 0 5.75rem;
+        background: var(--color-paper);
+    }
+
+    .shell ::deep .runner-track {
+        width: calc(100% + 2 * var(--page-gap));
+        margin: 0 calc(-1 * var(--page-gap)) var(--space-6);
+    }
+
+    .shell:has(.runner-bar):has(.thread-shown):not(:has(.backend-banner .button, .session-ended a)) ::deep .thread {
+        position: absolute;
+        top: calc(4.25rem + 2px);
+        right: 0;
+        left: 0;
+    }
+
+    .shell:has(.thread-shown):not(:has(.backend-banner .button, .session-ended a)) ::deep .runner-track {
+        margin-bottom: calc(min(300px, 38vh) + var(--space-4));
+    }
+}
+
+/* On a low screen the bar would take the room of the page. */
+@media (max-height: 30rem) {
+    .shell .shell-header,
+    .shell .shell-nav {
+        position: relative;
+    }
+}
+
+@media (max-height: 30rem) and (max-width: 49.99rem) {
+    .shell-nav {
+        position: relative;
+        order: 0;
+    }
+
+    .shell-more {
+        top: 100%;
+        bottom: auto;
+        max-height: none;
+        border-radius: 0 0 1.25rem 1.25rem;
+    }
 }
 
 .shell-main {
-    padding: var(--space-6) var(--space-4) var(--space-8);
-    max-width: calc(var(--content-width) + 2 * var(--space-4));
+    flex: 1;
+    width: 100%;
+    max-width: calc(var(--content-width) + 2 * var(--page-gap));
+    padding: var(--space-6) var(--page-gap) 3rem;
+}
+
+/* A session takes over the header, step and way out instead of the navigation. */
+.shell:has(.runner-bar) .shell-nav {
+    display: none;
+}
+
+/* The title shows only without a session, as with a block that is gone. */
+.shell-main:not(:has(.runner-bar)) ::deep > .runner-title {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 var(--space-4);
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
 }
 
 .shell-main:focus {
     outline: none;
 }
 
+/* These pages fit on one screen, so everything around them gets out of the way. */
+.shell:has(.one-screen) .shell-main {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.shell:has(.one-screen) .shell-footer {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.shell:has(.one-screen) .shell-footer ul {
+    gap: 0 min(1rem, 4vw);
+}
+
+.shell:has(.one-screen) .shell-footer ::deep a {
+    font-size: 0.8125rem;
+}
+
+@media (max-width: 49.99rem) {
+    .shell:has(.one-screen) .shell-header {
+        min-height: 3rem;
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+
+    .shell:has(.one-screen) .shell-footer {
+        padding-right: min(0.75rem, 3.2vw);
+        padding-left: min(0.75rem, 3.2vw);
+    }
+
+    .shell:has(.one-screen) .shell-footer ul {
+        justify-content: center;
+        gap: 0 0.625rem;
+    }
+
+    .shell:has(.one-screen) .shell-footer ::deep a {
+        font-size: 0.75rem;
+    }
+
+    /* The drawing takes what the text leaves. */
+    .shell:has(.one-screen) ::deep .thread-shown {
+        height: clamp(4.5rem, 100vh - 45.5rem, 18rem);
+    }
+}
+
 .shell-footer {
-    padding: var(--space-4);
-    border-top: 1px solid var(--color-line);
+    padding: var(--space-4) var(--page-gap);
 }
 
 .shell-footer ul {
@@ -132,74 +315,151 @@
 }
 
 .shell-footer ::deep a:hover {
-    color: var(--color-accent);
+    color: var(--color-ink);
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 50rem) {
     .shell {
         display: grid;
-        grid-template-columns: var(--shell-nav-width) minmax(0, 1fr);
+        grid-template-columns: auto minmax(0, 1fr);
         grid-template-rows: auto 1fr auto;
     }
 
     .shell-header {
-        grid-column: 1;
-        grid-row: 1;
-        border-bottom: 0;
-        border-right: 1px solid var(--color-line);
-        padding: var(--space-6) var(--space-6) var(--space-4);
+        min-height: 5.5rem;
+        padding-left: 4rem;
     }
 
-    .shell-menu-button {
-        display: none;
+    .shell-nav {
+        position: sticky;
+        top: 0;
+        bottom: auto;
+        order: 0;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 0 4rem 0 0;
     }
 
-    .shell-nav,
-    .shell-nav.open {
-        display: block;
-        grid-column: 1;
-        grid-row: 2 / span 2;
-        border-bottom: 0;
-        border-right: 1px solid var(--color-line);
+    .shell-tabs {
+        position: relative;
+        justify-content: flex-end;
+        gap: 0 1.125rem;
+        border-top: 0;
     }
 
-    .shell-nav ul {
-        padding: 0 var(--space-4);
+    .shell-tabs ::deep a,
+    .shell-tabs ::deep button {
+        min-height: 2.75rem;
+        font-size: 1rem;
+    }
+
+    .shell-more {
+        top: calc(100% - 1rem);
+        right: 4rem;
+        bottom: auto;
+        left: auto;
+        width: 16rem;
+        max-height: none;
+        border: 1px solid var(--color-line);
+        border-radius: var(--radius);
+        box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, 0.35);
+        transform: translateY(-0.625rem) scale(0.98);
+        transform-origin: top right;
+    }
+
+    .shell-nav .shell-more {
+        padding: var(--space-2) var(--space-4);
+    }
+
+    .shell-backdrop {
+        background: none;
+    }
+
+    /* One line that glides to the open page. */
+    @supports (anchor-name: --page) {
+        .shell-tabs ::deep a.active > span,
+        .shell-nav:has(.shell-more .active) .shell-menu-button > span {
+            anchor-name: --open-page;
+        }
+
+        .shell-tabs::after {
+            content: "";
+            position: absolute;
+            position-anchor: --open-page;
+            top: calc(anchor(bottom, 0px) + 0.25rem);
+            left: anchor(left, 0px);
+            width: anchor-size(width, 0px);
+            border-top: 2px solid var(--color-ink);
+            border-radius: 1px;
+            transition: left 0.55s var(--ease-out), width 0.55s var(--ease-out), top 0.55s var(--ease-out);
+        }
+
+        .shell-nav:not(:has(.active)) .shell-tabs::after {
+            display: none;
+        }
     }
 
     .shell-main {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-        padding: var(--space-8) var(--space-8) var(--space-8);
-        max-width: calc(var(--content-width) + 2 * var(--space-8));
+        grid-row: 2;
+        grid-column: 1 / -1;
+        max-width: calc(var(--content-width) + 8rem);
+        padding: 3.5rem 4rem 4rem;
+    }
+
+    .shell:has(.thread-shown) .shell-main {
+        width: 47%;
+        padding-top: clamp(3.5rem, 13vh, 8rem);
+        padding-right: 0;
+    }
+
+    .shell:has(.one-screen) .shell-main {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding-top: 0;
+    }
+
+    /* Stays where it is while the page loads and when a day opens. */
+    .shell:has(.one-screen-top) .shell-main {
+        justify-content: flex-start;
+        padding-top: clamp(0rem, 40vh - 20rem, 8rem);
+    }
+
+    .shell:has(.one-screen) .shell-footer {
+        padding-bottom: var(--space-3);
+    }
+
+    /* The footer has to fit below the drawing. */
+    .shell:has(.one-screen) ::deep .thread-shown {
+        height: min(44rem, calc(100vh - 8.5rem));
+    }
+
+    .shell ::deep .runner-bar {
+        position: fixed;
+        z-index: 4;
+        top: 0;
+        right: 4rem;
+        left: 12rem;
+        min-height: 5.5rem;
+    }
+
+    .shell ::deep .runner-track {
+        position: fixed;
+        z-index: 4;
+        top: 5.5rem;
+        left: 0;
+    }
+
+    @media (max-height: 30rem) {
+        .shell ::deep .runner-bar,
+        .shell ::deep .runner-track {
+            position: absolute;
+        }
     }
 
     .shell-footer {
-        grid-column: 2;
-        grid-row: 3;
-        padding: var(--space-4) var(--space-8);
+        grid-column: 1 / -1;
+        padding: var(--space-6) 4rem;
     }
-}
-
-/* Signing out is no page to go to, so it is a button, but it sits in the list like the links. */
-.shell-nav ::deep .shell-nav-action {
-    display: block;
-    width: 100%;
-    padding: var(--space-3) var(--space-2);
-    border: 0;
-    background: none;
-    color: var(--color-ink);
-    font-weight: 600;
-    text-align: left;
-}
-
-/* Long names wrap, even without a space. */
-.shell-nav ::deep .shell-nav-name {
-    padding: var(--space-3) var(--space-2) 0;
-    color: var(--color-ink-muted);
-    overflow-wrap: anywhere;
-}
-
-.shell-nav ::deep .shell-nav-action:hover {
-    color: var(--color-accent);
 }

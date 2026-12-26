@@ -27,6 +27,7 @@ public sealed class GoalWizardTests : BunitContext
     {
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
+        Services.AddSingleton<ITopicOutlines>(new FakeTopicOutlines());
         Services.AddSingleton<ITopicEntries>(topics);
         Services.AddSingleton<ILearningMaterial>(material);
         Services.AddSingleton(drafts);
@@ -117,7 +118,7 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal(FeedbackTexts.Goal.KindMissing, ErrorAt(page, "#goal-kind-error"));
         Assert.Contains("goal-kind-error", page.Find("fieldset").GetAttribute("aria-describedby"));
         Assert.Equal("true", page.Find("#goal-kind-ExamPreparation").GetAttribute("aria-invalid"));
-        Assert.Contains("Schritt 1 von 5", page.Find("h2").TextContent);
+        Assert.Contains("Schritt 1 von 5", page.Find(".goal-step h2").TextContent);
         AssertFocused(first);
     }
 
@@ -558,7 +559,7 @@ public sealed class GoalWizardTests : BunitContext
 
     private static void Choose(IRenderedComponent<GoalWizard> page, string kind) => page.Find($"#goal-kind-{kind}").Change(kind);
 
-    private static void Next(IRenderedComponent<GoalWizard> page) => page.Find("form").Submit();
+    private static void Next(IRenderedComponent<GoalWizard> page) => page.Find(".goal-form").Submit();
 
     private static void Back(IRenderedComponent<GoalWizard> page) => page.Find(".goal-back").Click();
 

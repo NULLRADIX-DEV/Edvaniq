@@ -97,9 +97,23 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
     public Task<Graded> RevealAsync(Guid attemptId, int responseTimeMs, CancellationToken cancellationToken) =>
         GradeAsync(attemptId, null, responseTimeMs, cancellationToken);
 
+    internal static AnswerRecorded Record(Attempt attempt, Question question, Mode source) => new(
+        AnswerRecorded.CurrentVersion,
+        attempt.OwnerId,
+        attempt.TopicId,
+        question.Id,
+        attempt.SessionId,
+        attempt.Id,
+        attempt.Correct!.Value,
+        question.Difficulty,
+        attempt.ResponseTimeMs!.Value,
+        Confidence: null,
+        source,
+        attempt.AnsweredAt!.Value);
+
     private async Task<Graded> GradeAsync(Guid attemptId, IReadOnlyCollection<int>? chosen, int responseTimeMs, CancellationToken cancellationToken)
     {
-        if (await attempts.FindAsync(attemptId, cancellationToken) is not { } attempt
+        if (await attempts.FindAsync(attemptId, cancellationToken) is not { Placement: false } attempt
             || await attempts.FindQuestionAsync(attempt.QuestionId, cancellationToken) is not { } question)
         {
             return new(GradeOutcome.NotFound, null, null);
@@ -124,19 +138,7 @@ public sealed class Quiz(IAttempts attempts, IEventOutbox outbox, TimeProvider t
             return new(GradeOutcome.InvalidOption, null, null);
         }
 
-        outbox.Add(new AnswerRecorded(
-            AnswerRecorded.CurrentVersion,
-            attempt.OwnerId,
-            attempt.TopicId,
-            question.Id,
-            attempt.SessionId,
-            attempt.Id,
-            attempt.Correct!.Value,
-            question.Difficulty,
-            attempt.ResponseTimeMs!.Value,
-            Confidence: null,
-            Mode.Practice,
-            attempt.AnsweredAt!.Value));
+        outbox.Add(Record(attempt, question, Mode.Practice));
 
         if (await attempts.SaveAsync(cancellationToken))
         {

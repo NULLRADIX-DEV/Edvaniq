@@ -45,7 +45,7 @@ public sealed class UploadTests : BunitContext
     {
         var page = RenderPage(new FakeLearningMaterial());
 
-        Assert.Equal("paste-privacy", page.Find("textarea#paste-text").GetAttribute("aria-describedby"));
+        Assert.Equal("paste-hint paste-privacy", page.Find("textarea#paste-text").GetAttribute("aria-describedby"));
         Assert.Equal(FeedbackTexts.Material.NoPersonalData, page.Find("#paste-privacy").TextContent);
         Assert.Equal(FeedbackTexts.Upload.NoPersonalData, page.Find("#upload-privacy").TextContent);
     }
@@ -62,7 +62,7 @@ public sealed class UploadTests : BunitContext
         page.Confirm();
 
         Choose(page, InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.txt"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         var uploaded = Assert.Single(material.Uploaded);
         Assert.Equal("Notizen.txt", uploaded.FileName);
@@ -78,7 +78,7 @@ public sealed class UploadTests : BunitContext
         var page = RenderPage(material);
 
         Choose(page, InputFileContent.CreateFromBinary(new byte[(20 * 1024 * 1024) + 1], "Skript.pdf"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
         Assert.Contains(FeedbackTexts.Upload.TooLarge, page.Find("#upload-error").TextContent);
@@ -91,7 +91,7 @@ public sealed class UploadTests : BunitContext
         var page = RenderPage(material);
 
         Choose(page, InputFileContent.CreateFromBinary([1, 2, 3], "Folien.pptx"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
         Assert.Contains(FeedbackTexts.Upload.Unsupported, page.Find("#upload-error").TextContent);
@@ -108,7 +108,7 @@ public sealed class UploadTests : BunitContext
         page.Confirm();
 
         Choose(page, InputFileContent.CreateFromBinary([0x89, 0x50, 0x4E, 0x47], "Bild.pdf"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Single(material.Uploaded);
         Assert.Contains(mismatch, Alert(page).TextContent);
@@ -122,7 +122,7 @@ public sealed class UploadTests : BunitContext
         page.Confirm();
 
         Choose(page, InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.md"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Contains(FeedbackTexts.Upload.TooLarge, Alert(page).TextContent);
     }
@@ -141,13 +141,13 @@ public sealed class UploadTests : BunitContext
         page.Confirm();
 
         Choose(page, InputFileContent.CreateFromText("Ein kurzer Text.", "Notizen.txt"));
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Equal(shown, Alert(page).QuerySelector(".notice-warning .notice-title")!.TextContent);
         Assert.DoesNotContain(FeedbackTexts.Upload.NotThrough, Alert(page).TextContent);
         Assert.Empty(page.FindAll(".request-id"));
 
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Equal(["Notizen.txt", "Notizen.txt"], material.Uploaded.Select(upload => upload.FileName));
     }
@@ -158,7 +158,7 @@ public sealed class UploadTests : BunitContext
         var material = new FakeLearningMaterial();
         var page = RenderPage(material);
 
-        await page.Find("#upload-heading ~ button").ClickAsync(new());
+        await page.Find("#upload-send").ClickAsync(new());
 
         Assert.Empty(material.Uploaded);
         Assert.Contains(FeedbackTexts.Upload.NothingChosen, page.Find("#upload-error").TextContent);
@@ -179,7 +179,7 @@ public sealed class UploadTests : BunitContext
 
     // The live region of the upload field.
     private static AngleSharp.Dom.IElement Alert(IRenderedComponent<Topics> page) =>
-        page.Find("section[aria-labelledby=upload-heading] [role=alert]");
+        page.Find(".upload-status[role=alert]");
 
     private static DocumentInfo FileDocument() =>
         new(Uploaded, "Notizen", DocumentStatus.Uploaded, Created, Source: DocumentSource.File);

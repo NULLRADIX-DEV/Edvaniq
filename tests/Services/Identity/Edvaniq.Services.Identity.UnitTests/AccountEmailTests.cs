@@ -17,6 +17,20 @@ public sealed class AccountEmailTests
     public void Normalize_TrimsAndLowers_OrRefuses(string? email, string? normalized) =>
         Assert.Equal(normalized, AccountEmail.Normalize(email));
 
+    [Theory]
+    [InlineData("anna@example.org", true)]
+    [InlineData("a+b@x.de", true)]
+    [InlineData("anna@müller.de", true)]
+    [InlineData("müller@x.de", false)]
+    [InlineData("a..b@x.de", false)]
+    [InlineData(".a@x.de", false)]
+    [InlineData("a,b@x.de", false)]
+    [InlineData("max<anna@x.de>", false)]
+    [InlineData("max<anna@x.de", false)]
+    [InlineData("(x)anna@x.de", false)]
+    public void CanGetMail_OnlyForExactlyThisAddress(string email, bool possible) =>
+        Assert.Equal(possible, AccountEmail.CanGetMail(email));
+
     [Fact]
     public void LongestAddress_IsTaken_OneMoreIsRefused()
     {

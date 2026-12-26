@@ -2,8 +2,8 @@ namespace Edvaniq.Services.Identity.Domain;
 
 // A system mail on its way (#248). It is written in the same save as what it tells about, so no mail gets lost when the
 // mail service is away, and it goes with its account. It holds no text and no link: the mail is written when it is sent,
-// and only then a link gets its token (AccountToken). So nothing that opens the account lies in the database while the
-// mail waits. After MaxAge it goes, sent or not.
+// and only then a link gets its token (AccountToken), kept as a hash. So nothing that opens the account lies in the
+// database. After MaxAge it goes, sent or not.
 public sealed class OutgoingMail
 {
     // As long as the longest link in a mail is good for (a confirmation, #250).

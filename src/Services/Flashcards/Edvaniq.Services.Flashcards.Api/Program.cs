@@ -51,6 +51,11 @@ if (ReportCommand.Matches(args))
     ReportCommand.Register(builder.Services);
 }
 
+if (ExportCommand.Matches(args) || DeletionListCommand.Matches(args))
+{
+    ExportCommand.Register(builder);
+}
+
 var app = builder.Build();
 
 // Migrating is its own step (dotnet <service>.dll migrate). A normal start never changes the database.
@@ -69,6 +74,24 @@ if (ReportCommand.Matches(args))
     }
 }
 
+// Repeats deletions after a restore, for the operator. Never starts the web server.
+if (DeletionListCommand.Matches(args))
+{
+    await using (app)
+    {
+        return await DeletionListCommand.RunAsync(app.Services, args, Console.In, Console.Out, Console.Error);
+    }
+}
+
+// The operator's export of one user. Never starts the web server.
+if (ExportCommand.Matches(args))
+{
+    await using (app)
+    {
+        return ExportCommand.Run(app.Services, args, Console.OpenStandardOutput(), Console.Error);
+    }
+}
+
 // Errors become problems that name the trace. First, so they wrap health and the token check too.
 app.UseProblems();
 
@@ -83,6 +106,7 @@ app.MapGet("/me", (ICurrentUser user) => new { user.Id });
 app.MapDeletedUserStatus();
 app.MapCardEndpoints();
 app.MapCardListEndpoints();
+app.MapCardFrontEndpoints();
 app.MapReviewEndpoints();
 
 app.Run();

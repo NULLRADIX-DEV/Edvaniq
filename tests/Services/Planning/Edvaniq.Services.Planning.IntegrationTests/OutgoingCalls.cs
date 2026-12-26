@@ -18,6 +18,8 @@ public sealed class OutgoingCalls
     // one query can't connect, the others of that service still can
     public void Refuse(string token, string path) => refused[(token, path)] = true;
 
+    public void Allow(string token, string path) => refused.TryRemove((token, path), out _);
+
     public void Hang(string token, string path) => hanging[(token, path)] = true;
 
     public int Total(string token) => gauges.TryGetValue(token, out var gauge) ? gauge.Total : 0;

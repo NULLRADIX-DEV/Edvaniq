@@ -1,9 +1,9 @@
 .deletion-form {
     max-width: 24rem;
+    margin-bottom: var(--space-6);
 }
 
 .deletion-form .button {
-    min-height: 2.75rem;
     margin-top: var(--space-4);
 }
 

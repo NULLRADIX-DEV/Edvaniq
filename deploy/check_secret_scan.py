@@ -23,7 +23,8 @@ def key(*kind):
 
 def texts():
     word = secrets.token_hex(24)
-    weak = secrets.token_hex(3) * 8  # too little entropy for the default rules
+    # too little entropy for the default rules, always with digits since plain letters are allowed
+    weak = f"{secrets.token_hex(2)}{secrets.randbelow(100):02}" * 8
     pem, curve = key("-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256")
     _, rsa = key("-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048")
     return {

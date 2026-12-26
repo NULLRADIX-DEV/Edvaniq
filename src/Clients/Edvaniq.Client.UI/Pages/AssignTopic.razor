@@ -5,7 +5,7 @@
     <SelectField @ref="field" Id="@id" Label="@Label" Required="true" Options="Options" Value="@chosen" ValueChanged="Choose" Error="@error" />
     <button type="submit" class="button">@(sending ? FeedbackTexts.LooseCards.Assigning : ButtonText)</button>
     <div role="status">
-        @if (failure is { Value.Refusal: MoveRefusal.Unavailable })
+        @if (failure is { Value.Refusal: TopicRefusal.Unavailable })
         {
             <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.LooseCards.NotThrough">
                 <p>@FeedbackTexts.LooseCards.NothingChanged</p>
@@ -92,7 +92,7 @@
                 await OnDone.InvokeAsync((target, outcome.Value));
                 break;
             case CallResult.Rejected:
-                await RefuseAsync(outcome.Value?.Refusal == MoveRefusal.TopicHidden
+                await RefuseAsync(outcome.Value?.Refusal == TopicRefusal.TopicHidden
                     ? FeedbackTexts.LooseCards.TopicHidden
                     : FeedbackTexts.LooseCards.TopicGone);
                 break;

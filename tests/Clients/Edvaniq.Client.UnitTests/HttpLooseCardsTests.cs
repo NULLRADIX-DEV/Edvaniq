@@ -56,27 +56,28 @@ public sealed class HttpLooseCardsTests
         Assert.Equal(CallOutcome<MovedCards>.Ok(new MovedCards(1)), outcome);
     }
 
+    // The page shows the answers as a list, Flashcards still gets them as they were
     [Fact]
-    public async Task CardFromTheAi_CannotMove()
+    public async Task SeveralAnswers_MoveAsTheyWere()
     {
         var host = new Host(HttpStatusCode.OK, Sent);
-        var card = Card with { Back = CardText.Answers("Eins\nZwei"), Origin = CardOrigins.Mistake };
+        var card = Card with { Back = CardText.Answers("Eins \n\nZwei"), Origin = CardOrigins.Mistake };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => host.Cards().MoveAsync(card, Topic, TestContext.Current.CancellationToken));
+        await host.Cards().MoveAsync(card, Topic, TestContext.Current.CancellationToken);
 
-        Assert.Empty(host.Asked);
+        Assert.Contains("""back":"Eins \n\nZwei""", Assert.Single(host.Asked), StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound, "topicNotFound", CallResult.Rejected, MoveRefusal.TopicGone)]
-    [InlineData(HttpStatusCode.Conflict, "topicHidden", CallResult.Rejected, MoveRefusal.TopicHidden)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, null, CallResult.Failed, MoveRefusal.Unavailable)]
+    [InlineData(HttpStatusCode.NotFound, "topicNotFound", CallResult.Rejected, TopicRefusal.TopicGone)]
+    [InlineData(HttpStatusCode.Conflict, "topicHidden", CallResult.Rejected, TopicRefusal.TopicHidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null, CallResult.Failed, TopicRefusal.Unavailable)]
     [InlineData(HttpStatusCode.NotFound, null, CallResult.NotFound, null)]
     [InlineData(HttpStatusCode.Conflict, "somethingNew", CallResult.Failed, null)]
     [InlineData(HttpStatusCode.GatewayTimeout, null, CallResult.Failed, null)]
     [InlineData(HttpStatusCode.InternalServerError, null, CallResult.Failed, null)]
     [InlineData(HttpStatusCode.Unauthorized, null, CallResult.SignedOut, null)]
-    public async Task Refusal_IsToldByStatusAndCode(HttpStatusCode status, string? code, CallResult result, MoveRefusal? refusal)
+    public async Task Refusal_IsToldByStatusAndCode(HttpStatusCode status, string? code, CallResult result, TopicRefusal? refusal)
     {
         var body = $$"""{"title":"Text","code":{{(code is null ? "null" : $"\"{code}\"")}},"traceId":"{{TraceId}}"}""";
         var host = new Host(status, body, "application/problem+json");

@@ -56,6 +56,24 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(ofBob, Query(db => OwnedRows.Of(db, bob)));
     }
 
+    // #573: the export holds every row of the user and none of anybody else.
+    [Fact]
+    public async Task Export_HoldsEveryTableOfTheUser_AndNothingOfOthers()
+    {
+        var alice = NewUser("alice");
+        var bob = NewUser("bob");
+        await SeedEveryTableAsync(alice);
+        await SeedEveryTableAsync(bob);
+
+        var export = UserExport.Of(service.Services, alice);
+
+        var ofAlice = Query(db => OwnedRows.Of(db, alice));
+        Assert.Empty(OwnedRows.Unseeded(ofAlice));
+        Assert.Equal(ofAlice, export.Rows);
+        Assert.Equal([alice], export.Owners);
+        Assert.DoesNotContain(bob, export.Json + export.Html, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task SeedEveryTableAsync(string user)
     {
         await service.AddCardAsync(user);
@@ -64,6 +82,26 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         await service.AddDeletedDocumentAsync(user);
         await service.AddDeletedTopicAsync(user);
         await service.AddReportDecisionAsync(user);
+    }
+
+    [Fact]
+    public async Task DeletedUser_LeavesNoReportForTheTeam()
+    {
+        var (alice, bob) = (NewUser("alice"), NewUser("bob"));
+        var (ofAlice, ofBob) = (await service.AddGeneratedCardAsync(alice), await service.AddGeneratedCardAsync(bob));
+        using (var scope = service.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>().Cards.IgnoreQueryFilters()
+                .Where(card => card.Id == ofAlice.Id || card.Id == ofBob.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(card => card.FlaggedAt, Seed.Now), TestContext.Current.CancellationToken);
+        }
+
+        var messageId = await DeleteAsync(alice);
+
+        await WaitForAsync(() => InboxEntries(messageId) == 1, "The deletion was not handled.");
+        var (_, output, _) = await service.RunReportsAsync("reports", "list");
+        Assert.DoesNotContain($"{ofAlice.Id:D}", output, StringComparison.Ordinal);
+        Assert.Contains($"{ofBob.Id:D}", output, StringComparison.Ordinal);
     }
 
     // "Alice" and "alice" are two users, deleting one keeps the data of the other.

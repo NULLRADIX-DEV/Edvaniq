@@ -1,6 +1,8 @@
 @using System.Globalization
 @inject IPing Ping
 
+<ThreadScene Shape="Drawing" />
+
 @* The live region is always there, so a screen reader announces each answer. While a ping runs it says so, so a
    repeated failure is announced again. The button stays outside, it keeps the focus. *@
 <div role="status">
@@ -40,6 +42,10 @@
 }
 
 @code {
+    private ThreadShape Drawing => pinging || (result is null && !failed)
+        ? new(ThreadKind.Path) { Small = true, Steps = [ThreadStep.Done, ThreadStep.Next] }
+        : new(failed ? ThreadKind.Wrong : ThreadKind.Right) { Small = true };
+
     private PingResult? result;
     private string? traceId;
     private bool failed;

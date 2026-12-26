@@ -9,7 +9,8 @@
 
 @if (State is ViewState.Step or ViewState.Done)
 {
-    <ol class="runner-steps" aria-label="@FeedbackTexts.Runner.StepsLabel">
+    <ThreadScene Shape="Way" />
+    <ol class="runner-steps visually-hidden" aria-label="@FeedbackTexts.Runner.StepsLabel">
         @foreach (var index in Shown)
         {
             var current = State == ViewState.Step && index == session!.CurrentStep;
@@ -20,10 +21,21 @@
     </ol>
 }
 
-@* A new element for each step, read out as new. *@
+@* A new element for each step, read out as new. In a session it stands in the header, next to the way out. *@
 @if (HeadingText is { } headingText)
 {
-    <h2 id="runner-heading" class="runner-heading" tabindex="-1" data-focus-rescue @key="headingText" @ref="heading">@headingText</h2>
+    var name = headingText.IndexOf(':', StringComparison.Ordinal) is var at and > 0 ? at : headingText.Length;
+    <div class="@(State is ViewState.Step or ViewState.Done ? "runner-bar" : "runner-over")">
+        <h2 id="runner-heading" class="runner-heading" tabindex="-1" data-focus-rescue @key="headingText" @ref="heading">@headingText[..name]<span class="runner-step-name visually-hidden">@headingText[name..]</span></h2>
+        @if (State == ViewState.Step && !confirming)
+        {
+            <button type="button" class="runner-abort-button" @ref="abortButton" @onclick="AskAbort">@FeedbackTexts.Runner.Abort</button>
+        }
+    </div>
+}
+@if (State is ViewState.Step or ViewState.Done)
+{
+    <progress class="runner-track" max="@(Shown.Count + 1)" value="@(State == ViewState.Done ? Shown.Count + 1 : Shown.IndexOf(session!.CurrentStep) + 1)" aria-hidden="true"></progress>
 }
 
 @* #397: back in the tab the runner looks once whether another device moved the session on *@
@@ -110,6 +122,19 @@
             <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="RetryAsync" />
         }
 
+        @* Breaking off asks first in the page, no dialog. Going on learning leaves everything as it was *@
+        @if (confirming)
+        {
+            <section class="runner-confirm" aria-labelledby="runner-confirm-heading" @onkeydown="ConfirmKey">
+                <h3 id="runner-confirm-heading" tabindex="-1" @ref="confirmHeading">@FeedbackTexts.Runner.AbortQuestion</h3>
+                <p>@(session.Bonus ? FeedbackTexts.Runner.BonusAbortHint : FeedbackTexts.Runner.AbortHint)</p>
+                <div class="runner-way">
+                    <button type="button" class="button runner-abort-confirm" @onclick="AbortAsync">@FeedbackTexts.Runner.AbortConfirm</button>
+                    <button type="button" class="button-secondary runner-keep" @onclick="KeepLearning">@FeedbackTexts.Runner.KeepLearning</button>
+                </div>
+            </section>
+        }
+
         var step = session!.Steps[session.CurrentStep];
         @* A new step is a new building block, the one before is done. *@
         <div class="runner-content" @key="(session.CurrentStep, reloads)" hidden="@lookingUp">
@@ -148,25 +173,6 @@
                     break;
             }
         </div>
-
-        @* Breaking off asks first in the page, no dialog. Going on learning leaves everything as it was *@
-        @if (confirming)
-        {
-            <section class="runner-confirm" aria-labelledby="runner-confirm-heading" @onkeydown="ConfirmKey">
-                <h3 id="runner-confirm-heading" tabindex="-1" @ref="confirmHeading">@FeedbackTexts.Runner.AbortQuestion</h3>
-                <p>@(session.Bonus ? FeedbackTexts.Runner.BonusAbortHint : FeedbackTexts.Runner.AbortHint)</p>
-                <div class="runner-way">
-                    <button type="button" class="button runner-abort-confirm" @onclick="AbortAsync">@FeedbackTexts.Runner.AbortConfirm</button>
-                    <button type="button" class="button-secondary runner-keep" @onclick="KeepLearning">@FeedbackTexts.Runner.KeepLearning</button>
-                </div>
-            </section>
-        }
-        else
-        {
-            <div class="runner-abort">
-                <button type="button" class="button-secondary runner-abort-button" @ref="abortButton" @onclick="AskAbort">@FeedbackTexts.Runner.Abort</button>
-            </div>
-        }
         break;
     case ViewState.Done:
         @* #405: the next step is the result's main button, home only beside it *@
@@ -287,6 +293,17 @@
     private List<int> Shown => session is null
         ? []
         : [.. Enumerable.Range(0, session.Steps.Count).Where(index => !session.Steps[index].Empty || index == session.CurrentStep)];
+
+    // Drawn while the step itself has no shape of its own
+    private ThreadShape Way => new(ThreadKind.Path)
+    {
+        Steps =
+        [
+            .. Shown.Select(index => State == ViewState.Done || index < session!.CurrentStep ? ThreadStep.Done
+                : index == session.CurrentStep ? ThreadStep.Next : ThreadStep.Open),
+            State == ViewState.Done ? ThreadStep.Done : ThreadStep.Open,
+        ],
+    };
 
     private string? HeadingText => State switch
     {

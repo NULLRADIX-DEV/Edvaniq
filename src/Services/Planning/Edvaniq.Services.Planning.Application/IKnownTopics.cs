@@ -19,6 +19,8 @@ public interface IKnownTopics
     void Add(KnownTopic topic);
 
     void Remove(KnownTopic topic);
+
+    void Remove(TopicsSnapshot snapshot);
 }
 
 public static class KnownTopicsOfSessions

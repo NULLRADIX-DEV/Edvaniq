@@ -76,6 +76,23 @@ public sealed class GoalLimitTests(ServiceFactory service) : IClassFixture<Servi
         Assert.Equal(HttpStatusCode.Created, pasted.StatusCode);
     }
 
+    // #563: material keeps all of its places next to learning texts
+    [Fact]
+    public async Task LearningTexts_DontCount()
+    {
+        var user = NewUser();
+        var goal = service.Planning.GoalOf(user);
+        await SeedAsync(user, goal, 20, origin: DocumentOrigin.Synthetic);
+        await SeedAsync(user, goal, Document.MaxDocumentsPerGoal - 1);
+        using var client = ClientFor(user);
+
+        using var tenth = await PasteAsync(client);
+        using var eleventh = await PasteAsync(client);
+
+        Assert.Equal(HttpStatusCode.Created, tenth.StatusCode);
+        await AssertGoalFullAsync(eleventh);
+    }
+
     [Fact]
     public async Task DocumentsOfAnotherGoal_DontCount()
     {
@@ -96,11 +113,11 @@ public sealed class GoalLimitTests(ServiceFactory service) : IClassFixture<Servi
         Assert.Contains("10", Document.GoalFull, StringComparison.Ordinal);
     }
 
-    private async Task<List<Guid>> SeedAsync(string user, Guid goal, int count, bool failed = false)
+    private async Task<List<Guid>> SeedAsync(string user, Guid goal, int count, bool failed = false, DocumentOrigin origin = DocumentOrigin.Material)
     {
         using var scope = service.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ContentDbContext>();
-        var documents = Enumerable.Range(0, count).Select(_ => Document.Paste(user, goal, null, Text, DateTime.UtcNow)).ToList();
+        var documents = Enumerable.Range(0, count).Select(_ => Document.Paste(user, goal, null, Text, DateTime.UtcNow, origin: origin)).ToList();
         if (failed)
         {
             documents.ForEach(document => document.Fail(DocumentFailures.AnalysisFailed));

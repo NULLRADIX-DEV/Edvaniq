@@ -1,9 +1,9 @@
 .registration-form {
     max-width: 28rem;
+    margin-bottom: var(--space-6);
 }
 
 .registration-form .button {
-    min-height: 2.75rem;
     margin-top: var(--space-4);
 }
 

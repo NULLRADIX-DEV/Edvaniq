@@ -52,6 +52,14 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         Assert.All(ofBob, service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Bob to keep."));
         Assert.All(Rows(alice), service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Alice to delete."));
 
+        // #573: what the services export about Alice is all of hers and nothing of Bob's.
+        Assert.All(Exports(alice), export =>
+        {
+            Assert.Equal(Rows(alice)[export.Key], export.Value.Rows.Values.Sum());
+            Assert.Equal([alice], export.Value.Owners);
+            Assert.DoesNotContain(bob, export.Value.Json + export.Value.Html, StringComparison.Ordinal);
+        });
+
         await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
 
         await WaitForAsync(() => Task.FromResult(Rows(alice).Values.All(count => count == 0)), "A service kept rows of the deleted user.");
@@ -62,6 +70,57 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         Assert.All(Rows(alice).Values, count => Assert.Equal(0, count));
         Assert.Equal(ofBob, Rows(bob));
+    }
+
+    // #546: after a restore of every database the same list goes to each service.
+    [Fact(Timeout = 240_000)]
+    public async Task RepeatedDeletions_TakeTheRestoredData_OutOfEveryService()
+    {
+        var alice = $"alice-{Guid.NewGuid():N}";
+        var bob = $"bob-{Guid.NewGuid():N}";
+        var carol = $"carol-{Guid.NewGuid():N}";
+        await LearnAsync(alice);
+        await LearnAsync(bob);
+        await LearnAsync(carol);
+        await QuietAsync(alice, bob, carol);
+        var ofBob = OwnedData.Of(services, bob);
+        var document = services.QueryContent(db => db.Documents.IgnoreQueryFilters().Single(item => item.OwnerId == carol).Id);
+        var topics = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Where(item => item.OwnerId == carol).Select(item => item.Id).ToList());
+        var at = DateTime.UtcNow;
+        var list = DeletionLists.Of(
+        [
+            ("user", DeletedUser.HashOf(alice), at, null),
+            ("document", $"{document}", at, true),
+            .. topics.Select(topic => ("topic", $"{topic}", at, (bool?)true)),
+        ]);
+        IServiceProvider[] all =
+        [
+            services.Planning.Services, services.Content.Services, services.Knowledge.Services,
+            services.Assessment.Services, services.LearningEngine.Services, services.Flashcards.Services,
+        ];
+
+        foreach (var service in all)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            await DeletionLists.RepeatAsync(service, list);
+        }
+
+        Assert.All(Rows(alice), service => Assert.Equal(0, service.Value));
+        Assert.False(services.QueryContent(db => db.Documents.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
+        Assert.False(services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
+        Assert.False(services.QueryAssessment(db => db.Questions.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
+        Assert.False(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
+        Assert.False(services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Any(item => item.OwnerId == carol)));
+
+        // Announced once more by the services, nobody else may lose anything
+        await QuietAsync(alice, bob, carol);
+        Assert.Equal(ofBob, OwnedData.Of(services, bob));
+        foreach (var service in all)
+        {
+            Assert.All(await DeletionLists.RepeatAsync(service, list), line => Assert.Contains(" 0 deleted, 0 without", line));
+            var export = await DeletionLists.ExportAsync(service);
+            Assert.All([alice, bob, carol], user => Assert.DoesNotContain(user, export, StringComparison.Ordinal));
+        }
     }
 
     // #936: the sent rows carry topics and questions, and nothing deletes them with the account or the document
@@ -314,6 +373,16 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             return true;
         }
     }
+
+    private Dictionary<string, UserExport> Exports(string user) => new()
+    {
+        ["planning"] = UserExport.Of(services.Planning.Services, user),
+        ["content"] = UserExport.Of(services.Content.Services, user),
+        ["knowledge"] = UserExport.Of(services.Knowledge.Services, user),
+        ["assessment"] = UserExport.Of(services.Assessment.Services, user),
+        ["learningengine"] = UserExport.Of(services.LearningEngine.Services, user),
+        ["flashcards"] = UserExport.Of(services.Flashcards.Services, user),
+    };
 
     private static int OwnedRows(DbContext db, string user) =>
         db.Model.GetEntityTypes()

@@ -56,6 +56,10 @@ public sealed class SessionChanges(
     public Task<(SessionAdvance? Result, Session? Session)> AdvanceAsync(Guid id, int step, CancellationToken cancellationToken) =>
         ChangeAsync<SessionAdvance?>(id, session => session.Advance(step, Now()), cancellationToken);
 
+    // The other services took a while, the session may have moved on
+    public Task<(ReviewRenewal? Result, Session? Session)> RenewReviewAsync(Guid id, Review next, CancellationToken cancellationToken) =>
+        ChangeAsync<ReviewRenewal?>(id, session => session.RenewReview(next, Now()), cancellationToken);
+
     // Null for a session that isn't there or isn't the user's, false for one that ended.
     public async Task<bool?> RecordActivityAsync(Guid id, CancellationToken cancellationToken)
     {

@@ -4,7 +4,7 @@
 
 .card-entry ::deep .card-front {
     margin: 0;
-    font-size: 1rem;
+    font-size: 1.0625rem;
 }
 
 .card-front-text {
@@ -13,6 +13,7 @@
 
 .card-facts {
     margin: 0;
+    font-size: 0.9375rem;
     color: var(--color-ink-muted);
 }
 

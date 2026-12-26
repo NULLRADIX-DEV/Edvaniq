@@ -37,10 +37,10 @@ public sealed class ShellScanTests(WebShell shell)
     [Fact]
     public async Task OpenMenu_HasNoViolations()
     {
-        await using var page = await shell.OpenAsync(shell.Address, "/", WebShell.PhoneWidth);
+        await using var page = await shell.OpenSignedInAsync("/", WebShell.PhoneWidth);
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Menü" }).ClickAsync();
-        await Assertions.Expect(page.Page.Locator("#shell-nav")).ToBeVisibleAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
+        await Assertions.Expect(page.Page.Locator("#shell-more")).ToBeVisibleAsync();
 
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ at {WebShell.PhoneWidth} px with the menu open");
     }
@@ -55,7 +55,7 @@ public sealed class ShellScanTests(WebShell shell)
             "**/api/identity/accounts/me",
             route => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = $$"""{"name":"{{name}}"}""" })));
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Menü" }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync($"Angemeldet als {name}");
         Assert.True(await page.Page.Locator("#shell-nav .shell-nav-name").EvaluateAsync<bool>("name => name.scrollWidth <= name.clientWidth"), "The name is cut off.");
 
@@ -104,9 +104,20 @@ public sealed class ShellScanTests(WebShell shell)
             await Assertions.Expect(page.Locator(".goal-card")).ToHaveCountAsync(2);
         }
 
-        if (path == "/lernziele/neu")
+        if (path == "/karten/neu")
         {
             await Assertions.Expect(page.Locator("main form")).ToBeVisibleAsync();
+        }
+
+        if (path == "/lernziele/neu")
+        {
+            await Assertions.Expect(page.Locator(".quick-start form")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator(".goal-form")).ToBeVisibleAsync();
+        }
+
+        if (path == "/karten")
+        {
+            await Assertions.Expect(page.Locator("main .loading")).ToHaveCountAsync(0);
         }
 
         if (path == "/einstellungen")

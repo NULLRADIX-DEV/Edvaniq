@@ -37,6 +37,7 @@ public sealed class LooseCardsTests : BunitContext
     public LooseCardsTests()
     {
         Services.AddSingleton<ICards>(cards);
+        Services.AddSingleton<ICardRequests>(new FakeCardRequests());
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
@@ -52,7 +53,7 @@ public sealed class LooseCardsTests : BunitContext
 
         var page = Open();
 
-        Assert.Equal(["Karten ohne Thema", "Photosynthese"], page.FindAll("h2").Select(heading => heading.TextContent.Trim()));
+        Assert.Equal(["Karten ohne Thema", "Photosynthese", "Themen ohne Karten"], page.FindAll("h2").Select(heading => heading.TextContent.Trim()));
         Assert.Equal("2 Karten", page.Find(".loose-cards-count").TextContent);
         Assert.Contains("Diese Karten pausieren, bis du ihnen ein Thema gibst.", page.Find(".loose-cards").TextContent);
         Assert.Equal("false", Toggle(page).GetAttribute("aria-expanded"));
@@ -174,9 +175,9 @@ public sealed class LooseCardsTests : BunitContext
     }
 
     [Theory]
-    [InlineData(MoveRefusal.TopicGone, "Dieses Thema gibt es nicht mehr. Wähl ein anderes.")]
-    [InlineData(MoveRefusal.TopicHidden, "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.")]
-    public void RefusedTopic_SaysWhy_AndAnotherOneWorks(MoveRefusal refusal, string text)
+    [InlineData(TopicRefusal.TopicGone, "Dieses Thema gibt es nicht mehr. Wähl ein anderes.")]
+    [InlineData(TopicRefusal.TopicHidden, "Dieses Thema ist ausgeblendet. Wähl ein anderes oder blende es zuerst ein.")]
+    public void RefusedTopic_SaysWhy_AndAnotherOneWorks(TopicRefusal refusal, string text)
     {
         cards.Counts(new TopicCardCount(Gone, 1, 0, 0)).WithoutTopic(Own("Eins"))
             .Move(new CallOutcome<MovedCards>(CallResult.Rejected, new MovedCards(Refusal: refusal)));
@@ -196,7 +197,7 @@ public sealed class LooseCardsTests : BunitContext
     public void Failure_PromisesOnlyWhatIsKnown_AndCanBeRepeated(bool answered)
     {
         cards.Counts(new TopicCardCount(Gone, 1, 0, 0)).WithoutTopic(Own("Eins"))
-            .Move(new CallOutcome<MovedCards>(CallResult.Failed, answered ? new MovedCards(Refusal: MoveRefusal.Unavailable) : null, TraceId));
+            .Move(new CallOutcome<MovedCards>(CallResult.Failed, answered ? new MovedCards(Refusal: TopicRefusal.Unavailable) : null, TraceId));
         var page = Open();
         Assign(page, AssignAll(page), Vererbung);
 

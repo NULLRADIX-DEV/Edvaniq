@@ -1,0 +1,69 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Renders nothing, lets the content of a new page fade in. *@
+
+@code {
+    public const string Module = "./_content/Edvaniq.Client.UI/page-change.js";
+
+    [Parameter, EditorRequired]
+    public string Main { get; set; } = "";
+
+    private IJSObjectReference? module;
+    private IJSObjectReference? watch;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
+            watch = await module.InvokeAsync<IJSObjectReference>("watch", Main);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        {
+            // the pages change without a transition then
+        }
+
+        if (disposed)
+        {
+            await StopAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await StopAsync();
+    }
+
+    private async ValueTask StopAsync()
+    {
+        try
+        {
+            if (watch is not null)
+            {
+                await watch.InvokeVoidAsync("stop");
+                await watch.DisposeAsync();
+            }
+
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone, and its observer with it.
+        }
+
+        watch = null;
+        module = null;
+    }
+}

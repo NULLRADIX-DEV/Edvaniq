@@ -5,6 +5,8 @@ namespace Edvaniq.Services.Content.Domain;
 // What the team decided on a reported summary, without any content
 public sealed class ReportDecision : IOwnedByUser
 {
+    public const int RetentionDays = 30;
+
     private ReportDecision(string ownerId, Guid itemId, ReportVerdict verdict, ReportReason? reason, DateTime flaggedAt, DateTime decidedAt)
     {
         OwnerId = ownerId;

@@ -1,0 +1,5 @@
+/* One long word, it has to fit next to the drawing. */
+.directory-title {
+    font-size: clamp(2.375rem, 1.5rem + 2vw, 3.625rem);
+    hyphens: auto;
+}

@@ -1,5 +1,21 @@
+/* The name on the left, how many cards on the right. */
 .card-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
     overflow-wrap: anywhere;
+}
+
+.card-group-note,
+.card-group-panel {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.card-group ::deep .card-group-heading .disclosure {
+    min-height: 3.5rem;
+    font-weight: 400;
 }
 
 .card-group ::deep .card-group-heading {
@@ -9,12 +25,17 @@
 
 .card-group-name {
     display: block;
-    padding: var(--space-2) 0;
+    padding: var(--space-4) 0 var(--space-2);
+    color: var(--color-ink-muted);
+    font-family: var(--font-body);
+    font-size: 1.0625rem;
+    letter-spacing: normal;
 }
 
 .card-group-count,
 .card-group-note {
-    margin: 0 0 var(--space-2);
+    margin: 0;
+    font-size: 0.9375rem;
     color: var(--color-ink-muted);
 }
 
@@ -29,9 +50,9 @@
 }
 
 .card-entries > li {
-    margin-bottom: var(--space-3);
-    padding: var(--space-2) var(--space-4);
+    margin-bottom: 0.625rem;
+    padding: var(--space-3) 1.25rem;
     background: var(--color-surface);
-    border: 1px solid var(--color-line);
+    border: 1px solid transparent;
     border-radius: var(--radius);
 }

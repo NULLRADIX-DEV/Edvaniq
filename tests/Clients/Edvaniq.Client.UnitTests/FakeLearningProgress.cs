@@ -10,6 +10,9 @@ internal sealed class FakeLearningProgress : ILearningProgress
 
     public int Calls { get; private set; }
 
+    // Holds every call back until set
+    public TaskCompletionSource? Gate { get; init; }
+
     public FakeLearningProgress Answer(params TopicProgress[] topics) => Answer(CallOutcome<IReadOnlyList<TopicProgress>>.Ok(topics));
 
     public FakeLearningProgress Answer(CallOutcome<IReadOnlyList<TopicProgress>> outcome)
@@ -18,12 +21,17 @@ internal sealed class FakeLearningProgress : ILearningProgress
         return this;
     }
 
-    public Task<CallOutcome<IReadOnlyList<TopicProgress>>> ListAsync(CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<IReadOnlyList<TopicProgress>>> ListAsync(CancellationToken cancellationToken = default)
     {
         Calls++;
         var next = answers.Count > 1
             ? answers.Dequeue()
             : answers.Count == 1 ? answers.Peek() : CallOutcome<IReadOnlyList<TopicProgress>>.Ok([]);
-        return Task.FromResult(next);
+        if (Gate is not null)
+        {
+            await Gate.Task;
+        }
+
+        return next;
     }
 }

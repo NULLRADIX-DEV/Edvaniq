@@ -1,0 +1,107 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@* Asks before unsaved changes get lost. For a closed tab the browser asks. *@
+<NavigationLock ConfirmExternalNavigation="@(Unsaved() && !leaving)" OnBeforeInternalNavigation="AskAsync" />
+
+@if (target is not null)
+{
+    <section class="leave-question" aria-labelledby="leave-heading" @onkeydown="KeyAsync">
+        <h2 id="leave-heading" tabindex="-1" @ref="heading">@FeedbackTexts.GoalEdit.LeaveQuestion</h2>
+        <p>@Hint</p>
+        <div class="leave-way">
+            <button type="button" class="button leave-stay" @onclick="StayAsync">@FeedbackTexts.GoalEdit.Stay</button>
+            <button type="button" class="button-secondary leave-discard" @onclick="Discard">@FeedbackTexts.GoalEdit.Discard</button>
+        </div>
+    </section>
+}
+
+@code {
+    private string? target;
+    private bool targetFromLink;
+    private bool leaving;
+    private bool focusHeading;
+    private ElementReference heading;
+
+    // Asked again with every way out, the page doesn't render for each key.
+    [Parameter, EditorRequired]
+    public Func<bool> Unsaved { get; set; } = () => false;
+
+    // Nothing could be saved without a login, the page keeps a draft instead.
+    [Parameter, EditorRequired]
+    public Func<bool> LoginEnded { get; set; } = () => false;
+
+    [Parameter, EditorRequired]
+    public string Hint { get; set; } = "";
+
+    // The question had the focus, the page puts it back.
+    [Parameter]
+    public EventCallback OnStay { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusHeading)
+        {
+            return;
+        }
+
+        focusHeading = false;
+        try
+        {
+            await heading.FocusAsync();
+        }
+        catch (JSException)
+        {
+            // The element went away between render and focus, nothing to do.
+        }
+    }
+
+    // For a page that saved while the question was open.
+    public void Close() => target = null;
+
+    private async Task AskAsync(LocationChangingContext context)
+    {
+        if (leaving || !Unsaved() || SamePage(context.TargetLocation))
+        {
+            return;
+        }
+
+        if (LoginEnded() || !await SignedInAsync())
+        {
+            leaving = true;
+            StateHasChanged();
+            return;
+        }
+
+        context.PreventNavigation();
+        target = context.TargetLocation;
+        targetFromLink = context.IsNavigationIntercepted;
+        focusHeading = true;
+        StateHasChanged();
+    }
+
+    private async Task<bool> SignedInAsync() =>
+        Services.GetService<AuthenticationStateProvider>() is not { } provider
+        || (await provider.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated == true;
+
+    // A jump inside the page, to the main content for instance.
+    private bool SamePage(string location) =>
+        Navigation.ToAbsoluteUri(location).GetLeftPart(UriPartial.Query) == new Uri(Navigation.Uri).GetLeftPart(UriPartial.Query);
+
+    private Task StayAsync()
+    {
+        target = null;
+        return OnStay.InvokeAsync();
+    }
+
+    // After a held Back the page is replaced, the next Back must not end here again.
+    private void Discard()
+    {
+        leaving = true;
+        Navigation.NavigateTo(target!, replace: !targetFromLink);
+    }
+
+    private Task KeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? StayAsync() : Task.CompletedTask;
+}

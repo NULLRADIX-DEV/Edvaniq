@@ -28,11 +28,17 @@
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && Analyzing:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.Analyzing" Hint="@FeedbackTexts.TopicDirectory.AnalyzingHint" />
             break;
+        case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && HasMaterial:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.NoTopicsYet" Hint="@(FailedMaterial is null ? FeedbackTexts.TopicDirectory.MoreMaterialHint : FeedbackTexts.TopicDirectory.AnalysisFailedHint)" />
+            break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && goalId is not null:
             <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.NoMaterial" Hint="@FeedbackTexts.TopicDirectory.NoMaterialHint" />
+            break;
+        case ViewState.Shown when topics.Count == 0:
+            <EmptyState Title="@FeedbackTexts.TopicDirectory.AllHidden" Hint="@FeedbackTexts.TopicDirectory.AllHiddenHint" />
             break;
     }
 </div>
@@ -45,43 +51,70 @@
 @switch (state)
 {
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
-        <StateActions Href="@(goalId is { } id ? Topics.LinkTo(id) : Topics.Path)" LinkText="@(Analyzing ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        <StateActions Href="@MaterialHref" LinkText="@(Analyzing || FailedMaterial is not null ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
+        break;
+    case ViewState.Shown when topics.Count == 0:
+        <StateActions ActionText="@FeedbackTexts.TopicDirectory.ShowHidden" OnAction="OpenHidden" />
         break;
 }
 
 @if (state == ViewState.Shown && loader is not null)
 {
+    <section class="directory-add" aria-labelledby="topic-add-toggle">
+        <div class="directory-bar">
+            <button id="topic-add-toggle" type="button" class="@(topics.Count > 0 || hidden.Count > 0 ? "button unfold" : "button-secondary unfold")"
+                    aria-expanded="@(showAdd ? "true" : "false")" aria-controls="topic-add" @onclick="() => showAdd = !showAdd">
+                <span class="unfold-mark" aria-hidden="true"></span>@FeedbackTexts.TopicEditing.AddHeading
+            </button>
+            @if (AssessedGoal is { } assessed && topics.Count > 0)
+            {
+                <SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" />
+            }
+        </div>
+        <div id="topic-add" class="directory-add-panel" hidden="@(!showAdd)">
+            @if (goals.Count == 0)
+            {
+                <p>@FeedbackTexts.TopicEditing.NoGoal</p>
+                <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
+            }
+            else
+            {
+                <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
+                    <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
+                               Value="@newName" ValueChanged="value => newName = value" Error="@addError"
+                               AlsoDescribedBy="topic-add-note" autocomplete="off" />
+                    <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
+                    @if (goals.Count > 1)
+                    {
+                        <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
+                                     Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
+                    }
+                    @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+                    <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
+                </form>
+            }
+        </div>
+    </section>
+
     @if (topics.Count > 0 || hidden.Count > 0)
     {
-        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.TopicDirectory.AiHintTitle" class="directory-ai-hint">
-            <p>@FeedbackTexts.TopicDirectory.AiHint</p>
-        </Notice>
+        <p class="directory-ai-hint"><strong>@FeedbackTexts.TopicDirectory.AiHintTitle:</strong> @FeedbackTexts.TopicDirectory.AiHint</p>
     }
 
-    <section class="directory-add" aria-labelledby="topic-add-heading">
-        <h2 id="topic-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h2>
-        @if (goals.Count == 0)
-        {
-            <p>@FeedbackTexts.TopicEditing.NoGoal</p>
-            <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
-        }
-        else
-        {
-            <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
-                <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
-                           Value="@newName" ValueChanged="value => newName = value" Error="@addError"
-                           AlsoDescribedBy="topic-add-note" autocomplete="off" />
-                <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
-                @if (goals.Count > 1)
-                {
-                    <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
-                                 Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
-                }
-                @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
-                <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
-            </form>
-        }
-    </section>
+    @if (OutlineGoal is { } outlineGoal)
+    {
+        <div class="directory-outline">
+            @if (HasLessons(outlineGoal))
+            {
+                <a href="@GoalOutline.PathOf(outlineGoal)">@FeedbackTexts.Outline.LessonsLink</a>
+            }
+            else
+            {
+                <p>@FeedbackTexts.Outline.EntryHint</p>
+                <a href="@GoalOutline.PathOf(outlineGoal)">@FeedbackTexts.Outline.EntryLink</a>
+            }
+        </div>
+    }
 
     @* What a change said, the undo of a hide right after it. The buttons stay outside, they keep the focus. *@
     <div class="directory-edit-status" role="status">
@@ -131,13 +164,14 @@
         <TopicStandings @ref="standingsLoader" OnLoaded="TakeStandings" FailedHint="@FeedbackTexts.Progress.TopicsStillThere" />
     }
 
+    <ThreadScene Shape="TopicTone.CurveOf(topics, standings, pointed)" />
     @if (topics.Count > 0)
     {
         <ul class="directory-list">
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
-                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
+                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" OnPointed="id => pointed = id" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
@@ -150,7 +184,7 @@
                                     @foreach (var subtopic in topic.Subtopics)
                                     {
                                         <li @key="subtopic.Id">
-                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="3"
+                                            <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" OnPointed="id => pointed = id" Level="3"
                                                         Standing="standings.GetValueOrDefault(subtopic.Id)" StartOpen="startOpen.Contains(subtopic.Id)" Loader="loader" Life="life.Token">
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
@@ -173,7 +207,7 @@
     {
         <section class="directory-hidden">
             <h2>
-                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics"
+                <button type="button" class="disclosure" aria-expanded="@(showHidden ? "true" : "false")" aria-controls="hidden-topics" @ref="hiddenToggle"
                         @onclick="() => showHidden = !showHidden">
                     <span class="disclosure-mark" aria-hidden="true"></span>@string.Format(FeedbackTexts.TopicDirectory.Hidden, hidden.Count)
                 </button>
@@ -184,7 +218,7 @@
                     @foreach (var entry in hidden)
                     {
                         <li @key="entry.Id">
-                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Loader="loader" Life="life.Token">
+                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Hidden="true" Loader="loader" Life="life.Token">
                                 <Tools>
                                     <TopicTools TopicId="entry.Id" Name="@entry.Name" OnShow="() => ShowAsync(entry.Id, entry.Name)"
                                                 OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -197,7 +231,7 @@
                                             {
                                                 @* Comes back only with its topic, so it can be renamed but not shown on its own. *@
                                                 <li @key="subtopic.Id">
-                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Loader="loader" Life="life.Token">
+                                                    <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" Level="4" Hidden="true" Loader="loader" Life="life.Token">
                                                         <Tools>
                                                             <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                         OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -218,6 +252,9 @@
 }
 
 @code {
+    // The topic under the mouse or the focus, the dot of the drawing goes there
+    private Guid? pointed;
+
     private readonly CancellationTokenSource life = new();
     private readonly Dictionary<Guid, TopicEntry> entries = [];
     private ViewState state = ViewState.Loading;
@@ -256,6 +293,10 @@
     private string? addError;
     private string? goalError;
     private bool adding;
+    private bool showAdd;
+
+    // The address asks for the form, once.
+    private bool toAdd;
     private TextField? addField;
     private SelectField? goalField;
 
@@ -269,6 +310,7 @@
     private bool editing;
     private ElementReference undoButton;
     private ElementReference retryButton;
+    private ElementReference hiddenToggle;
 
     // The topic a link leads to, null once the page went there.
     private Guid? target;
@@ -280,7 +322,30 @@
     private bool Analyzing => documents.Any(document =>
         InGoal(document.LearningGoalId) && document.Status is DocumentStatus.Analyzing or DocumentStatus.Uploaded);
 
+    private bool HasMaterial => documents.Any(document => InGoal(document.LearningGoalId));
+
+    private DocumentInfo? FailedMaterial => documents
+        .Where(document => InGoal(document.LearningGoalId) && document.Status == DocumentStatus.Failed)
+        .MaxBy(document => document.CreatedAt);
+
+    // The material page shows one goal at a time, the failed text may belong to another than its first.
+    private string MaterialHref =>
+        (goalId ?? (Analyzing ? null : FailedMaterial?.LearningGoalId)) is { } id ? Topics.LinkTo(id) : Topics.Path;
+
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
+
+    // The goal chosen or the only one, while it has no material of the user.
+    private Guid? OutlineGoal =>
+        goals.FirstOrDefault(goal => goalId is null ? goals.Count == 1 : goal.Id == goalId) is { Kind: LearningGoalValues.FreeLearning } goal
+        && (HasLessons(goal.Id) || documents.All(document => document.LearningGoalId != goal.Id))
+            ? goal.Id
+            : null;
+
+    private bool HasLessons(Guid id) =>
+        documents.Any(document => document.LearningGoalId == id && DocumentOrigins.IsSynthetic(document.Origin));
+
+    // The chosen goal, or the only one.
+    private Guid? AssessedGoal => goalId ?? (goals is [var only] ? only.Id : null);
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
@@ -292,9 +357,14 @@
     [Parameter]
     public string? Goal { get; set; }
 
+    // Opens the form for a new topic.
+    [Parameter]
+    public bool Add { get; set; }
+
     protected override Task OnInitializedAsync()
     {
         target = Target;
+        toAdd = Add;
         return LoadAsync(quiet: false);
     }
 
@@ -391,6 +461,12 @@
         }
     }
 
+    private void OpenHidden()
+    {
+        showHidden = true;
+        focusNext = Focus.Hidden;
+    }
+
     // The button has the focus and stays while it runs.
     private async Task RetryLoadAsync()
     {
@@ -435,7 +511,7 @@
 
         if (topicList.Result == CallResult.SignedOut || documentList.Result == CallResult.SignedOut || goalList.Result == CallResult.SignedOut)
         {
-            // The shell says the login ran out (SessionEndedNotice).
+            // The shell says the login ran out.
             state = ViewState.SignedOut;
             return;
         }
@@ -463,9 +539,18 @@
         GoToTarget();
     }
 
-    // The address loses the topic, or the way back would jump there again. Unknown goals go too.
+    // The address loses topic and form, or the way back would jump there again.
     private void GoToTarget()
     {
+        if (toAdd)
+        {
+            toAdd = false;
+            showAdd = true;
+            focusNext = Focus.AddName;
+            Navigation.NavigateTo(goalId is { } mine ? TopicDirectory.LinkToGoal(mine) : TopicDirectory.Path, replace: true);
+            return;
+        }
+
         if (target is not { } id)
         {
             if (goalId is null && !string.IsNullOrEmpty(Goal) && !life.IsCancellationRequested)
@@ -513,6 +598,7 @@
             {
                 case { Result: CallResult.Ok, Value.Topic: { } topic }:
                     newName = "";
+                    showAdd = false;
                     editMessage = TopicEditTexts.With(FeedbackTexts.TopicEditing.Added, topic.Name);
                     await LoadAsync(quiet: true);
                     FocusTopic(topic.Id);
@@ -620,7 +706,7 @@
         switch (outcome.Result)
         {
             case CallResult.SignedOut:
-                // The shell says the login ran out (SessionEndedNotice).
+                // The shell says the login ran out.
                 return;
             case CallResult.NotFound:
                 editProblem = CallResult.NotFound;
@@ -679,6 +765,9 @@
                 case Focus.AddGoal when goalField is not null:
                     await goalField.FocusAsync();
                     break;
+                case Focus.Hidden when hidden.Count > 0:
+                    await hiddenToggle.FocusAsync();
+                    break;
             }
         }
         catch (JSException)
@@ -705,6 +794,7 @@
         Topic,
         AddName,
         AddGoal,
+        Hidden,
     }
 
     public void Dispose()

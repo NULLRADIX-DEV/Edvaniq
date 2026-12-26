@@ -27,7 +27,22 @@ internal sealed class QuestionPools(AssessmentDbContext db) : IQuestionPools
             topics = topics.Where(topic => topic.LearningGoalId == goal);
         }
 
-        var topicIds = await topics.Select(topic => topic.TopicId).ToListAsync(cancellationToken);
+        return await CountAsync(await topics.Select(topic => topic.TopicId).ToListAsync(cancellationToken), cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TopicPool>?> ListTopLevelAsync(Guid learningGoalId, CancellationToken cancellationToken)
+    {
+        var topics = await db.KnownTopics.AsNoTracking()
+            .Where(topic => topic.LearningGoalId == learningGoalId && !topic.Hidden && topic.IsTopLevel != false)
+            .Select(topic => new { topic.TopicId, topic.IsTopLevel })
+            .ToListAsync(cancellationToken);
+        return topics.Any(topic => topic.IsTopLevel is null)
+            ? null
+            : await CountAsync([.. topics.Select(topic => topic.TopicId)], cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<TopicPool>> CountAsync(List<Guid> topicIds, CancellationToken cancellationToken)
+    {
         if (topicIds.Count == 0)
         {
             return [];

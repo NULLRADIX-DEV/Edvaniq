@@ -27,7 +27,9 @@ public sealed partial class RateLimitTests
         { "content", "POST", $"/content/documents/{Guid.Empty}/retry", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short", "ai" },
         { "content", "POST", $"/content/topics/{Guid.Empty}/summaries/short/flag", "ai" },
+        { "content", "POST", $"/content/topics/{Guid.Empty}/cards", "ai" },
         { "content", "POST", "/content/outlines", "ai" },
+        { "content", "PUT", $"/content/outlines/{Guid.Empty}/confirmation", "ai" },
         { "content", "DELETE", $"/content/documents/{Guid.Empty}", "changes" },
 
         // The demo asks no AI, but each new one is three documents to analyze.
@@ -39,6 +41,9 @@ public sealed partial class RateLimitTests
         { "assessment", "POST", $"/assessment/attempts/{Guid.Empty}/card", "answers" },
         { "assessment", "POST", "/assessment/check-questions", "answers" },
         { "assessment", "POST", "/assessment/quizzes", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement/questions/1/answer", "answers" },
+        { "assessment", "POST", "/assessment/quizzes/placement/finish", "answers" },
         { "assessment", "POST", "/assessment/quizzes/review", "answers" },
         { "assessment", "POST", "/assessment/quizzes/weaknesses", "answers" },
 
@@ -50,6 +55,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/complete", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/advance", "sessions" },
         { "planning", "POST", $"/planning/sessions/{Guid.Empty}/activity", "sessions" },
+        { "planning", "POST", $"/planning/sessions/{Guid.Empty}/review", "sessions" },
 
         // The guest ping of the smoke test has no user and is limited at the web host.
         { "planning", "POST", "/planning/ping", "changes" },
@@ -59,6 +65,7 @@ public sealed partial class RateLimitTests
         { "planning", "POST", "/planning/learning-goals", "changes" },
         { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}", "changes" },
         { "planning", "PUT", $"/planning/learning-goals/{Guid.Empty}/completed", "changes" },
+        { "planning", "DELETE", $"/planning/learning-goals/{Guid.Empty}", "changes" },
         { "planning", "PUT", "/planning/daily-budget", "changes" },
         { "planning", "POST", "/planning/examples", "changes" },
 
@@ -252,6 +259,7 @@ public sealed partial class RateLimitTests
     [InlineData("content", "/content/documents")]
     [InlineData("content", "/content/demo")]
     [InlineData("content", "/content/topics/1/summaries/short")]
+    [InlineData("content", "/content/topics/1/cards")]
     [InlineData("knowledge", "/knowledge/topics")]
     [InlineData("assessment", "/assessment/question-pools")]
     [InlineData("flashcards", "/flashcards/cards/1")]
@@ -380,6 +388,7 @@ public sealed partial class RateLimitTests
         return directory.FullName;
     }
 
-    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\(")]
+    // Internal paths end at the gateway, RoutingTests holds that
+    [GeneratedRegex(@"\.Map(Post|Put|Patch|Delete)\((?!""/internal/)")]
     private static partial Regex WriteMapping();
 }

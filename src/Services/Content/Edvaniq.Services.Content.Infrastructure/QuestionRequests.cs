@@ -22,7 +22,7 @@ internal static class QuestionRequests
     // that fails as null with its failure, so nothing goes out unchecked. A prompt that asks for cards too (#340) gets
     // them in Cards, checked the same way. An answer with questions but no card is asked again once, then its questions
     // are taken without cards: the questions matter more.
-    public static async Task<(List<GeneratedItem>? Items, List<GeneratedItem> Cards, Exception? Failure, int Attempts, bool Flagged)> AskAsync(
+    public static async Task<(List<GeneratedItem>? Items, List<GeneratedItem> Cards, Exception? Failure, int Attempts, ModerationVerdict? Flagged)> AskAsync(
         Document document,
         string system,
         IReadOnlyList<Guid> sectionIds,
@@ -58,7 +58,7 @@ internal static class QuestionRequests
         var drafts = answer.Value ?? withoutCards;
         if (drafts is null)
         {
-            return (null, [], answer.Failure, answer.Attempts, false);
+            return (null, [], answer.Failure, answer.Attempts, null);
         }
 
         var verdict = await moderation.CheckAsync(
@@ -72,7 +72,7 @@ internal static class QuestionRequests
             cancellationToken);
         if (verdict.Failure is not null || verdict.Flagged)
         {
-            return (null, [], verdict.Failure, answer.Attempts, verdict.Flagged);
+            return (null, [], verdict.Failure, answer.Attempts, verdict.Flagged ? verdict : null);
         }
 
         var model = ContentAi.ModelOf(chat, answer.ModelId);
@@ -89,7 +89,7 @@ internal static class QuestionRequests
                 new GeneratedCard(card.Front, card.Back)))],
             null,
             answer.Attempts,
-            false);
+            null);
 
         Drafts? Read(string text)
         {

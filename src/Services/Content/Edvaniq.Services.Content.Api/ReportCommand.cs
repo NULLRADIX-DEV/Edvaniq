@@ -83,7 +83,7 @@ internal static partial class ReportCommand
     };
 
     // Generated text must not steer the operator's terminal.
-    private static string Line(string text) =>
+    internal static string Line(string text) =>
         string.Concat(text.Select(character => char.IsControl(character) ? ' ' : character));
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The reports command failed")]

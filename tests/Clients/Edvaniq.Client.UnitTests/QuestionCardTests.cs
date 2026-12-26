@@ -3,6 +3,7 @@ using Bunit;
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
+using Edvaniq.Client.UI.Shell;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,14 +72,30 @@ public sealed class QuestionCardTests : BunitContext
         Assert.Equal("submit", card.Find("button[type=submit]").GetAttribute("type"));
     }
 
+    [Theory]
+    [InlineData(1, ThreadKind.Right)]
+    [InlineData(0, ThreadKind.Wrong)]
+    public void Drawing_FollowsTheAnswer(int option, ThreadKind kind)
+    {
+        var card = RenderCard(new FakeQuiz().Answer(Graded(option, answer: 1)), Single);
+        var drawing = card.FindComponent<ThreadScene>().Instance;
+        Assert.Equal(new ThreadShape(ThreadKind.Question), drawing.Shape);
+
+        card.Find($"#option-{option}").Change(true);
+        Assert.True(drawing.Shape!.Picked);
+
+        card.Find("form").Submit();
+        Assert.Equal(kind, drawing.Shape!.Kind);
+    }
+
     // AK3: label and hint at the question from the start, the source with the feedback.
     [Fact]
     public void LabelAndHint_StandAtTheQuestion_TheSourceComesWithTheFeedback()
     {
         var card = RenderCard(new FakeQuiz().Answer(Graded(option: 1, answer: 1)), Single);
 
-        Assert.Equal(FeedbackTexts.Sources.AiGenerated, card.Find(".quiz-form .ai-note .ai-label").TextContent);
-        Assert.Equal(FeedbackTexts.Sources.MayErr, card.Find(".quiz-form .ai-note .ai-hint").TextContent);
+        Assert.Equal(FeedbackTexts.Sources.AiGenerated, card.Find(".quiz-note .ai-note .ai-label").TextContent);
+        Assert.Equal(FeedbackTexts.Sources.MayErr, card.Find(".quiz-note .ai-note .ai-hint").TextContent);
         Assert.Empty(card.FindAll(".source"));
 
         Answer(card, 1);

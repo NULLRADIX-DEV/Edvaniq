@@ -138,6 +138,9 @@ public static class FeedbackTexts
 
         public const string TopicEmpty = "Zu „{0}“ gibt es noch keine Karten.";
 
+        public const string TopicEmptyHint =
+            "Lass dir Karten aus deinem Material erstellen. Eine Frage, die nicht richtig war, kannst du nach der Antwort als Karte speichern.";
+
         public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
 
         public const string TopicLoadFailed = "Die Karten zu diesem Thema ließen sich gerade nicht laden.";
@@ -147,6 +150,92 @@ public static class FeedbackTexts
             var count = cards == 1 ? OneCard : string.Format(CultureInfo.InvariantCulture, Cards, cards);
             return suspended == 0 ? count : $"{count}, {string.Format(CultureInfo.InvariantCulture, SuspendedCount, suspended)}";
         }
+    }
+
+    // #435: what the user can do with an open card
+    public static class CardEditing
+    {
+        public const string Edit = "Bearbeiten";
+
+        public const string EditCard = "Karte bearbeiten";
+
+        public const string Suspend = "Aussetzen";
+
+        public const string SuspendCard = "Karte aussetzen";
+
+        public const string Resume = "Wieder aufnehmen";
+
+        public const string ResumeCard = "Karte wieder aufnehmen";
+
+        public const string Delete = "Löschen";
+
+        public const string DeleteCard = "Karte löschen";
+
+        public const string Front = "Frage";
+
+        public const string Back = "Antwort";
+
+        public const string Explanation = "Erklärung";
+
+        public const string ExplanationHint = "Lässt du das Feld leer, verschwindet die Erklärung.";
+
+        public const string StartsAnew =
+            "Änderst du Frage oder Antwort, beginnt der Lernverlauf dieser Karte neu. Die Erklärung zählt nicht dazu.";
+
+        public const string PairStays = "Die Gegenrichtung bleibt, wie sie ist.";
+
+        public const string Save = "Speichern";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Cancel = "Abbrechen";
+
+        public const string Saved = "Die Karte ist gespeichert.";
+
+        public const string NotSaved = "Die Karte wurde nicht gespeichert.";
+
+        public const string SuspendedNow = "Die Karte ist ausgesetzt. Sie kommt erst wieder dran, wenn du sie wieder aufnimmst.";
+
+        public const string ResumedNow = "Die Karte ist wieder dabei.";
+
+        public const string NotChanged = "Das hat nicht geklappt.";
+
+        public const string AskDelete = "Diese Karte löschen?";
+
+        public const string DeleteConsequence = "Ihr Lernverlauf geht mit. Das lässt sich nicht rückgängig machen.";
+
+        public const string Deleting = "Wird gelöscht …";
+
+        public const string Deleted = "Karte gelöscht.";
+
+        public const string NotDeleted = "Die Karte ließ sich gerade nicht löschen.";
+    }
+
+    // #435: a card the user writes
+    public static class NewCard
+    {
+        public const string Heading = "Neue Karte";
+
+        public const string Topic = "Thema";
+
+        public const string Both = "In beide Richtungen lernen";
+
+        public const string BothHint = "Dann fragt dich eine zweite Karte nach der Frage. Die Antwort darf dafür höchstens 500 Zeichen lang sein.";
+
+        public const string Create = "Karte anlegen";
+
+        public const string OneSaved = "Die Karte ist gespeichert.";
+
+        public const string BothSaved = "Beide Karten sind gespeichert.";
+
+        // The answer got lost, a second try could make a second card
+        public const string Unsure = "Wir wissen nicht, ob die Karte angelegt wurde. Sieh zuerst in deinen Karten nach.";
+
+        public const string ToCards = "Zu den Karten";
+
+        public const string NoTopic = "Eine Karte braucht ein Thema, und du hast noch keins.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
     }
 
     // #1218: the user's own cards whose topic was deleted
@@ -362,6 +451,59 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // Cards the AI writes for a topic on request
+    public static class CardRequest
+    {
+        public const string Button = "Karten erstellen";
+
+        public const string MoreButton = "Weitere Karten erstellen";
+
+        // For a screen reader, behind the button text
+        public const string ForTopic = " zu „{0}“";
+
+        public const string Writing = "Karten werden erstellt …";
+
+        public const string WritingHint = "Das dauert meist nicht länger als eine Minute.";
+
+        public const string Slow = "Das Erstellen dauert gerade länger.";
+
+        public const string SlowHint = "Es läuft weiter. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string OneNew = "1 neue Karte ist da.";
+
+        public const string SeveralNew = "{0} neue Karten sind da.";
+
+        public const string Late = "Die Karten sind fertig und erscheinen gleich in deiner Kartenliste.";
+
+        public const string NothingNew = "Aus deinem Material gibt es gerade keine neuen Karten.";
+
+        public const string NothingNewHint = "Du kannst Material hinzufügen oder selbst eine Karte schreiben.";
+
+        public const string Failed = "Die Karten ließen sich nicht erstellen.";
+
+        public const string FailedHint = "Versuch es noch einmal. Klappt es dann nicht, versuch es später.";
+
+        public const string MaterialChanged = "Das Material zu diesem Thema hat sich inzwischen geändert. Versuch es noch einmal.";
+
+        public const string NotThrough = "Die Karten ließen sich gerade nicht erstellen.";
+
+        public const string NotFollowed = "Gerade ist nicht zu sehen, ob die Karten fertig sind.";
+
+        public const string TryAgain = "Noch einmal";
+
+        public const string TopicGone = "Dieses Thema gibt es nicht oder nicht mehr.";
+
+        public const string WithoutCards = "Themen ohne Karten";
+
+        public const string WithoutCardsHint = "Die KI erstellt dir Karten aus deinem Material.";
+
+        public const string TopicLabel = "Thema";
+
+        public const string ChooseTopic = "Bitte wählen";
+    }
+
     // What a card says besides its own text
     public static class Card
     {
@@ -429,6 +571,72 @@ public static class FeedbackTexts
         public const string NoFurtherQuestions = "Zu diesem Thema gibt es gerade keine weiteren Fragen.";
 
         public const string NoFurtherQuestionsHint = "Wähl ein anderes Thema oder lies die Zusammenfassung.";
+    }
+
+    // #443: learning the cards that are due
+    public static class LearnCards
+    {
+        public const string Heading = "Karten lernen";
+
+        public const string HeadingOf = "Karten zu „{0}“";
+
+        public const string Loading = "Karten werden geladen …";
+
+        public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
+
+        public const string OneLeft = "Noch 1 Karte";
+
+        public const string Left = "Noch {0} Karten";
+
+        public const string Front = "Frage";
+
+        public const string Reveal = "Antwort zeigen";
+
+        public const string Rate = "Wie gut wusstest du es?";
+
+        public const string Again = "Nochmal";
+
+        public const string Hard = "Schwer";
+
+        public const string Good = "Gut";
+
+        public const string Easy = "Leicht";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string NotSaved = "Deine Bewertung ist nicht angekommen.";
+
+        public const string NotSavedHint = "Wähl noch einmal, sie zählt nur einmal.";
+
+        public const string NextCard = "Nächste Karte";
+
+        public const string RoundDone = "Runde geschafft.";
+
+        public const string OneLearned = "Du hast 1 Karte gelernt.";
+
+        public const string Learned = "Du hast {0} Karten gelernt.";
+
+        public const string NoneLeft = "Keine Karte mehr übrig.";
+
+        public const string GoOn = "Weiter";
+
+        public const string TopicEmpty = "Zu diesem Thema gibt es noch keine Karten.";
+
+        public const string Practice = "Üben";
+
+        public const string AllDone = "Alles erledigt.";
+
+        public const string AllDoneHint = "Gerade ist keine Karte fällig. Mach mit deinem Tagesplan weiter.";
+
+        public const string Enough = "Für heute genug.";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder. Wenn du magst, lern jetzt schon weiter.";
+
+        public const string KeepLearning = "Weiterlernen";
+
+        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+
+        public const string ToPlan = "Zum Tagesplan";
     }
 
     // Hints on the practice page around the question.
@@ -588,7 +796,7 @@ public static class FeedbackTexts
 
         public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";
 
-        public const string Abort = "Session abbrechen";
+        public const string Abort = "Abbrechen";
 
         public const string AbortQuestion = "Session jetzt abbrechen?";
 
@@ -659,6 +867,10 @@ public static class FeedbackTexts
     // The newest text and the topics on the topics page.
     public static class Material
     {
+        public const string PageHeading = "Themen";
+
+        public const string PasteHint = "Ein Skript oder eine Mitschrift, aus der du lernen willst. Edvaniq erkennt daraus die Themen.";
+
         public const string LoadFailed = "Der Stand ließ sich gerade nicht laden.";
 
         // Under the text field (#312): the text goes to an AI.
@@ -666,8 +878,6 @@ public static class FeedbackTexts
             "Gib keine persönlichen Daten ein, etwa Namen, Adressen oder Telefonnummern. Eine KI wertet den Text aus.";
 
         public const string Empty = "Du hast noch keinen Text eingefügt.";
-
-        public const string EmptyHint = "Füge unten deinen ersten Text ein, dann erscheinen hier deine Themen.";
 
         // #532: the goal the page shows, new material goes there.
         public const string GoalLabel = "Lernziel";
@@ -681,6 +891,16 @@ public static class FeedbackTexts
         public const string ToPaste = "Text einfügen";
 
         public const string ToUpload = "Datei hochladen";
+
+        public const string Add = "Material hinzufügen";
+
+        // The way into the directory, where topics can be changed.
+        public const string EditTopics = "Themen bearbeiten";
+
+        public const string KindLabel = "Was möchtest du hinzufügen?";
+
+        // The form is folded up and still holds something.
+        public const string DraftKept = "Dein angefangener Text ist noch da.";
 
         public const string WithoutGoal = "Ohne Lernziel";
 
@@ -705,15 +925,15 @@ public static class FeedbackTexts
 
         public const string Ready = "Die Themen aus „{0}“ sind da.";
 
-        // The review after an analysis (#295). The path names the navigation as it is labelled in the shell.
+        // The review after an analysis (#295).
         public const string Review =
-            "Prüf kurz, ob die Themen passen: Im Themenverzeichnis kannst du sie umbenennen, ausblenden oder ergänzen. Du kannst das auch überspringen und gleich üben.";
+            "Prüf kurz, ob sie passen. Du kannst sie umbenennen, ausblenden und ergänzen oder gleich üben.";
 
         public const string ReviewLink = "Themen prüfen";
 
         public const string ReviewSkip = "Überspringen";
 
-        public const string ReviewSkipped = "Die Themen prüfen kannst du jederzeit später unter „Themen“ im „Themenverzeichnis“.";
+        public const string ReviewSkipped = "Prüfen kannst du sie jederzeit später über „Themen bearbeiten“.";
 
         public static string WithTitle(string text, string title) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, text, title);
@@ -724,6 +944,8 @@ public static class FeedbackTexts
     public static class MaterialList
     {
         public const string Heading = "Dein Material";
+
+        public static string HeadingWith(int count) => $"{Heading} ({count})";
 
         public static string KindOf(DocumentSource source, string? format) => (source, format) switch
         {
@@ -761,6 +983,23 @@ public static class FeedbackTexts
             "Fügst du das Material später wieder hinzu, fängst du dort von vorn an.";
 
         public const string NoWayBack = "Das Löschen lässt sich nicht rückgängig machen.";
+
+        public static string OwnCards(int count) => count == 1
+            ? "Zu den Themen, die wegfallen, gibt es eine Karte von dir. Was soll mit ihr passieren?"
+            : $"Zu den Themen, die wegfallen, gibt es {count} Karten von dir. Was soll mit ihnen passieren?";
+
+        public const string OwnCardsHint =
+            "Behaltene Karten pausieren, bis du sie einem anderen Thema zuordnest. Dein Lernverlauf dazu bleibt. Beim Mitlöschen geht er verloren.";
+
+        public const string KeepOwnCards = "Behalten";
+
+        public const string DeleteOwnCards = "Mitlöschen";
+
+        public const string LookingForOwnCards = "Wir schauen nach, ob Karten von dir betroffen sind …";
+
+        public const string OwnCardsStay = "Deine Karten bleiben.";
+
+        public const string OwnCardsGo = "Deine Karten werden mitgelöscht.";
 
         public const string ConfirmDelete = "Endgültig löschen";
 
@@ -859,6 +1098,8 @@ public static class FeedbackTexts
 
         public const string FaqHeading = "Häufige Fragen";
 
+        public const string FaqClose = "Schließen";
+
         public const string FaqAi = "Stimmt alles, was die KI schreibt?";
 
         public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
@@ -879,8 +1120,6 @@ public static class FeedbackTexts
         public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
 
         public const string FaqContactLink = "Zum Impressum";
-
-        public const string AccessHeading = "Zugang";
 
         public const string Invite = "Edvaniq ist in einer Testphase. Für ein neues Konto brauchst du einen Einladungscode.";
 
@@ -1080,6 +1319,32 @@ public static class FeedbackTexts
         };
     }
 
+    // The due cards on Home (#460).
+    public static class DueCards
+    {
+        public const string Heading = "Fällige Karten";
+
+        public const string One = "1 Karte für heute";
+
+        public const string Several = "{0} Karten für heute";
+
+        // {0} is today's round, {1} everything that is due.
+        public const string SomeOfThem = "{0} von {1} für heute";
+
+        public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder.";
+
+        public const string NothingDue = "Gerade ist keine Karte fällig.";
+
+        public const string NoCardsHint = "Karten entstehen aus deinem Material.";
+
+        public const string ToCards = "Karten ansehen";
+
+        // Below the heading, there is one line for it.
+        public const string LoadFailed = "Nicht geladen.";
+
+        public const string Details = "Details";
+    }
+
     // The weaknesses on Home (#454).
     public static class Weaknesses
     {
@@ -1087,7 +1352,7 @@ public static class FeedbackTexts
 
         public const string Intro = "Bei diesen Themen bringt dir Üben gerade am meisten.";
 
-        public const string NotYet = "Hier siehst du später, welche Themen noch Übung brauchen. Beantworte dafür ein paar Fragen.";
+        public const string NotYet = "Nach ein paar Fragen siehst du hier, was noch Übung braucht.";
 
         public const string None = "Gerade hast du keine Schwächen. Gut gemacht!";
 
@@ -1114,14 +1379,12 @@ public static class FeedbackTexts
 
         public const string Minutes = "Minuten";
 
-        // The summary above the blocks (#382): "30 Minuten in 3 Blöcken". {0} and {2} are the numbers, {1} and {3} the words.
-        public const string Summary = "{0} {1} in {2} {3}";
+        // The heading (#382), "Heute 30 Minuten" once there is a plan
+        public const string Today = "Heute";
 
         public const string Block = "Block";
 
         public const string Blocks = "Blöcken";
-
-        public const string SummaryLabel = "Heute";
 
         // The countdown to the next exam. {0} is the days, {1} the date, {2} the learning goal.
         public const string ExamInDays = "Noch {0} Tage bis zur Prüfung „{2}“ am {1}";
@@ -1218,6 +1481,11 @@ public static class FeedbackTexts
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
+
+        // {0} is how many blocks today has.
+        public const string AllBlocks = "Alle {0} Blöcke zeigen";
+
+        public const string FewerBlocks = "Weniger Blöcke zeigen";
 
         // The link from Home to the page with the whole week.
         public const string WeekLink = "Ganzen Plan ansehen";
@@ -1585,6 +1853,88 @@ public static class FeedbackTexts
         public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
     }
 
+    // #548: the user's own rating before the first answer.
+    public static class SelfAssessment
+    {
+        public const string Heading = "Vorwissen einschätzen";
+
+        public const string Intro =
+            "Wie gut kennst du diese Themen schon? Deine Einschätzung bestimmt, wo dein Lernstand anfängt. Danach zählen deine Antworten.";
+
+        public const string Voluntary = "Das ist freiwillig. Du kannst Themen auslassen und später hier weitermachen.";
+
+        public const string ScaleHeading = "So ist die Skala gemeint";
+
+        // From 1 to 5, in this order.
+        public static readonly IReadOnlyList<string> Levels =
+            ["noch nie gehört", "schon mal gehört", "teilweise verstanden", "gut verstanden", "sicher beherrscht"];
+
+        public const string OpenHeading = "Noch nicht eingeschätzt";
+
+        public const string RatedHeading = "Schon eingeschätzt";
+
+        public const string AddedHeading = "Neu dazugekommen";
+
+        public const string TopicsHeading = "Deine Themen";
+
+        public const string LockedHeading = "Hier zählen jetzt deine Antworten";
+
+        public const string NotRated = "keine Einschätzung";
+
+        public const string Save = "Speichern";
+
+        public const string SaveAndNext = "Speichern und weiter";
+
+        public const string Saving = "Wird gespeichert …";
+
+        public const string Skip = "Überspringen";
+
+        public const string Next = "Weiter";
+
+        public const string StillNew = "Einige Themen sind ganz neu. Edvaniq versucht es gleich noch einmal.";
+
+        public const string NotYet =
+            "Einige Themen sind ganz neu und ließen sich noch nicht speichern. Deine Auswahl bleibt stehen, versuch es gleich noch einmal.";
+
+        public const string NowLocked = "Bei diesen Themen zählen schon deine Antworten, deine Auswahl ist dort nicht gespeichert:";
+
+        public const string TopicsGone = "Diese Themen gibt es nicht mehr:";
+
+        public const string SaveFailed = "Deine Einschätzung ließ sich gerade nicht speichern.";
+
+        public const string LoadFailed = "Deine Themen ließen sich gerade nicht laden.";
+
+        public const string Kept = "Deine Einschätzung ist noch nicht gespeichert. Sie bleibt hier, bis du dich neu angemeldet hast.";
+
+        public const string DraftBack = "Deine Auswahl von vorhin ist noch da. Prüf sie und speichere sie.";
+
+        public const string LeaveHint = "Deine Einschätzung ist noch nicht gespeichert.";
+
+        public const string Analyzing = "Eine Analyse läuft noch. Neue Themen erscheinen hier von selbst.";
+
+        public const string Added = "Neue Themen sind dazugekommen. Sie stehen am Ende der Liste.";
+
+        public const string Waiting = "Deine Themen entstehen gerade.";
+
+        public const string WaitingHint = "Sobald sie da sind, erscheinen sie hier von selbst.";
+
+        public const string Slow = "Die Analyse dauert länger als sonst.";
+
+        public const string SlowHint = "Du kannst noch einmal prüfen oder die Themen später einschätzen.";
+
+        public const string Empty = "Hier gibt es noch keine Themen.";
+
+        public const string EmptyHint = "Füge Material hinzu, dann kannst du die Themen daraus einschätzen.";
+
+        public static string Level(int rating) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}, {1}", rating, Levels[rating - 1]);
+
+        public static string RatedAs(int rating) => $"Deine Einschätzung: {Level(rating)}";
+
+        // Behind the link, topics without a rating.
+        public static string Open(int count) => count == 1 ? "1 Thema offen" : $"{count} Themen offen";
+    }
+
     // The topic directory (#294).
     public static class TopicDirectory
     {
@@ -1606,6 +1956,18 @@ public static class FeedbackTexts
         public const string AnalyzingHint = "Sobald dein Material ausgewertet ist, stehen die Themen hier.";
 
         public const string ToMaterial = "Zum Material";
+
+        public const string NoTopicsYet = "Aus deinem Material sind noch keine Themen entstanden.";
+
+        public const string AnalysisFailedHint = "Schau beim Material nach, woran es liegt.";
+
+        public const string MoreMaterialHint = "Füge mehr Material hinzu, dann erkennt Edvaniq daraus Themen.";
+
+        public const string AllHidden = "Alle Themen sind ausgeblendet.";
+
+        public const string AllHiddenHint = "Blende eins wieder ein, wenn du damit lernen willst.";
+
+        public const string ShowHidden = "Ausgeblendete Themen zeigen";
 
         public const string NoMaterial = "Du hast noch kein Material.";
 
@@ -1638,6 +2000,8 @@ public static class FeedbackTexts
         public const string Hidden = "Ausgeblendete Themen ({0})";
 
         public const string HiddenHint = "Diese Themen hast du ausgeblendet.";
+
+        public const string HiddenPauses = "Üben und Karten lernen kannst du wieder, sobald das Thema eingeblendet ist.";
 
         // {0} is the name of the upper topic.
         public const string SubtopicOf = "Unterthema von {0}";
@@ -1796,6 +2160,171 @@ public static class FeedbackTexts
     {
         public const string Note =
             "Schreib hier nichts Persönliches hinein, etwa Namen, Adressen oder etwas über deine Gesundheit. Eine KI liest den Text.";
+    }
+
+    // #564: only a topic, the AI does the rest
+    public static class QuickStart
+    {
+        public const string Heading = "Mit einem Thema starten";
+
+        public const string TopicLabel = "Was willst du lernen?";
+
+        public const string TopicHint = "Zum Beispiel „Java“. Die KI legt dir ein Lernziel mit Themen, Lerntexten, Fragen und Karten an.";
+
+        public const string TopicMissing = "Gib ein Thema an.";
+
+        public const string Start = "Loslegen";
+
+        public const string Starting = "Wird angelegt …";
+
+        public const string Failed = "Das hat gerade nicht geklappt. Dein Thema steht noch da.";
+
+        public const string Or = "Oder leg dein Lernziel Schritt für Schritt an.";
+    }
+
+    // #562: a topic outline for a goal without material
+    public static class Outline
+    {
+        public const string Heading = "Themengerüst";
+
+        public const string Intro = "Die KI schlägt dir Themen vor. Du kannst sie ändern, bevor du sie übernimmst.";
+
+        public const string EntryHint = "Du hast noch kein Material? Lass dir ein Themengerüst vorschlagen.";
+
+        public const string EntryLink = "Themengerüst vorschlagen lassen";
+
+        public const string LessonsLink = "Zu deinen Lerntexten";
+
+        public const string SubjectLabel = "Fach oder Thema";
+
+        public const string GoalLabel = "Dein Ziel";
+
+        public const string GoalHint = "Freiwillig. Was willst du am Ende können?";
+
+        public const string WeeksLabel = "Wie viele Wochen hast du Zeit?";
+
+        public const string Create = "Vorschlag erstellen";
+
+        public const string SubjectMissing = "Gib ein Fach oder Thema an.";
+
+        public const string TooLong = "Der Text ist zu lang. Fass dich etwas kürzer.";
+
+        public const string WeeksInvalid = "Gib die Wochen als ganze Zahl an, höchstens ein Jahr.";
+
+        public const string Writing = "Dein Themengerüst wird erstellt …";
+
+        public const string WritingHint = "Das dauert meist nicht länger als eine Minute.";
+
+        public const string Slow = "Dein Themengerüst braucht gerade länger.";
+
+        public const string SlowHint = "Es wird weiter erstellt. Schau gleich noch einmal nach.";
+
+        public const string CheckAgain = "Noch einmal prüfen";
+
+        public const string OtherGoal = "Für ein anderes Lernziel wird gerade ein Themengerüst erstellt.";
+
+        public const string OtherGoalHint = "Versuch es noch einmal, wenn es fertig ist.";
+
+        public const string Failed = "Das Themengerüst ließ sich nicht erstellen.";
+
+        public const string TryAgain = "Noch einmal";
+
+        public const string ChangeInput = "Eingaben ändern";
+
+        public const string LoadFailed = "Dein Themengerüst ließ sich gerade nicht laden.";
+
+        public const string BackToOutline = "Zurück zu deinem Themengerüst";
+
+        public const string ReplacesChanges = "Ein neuer Vorschlag ersetzt deine Änderungen.";
+
+        // {0} is what the user typed.
+        public const string WhichArea = "Was meinst du mit „{0}“?";
+
+        public const string WhichAreaHint = "Wähl einen Bereich, dann schreibt die KI deine Lerntexte.";
+
+        public const string OtherArea = "Etwas anderes";
+
+        public const string Ready = "Dein Themengerüst ist da.";
+
+        public const string ReadyHint =
+            "Prüf die Themen und ändere, was nicht passt. Erst wenn du sie übernimmst, gehören sie zu deinem Lernziel.";
+
+        public const string Remove = "Entfernen";
+
+        // {0} is the topic, {1} the number of its subtopics.
+        public const string Removed = "„{0}“ ist entfernt.";
+
+        public const string RemovedWithOneSubtopic = "„{0}“ ist samt 1 Unterthema entfernt.";
+
+        public const string RemovedWithSubtopics = "„{0}“ ist samt {1} Unterthemen entfernt.";
+
+        public const string Back = "„{0}“ ist wieder da.";
+
+        public const string NameTaken = "Diesen Namen gibt es in deinem Themengerüst schon. Wähl einen anderen.";
+
+        public const string TopicsFull = "Mehr Themen passen nicht in dein Themengerüst. Entferne eins, dann kannst du ein neues hinzufügen.";
+
+        public const string SubtopicsFull =
+            "Mehr Unterthemen passen nicht zu diesem Thema. Entferne eins, dann kannst du ein neues hinzufügen.";
+
+        public const string Empty = "Dein Themengerüst hat keine Themen mehr. Füg eins hinzu oder hol das letzte zurück.";
+
+        public const string LessonsFollow =
+            "Edvaniq schreibt danach zu jedem Thema einen Lerntext. Bei vielen Themen dauert das ein paar Tage.";
+
+        public const string Confirm = "Themen übernehmen";
+
+        public const string Confirming = "Wird übernommen …";
+
+        public const string OpenName = "Speichere den Namen oder brich ab, dann kannst du die Themen übernehmen.";
+
+        public const string OpenTopic = "Füg das Thema hinzu oder leer das Feld, dann kannst du die Themen übernehmen.";
+
+        public const string ConfirmFailed = "Die Themen ließen sich gerade nicht übernehmen.";
+
+        public const string ConfirmFailedHint =
+            "Deine Änderungen sind noch da. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
+
+        public const string SignedOut = "Die Themen sind noch nicht übernommen, weil deine Anmeldung abgelaufen ist.";
+
+        public const string AlreadyConfirmed = "Dieses Themengerüst hast du schon übernommen.";
+
+        public const string GoalHasLessons = "Zu diesem Lernziel gibt es schon Lerntexte aus einem anderen Themengerüst.";
+
+        public const string GoalHasLessonsHint = "Weitere Themen kannst du im Themenverzeichnis hinzufügen.";
+
+        public const string LeaveHint = "Deine Änderungen am Themengerüst sind noch nicht übernommen.";
+
+        public const string Confirmed = "Deine Themen sind übernommen.";
+
+        public const string ConfirmedHint =
+            "Sie stehen jetzt im Themenverzeichnis. Fragen und Zusammenfassungen kommen dazu, sobald der Lerntext zu einem Thema fertig ist.";
+
+        public const string GoesOn = "Du kannst die Seite verlassen, es geht von selbst weiter.";
+
+        public const string LessonsHeading = "Deine Lerntexte";
+
+        // {0} counts the finished ones, {1} all of them.
+        public const string LessonsDone = "Fertige Lerntexte: {0} von {1}";
+
+        public const string AllLessonsDone = "Alle Lerntexte sind fertig.";
+
+        public const string LessonDeleted = "Lerntext gelöscht";
+
+        public const string AllLessonsDeleted = "Du hast die Lerntexte zu diesem Themengerüst gelöscht.";
+
+        public const string RetryFailed = "Der Lerntext ließ sich gerade nicht neu starten.";
+
+        public static readonly IReadOnlyDictionary<LessonStatus, string> Lessons = new Dictionary<LessonStatus, string>
+        {
+            [LessonStatus.Waiting] = "Kommt noch dran",
+            [LessonStatus.WaitingForQuota] = "Wartet auf dein nächstes Tageskontingent",
+            [LessonStatus.WaitingForAi] = "Wartet, die KI ist gerade nicht verfügbar",
+            [LessonStatus.Writing] = "Lerntext wird geschrieben …",
+            [LessonStatus.Questions] = "Fragen werden erstellt …",
+            [LessonStatus.Ready] = "Fertig",
+            [LessonStatus.Failed] = "Hat nicht geklappt",
+        };
     }
 }
 

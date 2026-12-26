@@ -27,6 +27,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IBlockQuizzes, BlockQuizzes>();
         builder.Services.AddScoped<BlockQuizOpener>();
         builder.Services.AddScoped<ReviewQuizOpener>();
+        builder.Services.AddScoped<PlacementQuizOpener>();
+        builder.Services.AddScoped<PlacementQuizAnswers>();
         builder.Services.AddScoped<WeaknessQuiz>();
         builder.Services.AddScoped<IQuestionPools, QuestionPools>();
         builder.Services.AddScoped<IFlaggedQuestions, FlaggedQuestions>();
@@ -34,6 +36,8 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<QuestionCards>();
         builder.Services.AddSingleton<ReportReminder>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportReminder>());
+        builder.Services.AddSingleton<ReportDecisionRetention>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<ReportDecisionRetention>());
 
         // Attempts and block quizzes go after AttemptRetention:Days (#962).
         builder.Services.AddOptions<AttemptRetentionOptions>()
@@ -54,6 +58,11 @@ public static class InfrastructureExtensions
         // Every IOwnedByUser entity, questions included.
         builder.Services.AddUserDeletion<AssessmentDbContext, UserDeletedHandler>();
         builder.Services.AddIntegrationEventHandler<UserDeleted, UserDeletedHandler>();
+
+        builder.Services.AddDeletionReplay<DocumentReplay>("document");
+        builder.Services.AddDeletionReplay<TopicReplay>("topic");
+        builder.Services.AddDeletionsElsewhere("learning-goal");
+        builder.Services.AddUserDataExport<AssessmentDbContext, AssessmentExport>(ServiceKey);
 
         // Ready only with a reachable database, alive without it.
         builder.Services.AddHealthChecks()

@@ -2,9 +2,7 @@ using Microsoft.Playwright;
 
 namespace Edvaniq.Web.AccessibilityTests;
 
-// #379: the page /plan reads on a phone, a tablet and a desktop: nothing scrolls sideways, also with a topic name that
-// is one long word, axe-core finds nothing, and the keyboard gets from the menu to the page. Empty, it leads to a new
-// learning goal.
+// #379: the week at every width and by keyboard, an empty one leads to the next step
 public sealed class WeekPlanPageTests(WebShell shell)
 {
     private const string Path = "/plan";
@@ -27,8 +25,47 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await Assertions.Expect(days.Nth(1)).ToContainTextAsync("Nichts geplant.");
         await Assertions.Expect(page.Page.Locator(".plan-shortened")).ToContainTextAsync(Material.LongWord);
 
+        var later = days.Nth(2);
+        await Assertions.Expect(later.Locator(".week-block").First).ToBeHiddenAsync();
+        await later.GetByRole(AriaRole.Button).PressAsync("Enter");
+        await Assertions.Expect(later.Locator(".week-block").First).ToBeVisibleAsync();
+
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with a plan at {width} px");
+    }
+
+    // Five blocks today and all seven days, without scrolling
+    [Theory]
+    [InlineData(1920, 950)]
+    [InlineData(WebShell.DesktopWidth, 720)]
+    [InlineData(WebShell.PhoneWidth, 812)]
+    public async Task Week_FitsOnOneScreen(int width, int height)
+    {
+        string[] names = ["Lineare Suche", "Binäre Suche", "Bubblesort", "Sortieren durch Einfügen", "Mergesort"];
+        var goal = Guid.NewGuid();
+        var topics = names.Select((name, i) => new { id = Guid.NewGuid(), name, position = i, learningGoalId = goal, documentId = Material.TopicId, subtopics = Array.Empty<object>() }).ToArray();
+        var blocks = topics.Select(topic => new { topicId = topic.id, minutes = 15, kind = "learn", learningGoalId = goal }).ToArray();
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, new
+            {
+                learningGoals = new[] { new { id = goal, name = "Algorithmen" } },
+                days = Enumerable.Range(0, 7).Select(day => new { studyDay = new DateOnly(2026, 12, 24).AddDays(day), blocks = day == 3 ? [] : blocks }),
+                masteryAvailable = true,
+                shortenedTopicIds = Array.Empty<Guid>(),
+                questionPoolsAvailable = true,
+                notReadyTopicIds = Array.Empty<Guid>(),
+            });
+            await browser.RouteAsync("**/api/knowledge/topics", route => route.FulfillAsync(new RouteFulfillOptions
+            {
+                ContentType = "application/json",
+                Body = System.Text.Json.JsonSerializer.Serialize(topics, System.Text.Json.JsonSerializerOptions.Web),
+            }));
+        });
+        await Assertions.Expect(page.Page.Locator(".week-day")).ToHaveCountAsync(7);
+        await Assertions.Expect(page.Page.Locator(".week-block:visible .week-topic")).ToHaveTextAsync(names);
+
+        await StartPageTests.AssertOneScreenAsync(page.Page, height, Path);
     }
 
     // #1070: the browser app only has the culture data of the browser's language, the days stay German anyway.
@@ -47,8 +84,11 @@ public sealed class WeekPlanPageTests(WebShell shell)
     [Fact]
     public async Task EmptyWeek_LeadsToANewLearningGoal()
     {
-        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser =>
-            Material.AnswerWeekAsync(browser, Material.Week("noTopics")));
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, Material.Week("noTopics"));
+            await Material.AnswerGoalListAsync(browser, []);
+        });
         var next = page.Page.Locator(".state-actions").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Lernziel anlegen", Exact = true });
         await Assertions.Expect(next).ToBeVisibleAsync();
 
@@ -58,6 +98,24 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await next.FocusAsync();
         await page.Page.Keyboard.PressAsync("Enter");
         await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/lernziele/neu$"));
+    }
+
+    [Fact]
+    public async Task EmptyWeek_WithAGoal_LeadsToTheMaterial()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, 320, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, Material.Week("noTopics"));
+            await Material.AnswerGoalListAsync(browser, Material.Goals);
+        });
+        var next = page.Page.Locator(".state-actions").GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Text einfügen", Exact = true });
+        await Assertions.Expect(next).ToBeVisibleAsync();
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} without material at 320 px");
+
+        await next.PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/themen(\\?.*)?$"));
     }
 
     private static async Task AssertNoSidewaysScrollAsync(IPage page)

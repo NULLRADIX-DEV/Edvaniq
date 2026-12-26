@@ -54,10 +54,12 @@ public static class MauiProgram
 		builder.Services.AddScoped<ICheckQuestions>(services => new HttpQuiz(Watched(services)));
 		builder.Services.AddScoped<ISources>(services => new HttpSources(Watched(services)));
 		builder.Services.AddScoped<ITopicSummaries>(services => new HttpTopicSummaries(Watched(services)));
+		builder.Services.AddScoped<ICardRequests>(services => new HttpCardRequests(Watched(services)));
 		builder.Services.AddScoped<ITodayPlan>(services => new HttpTodayPlan(Watched(services)));
 		builder.Services.AddScoped<IWeekPlan>(services => new HttpWeekPlan(Watched(services)));
 		builder.Services.AddScoped<ILearningGoals>(services => new HttpLearningGoals(Watched(services)));
 		builder.Services.AddScoped<ITopicEntries>(services => new HttpTopicEntries(Watched(services)));
+		builder.Services.AddScoped<ITopicOutlines>(services => new HttpTopicOutlines(Watched(services)));
 		builder.Services.AddScoped<ICards>(services => new HttpCards(Watched(services)));
 		builder.Services.AddScoped<IDailyBudget>(services => new HttpDailyBudget(Watched(services)));
 		builder.Services.AddScoped<IPasswordChange>(services => new HttpPasswordChange(Watched(services)));
@@ -65,6 +67,7 @@ public static class MauiProgram
 		builder.Services.AddScoped<AccountDeletionFlow>();
 		builder.Services.AddScoped<IAccountProfile>(services => new HttpAccountProfile(Watched(services)));
 		builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgress(Watched(services)));
+		builder.Services.AddScoped<ISelfAssessments>(services => new HttpSelfAssessments(Watched(services)));
 		builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
 		builder.Services.AddScoped<ISessions>(services => new HttpSessions(Watched(services)));
 		builder.Services.AddScoped<IAccountConfirmations>(services => new HttpAccountConfirmations(Watched(services)));

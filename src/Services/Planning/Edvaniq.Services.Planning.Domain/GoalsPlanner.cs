@@ -56,9 +56,19 @@ public static class GoalsPlanner
             .ToList();
 
         var reason = Reasons.FirstOrDefault(reason => weeks.Any(entry => entry.Week.EmptyDay == reason), TodayPlanEmpty.NoTopics);
-        List<DayPlan> merged = [.. days.Select(day => new DayPlan(day.StudyDay, [.. day.Goals.SelectMany(goal => goal.Fresh).OrderBy(DayBlocks.PlaceOf)]))];
+        List<GoalCandidates> candidates =
+        [
+            .. weeks.Select(entry => new GoalCandidates(
+                new GoalDay(entry.Goal.LearningGoalId, entry.Week.Candidates, ShareOf(entry.Goal, today)), entry.Goal.ExamDay)),
+        ];
+        List<DayPlan> merged =
+        [
+            new DayPlan(today, [.. TodayPick.Of(candidates, standings, budget.MinutesOn(today), today).Select(entry => entry.Block)]),
+            .. days.Skip(1).Select(day => new DayPlan(day.StudyDay, [.. day.Goals.SelectMany(goal => goal.Fresh).OrderBy(DayBlocks.PlaceOf)])),
+        ];
         return new GoalsWeek(
             days,
+            candidates,
             new WeekPlan(merged, merged.Any(day => day.Blocks.Count > 0) ? null : reason, reason)
             {
                 Shortened = [.. weeks.SelectMany(entry => entry.Week.Shortened).Order()],
@@ -73,10 +83,12 @@ public sealed record GoalToPlan(Guid LearningGoalId, DateOnly? ExamDay, IReadOnl
     public IReadOnlySet<Guid>? Foundations { get; init; }
 
     public IReadOnlyDictionary<Guid, int>? Sizes { get; init; }
+
+    public IReadOnlySet<Guid>? IntroducedToday { get; init; }
 }
 
-// Plan has the blocks of all goals together
-public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, WeekPlan Plan);
+// Plan has the blocks of all goals together, Today what the rule may choose from
+public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, IReadOnlyList<GoalCandidates> Today, WeekPlan Plan);
 
 public sealed record GoalsDay(DateOnly StudyDay, IReadOnlyList<GoalDay> Goals);
 

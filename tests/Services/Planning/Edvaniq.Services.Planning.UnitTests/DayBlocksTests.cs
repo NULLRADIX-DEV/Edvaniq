@@ -76,8 +76,7 @@ public class DayBlocksTests
         var review = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review)])[0];
         Block[] fresh = [new(B, 5, BlockKind.Review), new(B, 15), new(A, 10)];
 
-        var day = DayBlocks.Of(
-            Alice,
+        var day = Of(
             new GoalsDay(Today, [new GoalDay(Goal, fresh, 30)]),
             isDone ? [Done(review)] : [],
             isDone ? [] : [new StartedBlock(review.Id, Goal, review.Block)],
@@ -96,8 +95,7 @@ public class DayBlocksTests
         var other = new Guid("00000000-0000-0000-0000-0000000000b0");
         var review = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review)])[0];
 
-        var day = DayBlocks.Of(
-            Alice,
+        var day = Of(
             new GoalsDay(Today,
             [
                 new GoalDay(other, [new Block(C, 5, BlockKind.Review), new Block(C, 10)], 15),
@@ -108,7 +106,7 @@ public class DayBlocksTests
             30);
 
         Assert.Equal(
-            [(Goal, new Block(A, 5, BlockKind.Review)), (other, new Block(C, 5, BlockKind.Review)), (other, new Block(C, 10)), (Goal, new Block(B, 10))],
+            [(Goal, new Block(A, 5, BlockKind.Review)), (other, new Block(C, 5, BlockKind.Review)), (Goal, new Block(B, 10)), (other, new Block(C, 10))],
             day.Select(entry => (entry.LearningGoalId, entry.Block)));
     }
 
@@ -119,8 +117,7 @@ public class DayBlocksTests
         var planned = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review), new Block(B, 5, BlockKind.Review)]);
         Block[] fresh = [new(B, 5, BlockKind.Review), new(B, 15)];
 
-        var day = DayBlocks.Of(
-            Alice,
+        var day = Of(
             new GoalsDay(Today, [new GoalDay(Goal, fresh, 30)]),
             [Done(planned[0])],
             [new StartedBlock(planned[1].Id, Goal, planned[1].Block)],
@@ -138,7 +135,7 @@ public class DayBlocksTests
 
         var day = DayBlocks.WithDone(Alice, Goal, Today, [new Block(A, 15), new Block(B, 15), new Block(A, 5)], [done], 40);
 
-        Assert.Equal([new Block(C, 20), new Block(A, 15), new Block(B, 5)], day.Select(entry => entry.Block));
+        Assert.Equal([new Block(C, 20), new Block(A, 15), new Block(A, 5)], day.Select(entry => entry.Block));
         Assert.Equal(40, day.Sum(entry => entry.Block.Minutes));
     }
 
@@ -178,8 +175,7 @@ public class DayBlocksTests
         var other = Guid.NewGuid();
         var done = DoneBlock.Create(Guid.NewGuid(), Alice, Goal, Today, new Block(A, 15), Now);
 
-        var day = DayBlocks.Of(
-            Alice,
+        var day = Of(
             new GoalsDay(Today, [new GoalDay(Goal, [new Block(B, 15), new Block(A, 5)], 20), new GoalDay(other, [new Block(C, 15)], 20)]),
             [done],
             [],
@@ -199,8 +195,8 @@ public class DayBlocksTests
         Block[] fresh = [new(A, 10), new(B, 15)];
         var id = DayBlocks.WithIds(Alice, Goal, Today, fresh)[0].Id;
 
-        var day = DayBlocks.Of(
-            Alice, new GoalsDay(Today, [new GoalDay(Goal, fresh, 25)]), [], [new StartedBlock(id, Goal, new Block(A, minutes))], 25);
+        var day = Of(
+            new GoalsDay(Today, [new GoalDay(Goal, fresh, 25)]), [], [new StartedBlock(id, Goal, new Block(A, minutes))], 25);
 
         Assert.Equal([(id, new Block(A, minutes)), (day[1].Id, new Block(B, Math.Min(15, 25 - minutes)))], day.Select(entry => (entry.Id, entry.Block)));
     }
@@ -212,15 +208,14 @@ public class DayBlocksTests
         var planned = DayBlocks.WithIds(Alice, Goal, Today, [new Block(A, 5, BlockKind.Review), new Block(A, 15), new Block(B, 15), new Block(C, 10)]);
         Block[] fresh = [new(B, 5, BlockKind.Review), new(d, 15), new(B, 10), new(e, 15)];
 
-        var day = DayBlocks.Of(
-            Alice,
+        var day = Of(
             new GoalsDay(Today, [new GoalDay(Goal, fresh, 45)]),
             [Done(planned[0]), Done(planned[1])],
             [new StartedBlock(planned[2].Id, Goal, planned[2].Block)],
             45);
 
         Assert.Equal(
-            [planned[0].Block, planned[1].Block, new Block(d, 10), planned[2].Block],
+            [planned[0].Block, planned[1].Block, planned[2].Block, new Block(d, 10)],
             day.Select(entry => entry.Block));
         Assert.Equal([true, true, false, false], day.Select(entry => entry.Done));
     }
@@ -238,7 +233,7 @@ public class DayBlocksTests
 
     // two goals, some blocks done and maybe one started, all from the real planner
     [Fact]
-    public void AnyDay_StaysWithinBudgetAndShares_AndUntouchedIsTheFreshPlan()
+    public void AnyDay_StaysWithinBudgetAndShares_AndUntouchedIsThePlanOfEachGoal()
     {
         var random = new Random(1232);
         for (var run = 0; run < 1000; run++)
@@ -249,12 +244,14 @@ public class DayBlocksTests
             var topics = goals
                 .Select(_ => Enumerable.Range(0, random.Next(2, 7)).Select(_ => (Id: Guid.NewGuid(), Size: random.Next(1, 6), Mastery: random.Next(5, 90))).ToList())
                 .ToList();
-            GoalsDay Fresh() => new(Today, [.. goals.Select((goal, index) => new GoalDay(goal, PlanOf(topics[index], shares[index]), shares[index]))]);
+            Dictionary<Guid, TopicStanding> Standings() =>
+                topics.SelectMany(list => list).ToDictionary(topic => topic.Id, topic => new TopicStanding(topic.Mastery, TopicState.Building));
+            GoalsDay Candidates() => new(Today, [.. goals.Select((goal, index) => new GoalDay(goal, PlanOf(topics[index], shares[index]).Candidates, shares[index]))]);
 
-            var before = Fresh();
-            var planned = DayBlocks.Of(Alice, before, [], [], budget);
-            Assert.Equal(
-                before.Goals.SelectMany(goal => goal.Fresh).OrderBy(DayBlocks.PlaceOf), planned.Select(entry => entry.Block));
+            var planned = Of(Candidates(), [], [], budget, Standings());
+            Assert.All(goals.Select((goal, index) => (goal, index)), entry => Assert.Equal(
+                PlanOf(topics[entry.index], shares[entry.index]).Days[0].Blocks,
+                planned.Where(block => block.LearningGoalId == entry.goal).Select(block => block.Block)));
 
             var touched = planned.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).ToList();
             var started = random.Next(2) == 0 ? [] : touched.Take(1).Select(entry => new StartedBlock(entry.Id, entry.LearningGoalId, entry.Block)).ToList();
@@ -263,7 +260,7 @@ public class DayBlocksTests
             topics = [.. topics.Select(list => list
                 .Select(topic => touched.Any(entry => entry.Block.TopicId == topic.Id) ? topic with { Mastery = topic.Mastery + 10 } : topic).ToList())];
 
-            var day = DayBlocks.Of(Alice, Fresh(), done, started, budget);
+            var day = Of(Candidates(), done, started, budget, Standings());
 
             Assert.InRange(day.Sum(entry => entry.Block.Minutes), 0, budget);
             Assert.All(goals.Zip(shares), goal =>
@@ -317,9 +314,24 @@ public class DayBlocksTests
         Assert.False(Assert.Single(DayBlocks.WithDone(Alice, Goal, newDay, [new Block(A, 15)], [done], 15)).Done);
     }
 
-    private static IReadOnlyList<Block> PlanOf(IEnumerable<(Guid Id, int Size, int Mastery)> topics, int minutes) =>
-        StudyPlanner.Plan([.. topics.Select(topic => new TopicToPlan(topic.Id, topic.Size, topic.Mastery))], _ => minutes, Today, Today.AddDays(14))
-            .Days[0].Blocks;
+    private static StudyPlan PlanOf(IEnumerable<(Guid Id, int Size, int Mastery)> topics, int minutes) =>
+        StudyPlanner.Plan([.. topics.Select(topic => new TopicToPlan(topic.Id, topic.Size, topic.Mastery))], _ => minutes, Today, Today.AddDays(14));
+
+    // without standings every topic is new and the given order stays
+    private static IReadOnlyList<DayBlock> Of(
+        GoalsDay day,
+        IReadOnlyList<DoneBlock> done,
+        IReadOnlyList<StartedBlock> started,
+        int budget,
+        IReadOnlyDictionary<Guid, TopicStanding>? standings = null) =>
+        DayBlocks.Today(
+            Alice,
+            day.StudyDay,
+            [.. day.Goals.Select(goal => new GoalCandidates(goal, ExamDay: null))],
+            standings ?? new Dictionary<Guid, TopicStanding>(),
+            done,
+            started,
+            budget);
 
     private static DoneBlock Done(DayBlock planned) =>
         DoneBlock.Create(planned.Id, Alice, Goal, Today, planned.Block, Now);

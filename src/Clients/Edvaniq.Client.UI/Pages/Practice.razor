@@ -3,6 +3,8 @@
 
 <PageTitle>Frage üben – Edvaniq</PageTitle>
 
+<ThreadScene Shape="new ThreadShape(ThreadKind.Question)" />
+
 @* Only the browser talks to Assessment. While the page is prerendered on the server there is nobody to ask. *@
 @if (RendererInfo.IsInteractive)
 {

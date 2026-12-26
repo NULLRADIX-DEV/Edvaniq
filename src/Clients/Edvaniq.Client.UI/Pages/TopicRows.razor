@@ -1,0 +1,59 @@
+@* The topics as calm rows with their mastery. The drawing next to them follows the row under the mouse or the focus. *@
+@if (Drawn)
+{
+    <ThreadScene Shape="TopicTone.CurveOf(Topics, standings, current)" />
+    <RefreshOnReturn OnReturn="ReloadAsync" />
+}
+
+<ul class="topic-list">
+    @foreach (var topic in Topics)
+    {
+        <li @key="topic.Id">
+            @Row(topic.Id, topic.Name)
+            @if (topic.Subtopics.Count > 0)
+            {
+                <ul>
+                    @foreach (var subtopic in topic.Subtopics)
+                    {
+                        <li @key="subtopic.Id">@Row(subtopic.Id, subtopic.Name)</li>
+                    }
+                </ul>
+            }
+        </li>
+    }
+</ul>
+
+@if (Drawn)
+{
+    <TopicStandings @ref="loader" OnLoaded="Take" />
+}
+
+@code {
+    private Dictionary<Guid, TopicProgress> standings = [];
+    private TopicStandings? loader;
+    private Guid? current;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TopicInfo> Topics { get; set; } = [];
+
+    // With mastery and drawing, once per page
+    [Parameter]
+    public bool Drawn { get; set; }
+
+    private RenderFragment Row(Guid id, string name) =>
+        @<div class="topic-row" @onmouseenter="() => current = id" @onfocusin="() => current = id">
+            <span class="@TopicTone.ClassOf(standings.GetValueOrDefault(id))" aria-hidden="true"></span>
+            <span class="topic-row-name">@name</span>
+            @if (standings.GetValueOrDefault(id) is { } progress)
+            {
+                <span class="topic-row-value">
+                    <span class="visually-hidden">@FeedbackTexts.Progress.Heading: </span>@(progress.State == TopicState.New ? FeedbackTexts.Progress.New : $"{progress.Mastery} %")
+                </span>
+            }
+            <span class="topic-row-links"><PracticeLink TopicId="id" Name="@name" /> <SummaryLink TopicId="id" Name="@name" /></span>
+        </div>;
+
+    private void Take(IReadOnlyList<TopicProgress> loaded) => standings = loaded.ToDictionary(topic => topic.TopicId);
+
+    private Task ReloadAsync() => loader?.ReloadQuietlyAsync() ?? Task.CompletedTask;
+}

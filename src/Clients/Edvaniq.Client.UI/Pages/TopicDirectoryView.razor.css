@@ -2,8 +2,11 @@
     overflow-wrap: anywhere;
 }
 
+/* Always there, so it stays quiet. */
 .directory-ai-hint {
     margin-bottom: var(--space-4);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
 }
 
 .directory-list {
@@ -26,7 +29,7 @@
 
 .directory-hidden h2 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
 }
 
 .directory-hidden-panel {
@@ -34,12 +37,20 @@
 }
 
 .directory-add {
-    margin-bottom: var(--space-6);
+    margin: 0 0 var(--space-6);
 }
 
-.directory-add h2 {
-    margin-top: 0;
-    font-size: 1.125rem;
+.directory-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) min(1.125rem, 4vw);
+}
+
+.directory-add-panel {
+    margin-top: var(--space-4);
+    padding-bottom: var(--space-6);
+    border-bottom: 1px solid var(--color-line);
 }
 
 .directory-add-form .button,
@@ -56,4 +67,20 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
+}
+
+
+.directory-outline {
+    margin-bottom: var(--space-6);
+    overflow-wrap: anywhere;
+}
+
+.directory-outline p {
+    margin-bottom: 0;
+}
+
+.directory-outline a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
 }

@@ -79,7 +79,7 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
     }
 
     [Fact]
-    public async Task Outage_KeepsTheMail_AndNoToken_AndSendsItLater()
+    public async Task Outage_KeepsTheMail_AndSendsItLater_WithOneOpenLink()
     {
         var time = new TestTime();
         await using var identity = new IdentityFactory(connectionString: database.ConnectionString, time: time);
@@ -91,7 +91,6 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
         var waiting = Assert.Single(Mails(identity, account));
         Assert.Equal(1, waiting.Attempts);
         Assert.Equal(time.GetUtcNow().UtcDateTime + OutgoingMail.RetryDelays[0], waiting.DueAt, TimeSpan.FromMilliseconds(1));
-        Assert.Empty(Tokens(identity, account));
         await Dispatcher(identity).SendDueAsync(Cancel);
 
         Sender(identity).Outage = false;
@@ -99,12 +98,31 @@ public sealed partial class MailTests(IdentityDatabase database) : IClassFixture
         await Dispatcher(identity).SendDueAsync(Cancel);
         var sent = Assert.Single(Sender(identity).Sent, mail => mail.To == account.Email);
         Assert.Empty(Mails(identity, account));
+        Assert.Equal(AccountToken.HashOf(TokenIn(sent.Body)), Assert.Single(Tokens(identity, account), token => token.UsedAt is null).Hash);
 
         var lines = string.Join('\n', identity.Logs.Entries.Select(entry => entry.Message));
         Assert.Contains("failed 1 times (IOException)", lines, StringComparison.Ordinal);
         Assert.DoesNotContain(account.Email!, lines, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(TokenIn(sent.Body), lines, StringComparison.Ordinal);
         Assert.DoesNotContain("Bestätige", lines, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ConfirmedByHand_GetsNoConfirmationMail()
+    {
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString);
+        var account = await UserAsync(identity);
+        await QueueAsync(identity, mails => mails.Confirmation(account));
+        using (var scope = identity.Services.CreateScope())
+        {
+            Assert.True(await scope.ServiceProvider.GetRequiredService<Confirmation>().ConfirmByOperatorAsync(account.Email!, Cancel));
+        }
+
+        await Dispatcher(identity).SendDueAsync(Cancel);
+
+        Assert.DoesNotContain(Sender(identity).Sent, mail => mail.To == account.Email);
+        Assert.Empty(Mails(identity, account));
+        Assert.Empty(Tokens(identity, account));
     }
 
     // The link in it would have run out by then: the mail goes unsent, and a user who waits that long hears it (Delayed).

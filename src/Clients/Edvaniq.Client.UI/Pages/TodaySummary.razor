@@ -1,37 +1,20 @@
 @using System.Globalization
 
-@* The head of "Heute" (#382): today's minutes and blocks as the list below has them, and the days to the next exam *@
+@* Below the heading (#382): the days to the next exam and how much of today is done *@
 <div class="today-summary">
-    @if (Plan.Blocks.Count > 0)
-    {
-        <ProgressRing Done="Plan.Blocks.Count(block => block.Done)" Total="Plan.Blocks.Count" />
-        <p class="today-total"><span class="today-label">@FeedbackTexts.Plan.SummaryLabel:</span> @Total</p>
-    }
     @foreach (var goal in NextExams)
     {
         <p @key="goal.Id" class="today-exam">@CountdownOf(goal)</p>
+    }
+    @if (Plan.Blocks.Count > 0)
+    {
+        <ProgressRing Done="Plan.Blocks.Count(block => block.Done)" Total="Plan.Blocks.Count" />
     }
 </div>
 
 @code {
     [Parameter, EditorRequired]
     public TodayPlan Plan { get; set; } = default!;
-
-    private string Total
-    {
-        get
-        {
-            var minutes = Plan.Blocks.Sum(block => block.Minutes);
-            var blocks = Plan.Blocks.Count;
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                FeedbackTexts.Plan.Summary,
-                minutes,
-                minutes == 1 ? FeedbackTexts.Plan.Minute : FeedbackTexts.Plan.Minutes,
-                blocks,
-                blocks == 1 ? FeedbackTexts.Plan.Block : FeedbackTexts.Plan.Blocks);
-        }
-    }
 
     // two exams on the same day both get their line
     private IEnumerable<PlanGoal> NextExams =>

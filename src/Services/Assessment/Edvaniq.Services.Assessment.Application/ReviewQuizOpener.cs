@@ -61,11 +61,7 @@ public sealed class ReviewQuizOpener(IBlockQuizzes quizzes, IAttempts attempts, 
 
     private async Task<OpenedReview> OfAsync(BlockQuiz quiz, CancellationToken cancellationToken)
     {
-        // The user may have hidden a topic since, its open questions pause.
-        var asked = await quizzes.QuestionsOfAsync(quiz.Id, cancellationToken);
-        var open = asked.Where(entry => !entry.Attempt.Answered).Select(entry => entry.Question.Id).ToList();
-        var deliverable = (await quizzes.DeliverableAsync(open, cancellationToken)).Select(question => question.Id).ToHashSet();
-        var left = asked.Where(entry => entry.Attempt.Answered || deliverable.Contains(entry.Question.Id)).ToList();
+        var left = await quizzes.QuestionsLeftAsync(quiz.Id, cancellationToken);
         return left.Count == 0 ? new(ReviewOutcome.NoQuestions) : new(ReviewOutcome.Ready, quiz, left);
     }
 }

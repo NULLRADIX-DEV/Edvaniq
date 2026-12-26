@@ -58,6 +58,17 @@ public class DailyCardsTests
         Assert.Equal((9 - reviews - fresh, limitReached), (pick.RemainingDue, pick.NewCardLimitReached));
     }
 
+    [Fact]
+    public void CardsBegunInTheReview_ComeBeforeOlderOnes()
+    {
+        var (older, again) = (Due(Strong, 9), Due(Weak, 0));
+
+        var pick = DailyCards.Pick([older, again], Mastery, 1, 10, new HashSet<Guid> { again.Id });
+
+        Assert.Equal([again], pick.Cards);
+        Assert.Equal(1, pick.RemainingDue);
+    }
+
     // Again keeps the card due today, it's no new one any more.
     [Fact]
     public void OnlyTheFirstRating_IsOfANewCard()

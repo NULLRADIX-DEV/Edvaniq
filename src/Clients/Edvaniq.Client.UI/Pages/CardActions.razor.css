@@ -1,0 +1,32 @@
+.card-ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: var(--space-3) 0;
+}
+
+.card-action {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    border: 2px solid var(--color-ink-muted);
+    font-weight: 600;
+}
+
+.card-action:hover {
+    border-color: var(--color-ink);
+}
+
+.card-delete {
+    margin: var(--space-3) 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
+}
+
+.card-delete-heading {
+    margin-top: 0;
+    font-weight: 600;
+}

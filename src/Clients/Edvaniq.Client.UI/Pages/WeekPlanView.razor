@@ -1,5 +1,6 @@
 @inject IWeekPlan Plans
 @inject ILearningMaterial Material
+@inject ILearningGoals Goals
 
 @* The plan is worked out anew on every call, so the page asks again when the user comes back. *@
 <RefreshOnReturn OnReturn="LoadAsync" />
@@ -30,35 +31,47 @@ else if (state == ViewState.Shown && IsEmpty)
 
 @if (state == ViewState.Shown && !IsEmpty)
 {
+    <ThreadScene Shape="Curve" />
     <ol class="week-days">
         @foreach (var (day, index) in plan!.Days.Select((day, index) => (day, index)))
         {
             var headingId = $"week-day-{index}";
-            <li @key="day.StudyDay" class="week-day">
-                <h2 id="@headingId" class="week-date">@DayOf(day.StudyDay, index)</h2>
-                @if (day.Blocks.Count == 0)
+            <li @key="day.StudyDay" class="week-day" @onmouseenter="() => pointed = index">
+                <div class="week-head">
+                    @if (day.Blocks.Count == 0)
+                    {
+                        <h2 id="@headingId" class="week-date">@DayOf(day.StudyDay, index)</h2>
+                        <p class="week-free">@FeedbackTexts.Week.FreeDay</p>
+                    }
+                    else
+                    {
+                        <h2 class="week-date"><button id="@headingId" type="button" class="disclosure" aria-expanded="@(IsOpen(day) ? "true" : "false")"
+                                aria-controls="@($"{headingId}-blocks")" @onclick="() => Toggle(day)"><span class="disclosure-mark" aria-hidden="true"></span>@DayOf(day.StudyDay, index)</button></h2>
+                        <span class="week-sum">@MinutesOf(day.Blocks.Sum(block => block.Minutes))</span>
+                    }
+                </div>
+                @if (day.Blocks.Count > 0)
                 {
-                    <p class="week-free">@FeedbackTexts.Week.FreeDay</p>
-                }
-                else
-                {
-                    <ol class="week-blocks" aria-labelledby="@headingId">
+                    <ol id="@($"{headingId}-blocks")" class="week-blocks" aria-labelledby="@headingId" hidden="@(!IsOpen(day))">
                         @foreach (var (block, position) in day.Blocks.Select((block, position) => (block, position)))
                         {
                             <li @key="position" class="week-block">
-                                <span class="week-topic">@NameOf(block.TopicId)</span>
-                                <span class="week-details">
-                                    @if (KindOf(block.Kind) is { } kind)
-                                    {
-                                        <span class="week-kind">@kind</span>
-                                    }
-                                    <span class="week-minutes">@MinutesOf(block.Minutes)</span>
-                                    <BlockGoal Goals="plan.Goals" GoalId="block.LearningGoalId" />
-                                    @if (plan.ShortenedTopicIds.Contains(block.TopicId))
-                                    {
-                                        <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
-                                    }
+                                <span class="@TopicTone.ClassOf(index == 0 ? ThreadTone.Clay : ThreadTone.Sky)" aria-hidden="true"></span>
+                                <span class="week-text">
+                                    <span class="week-topic">@NameOf(block.TopicId)</span>
+                                    <span class="week-details">
+                                        @if (KindOf(block.Kind) is { } kind)
+                                        {
+                                            <span class="week-kind">@kind</span>
+                                        }
+                                        <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
+                                        @if (plan.ShortenedTopicIds.Contains(block.TopicId))
+                                        {
+                                            <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
+                                        }
+                                    </span>
                                 </span>
+                                <span class="week-minutes">@MinutesOf(block.Minutes)</span>
                             </li>
                         }
                     </ol>
@@ -106,8 +119,34 @@ else if (state == ViewState.Shown && IsEmpty)
 
 @code {
     private ViewState state = ViewState.Loading;
+
+    // The day under the mouse, the drawing shows how long each one is
+    private int pointed;
+
+    private ThreadShape Curve
+    {
+        get
+        {
+            var minutes = plan!.Days.Select(day => day.Blocks.Sum(block => block.Minutes)).ToList();
+            var most = Math.Max(1, minutes.Max());
+            return new(ThreadKind.Curve)
+            {
+                Values = [.. minutes.Select(day => day * 100 / most)],
+                Current = pointed,
+                Tone = pointed == 0 ? ThreadTone.Clay : ThreadTone.Sky,
+            };
+        }
+    }
+
     private WeekPlan? plan;
+
+    // Days the user folded up or opened, without that only the next day with blocks is open.
+    private readonly Dictionary<DateOnly, bool> chosen = [];
     private Dictionary<Guid, string> names = [];
+
+    // Why there are no topics yet, both stay empty if their call fails.
+    private bool hasGoal;
+    private DocumentInfo? analyzing;
     private CallProblem? trace;
     private int loads;
 
@@ -144,6 +183,26 @@ else if (state == ViewState.Shown && IsEmpty)
         }
         else
         {
+            var anyGoal = false;
+            DocumentInfo? running = null;
+            if (planned.Value!.Empty == PlanEmpty.NoTopics)
+            {
+                // The page waits for both, or the wrong next step would show for a moment.
+                var goalsCall = Goals.ListAsync();
+                var documentsCall = Material.ListDocumentsAsync();
+                var (goals, documents) = (await goalsCall, await documentsCall);
+                if (load != loads)
+                {
+                    return;
+                }
+
+                anyGoal = goals.Value is { Count: > 0 };
+                running = documents.Value?
+                    .Where(document => document.Status is DocumentStatus.Uploaded or DocumentStatus.Analyzing)
+                    .MaxBy(document => document.CreatedAt);
+            }
+
+            (hasGoal, analyzing) = (anyGoal, running);
             plan = planned.Value!;
             names = [];
             foreach (var topic in topics.Value!)
@@ -159,11 +218,19 @@ else if (state == ViewState.Shown && IsEmpty)
         }
     }
 
+    private bool IsOpen(PlanDay day) =>
+        chosen.GetValueOrDefault(day.StudyDay, plan!.Days.First(other => other.Blocks.Count > 0).StudyDay == day.StudyDay);
+
+    private void Toggle(PlanDay day) => chosen[day.StudyDay] = !IsOpen(day);
+
     private bool IsEmpty => plan!.Days.All(day => day.Blocks.Count == 0);
 
     // Without topics the next step is a learning goal, the other reasons point where Home points.
     private (string Title, string? Hint, string Href, string Link) Empty => plan?.Empty switch
     {
+        PlanEmpty.NoTopics when hasGoal && analyzing is not null => (
+            FeedbackTexts.Material.WithTitle(FeedbackTexts.Plan.Analyzing, analyzing.Title), FeedbackTexts.Plan.AnalyzingHint, "themen", FeedbackTexts.Plan.AnalyzingLink),
+        PlanEmpty.NoTopics when hasGoal => (FeedbackTexts.Week.NoTopics, FeedbackTexts.Plan.NoTopicsHint, "themen", FeedbackTexts.Plan.NoTopicsLink),
         PlanEmpty.NoTopics => (FeedbackTexts.Week.NoTopics, FeedbackTexts.Week.NoTopicsHint, "lernziele/neu", FeedbackTexts.Week.NoTopicsLink),
         PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, "themen", FeedbackTexts.Plan.QuestionsPendingLink),
         PlanEmpty.AllMastered => (FeedbackTexts.Week.AllMastered, FeedbackTexts.Plan.AllMasteredHint, "themen", FeedbackTexts.Plan.AllMasteredLink),

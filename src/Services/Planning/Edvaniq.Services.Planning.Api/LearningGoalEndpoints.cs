@@ -1,3 +1,6 @@
+using System.Security.Claims;
+
+using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Web;
 using Edvaniq.Services.Planning.Application;
 using Edvaniq.Services.Planning.Domain;
@@ -36,19 +39,21 @@ internal static class LearningGoalEndpoints
             }
 
             var goal = await goals.CreateAsync(fields, cancellationToken);
-            return Results.Created($"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal, NowOf(time)));
+            return Results.Created(
+                $"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)));
         });
 
         goals.MapGet("/", async (ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
         {
+            var defaultId = await goals.DefaultIdAsync(cancellationToken);
             var now = NowOf(time);
-            return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, now));
+            return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, defaultId, now));
         });
 
         // Someone else's goal and one that does not exist look the same: 404.
         goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
             await goals.FindAsync(id, cancellationToken) is { } goal
-                ? Results.Ok(LearningGoalResponse.From(goal, NowOf(time)))
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)))
                 : Results.NotFound());
 
         // Changes everything but the kind (#516), with the rules of POST. A kind in the body is ignored, the request has no
@@ -85,8 +90,9 @@ internal static class LearningGoalEndpoints
             }
 
             goal.Update(fields, now);
-            await goals.SaveAsync(cancellationToken);
-            return Results.Ok(LearningGoalResponse.From(goal, now));
+            return await goals.TrySaveAsync(cancellationToken)
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), now))
+                : Results.NotFound();
         });
 
         // Ends a goal after its exam (#520), a new exam date opens it again
@@ -103,9 +109,15 @@ internal static class LearningGoalEndpoints
                 return Results.Problem(title: ExamNotOver, statusCode: StatusCodes.Status409Conflict);
             }
 
-            await goals.SaveAsync(cancellationToken);
-            return Results.Ok(LearningGoalResponse.From(goal, now));
+            return await goals.TrySaveAsync(cancellationToken)
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), now))
+                : Results.NotFound();
         });
+
+        // Repeating it is no error. Without deleteOwnCards the cards the user wrote stay.
+        goals.MapDelete("/{id:guid}", async (
+                Guid id, bool? deleteOwnCards, ILearningGoalDeletion deletion, ICurrentUser user, CancellationToken cancellationToken) =>
+            await deletion.DeleteAsync(user.Id, id, deleteOwnCards, cancellationToken) ? Results.NoContent() : Results.NotFound());
 
         // Only what Content needs to take a document into the goal, also for the default goal: nothing to identify the
         // learner by, no name, no free text. Someone else's goal is 404 as well.
@@ -123,8 +135,17 @@ internal static class LearningGoalEndpoints
             .RequireInternalClient(ContentClient);
 
         // Of all users. A goal that never existed is missing like one that's still there, only a listed one is gone.
-        app.MapGet("/internal/deleted-learning-goals", async (DateTime since, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
-                (await goals.SinceAsync(DateTime.SpecifyKind(since, DateTimeKind.Utc), cancellationToken)).Select(DeletedLearningGoalResponse.From))
+        app.MapGet("/internal/deleted-learning-goals", async (DateTime since, ClaimsPrincipal caller, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
+            {
+                var service = ServiceOf(caller);
+                return (await goals.SinceAsync(DateTime.SpecifyKind(since, DateTimeKind.Utc), service, cancellationToken))
+                    .Select(goal => DeletedLearningGoalResponse.From(goal, service));
+            })
+            .RequireInternalClient(ContentClient, KnowledgeClient);
+
+        // Only for the caller itself, the token says who that is.
+        app.MapPut("/internal/deleted-learning-goals/{id:guid}/confirmation", async (Guid id, ClaimsPrincipal caller, IDeletedLearningGoals goals, CancellationToken cancellationToken) =>
+                await goals.ConfirmAsync(id, ServiceOf(caller), cancellationToken) ? Results.NoContent() : Results.NotFound())
             .RequireInternalClient(ContentClient, KnowledgeClient);
 
         return app;
@@ -134,6 +155,13 @@ internal static class LearningGoalEndpoints
 
     public const string KnowledgeClient = "knowledge";
 
+    private static GoalDataService ServiceOf(ClaimsPrincipal caller) => caller.InternalClient() switch
+    {
+        ContentClient => GoalDataService.Content,
+        KnowledgeClient => GoalDataService.Knowledge,
+        var client => throw new InvalidOperationException($"The client {client} holds no data of a learning goal."),
+    };
+
     private const string ChangedElsewhere = "Dieses Lernziel wurde inzwischen woanders geändert.";
 
     private const string ExamNotOver = "Dieses Lernziel kannst du erst nach dem Prüfungstermin beenden.";
@@ -142,10 +170,10 @@ internal static class LearningGoalEndpoints
 }
 
 // Content and Knowledge read this, keep the fields.
-internal sealed record DeletedLearningGoalResponse(Guid Id, string UserId, DateTime DeletedAt, bool DeleteOwnCards)
+internal sealed record DeletedLearningGoalResponse(Guid Id, string UserId, DateTime DeletedAt, bool DeleteOwnCards, bool Confirmed)
 {
-    public static DeletedLearningGoalResponse From(DeletedLearningGoal goal) =>
-        new(goal.LearningGoalId, goal.OwnerId, goal.DeletedAt, goal.DeleteOwnCards);
+    public static DeletedLearningGoalResponse From(DeletedLearningGoal goal, GoalDataService service) =>
+        new(goal.LearningGoalId, goal.OwnerId, goal.DeletedAt, goal.DeleteOwnCards, goal.ConfirmedAt(service) is not null);
 }
 
 // Content (PlanningLearningGoals) and Flashcards (PlanningExamDates) read this, keep the fields.
@@ -201,7 +229,7 @@ internal sealed record LearningGoalResponse(
     DateTime? UpdatedAt,
     string Status)
 {
-    public static LearningGoalResponse From(LearningGoal goal, DateTime utcNow) =>
+    public static LearningGoalResponse From(LearningGoal goal, Guid defaultId, DateTime utcNow) =>
         new(
             goal.Id,
             goal.Kind!.Value.ToString(),
@@ -212,7 +240,7 @@ internal sealed record LearningGoalResponse(
             goal.OutputLanguage!,
             goal.Goal,
             goal.CreatedAt,
-            goal.Id == LearningGoal.DefaultIdFor(goal.OwnerId),
+            goal.Id == defaultId,
             goal.UpdatedAt,
             goal.StatusAt(utcNow) switch
             {

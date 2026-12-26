@@ -13,6 +13,8 @@ internal static class SessionEndpoints
 
     public const string SessionEnded = "Diese Session ist schon beendet.";
 
+    public const string ReviewPassed = "Die Wiederholung dieser Session ist schon vorbei.";
+
     public const string SessionRunning = "Diese Session läuft noch, ein Ergebnis gibt es erst nach dem Ende.";
 
     public const string AnswersUnavailable = "Die Antworten können gerade nicht geladen werden. Versuch es gleich noch einmal.";
@@ -112,6 +114,20 @@ internal static class SessionEndpoints
             };
         });
 
+        // #459: asks the missing sources again, 200 without a change when none came back
+        group.MapPost("/{id:guid}/review", async (Guid id, ReviewRenewals renewals, CancellationToken cancellationToken) =>
+        {
+            var (result, session) = await renewals.RenewAsync(id, cancellationToken);
+            return result switch
+            {
+                null => Results.NotFound(),
+                ReviewRenewal.Ended => Results.Problem(title: SessionEnded, statusCode: StatusCodes.Status409Conflict),
+                ReviewRenewal.Passed => Results.Problem(
+                    title: ReviewPassed, statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["code"] = "reviewPassed" }),
+                _ => Results.Ok(SessionResponse.From(session!, existing: true)),
+            };
+        });
+
         // The user is working on the session (#394): the client says so while a step is open, the server takes the
         // moment from its own clock.
         group.MapPost("/{id:guid}/activity", async (Guid id, SessionChanges changes, CancellationToken cancellationToken) =>
@@ -202,13 +218,14 @@ internal sealed record ReviewResponse(
 
     public static ReviewResponse From(Review review) =>
         new(
-            review.CardLimit > 0 ? new ReviewCardsResponse(review.CardLimit, review.CardTopicIds) : null,
+            review.CardLimit > 0 ? new ReviewCardsResponse(review.CardLimit, review.CardTopicIds, review.SessionIds) : null,
             review.QuestionIds,
             [.. review.Refresh.Select(topic => new RefreshResponse(topic.TopicId, topic.Count))],
             [.. Names.Where(entry => review.Missing.HasFlag(entry.Source)).Select(entry => entry.Name)]);
 }
 
-internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds);
+// SessionIds: cards rated in any of them are off the limit
+internal sealed record ReviewCardsResponse(int Limit, IReadOnlyList<Guid> TopicIds, IReadOnlyList<Guid> SessionIds);
 
 internal sealed record RefreshResponse(Guid TopicId, int Count);
 

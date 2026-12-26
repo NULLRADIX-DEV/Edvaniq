@@ -13,6 +13,27 @@
             <p>@FeedbackTexts.MaterialList.Progress</p>
             <p>@FeedbackTexts.MaterialList.NoWayBack</p>
         </Notice>
+        <LiveRegion class="material-delete-looking">
+            @if (OwnCards is null)
+            {
+                <p>@FeedbackTexts.MaterialList.LookingForOwnCards</p>
+            }
+        </LiveRegion>
+        @if (OwnCards is > 0 and var count)
+        {
+            @if (ChoiceFixed)
+            {
+                <p class="material-delete-choice">
+                    @(DeleteOwnCards ? FeedbackTexts.MaterialList.OwnCardsGo : FeedbackTexts.MaterialList.OwnCardsStay)
+                </p>
+            }
+            else
+            {
+                <ChoiceField @ref="question" Id="@($"own-cards-{Document.Id:N}")" Label="@FeedbackTexts.MaterialList.OwnCards(count)"
+                             Hint="@FeedbackTexts.MaterialList.OwnCardsHint" Options="Choices" Value="@(DeleteOwnCards ? Go : Keep)"
+                             ValueChanged="value => DeleteOwnCardsChanged.InvokeAsync(value == Go)" />
+            }
+        }
         <LiveRegion Urgent="true" class="material-delete-problem">
             @switch (Problem?.Kind)
             {
@@ -37,7 +58,7 @@
         </LiveRegion>
         <div class="material-delete-buttons">
             @* Stays enabled while it runs: a disabled button would lose the keyboard focus. *@
-            <button type="button" class="button material-delete-confirm" @onclick="OnConfirm">@ConfirmText</button>
+            <button type="button" class="button material-delete-confirm" @onclick="ConfirmAsync">@ConfirmText</button>
             @if (!Running)
             {
                 <button type="button" class="button-secondary material-delete-cancel" @onclick="CancelAsync">@FeedbackTexts.MaterialList.Cancel</button>
@@ -54,6 +75,17 @@ else
 }
 
 @code {
+    private const string Keep = "keep";
+    private const string Go = "delete";
+
+    private static readonly IReadOnlyList<ChoiceOption> Choices =
+    [
+        new(Keep, FeedbackTexts.MaterialList.KeepOwnCards),
+        new(Go, FeedbackTexts.MaterialList.DeleteOwnCards),
+    ];
+
+    private ChoiceField? question;
+    private bool focusQuestion;
     private ElementReference heading;
     private ElementReference button;
     private bool focusHeading;
@@ -70,6 +102,20 @@ else
 
     [Parameter]
     public DeletionProblem? Problem { get; set; }
+
+    // The user's own cards on topics that go along, null while nobody knows yet
+    [Parameter]
+    public int? OwnCards { get; set; }
+
+    [Parameter]
+    public bool DeleteOwnCards { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> DeleteOwnCardsChanged { get; set; }
+
+    // Once sent, a new choice might not count any more
+    [Parameter]
+    public bool ChoiceFixed { get; set; }
 
     [Parameter]
     public EventCallback OnOpen { get; set; }
@@ -93,6 +139,17 @@ else
         await OnOpen.InvokeAsync();
     }
 
+    // Pressed before the question was there, the deletion waits for an answer to it
+    private async Task ConfirmAsync()
+    {
+        var unknown = OwnCards is null;
+        await OnConfirm.InvokeAsync();
+        if (unknown && Open && OwnCards > 0)
+        {
+            focusQuestion = true;
+        }
+    }
+
     private async Task CancelAsync()
     {
         focusButton = true;
@@ -104,20 +161,25 @@ else
         if (focusHeading && Open)
         {
             focusHeading = false;
-            await FocusAsync(heading);
+            await FocusAsync(() => heading.FocusAsync());
+        }
+        else if (focusQuestion && question is not null)
+        {
+            focusQuestion = false;
+            await FocusAsync(question.FocusAsync);
         }
         else if (focusButton && !Open)
         {
             focusButton = false;
-            await FocusAsync(button);
+            await FocusAsync(() => button.FocusAsync());
         }
     }
 
-    private static async Task FocusAsync(ElementReference target)
+    private static async Task FocusAsync(Func<ValueTask> focus)
     {
         try
         {
-            await target.FocusAsync();
+            await focus();
         }
         catch (Microsoft.JSInterop.JSException)
         {

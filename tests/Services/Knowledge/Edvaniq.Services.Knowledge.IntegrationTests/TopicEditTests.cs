@@ -342,7 +342,7 @@ public sealed class TopicEditTests(ServiceFactory service) : IClassFixture<Servi
 
         public Task<IReadOnlyList<KeyTerm>?> TermsAsync(Guid topicId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, bool orSubtopics, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<TopicResult> RenameAsync(Guid id, string name, CancellationToken cancellationToken) =>
             throw new MessageNotReadyException("The topic set changed.");

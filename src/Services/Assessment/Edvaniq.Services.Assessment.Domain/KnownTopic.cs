@@ -7,12 +7,13 @@ namespace Edvaniq.Services.Assessment.Domain;
 // and the goal moves with it.
 public sealed class KnownTopic : IOwnedByUser
 {
-    private KnownTopic(string ownerId, Guid topicId, Guid learningGoalId, bool hidden)
+    private KnownTopic(string ownerId, Guid topicId, Guid learningGoalId, bool hidden, bool? isTopLevel)
     {
         OwnerId = ownerId;
         TopicId = topicId;
         LearningGoalId = learningGoalId;
         Hidden = hidden;
+        IsTopLevel = isTopLevel;
     }
 
     public Guid TopicId { get; private set; }
@@ -23,12 +24,16 @@ public sealed class KnownTopic : IOwnedByUser
 
     public bool Hidden { get; private set; }
 
-    public static KnownTopic Create(string ownerId, Guid topicId, Guid learningGoalId, bool hidden) =>
-        new(ownerId, topicId, learningGoalId, hidden);
+    // No subtopic, null while no message named the parents
+    public bool? IsTopLevel { get; private set; }
 
-    public void Update(Guid learningGoalId, bool hidden)
+    public static KnownTopic Create(string ownerId, Guid topicId, Guid learningGoalId, bool hidden, bool? isTopLevel = null) =>
+        new(ownerId, topicId, learningGoalId, hidden, isTopLevel);
+
+    public void Update(Guid learningGoalId, bool hidden, bool? isTopLevel)
     {
         LearningGoalId = learningGoalId;
         Hidden = hidden;
+        IsTopLevel = isTopLevel;
     }
 }

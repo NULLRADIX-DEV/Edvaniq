@@ -8,10 +8,13 @@ using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
 
+using AssessmentApplication = Edvaniq.Services.Assessment.Application;
 using AssessmentDomain = Edvaniq.Services.Assessment.Domain;
 using CardFlagged = Edvaniq.Services.Flashcards.Contracts.ItemFlagged;
 using ContentDomain = Edvaniq.Services.Content.Domain;
+using FlashcardsApplication = Edvaniq.Services.Flashcards.Application;
 using FlashcardsDomain = Edvaniq.Services.Flashcards.Domain;
+using LearningEngineDomain = Edvaniq.Services.LearningEngine.Domain;
 using QuestionFlagged = Edvaniq.Services.Assessment.Contracts.ItemFlagged;
 
 namespace Edvaniq.EventFlowTests;
@@ -51,7 +54,7 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
         await WaitForAsync(async () => await StandingAsync(items.Topic) == answered, "The review of the reported card still counts.");
 
         Assert.Equal(HttpStatusCode.NoContent, await FlagQuestionAsync(alice, items));
-        Assert.DoesNotContain(items.Question, services.QueryAssessment(db => db.PlayableQuestions.IgnoreQueryFilters().Select(question => question.Id).ToList()));
+        Assert.False(IsPlayable(items.Question));
         await WaitForAsync(async () => await StandingAsync(items.Topic) == introduced, "The answer to the reported question still counts.");
         Assert.Equal(2, FlaggedInLearningEngine());
     }
@@ -79,6 +82,48 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
             from hidden in new[] { alice, $"{items.Topic:D}", $"{items.Document:D}" }
             select (report, hidden),
             entry => Assert.DoesNotContain(entry.hidden, entry.report, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task ReleasedItems_AreBack_AndCountAgain_UntilReportedOnceMore()
+    {
+        var items = await ItemsAsync(TestContext.Current.CancellationToken);
+        var introduced = await StandingAsync(items.Topic);
+        items = await AnswerWrongAsync(items);
+        await WaitForAsync(async () => (await StandingAsync(items.Topic)).Mastery < introduced.Mastery, "The answer did not lower the mastery.");
+        var answered = await StandingAsync(items.Topic);
+        await ReviewAsync(items.Card, "again");
+        await WaitForAsync(async () => (await StandingAsync(items.Topic)).Mastery < answered.Mastery, "The review did not lower the mastery.");
+        var reviewed = await StandingAsync(items.Topic);
+        Assert.Equal(HttpStatusCode.NoContent, await FlagQuestionAsync(alice, items));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagCardAsync(alice, items));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagSummaryAsync(alice, items));
+        await WaitForAsync(async () => await StandingAsync(items.Topic) == introduced, "The reported items still count.");
+
+        Assert.Equal(
+            AssessmentApplication.ReleaseResult.Released, await services.QuestionReportsAsync(reports => reports.ReleaseAsync(items.Question, Cancel)));
+        Assert.Equal(
+            FlashcardsApplication.ReleaseResult.Released, await services.CardReportsAsync(reports => reports.ReleaseAsync(items.Card, Cancel)));
+        Assert.True(await services.SummaryReportsAsync(reports => reports.ReleaseAsync(items.Summary, Cancel)));
+
+        Assert.True(IsPlayable(items.Question));
+        Assert.Equal(HttpStatusCode.OK, await GetCardAsync(items.Card));
+        Assert.Equal("ready", (await SummaryAsync(items.Topic)).GetProperty("status").GetString());
+        await WaitForAsync(async () => await StandingAsync(items.Topic) == reviewed, "The released items don't count again.");
+
+        // The late flag comes last and must not win over the release
+        await SendAgainNewestFirstAsync();
+        Assert.Equal(reviewed, await StandingAsync(items.Topic));
+        Assert.Equal(2, FlaggedInLearningEngine());
+        Assert.Equal(0, StillFlaggedInLearningEngine());
+        Assert.Equal(2, Records());
+
+        Assert.Equal(HttpStatusCode.NoContent, await FlagQuestionAsync(alice, items));
+        Assert.Equal(HttpStatusCode.NoContent, await FlagCardAsync(alice, items));
+        Assert.False(IsPlayable(items.Question));
+        Assert.Equal(HttpStatusCode.NotFound, await GetCardAsync(items.Card));
+        await WaitForAsync(async () => await StandingAsync(items.Topic) == introduced, "The items reported once more still count.");
+        Assert.Equal(2, StillFlaggedInLearningEngine());
     }
 
     [Fact(Timeout = 180_000)]
@@ -209,10 +254,38 @@ public sealed class ReportFlowTests(FlowServices services) : IDisposable
     private int FlaggedInLearningEngine() =>
         services.QueryLearningEngine(db => db.FlaggedItems.IgnoreQueryFilters().Count(item => item.OwnerId == alice));
 
-    private static int Sent(DbContext db, Type type, string user)
+    private int StillFlaggedInLearningEngine() =>
+        services.QueryLearningEngine(db => db.FlaggedItems.IgnoreQueryFilters()
+            .Where(item => item.OwnerId == alice).Count(LearningEngineDomain.FlaggedItem.IsFlagged));
+
+    private bool IsPlayable(Guid question) =>
+        services.QueryAssessment(db => db.PlayableQuestions.IgnoreQueryFilters().Any(entry => entry.Id == question));
+
+    // Every flag and release of the user, under new ids or the broker would drop them
+    private async Task SendAgainNewestFirstAsync()
+    {
+        List<OutboxMessage> messages =
+        [
+            .. services.QueryAssessment(db => Messages(db, typeof(QuestionFlagged), alice).ToList()),
+            .. services.QueryFlashcards(db => Messages(db, typeof(CardFlagged), alice).ToList()),
+        ];
+        Assert.Equal(4, messages.Count);
+        foreach (var message in messages.OrderByDescending(message => message.Id))
+        {
+            var id = Guid.NewGuid();
+            await services.Broker.PublishAsync(new OutgoingMessage(message.Subject, id, message.Payload), Cancel);
+            await WaitForAsync(
+                () => Task.FromResult(services.QueryLearningEngine(db => db.Set<InboxMessage>().Any(entry => entry.MessageId == id))),
+                "LearningEngine did not handle the repeated event.");
+        }
+    }
+
+    private static int Sent(DbContext db, Type type, string user) => Messages(db, type, user).Count();
+
+    private static IQueryable<OutboxMessage> Messages(DbContext db, Type type, string user)
     {
         var subject = EventRoute.For(type).Subject;
-        return db.Set<OutboxMessage>().Count(message => message.Subject == subject && message.Payload.Contains(user));
+        return db.Set<OutboxMessage>().AsNoTracking().Where(message => message.Subject == subject && message.Payload.Contains(user));
     }
 
     private static HttpClient Client(HttpClient client, string user) => FlowSteps.Client(client, TestTokens.Create(user));

@@ -40,7 +40,13 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
 
     public DbSet<TopicSummary> TopicSummaries => Set<TopicSummary>();
 
+    public DbSet<CardRequest> CardRequests => Set<CardRequest>();
+
+    public DbSet<CardRequestSection> CardRequestSections => Set<CardRequestSection>();
+
     public DbSet<TopicOutline> TopicOutlines => Set<TopicOutline>();
+
+    public DbSet<Lesson> Lessons => Set<Lesson>();
 
     public DbSet<DemoGoal> DemoGoals => Set<DemoGoal>();
 
@@ -139,6 +145,7 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         // One charge per topic and round, a retry takes nothing twice. The default keeps the code before #339 writing.
         var generation = modelBuilder.Entity<GenerationCharge>();
         generation.Property(item => item.Round).HasDefaultValue(0);
+        generation.Property(item => item.ForLesson).HasDefaultValue(false);
         generation.HasIndex(item => new { item.TopicId, item.Round }).IsUnique();
         generation.HasIndex(item => new { item.OwnerId, item.StudyDay });
 
@@ -207,8 +214,36 @@ public sealed class ContentDbContext(DbContextOptions<ContentDbContext> options,
         outline.HasIndex(item => new { item.Status, item.NextAttemptAt });
         outline.HasIndex(item => new { item.OwnerId, item.InputHash });
 
+        // One confirmed outline per goal, two at once collide on the places
+        var lesson = modelBuilder.Entity<Lesson>();
+        lesson.HasKey(item => item.DocumentId);
+        lesson.Property(item => item.DocumentId).ValueGeneratedNever();
+        lesson.HasOne<Document>().WithOne().HasForeignKey<Lesson>(item => item.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        lesson.HasIndex(item => new { item.OwnerId, item.LearningGoalId, item.Position }).IsUnique();
+        lesson.HasIndex(item => item.OutlineId);
+        lesson.Property(item => item.Generations).HasDefaultValue(Lesson.MinGenerations);
+        lesson.Property(item => item.Model).HasMaxLength(AiAttempt.ModelMaxLength);
+        lesson.Property(item => item.PromptVersion).HasMaxLength(AiAttempt.PromptVersionMaxLength);
+
         var summarySection = modelBuilder.Entity<TopicSummarySection>();
         summarySection.Property(item => item.Id).ValueGeneratedNever();
         summarySection.HasIndex(item => item.DocumentId);
+
+        var cardRequest = modelBuilder.Entity<CardRequest>();
+        cardRequest.Property(item => item.Id).ValueGeneratedNever();
+        cardRequest.Property(item => item.Status).HasConversion<string>().HasMaxLength(16).IsConcurrencyToken();
+        cardRequest.Property(item => item.Round).IsConcurrencyToken();
+        cardRequest.Property(item => item.SentKeys).HasMaxLength(CardRequest.KeysMaxLength);
+        cardRequest.Property(item => item.FailureCode).HasConversion<string>().HasMaxLength(32);
+        cardRequest.Property(item => item.FailureReason).HasMaxLength(Document.FailureReasonMaxLength);
+        cardRequest.Ignore(item => item.Keys);
+        cardRequest.HasIndex(item => new { item.OwnerId, item.TopicId }).IsUnique();
+        cardRequest.HasIndex(item => new { item.Status, item.NextAttemptAt });
+        cardRequest.HasMany(item => item.Sections).WithOne().HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Cascade);
+        cardRequest.Navigation(item => item.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        var cardRequestSection = modelBuilder.Entity<CardRequestSection>();
+        cardRequestSection.Property(item => item.Id).ValueGeneratedNever();
+        cardRequestSection.HasIndex(item => item.DocumentId);
     }
 }

@@ -51,7 +51,7 @@ Ein Assistent legt das Lernziel mit Name, Art, Prüfungsart als Label, optionale
 
 ### MVP3 Art des Lernziels
 
-Der Assistent bietet Prüfungsvorbereitung und Freies Lernen an. Freies Lernen mit eigenem Material läuft wie die Prüfungsvorbereitung, ohne Material erzeugt die KI ein Themengerüst, das der Nutzer bestätigt und ändert (M2, M5).
+Der Assistent bietet Prüfungsvorbereitung und Freies Lernen an. Freies Lernen mit eigenem Material läuft wie die Prüfungsvorbereitung, ohne Material erzeugt die KI ein Themengerüst, das der Nutzer bestätigt und ändert (M2, M5). Nennt er nur ein Thema, legt die KI Themen und Lerntexte sofort an.
 
 | Nicht im MVP | Wohin |
 |---|---|
@@ -152,7 +152,7 @@ Home zeigt den Tagesplan mit Blöcken, fälligen Karten, Prüfungs-Countdown und
 
 ### MVP10 Karten
 
-Karten mit Frage und Lösung entstehen per KI je Thema oder von Hand, der Nutzer deckt sie auf und bewertet sich mit Nochmal, Schwer, Gut oder Leicht. Aus einer falsch beantworteten Frage lässt sich eine Karte speichern (M4).
+Karten mit Frage und Lösung entstehen per KI je Thema, zusammen mit den Fragen und auf Wunsch, oder von Hand, der Nutzer deckt sie auf und bewertet sich mit Nochmal, Schwer, Gut oder Leicht. Aus einer falsch beantworteten Frage lässt sich eine Karte speichern (M4).
 
 | Nicht im MVP | Wohin |
 |---|---|
