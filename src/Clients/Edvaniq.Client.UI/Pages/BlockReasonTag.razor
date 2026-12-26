@@ -18,7 +18,7 @@ else if (Kind is { } kind)
     [Parameter]
     public bool Later { get; set; }
 
-    private string? Reason => Block.Done ? null : Block.Reason switch
+    private string? Reason => Block.Reason switch
     {
         { Kind: BlockReasonKind.Due } => FeedbackTexts.Plan.ReasonDue,
         { Kind: BlockReasonKind.Weakness } => FeedbackTexts.Plan.ReasonWeakness,

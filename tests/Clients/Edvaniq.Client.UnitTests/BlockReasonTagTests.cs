@@ -41,13 +41,19 @@ public sealed class BlockReasonTagTests : BunitContext
         Assert.Empty(tag.FindAll(".block-reason, .visually-hidden"));
     }
 
+    // Planning decides whether a done block still has one
     [Fact]
-    public void DoneBlock_KeepsItsKind()
+    public void DoneBlock_ShowsItsReason_OrItsKindWithoutOne()
     {
-        var tag = RenderTag(Block with { Done = true, Reason = new BlockReason(BlockReasonKind.New) });
+        var done = Block with { Done = true };
 
-        Assert.Equal("Lernen", tag.Find(".block-kind").TextContent);
-        Assert.Empty(tag.FindAll(".block-reason"));
+        var with = RenderTag(done with { Reason = new BlockReason(BlockReasonKind.New) });
+        var without = RenderTag(done);
+
+        Assert.Equal("Grund: Neues Thema", with.Find(".block-reason").TextContent);
+        Assert.Empty(with.FindAll(".block-kind"));
+        Assert.Equal("Lernen", without.Find(".block-kind").TextContent);
+        Assert.Empty(without.FindAll(".block-reason"));
     }
 
     [Fact]

@@ -70,17 +70,17 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Equal("10 Minuten", block.QuerySelector(".plan-minutes")!.TextContent);
     }
 
-    // #529: the reason stands for the kind, a done block keeps its kind
+    // #529: the reason stands for the kind, done or not
     [Fact]
-    public void OpenBlocks_SayWhyTheyAreThere()
+    public void Blocks_SayWhyTheyAreThere()
     {
         var page = Render(new FakeTodayPlan().Answer(Plan(
             new PlanBlock(Respiration, 15, BlockKind.Review, Done: true) { Reason = new BlockReason(BlockReasonKind.Due) },
-            new PlanBlock(LightReaction, 20, BlockKind.Learn) { Reason = new BlockReason(BlockReasonKind.Exam, 3) },
-            new PlanBlock(Photosynthesis, 10, BlockKind.Learn))));
+            new PlanBlock(Respiration, 15, BlockKind.Review, Done: true),
+            new PlanBlock(LightReaction, 20, BlockKind.Learn) { Reason = new BlockReason(BlockReasonKind.Exam, 3) })));
 
         Assert.Equal(
-            ["Erledigt Wiederholen", "Grund: Prüfung in 3 Tagen", "Lernen"],
+            ["Erledigt Grund: Wiederholung fällig", "Erledigt Wiederholen", "Grund: Prüfung in 3 Tagen"],
             page.FindAll(".plan-details").Select(details => string.Join(' ', details.Children.Select(part => part.TextContent))));
     }
 

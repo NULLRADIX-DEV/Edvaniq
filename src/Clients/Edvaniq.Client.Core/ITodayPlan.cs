@@ -29,7 +29,7 @@ public sealed record PlanGoal(Guid Id, string Name, DateOnly? ExamDate = null, i
 // Kind null when unknown, Done once its session ended today, Id starts a session
 public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null)
 {
-    // null for a done block and for a reason this client doesn't know yet
+    // null when Planning gives none, or one this client doesn't know yet
     public BlockReason? Reason { get; init; }
 }
 
