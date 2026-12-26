@@ -58,6 +58,19 @@ public sealed class HttpLearningMaterialTests
             outcome.Value!.Select(document => (document.Source, document.Format)));
     }
 
+    [Fact]
+    public async Task RefusedDocument_SaysWhetherHelpIsOffered()
+    {
+        var material = Material(Json($$"""
+            [{"id":"{{DocumentId}}","title":"Skript","status":"Failed","createdAt":"2026-12-26T09:00:00Z","offersHelp":true},
+             {{DocumentJson}}]
+            """));
+
+        var outcome = await material.ListDocumentsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, false], outcome.Value!.Select(document => document.OffersHelp));
+    }
+
     // #555: an answer without the fields is one from before them
     [Fact]
     public async Task Documents_SayTheirStep_AndOldOnesNone()

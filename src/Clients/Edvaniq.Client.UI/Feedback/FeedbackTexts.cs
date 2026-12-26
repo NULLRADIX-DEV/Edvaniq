@@ -921,6 +921,25 @@ public static class FeedbackTexts
             string.Format(System.Globalization.CultureInfo.InvariantCulture, LearnTopic, name);
     }
 
+    // #1286: next to refused material, contacts checked at the source on 2026-12-26
+    public static class Help
+    {
+        public const string Heading = "Falls du mal reden möchtest";
+
+        public const string Intro = "Die „Nummer gegen Kummer“ ist für alle Kinder und Jugendlichen da, egal, worum es geht. Das ist kostenlos und anonym.";
+
+        public const string Why = "Dieser Hinweis steht bei jeder Ablehnung aus diesem Grund.";
+
+        public static HelpWay Emergency { get; } = new("Bei akuter Lebensgefahr ruf sofort die ", "112", "tel:112", " an.");
+
+        public static IReadOnlyList<HelpWay> Ways { get; } =
+        [
+            new("Anrufen: ", "116 111", "tel:116111", ", montags bis samstags von 14 bis 20 Uhr"),
+            new("Schreiben: jederzeit per Mail über ", "nummergegenkummer.de (öffnet eine neue Seite)", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/"),
+            new("Tag und Nacht: TelefonSeelsorge, ", "0800 1110111", "tel:08001110111"),
+        ];
+    }
+
     // The newest text and the topics on the topics page.
     public static class Material
     {
@@ -2635,4 +2654,10 @@ public enum SessionResult
     Cancelled,
     OnlyCards,
     NoQuestions,
+}
+
+// One line with one link in it
+public sealed record HelpWay(string Before, string Link, string Address, string After = "")
+{
+    public bool IsPage => Address.StartsWith("https://", StringComparison.Ordinal);
 }

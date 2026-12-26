@@ -46,7 +46,8 @@ public sealed record DocumentInfo(
     string? Format = null,
     Guid? LearningGoalId = null,
     string? Step = null,
-    bool WaitsForAi = false);
+    bool WaitsForAi = false,
+    bool OffersHelp = false);
 
 // #555: where a running analysis stands, null from a Content that doesn't say
 public static class DocumentSteps
