@@ -67,6 +67,12 @@ internal static partial class ContentLog
         ILogger logger, string task, Guid documentId, Guid? topicId, Guid? summaryId, Guid callId, int attempts, long inputTokens,
         long outputTokens, decimal cost, int unpricedAttempts, long durationMs, string promptVersion, string model);
 
+    // An id of its own, the alarm for failed calls counts only the paid ones as successes
+    [LoggerMessage(EventId = 33922, Level = LogLevel.Information, Message = "Simulated AI usage for the {Task} of document {DocumentId}: call {CallId}, {Attempts} attempts, {InputTokens} input tokens, {OutputTokens} output tokens, {DurationMs} ms, prompt {PromptVersion}, model {Model}, topic {TopicId}, summary {SummaryId}")]
+    public static partial void AiUsageSimulated(
+        ILogger logger, string task, Guid documentId, Guid? topicId, Guid? summaryId, Guid callId, int attempts, long inputTokens,
+        long outputTokens, long durationMs, string promptVersion, string model);
+
     // An answer the same user got before for the same request (#306), nothing asked and nothing paid.
     [LoggerMessage(EventId = 33916, Level = LogLevel.Information, Message = "AI usage for the {Task} of document {DocumentId}: reused, 0 attempts, 0 input tokens, 0 output tokens, cost 0, prompt {PromptVersion}, model {Model}, topic {TopicId}, summary {SummaryId}")]
     public static partial void AiUsageReused(
