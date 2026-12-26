@@ -34,6 +34,9 @@
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0 && goalId is not null:
             <EmptyState Title="@FeedbackTexts.Material.GoalEmpty" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
+        case ViewState.Shown when WizardFirst:
+            <EmptyState Title="@FeedbackTexts.Plan.NoGoal" Hint="@FeedbackTexts.GoalStart.NoGoalHint" />
+            break;
         case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
             <EmptyState Title="@FeedbackTexts.TopicDirectory.NoMaterial" Hint="@FeedbackTexts.TopicDirectory.NoMaterialHint" />
             break;
@@ -50,6 +53,9 @@
 
 @switch (state)
 {
+    case ViewState.Shown when WizardFirst:
+        <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.Plan.NoGoalLink" />
+        break;
     case ViewState.Shown when topics.Count == 0 && hidden.Count == 0:
         <StateActions Href="@MaterialHref" LinkText="@(Analyzing || FailedMaterial is not null ? FeedbackTexts.TopicDirectory.ToMaterial : FeedbackTexts.TopicDirectory.AddMaterial)" />
         break;
@@ -68,7 +74,7 @@
             </button>
             @if (AssessedGoal is { } assessed && topics.Count > 0)
             {
-                <SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" />
+                <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="Analyzing" FromDirectory="true" />
             }
         </div>
         <div id="topic-add" class="directory-add-panel" hidden="@(!showAdd)">
@@ -331,6 +337,9 @@
     // The material page shows one goal at a time, the failed text may belong to another than its first.
     private string MaterialHref =>
         (goalId ?? (Analyzing ? null : FailedMaterial?.LearningGoalId)) is { } id ? Topics.LinkTo(id) : Topics.Path;
+
+    // #558: nothing there at all, not even a goal
+    private bool WizardFirst => goals.Count == 0 && topics.Count == 0 && hidden.Count == 0 && !HasMaterial;
 
     private bool HasLoose => all.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 

@@ -183,7 +183,7 @@ Alle Services kennen einen Nutzer nur unter der ID seines Kontos, dem `sub` sein
 dotnet Edvaniq.Services.Identity.Api.dll account delete <name oder email>
 ```
 
-Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
+Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über seine Adresse (mit `@`, wie bei der Anmeldung), samt seinen Mails und Links, auf Anfrage eines Nutzers also auch dessen Konto. Er schickt im selben Speichern `UserDeleted` mit der ID des Kontos, also dem `sub` seiner Tokens. Daraufhin entfernt jeder Service alle Daten des Nutzers ([Nutzer löschen](service-internals.md#nutzer-löschen)). Gesendet wird über die Outbox: Der Befehl selbst braucht keinen Broker, die laufende Identity-Api schickt das Ereignis. Er schreibt nur `deleted <name>` und endet mit 0. In der [Liste der Löschungen](#stand-der-löschungen) steht danach, dass der Betreiber gelöscht hat, ohne Namen und Adresse. Gibt es den Namen nicht, schreibt er `no account <name>`, schickt nichts und endet ebenfalls mit 0, ein zweiter Lauf ist also harmlos. Bei einem anderen Fehler endet er mit 1.
 
 ### Stand der Löschungen
 
@@ -191,7 +191,7 @@ Der Befehl entfernt ein Teamkonto über seinen Namen oder ein Nutzerkonto über 
 dotnet Edvaniq.Services.Identity.Api.dll deletions list
 ```
 
-Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen oder fertig ist, wann das Konto gelöscht wurde und wie oft Identity `UserDeleted` wiederholt hat. Darunter steht je Service `open` oder `confirmed` mit Zeitpunkt in UTC. Offene Löschungen kommen zuerst, fertige bleiben 30 Tage in der Liste. Wessen Konto es war, zeigt der Befehl nicht. Gibt es keine Löschung, schreibt er `no deletions`. Er ändert nichts und endet mit 0, bei einem Fehler mit 1.
+Der Befehl zeigt jede Kontolöschung mit einer eigenen Kennung, ob sie offen oder fertig ist, wann das Konto gelöscht wurde und wie oft Identity `UserDeleted` wiederholt hat. Am Ende der Zeile steht, wer die Löschung ausgelöst hat: `by user` der Nutzer selbst, `by operator` der Betreiber, `by retention` eine abgelaufene Frist. Bei älteren Löschungen fehlt die Angabe. Darunter steht je Service `open` oder `confirmed` mit Zeitpunkt in UTC. Offene Löschungen kommen zuerst, fertige bleiben 30 Tage in der Liste. Wessen Konto es war, zeigt der Befehl nicht. Gibt es keine Löschung, schreibt er `no deletions`. Er ändert nichts und endet mit 0, bei einem Fehler mit 1.
 
 Bleibt ein Service länger als einen Tag offen, liegt es meist an seinem Consumer ([Wenn ein Ereignis dauerhaft scheitert](service-internals.md#wenn-ein-ereignis-dauerhaft-scheitert)). Läuft er wieder, bestätigt er von selbst, eine neue Löschung ist nicht nötig. Konten, die vor dieser Funktion gelöscht wurden, stehen nicht in der Liste.
 

@@ -76,6 +76,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         var deletion = modelBuilder.Entity<DeletionOperation>();
         deletion.Property(item => item.UserId).HasMaxLength(DeletionOperation.UserIdLength);
         deletion.Property(item => item.UserHash).HasMaxLength(DeletionOperation.HashLength);
+        deletion.Property(item => item.Trigger).HasConversion<string>().HasMaxLength(16);
         deletion.HasIndex(item => item.CompletedAt);
         deletion.HasMany(item => item.Confirmations).WithOne().HasForeignKey(item => item.OperationId).OnDelete(DeleteBehavior.Cascade);
         var confirmation = modelBuilder.Entity<DeletionConfirmation>();

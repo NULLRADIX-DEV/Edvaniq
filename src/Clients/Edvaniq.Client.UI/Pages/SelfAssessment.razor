@@ -10,7 +10,7 @@
 @* Only the browser talks to Knowledge and LearningEngine, see GoalWizard. *@
 @if (RendererInfo.IsInteractive)
 {
-    <SelfAssessmentView @key="Id" Id="Id" FromDirectory="@(From == Directory)" />
+    <SelfAssessmentView @key="Id" Id="Id" FromDirectory="@(From == Directory)" FromStart="@(From == Start)" />
 }
 else
 {
@@ -22,16 +22,18 @@ else
 
     private const string Directory = "verzeichnis";
 
+    private const string Start = "start";
+
     [Parameter]
     public Guid Id { get; set; }
 
     [SupplyParameterFromQuery(Name = Query)]
     public string? From { get; set; }
 
-    // The directory gets its user back, every other way goes on.
-    public static string PathOf(Guid goalId, bool fromDirectory = false) =>
-        $"lernziele/{goalId:D}/einschaetzung{(fromDirectory ? $"?{Query}={Directory}" : "")}";
+    // Directory and start page get their user back, every other way goes on.
+    public static string PathOf(Guid goalId, bool fromDirectory = false, bool fromStart = false) =>
+        $"lernziele/{goalId:D}/einschaetzung{(fromDirectory ? $"?{Query}={Directory}" : fromStart ? $"?{Query}={Start}" : "")}";
 
-    // #552: the short quiz goes in here, before the start page.
-    public static string NextOf(Guid goalId, bool fromDirectory) => fromDirectory ? TopicDirectory.LinkToGoal(goalId) : "./";
+    public static string NextOf(Guid goalId, bool fromDirectory, bool fromStart = false) =>
+        fromDirectory ? TopicDirectory.LinkToGoal(goalId) : fromStart ? GoalStartPage.PathOf(goalId, assessmentSeen: true) : "./";
 }

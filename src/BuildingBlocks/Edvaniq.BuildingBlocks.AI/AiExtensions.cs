@@ -39,6 +39,20 @@ public static class AiExtensions
 #pragma warning restore EXTEXP0001
                 builder.Services.AddSingleton<IChatClient>(services =>
                     new OpenAiCompatibleChatClient(services.GetRequiredService<IHttpClientFactory>(), settings, prices));
+
+                // Its own client: a short limit, and no log lines every few minutes
+#pragma warning disable EXTEXP0001
+                builder.Services.AddHttpClient(OpenAiCompatibleProbe.HttpClientName, client =>
+                    {
+                        client.BaseAddress = settings.Endpoint;
+                        client.Timeout = OpenAiCompatibleProbe.Timeout;
+                        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
+                    })
+                    .RemoveAllLoggers()
+                    .RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
+                builder.Services.AddSingleton<IAiProviderProbe>(services =>
+                    new OpenAiCompatibleProbe(services.GetRequiredService<IHttpClientFactory>(), settings));
                 break;
             default:
                 throw new InvalidOperationException(provider is null

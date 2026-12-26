@@ -9,6 +9,8 @@ using Edvaniq.Services.Identity.Domain;
 using Edvaniq.Services.Identity.Infrastructure;
 using Edvaniq.Testing;
 
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -173,11 +175,66 @@ public sealed class DeletionStatusTests(IdentityDatabase database) : IClassFixtu
         Assert.Equal(DeletionCommand.Ok, exitCode);
         Assert.Equal(7, lines.Length);
         Assert.StartsWith($"{Operation().Id:D} open, deleted ", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(", by operator", lines[0], StringComparison.Ordinal);
         Assert.Contains("  content open", lines);
         Assert.Contains(lines, line => line.StartsWith("  planning confirmed ", StringComparison.Ordinal));
         Assert.DoesNotContain(userId, output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(DeletedUser.HashOf(userId), output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(name, output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // #538: a request by mail goes the same way and leaves a trace without the user
+    [Fact]
+    public async Task OperatorsCommand_ForAUserAccount_IsFollowedAndNamedInTheList()
+    {
+        var email = $"request-{Guid.NewGuid():N}@example.org";
+        var user = Account.CreateUser(email, "Lernfuchs", 2000, "hash", time.GetUtcNow().UtcDateTime);
+        Query(db =>
+        {
+            db.Accounts.Add(user);
+            return db.SaveChanges();
+        });
+
+        Assert.Equal(
+            AccountCommand.Ok,
+            await AccountCommand.RunAsync(identity.Services, ["account", "delete", email], TextReader.Null, TextWriter.Null, TextWriter.Null));
+        Assert.Equal((DeletionTrigger.Operator, user.Id.ToString("D")), (Operation().Trigger, Operation().UserId));
+        answers.Confirmed = [.. Everyone];
+        await RoundAsync();
+
+        var (_, output) = await ListAsync();
+        Assert.Matches($"^{Operation().Id:D} done .*, by operator\r?\n", output);
+        Assert.Null(Operation().UserId);
+        Assert.All([email, "Lernfuchs", $"{user.Id}"], text => Assert.DoesNotContain(text, output, StringComparison.OrdinalIgnoreCase));
+        Assert.All(
+            identity.Logs.Entries,
+            entry => Assert.DoesNotContain(email, entry.Text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Deletions from before the trigger was kept
+    [Fact]
+    public async Task List_WithoutATrigger_LeavesItOut()
+    {
+        await DeleteAccountAsync();
+        Query(db => db.DeletionOperations.ExecuteUpdate(set => set.SetProperty(operation => operation.Trigger, (DeletionTrigger?)null)));
+
+        var (_, output) = await ListAsync();
+
+        Assert.EndsWith(", repeats 0", output.Split(Environment.NewLine)[0], StringComparison.Ordinal);
+    }
+
+    // Only the operator on the server deletes someone else's account
+    [Fact]
+    public void OnlyTheOwnAccount_HasAnEndpoint()
+    {
+        using var client = identity.CreateClient();
+
+        var routes = identity.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.RawText!.Contains("delet", StringComparison.OrdinalIgnoreCase)
+                || endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("DELETE") == true)
+            .Select(endpoint => endpoint.RoutePattern.RawText);
+
+        Assert.Equal(["/accounts/deletion"], routes);
     }
 
     [Fact]

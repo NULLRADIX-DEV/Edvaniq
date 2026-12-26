@@ -126,6 +126,10 @@
                     }
                     <PracticeLink TopicId="block.TopicId" Name="@name" />
                     <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
+                    @if (block == ReviewWithoutCards)
+                    {
+                        <span class="plan-cards">@FeedbackTexts.Plan.CardsUnavailable</span>
+                    }
                 </li>
             }
         </ol>
@@ -209,6 +213,10 @@
     private bool noGoal;
     private DocumentInfo? analyzing;
     private bool announceGoal;
+
+    // the due cards on Home have their own message, this one belongs to the first open review
+    private PlanBlock? ReviewWithoutCards =>
+        plan!.CardsAvailable ? null : plan.Blocks.FirstOrDefault(block => !block.Done && block.Kind == BlockKind.Review);
 
     // The next block comes first in the short list, finished ones only fill it up.
     private IEnumerable<(PlanBlock Block, int Index)> ShownBlocks
@@ -387,14 +395,17 @@
             FeedbackTexts.Material.WithTitle(FeedbackTexts.Plan.Analyzing, analyzing!.Title),
             FeedbackTexts.Plan.AnalyzingHint,
             FeedbackTexts.Plan.AnalyzingLink,
-            "themen"),
-        PlanEmpty.NoTopics => (FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsHint, FeedbackTexts.Plan.NoTopicsLink, "themen"),
-        PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, FeedbackTexts.Plan.QuestionsPendingLink, "themen"),
+            StartHref),
+        PlanEmpty.NoTopics => (FeedbackTexts.Plan.NoTopics, FeedbackTexts.Plan.NoTopicsHint, FeedbackTexts.Plan.NoTopicsLink, StartHref),
+        PlanEmpty.QuestionsPending => (FeedbackTexts.Plan.QuestionsPending, FeedbackTexts.Plan.QuestionsPendingHint, FeedbackTexts.Plan.QuestionsPendingLink, StartHref),
         PlanEmpty.AllMastered => (FeedbackTexts.Plan.AllMastered, FeedbackTexts.Plan.AllMasteredHint, FeedbackTexts.Plan.AllMasteredLink, "themen"),
         PlanEmpty.ExamToday => (FeedbackTexts.Plan.ExamDay, FeedbackTexts.Plan.ExamDayHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
         PlanEmpty.ExamOver => (FeedbackTexts.Plan.ExamOver, FeedbackTexts.Plan.ExamOverHint, FeedbackTexts.Plan.ToGoals, "lernziele"),
         _ => (FeedbackTexts.Plan.Nothing, null, FeedbackTexts.Plan.NothingLink, "themen"),
     };
+
+    // #558: a single goal goes on at its start, that page knows what comes next
+    private string StartHref => plan?.Goals is [var only] ? GoalStartPage.PathOf(only.Id) : Topics.Path;
 
     private LearnNowStep Next => plan is null ? LearnNowStep.None : LearnNowStep.Of(plan, noGoal);
 

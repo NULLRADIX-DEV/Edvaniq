@@ -6,6 +6,8 @@ using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Flashcards.Contracts;
 using Edvaniq.Services.Planning.Contracts;
+using Edvaniq.Services.Planning.Domain;
+using Edvaniq.SharedKernel;
 using Edvaniq.Testing;
 
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +38,33 @@ public sealed class CardFlowTests(FlowServices services)
         await SendAgainAsync(services.QueryFlashcards(db => Sent(db, typeof(CardReviewed))));
         Assert.Equal(after, await StandingAsync(topic));
         Assert.Equal(1, Records());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedOrDeletedCard_TakesItsReviewsOutOfTheMastery(bool deleted)
+    {
+        var topic = await IntroducedTopicAsync();
+        var before = await StandingAsync(topic);
+        var card = await ReviewNewCardAsync(topic, "again");
+        await WaitForAsync(async () => (await StandingAsync(topic)).Mastery < before.Mastery, "The review did not lower the mastery.");
+        using var flashcards = Client(services.Flashcards.CreateClient());
+
+        using var changed = deleted
+            ? await flashcards.DeleteAsync($"/cards/{card}", Cancel)
+            : await flashcards.PutAsJsonAsync($"/cards/{card}", new { front = "Neue Frage", back = "Antwort" }, Cancel);
+
+        Assert.True(changed.IsSuccessStatusCode);
+        await AssertOutOfTheMasteryAsync(topic, before, services.QueryFlashcards(db => Sent(db, typeof(CardFlagged))));
+        if (deleted)
+        {
+            return;
+        }
+
+        using var again = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number = 2, rating = "good", responseTimeMs = 3000 }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        await WaitForAsync(async () => (await StandingAsync(topic)).Mastery > before.Mastery, "The review of the new text does not count.");
     }
 
     [Fact]
@@ -78,10 +107,53 @@ public sealed class CardFlowTests(FlowServices services)
         await AssertOutOfTheMasteryAsync(topic, before, services.QueryAssessment(db => Sent(db, typeof(QuestionFlagged))));
     }
 
+    // #449
+    [Fact]
+    public async Task CompletedGoal_TakesItsCardsOutOfToday_UntilItGetsANewDate()
+    {
+        var goal = AddGoalAfterItsExam();
+        var topic = await IntroducedTopicAsync(goal);
+        var card = await ReviewNewCardAsync(topic, "again");
+        using var planning = Client(services.Planning.CreateClient());
+        var before = Assert.Single(await TodaysCardsAsync());
+        Assert.Equal(card, before.GetProperty("id").GetGuid());
+
+        using var completed = await planning.PutAsync($"/learning-goals/{goal}/completed", null, Cancel);
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        Assert.Empty(await TodaysCardsAsync());
+
+        using var reopened = await planning.PutAsJsonAsync(
+            $"/learning-goals/{goal}", new { name = "Bio", examType = "Klausur", examDate = Today.AddDays(10) }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, reopened.StatusCode);
+        Assert.Equal(before.GetRawText(), Assert.Single(await TodaysCardsAsync()).GetRawText());
+    }
+
+    private static DateOnly Today => StudyDay.Of(DateTime.UtcNow);
+
+    // Straight into the database, the API takes no exam in the past.
+    private Guid AddGoalAfterItsExam()
+    {
+        var fields = new LearningGoalFields(
+            LearningGoalKind.ExamPreparation, "Bio", null, Today.AddDays(-1), null, LearningGoalFields.DefaultOutputLanguage, null);
+        var goal = LearningGoal.Create(Guid.NewGuid(), _alice, fields, DateTime.UtcNow);
+        services.QueryPlanning(db =>
+        {
+            db.LearningGoals.Add(goal);
+            return db.SaveChanges();
+        });
+        return goal.Id;
+    }
+
+    private async Task<List<JsonElement>> TodaysCardsAsync()
+    {
+        using var flashcards = Client(services.Flashcards.CreateClient());
+        return [.. (await flashcards.GetFromJsonAsync<JsonElement>("/cards/today", Cancel)).GetProperty("cards").EnumerateArray()];
+    }
+
     // The answer stays stored, it only stops counting.
     private async Task AssertOutOfTheMasteryAsync(Guid topic, (int Mastery, string State) before, OutboxMessage flag)
     {
-        await WaitForAsync(async () => await StandingAsync(topic) == before, "The flagged item still counts.");
+        await WaitForAsync(async () => await StandingAsync(topic) == before, "The item still counts.");
         await SendAgainAsync(flag);
         Assert.Equal(before, await StandingAsync(topic));
         Assert.Equal(1, Records());
@@ -89,9 +161,9 @@ public sealed class CardFlowTests(FlowServices services)
     }
 
     // Mastery only moves once the unit of the topic is done.
-    private async Task<Guid> IntroducedTopicAsync()
+    private async Task<Guid> IntroducedTopicAsync(Guid? goal = null)
     {
-        await PublishAsync("content", new DocumentAnalyzed(_alice, Guid.NewGuid(), [new TopicSuggestion("Zelle", null, [Guid.NewGuid()])]));
+        await PublishAsync("content", new DocumentAnalyzed(_alice, Guid.NewGuid(), [new TopicSuggestion("Zelle", null, [Guid.NewGuid()])], goal));
         await WaitForAsync(() => Task.FromResult(Topics().Count == 1), "Knowledge did not take the topic over.");
         var topic = Topics()[0];
         foreach (var receiver in services.Receivers)

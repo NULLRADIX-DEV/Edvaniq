@@ -53,6 +53,20 @@ public sealed class HttpTodayPlanTests
             plan.Goals);
     }
 
+    // #466: a plan that doesn't say it has its cards
+    [Theory]
+    [InlineData("", true)]
+    [InlineData(",\"dueCards\":3,\"cardsAvailable\":true", true)]
+    [InlineData(",\"dueCards\":null,\"cardsAvailable\":false", false)]
+    public async Task Get_ReadsWhetherTheCardsAnswered(string fields, bool expected)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""{"studyDay":"2026-11-11","blocks":[],"masteryAvailable":true{{fields}}}"""));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome.Value!.CardsAvailable);
+    }
+
     [Theory]
     [InlineData("noTopics", PlanEmpty.NoTopics)]
     [InlineData("questionsPending", PlanEmpty.QuestionsPending)]

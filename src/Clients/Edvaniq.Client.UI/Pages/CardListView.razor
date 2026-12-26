@@ -14,13 +14,17 @@
 }
 @if (state == ViewState.Shown && counts.Count > 0)
 {
-    @if (goals.Count > 0 && (goals.Count > 1 || HasLoose))
+    @if (GoalOptions.Count > 0 && (GoalOptions.Count > 1 || HasLoose))
     {
         <SelectField Id="cards-goal" Label="@FeedbackTexts.Material.GoalLabel" EmptyText="@FeedbackTexts.TopicDirectory.AllGoals"
                      Options="GoalOptions" Value="@goalId?.ToString()" ValueChanged="ChooseGoal" />
     }
     <SelectField Id="cards-origin" Label="@FeedbackTexts.CardList.OriginLabel" EmptyText="@FeedbackTexts.CardList.AllOrigins"
                  Options="OriginOptions" Value="@(OnlyFromQuestions ? CardList.FromQuestions : null)" ValueChanged="ChooseOrigin" />
+    @if (HasCompletedCards)
+    {
+        <SwitchField Id="cards-completed" Label="@FeedbackTexts.CardList.ShowCompleted" Value="showCompleted" ValueChanged="SwitchCompleted" />
+    }
 }
 
 <div class="card-list-status" role="status">
@@ -36,14 +40,20 @@
             <EmptyState Title="@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.CardList.TopicEmpty, missing.Name)"
                         Hint="@(missing.Hidden ? FeedbackTexts.TopicDirectory.HiddenPauses : FeedbackTexts.CardList.TopicEmptyHint)" />
             break;
-        case ViewState.Shown when !(ShowsLoose && Nothing == Missing.CardsInTopics):
+        case ViewState.Shown when !(ShowsLoose && Nothing is Missing.CardsInTopics or Missing.CardsOfRunningGoals):
             @switch (Nothing)
             {
+                case Missing.Cards when goals.Count == 0:
+                    <EmptyState Title="@FeedbackTexts.Plan.NoGoal" Hint="@FeedbackTexts.GoalStart.NoGoalHint" />
+                    break;
                 case Missing.Cards:
                     <EmptyState Title="@FeedbackTexts.CardList.Empty" Hint="@FeedbackTexts.CardList.EmptyHint" />
                     break;
                 case Missing.CardsInTopics:
                     <EmptyState Title="@FeedbackTexts.CardList.NoneInTopics" />
+                    break;
+                case Missing.CardsOfRunningGoals:
+                    <EmptyState Title="@FeedbackTexts.CardList.OnlyCompleted" Hint="@FeedbackTexts.CardList.OnlyCompletedHint" />
                     break;
                 case Missing.CardsOfGoal:
                     <EmptyState Title="@FeedbackTexts.CardList.GoalEmpty" Hint="@FeedbackTexts.CardList.GoalEmptyHint" />
@@ -76,6 +86,9 @@ else if (state == ViewState.Shown)
         case Missing.CardsInTopics when ShowsLoose:
             break;
         case Missing.Cards or Missing.CardsInTopics when WithoutCards.Count > 0:
+            break;
+        case Missing.Cards when goals.Count == 0:
+            <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.Plan.NoGoalLink" />
             break;
         case Missing.Cards or Missing.CardsInTopics:
             <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />
@@ -113,7 +126,7 @@ else if (state == ViewState.Shown)
         </ul>
     }
 
-    <CardRequestPicker Topics="WithoutCards" Start="missingTopic?.Id" Main="@(Nothing is Missing.Cards or Missing.CardsInTopics)" OnArrived="ArrivedAsync" />
+    <CardRequestPicker Topics="WithoutCards" Start="missingTopic?.Id" Main="@(Nothing is Missing.Cards or Missing.CardsInTopics or Missing.CardsOfRunningGoals)" OnArrived="ArrivedAsync" />
 }
 
 @code {
@@ -133,6 +146,7 @@ else if (state == ViewState.Shown)
     private IReadOnlyList<Group> groups = [];
     private Guid? goalId;
     private bool fromQuestions;
+    private bool showCompleted;
 
     // Topics whose last card was just reported, the note stands there
     private readonly HashSet<Guid> keep = [];
@@ -169,9 +183,18 @@ else if (state == ViewState.Shown)
     [Parameter]
     public bool OnlyFromQuestions { get; set; }
 
+    [Parameter]
+    public bool ShowCompleted { get; set; }
+
     private string? Origin => OnlyFromQuestions ? CardOrigins.Mistake : null;
 
     private Guid? ChosenGoal => Guid.TryParse(Goal, out var id) && goals.Any(goal => goal.Id == id) ? id : null;
+
+    // A link to a completed goal shows its cards without the switch
+    private bool WantsCompleted => ShowCompleted || (ChosenGoal is { } id && IsCompleted(id));
+
+    private bool HasCompletedCards => topics.Any(topic =>
+        IsCompleted(topic.LearningGoalId) && (counts.ContainsKey(topic.Id) || topic.Subtopics.Any(subtopic => counts.ContainsKey(subtopic.Id))));
 
     private bool Filtered => goalId is not null || fromQuestions;
 
@@ -179,17 +202,17 @@ else if (state == ViewState.Shown)
 
     private bool HasLoose => topics.Any(topic => goals.All(goal => goal.Id != topic.LearningGoalId));
 
-    private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
+    private IReadOnlyList<ChoiceOption> GoalOptions => [.. goals.Where(goal => IsShown(goal.Id)).Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
 
     private Missing Nothing =>
         groups.Count > 0 ? Missing.None
         : counts.Count == 0 ? Missing.Cards
-        : GroupsOf(null, fromQuestions: false).Count == 0 ? Missing.CardsInTopics
+        : GroupsOf(null, fromQuestions: false).Count == 0 ? (HasCompletedCards && !showCompleted ? Missing.CardsOfRunningGoals : Missing.CardsInTopics)
         : goalId is not null && GroupsOf(goalId, fromQuestions: false).Count == 0 ? Missing.CardsOfGoal
         : Missing.CardsFromQuestions;
 
     private IReadOnlyList<TopicChoice> WithoutCards => fromQuestions ? [] :
-        [.. TopicChoice.Of([.. topics.Where(topic => goalId is null || topic.LearningGoalId == goalId)], goals)
+        [.. TopicChoice.Of([.. topics.Where(topic => IsShown(topic.LearningGoalId) && (goalId is null || topic.LearningGoalId == goalId))], goals)
             .Where(topic => !counts.ContainsKey(topic.Id) && topic.Id != missing?.Id)];
 
     protected override Task OnInitializedAsync()
@@ -203,7 +226,7 @@ else if (state == ViewState.Shown)
     protected override void OnParametersSet()
     {
         // Dropping the topic from the address is no other choice, the note about it stays
-        if (state == ViewState.Shown && (ChosenGoal != goalId || OnlyFromQuestions != fromQuestions))
+        if (state == ViewState.Shown && (ChosenGoal != goalId || OnlyFromQuestions != fromQuestions || WantsCompleted != showCompleted))
         {
             missing = null;
             missingTopic = null;
@@ -212,13 +235,21 @@ else if (state == ViewState.Shown)
         }
     }
 
+    private bool IsCompleted(Guid? goal) => goals.Any(known => known.Id == goal && known.Status == LearningGoalValues.Completed);
+
+    private bool IsShown(Guid? goal) => showCompleted || !IsCompleted(goal);
+
     private void ChooseGoal(string? chosen) =>
-        Navigation.NavigateTo(CardList.LinkTo(Guid.TryParse(chosen, out var id) ? id : null, OnlyFromQuestions));
+        Navigation.NavigateTo(CardList.LinkTo(Guid.TryParse(chosen, out var id) ? id : null, OnlyFromQuestions, showCompleted));
 
     private void ChooseOrigin(string? chosen) =>
-        Navigation.NavigateTo(CardList.LinkTo(goalId, chosen == CardList.FromQuestions));
+        Navigation.NavigateTo(CardList.LinkTo(goalId, chosen == CardList.FromQuestions, showCompleted));
 
-    private void ShowAll() => Navigation.NavigateTo(CardList.LinkTo(goalId, onlyFromQuestions: false));
+    // Hiding them lets go of a completed goal, or the page would show it right away again
+    private void SwitchCompleted(bool shown) =>
+        Navigation.NavigateTo(CardList.LinkTo(!shown && goalId is { } id && IsCompleted(id) ? null : goalId, OnlyFromQuestions, shown));
+
+    private void ShowAll() => Navigation.NavigateTo(CardList.LinkTo(goalId, onlyFromQuestions: false, showCompleted));
 
     // The button has the focus and stays while it runs
     private async Task RetryAsync()
@@ -257,15 +288,16 @@ else if (state == ViewState.Shown)
             return;
         }
 
-        if (topicList.Result != CallResult.Ok || countList.Result != CallResult.Ok || goalList.Result != CallResult.Ok)
+        if (topicList.Result != CallResult.Ok || countList.Result != CallResult.Ok)
         {
-            problem = topicList.Problem ?? countList.Problem ?? goalList.Problem;
+            problem = topicList.Problem ?? countList.Problem;
             state = ViewState.LoadFailed;
             return;
         }
 
         topics = topicList.Value!;
-        goals = goalList.Value!;
+        // Without the goals nobody knows which ones are completed, so all cards stay in sight
+        goals = goalList.Value ?? [];
         Take(countList.Value!);
         Sort();
         state = ViewState.Shown;
@@ -347,13 +379,14 @@ else if (state == ViewState.Shown)
     {
         goalId = ChosenGoal;
         fromQuestions = OnlyFromQuestions;
+        showCompleted = WantsCompleted;
         groups = GroupsOf(goalId, OnlyFromQuestions);
     }
 
     // Built from the topics, cards of a topic that's gone don't belong here
     private List<Group> GroupsOf(Guid? goal, bool fromQuestions)
     {
-        var mine = topics.Where(topic => goal is null || topic.LearningGoalId == goal).ToList();
+        var mine = topics.Where(topic => IsShown(topic.LearningGoalId) && (goal is null || topic.LearningGoalId == goal)).ToList();
         Group ToGroup(Guid id, string name, bool hidden, string? note, IEnumerable<SubtopicInfo> subtopics)
         {
             var count = counts.GetValueOrDefault(id);
@@ -384,6 +417,13 @@ else if (state == ViewState.Shown)
         }
 
         target = null;
+        // A link to a topic of a completed goal shows its cards without the switch
+        if (!showCompleted && topics.Any(topic => IsCompleted(topic.LearningGoalId) && (topic.Id == id || topic.Subtopics.Any(subtopic => subtopic.Id == id))))
+        {
+            showCompleted = true;
+            groups = GroupsOf(goalId, fromQuestions);
+        }
+
         var found = groups.Any(group => group.Id == id || group.Subtopics.Any(subtopic => subtopic.Id == id));
         if (found)
         {
@@ -393,7 +433,7 @@ else if (state == ViewState.Shown)
         var asked = topics.Select(topic => new EmptyTopic(topic.Id, topic.Name, topic.Hidden))
             .Concat(topics.SelectMany(topic => topic.Subtopics.Select(subtopic => new EmptyTopic(subtopic.Id, subtopic.Name, topic.Hidden || subtopic.Hidden))))
             .FirstOrDefault(topic => topic.Id == id);
-        Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions), replace: true);
+        Navigation.NavigateTo(CardList.LinkTo(goalId, OnlyFromQuestions, showCompleted), replace: true);
         // the new address renders at once and empties startOpen
         missing = !found && groups.Count > 0 ? asked : null;
         missingTopic = !found ? TopicChoice.Of(topics, goals).FirstOrDefault(choice => choice.Id == id) : null;
@@ -434,6 +474,7 @@ else if (state == ViewState.Shown)
         None,
         Cards,
         CardsInTopics,
+        CardsOfRunningGoals,
         CardsOfGoal,
         CardsFromQuestions,
     }

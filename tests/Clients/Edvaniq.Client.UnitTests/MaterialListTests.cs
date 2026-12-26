@@ -158,7 +158,7 @@ public sealed class MaterialListTests : BunitContext
     {
         var page = RenderPage(new FakeLearningMaterial());
 
-        Assert.Contains(FeedbackTexts.Material.Empty, page.Find("[role=status]").TextContent);
+        Assert.Contains(FeedbackTexts.Plan.NoGoal, page.Find("[role=status]").TextContent);
         Assert.Empty(page.FindAll(".material-list"));
     }
 

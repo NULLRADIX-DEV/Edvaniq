@@ -13,7 +13,7 @@ public static class MasteryChange
         TopicIntroduction? introduction,
         DateTime at,
         MasteryCarry? carry = null,
-        IReadOnlySet<Guid>? excludedItemIds = null,
+        IReadOnlyDictionary<Guid, DateTime>? excludedUntil = null,
         double start = Mastery.Start)
     {
         ArgumentNullException.ThrowIfNull(records);
@@ -24,8 +24,8 @@ public static class MasteryChange
 
         var then = introduction is not null && introduction.IntroducedAt <= at ? introduction : null;
 
-        // Both ends leave a flagged item out, whenever it was flagged, or the flag would look like progress
+        // Both ends leave the same answers out, or a flag or a new card text would look like progress
         return TopicStates.Assess(
-            records.Where(record => record.AnsweredAt <= at), then, at, start, carry, excludedItemIds);
+            records.Where(record => record.AnsweredAt <= at), then, at, start, carry, excludedUntil);
     }
 }

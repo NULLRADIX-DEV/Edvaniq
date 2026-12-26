@@ -1,6 +1,7 @@
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Identity.Application;
+using Edvaniq.Services.Identity.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -23,7 +24,7 @@ internal sealed class AccountReplay(IdentityDbContext db, AccountDeletion deleti
             .ToList();
         foreach (var id in dryRun ? [] : back)
         {
-            await deletion.DeleteAsync(id, cancellationToken);
+            await deletion.DeleteAsync(id, DeletionTrigger.Operator, cancellationToken);
             db.ChangeTracker.Clear();
         }
 

@@ -144,6 +144,23 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Empty(page.FindAll(".plan-block"));
     }
 
+    // #558: a single goal goes on at its start, with several nobody knows which one is meant
+    [Theory]
+    [InlineData(PlanEmpty.NoTopics, 1)]
+    [InlineData(PlanEmpty.NoTopics, 2)]
+    [InlineData(PlanEmpty.QuestionsPending, 1)]
+    [InlineData(PlanEmpty.QuestionsPending, 2)]
+    public void NothingToLearnYet_LeadsToTheStartOfASingleGoal(PlanEmpty reason, int count)
+    {
+        var goals = Enumerable.Range(1, count).Select(number => new PlanGoal(Guid.NewGuid(), $"Ziel {number}")).ToList();
+
+        var page = Render(new FakeTodayPlan().Answer(Plan() with { Empty = reason, Goals = goals }));
+
+        Assert.Equal(
+            count == 1 ? GoalStartPage.PathOf(goals[0].Id) : "themen",
+            page.Find(".state-actions a.button").GetAttribute("href"));
+    }
+
     // Questions on their way: the empty plan already says it, no second hint with the same topics.
     [Fact]
     public void QuestionsPending_HasNoSecondHint()
@@ -160,6 +177,32 @@ public sealed class TodayPlanTests : BunitContext
 
         Assert.Contains(FeedbackTexts.Plan.MasteryUnavailable, page.Find(".plan-mastery").TextContent);
         Assert.Single(page.FindAll(".plan-block"));
+    }
+
+    // #466
+    [Fact]
+    public void WithoutCards_TheFirstOpenReviewSaysSo()
+    {
+        var plan = Plan(
+            new PlanBlock(LightReaction, 5, BlockKind.Review, Done: true, Id: Guid.NewGuid()),
+            new PlanBlock(Photosynthesis, 5, BlockKind.Review, Id: Guid.NewGuid()),
+            new PlanBlock(Respiration, 5, BlockKind.Review, Id: Guid.NewGuid()));
+
+        var page = Render(new FakeTodayPlan().Answer(plan with { CardsAvailable = false }));
+
+        var hint = Assert.Single(page.FindAll(".plan-cards"));
+        Assert.Equal(FeedbackTexts.Plan.CardsUnavailable, hint.TextContent);
+        Assert.Contains("Photosynthese", hint.Closest("li")!.TextContent);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void WithCardsOrWithoutAnOpenReview_ThePlanSaysNothing(bool cardsAvailable, bool reviewDone)
+    {
+        var plan = Plan(new PlanBlock(Photosynthesis, 5, BlockKind.Review, reviewDone), new PlanBlock(Respiration, 15, BlockKind.Learn));
+
+        Assert.Empty(Render(new FakeTodayPlan().Answer(plan with { CardsAvailable = cardsAvailable })).FindAll(".plan-cards"));
     }
 
     [Fact]

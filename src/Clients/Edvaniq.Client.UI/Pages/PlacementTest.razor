@@ -1,0 +1,35 @@
+@page "/lernziele/{Id:guid}/kurztest"
+@attribute [Authorize]
+
+<PageTitle>@FeedbackTexts.Placement.Heading – Edvaniq</PageTitle>
+
+<ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
+
+@if (RendererInfo.IsInteractive)
+{
+    <PlacementTestView @key="Id" Id="Id" Next="@Next" />
+}
+else
+{
+    <h1>@FeedbackTexts.Placement.Heading</h1>
+    <PageLoading />
+}
+
+@code {
+    private const string Query = "von";
+
+    private const string Directory = "verzeichnis";
+
+    private const string Start = "start";
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = Query)]
+    public string? From { get; set; }
+
+    private string Next => From == Start ? GoalStartPage.PathOf(Id, placementSeen: true) : SelfAssessment.NextOf(Id, From == Directory);
+
+    public static string PathOf(Guid goalId, bool fromDirectory = false, bool fromStart = false) =>
+        $"lernziele/{goalId:D}/kurztest{(fromDirectory ? $"?{Query}={Directory}" : fromStart ? $"?{Query}={Start}" : "")}";
+}

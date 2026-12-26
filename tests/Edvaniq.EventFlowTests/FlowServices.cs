@@ -161,11 +161,18 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                     .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IAnswerSource, FlashcardsInfra.AssessmentAnswerSource>()
                     .ConfigurePrimaryHttpMessageHandler(() => assessmentHost.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IExamDates, FlashcardsInfra.PlanningExamDates>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IDailyMinutes, FlashcardsInfra.PlanningDailyMinutes>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ICompletedGoals, FlashcardsInfra.PlanningCompletedGoals>()
+                    .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
             },
             new()
             {
                 ["services:knowledge-api:http:0"] = "http://knowledge-api",
                 ["services:assessment-api:http:0"] = "http://assessment-api",
+                ["services:planning-api:http:0"] = "http://planning-api",
             });
 
         Receivers =
@@ -232,6 +239,12 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
     public Task<T> CardReportsAsync<T>(Func<Edvaniq.Services.Flashcards.Application.IReports, Task<T>> run) => ReportsAsync(Flashcards.Services, run);
 
     public Task<T> SummaryReportsAsync<T>(Func<Edvaniq.Services.Content.Application.IReports, Task<T>> run) => ReportsAsync(Content.Services, run);
+
+    // Both only ask Planning every 30 seconds, often long after the goal's documents and topics are gone
+    public Task HeardOfDeletedGoalAsync(Guid goal) => FlowSteps.WaitForAsync(
+        () => Task.FromResult(QueryContent(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))
+            && QueryKnowledge(db => db.DeletedLearningGoals.IgnoreQueryFilters().Any(marker => marker.LearningGoalId == goal))),
+        "Content or Knowledge did not hear of the deleted learning goal.");
 
     // Waits like the tests do, but works the message out only when the time is up, so it shows the state at the end.
     public static async Task WaitForAsync(Func<Task<bool>> condition, Func<string> because, TimeSpan timeout)
