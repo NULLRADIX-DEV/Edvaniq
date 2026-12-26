@@ -110,7 +110,7 @@ public sealed class LearningGoalCreationTests(ServiceFactory service) : IClassFi
         Assert.False((await GetAsync<PlannedGoal>(alice, $"/learning-goals/{second.Id}")).InPlan);
     }
 
-    // inPlan, updatedAt (#516) and status (#520) only come on top
+    // inPlan, updatedAt (#516), status (#520) and hasSessions (#558) only come on top
     [Fact]
     public async Task GoalAnswer_KeepsItsFields_AndAddsNewOnesAtTheEnd()
     {
@@ -121,7 +121,7 @@ public sealed class LearningGoalCreationTests(ServiceFactory service) : IClassFi
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(
-            ["id", "kind", "name", "examType", "examDate", "level", "outputLanguage", "goal", "createdAt", "inPlan", "updatedAt", "status"],
+            ["id", "kind", "name", "examType", "examDate", "level", "outputLanguage", "goal", "createdAt", "inPlan", "updatedAt", "status", "hasSessions"],
             json.RootElement.EnumerateObject().Select(field => field.Name));
         Assert.Equal(created.Id, json.RootElement.GetProperty("id").GetGuid());
         Assert.Equal("ExamPreparation", json.RootElement.GetProperty("kind").GetString());

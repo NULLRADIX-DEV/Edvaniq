@@ -37,6 +37,9 @@ internal sealed class Sessions(PlanningDbContext db) : ISessions
     public async Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken) =>
         await db.Sessions.AsNoTracking().Where(session => session.BlockId == blockId).ToListAsync(cancellationToken);
 
+    public Task<bool> AnyOfGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) =>
+        db.Sessions.AnyAsync(session => session.LearningGoalId == learningGoalId, cancellationToken);
+
     public async Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken) =>
         await db.Sessions.AsNoTracking()
             .Where(session => session.StudyDay == studyDay && session.LearningGoalId == learningGoalId

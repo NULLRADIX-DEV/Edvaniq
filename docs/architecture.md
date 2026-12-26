@@ -269,7 +269,7 @@ Fehlt einer der Pflichtwerte, ist `ExtraBody` kein JSON-Objekt oder `SchemaOutpu
 
 Der Schlüssel steht nur im Header `Authorization` der Anfrage. Kein Fehler trägt Header oder den Text einer Antwort mit sich, denn eine Ablehnung kann den Schlüssel zurückspiegeln und eine Antwort Teile des Prompts. Der Client wiederholt keine Anfrage, weil jede Wiederholung eine weitere bezahlte Anfrage wäre, und er setzt selbst kein Zeitlimit. Beides bestimmt der Aufrufer, wie bisher mit seinem Zeitlimit je Antwort. Die Tests laufen gegen einen Stub der API, die CI ruft nie einen echten Anbieter auf.
 
-Ob der Anbieter antwortet, zeigt nach einem Deploy das Kommando `ai-check` des Content-Workers (`dotnet Edvaniq.Services.Content.Worker.dll ai-check`). Es stellt eine kurze Frage und gibt nur Anbieter, Modell, Dauer und Tokens aus, nie die Antwort oder den Schlüssel. Bei Erfolg endet es mit 0, sonst mit 1 und dem Statuscode. Der Content-Worker ist der einzige Prozess, der die KI aufruft, und hängt dafür am Netz `egress` ([Erreichbarkeit](deploy.md#erreichbarkeit)).
+Ob der Anbieter antwortet, zeigt nach einem Deploy das Kommando `ai-check` des Content-Workers (`dotnet Edvaniq.Services.Content.Worker.dll ai-check`). Es stellt eine kurze Frage und gibt nur Anbieter, Modell, Dauer und Tokens aus, nie die Antwort oder den Schlüssel. Bei Erfolg endet es mit 0, sonst mit 1 und dem Statuscode. Im Betrieb fragt der Worker den [Zustand des Anbieters](service-internals.md#zustand-des-ki-anbieters) regelmäßig ab, ohne ein Modell aufzurufen. Der Content-Worker ist der einzige Prozess, der die KI aufruft, und hängt dafür am Netz `egress` ([Erreichbarkeit](deploy.md#erreichbarkeit)).
 
 ### Simulierter Anbieter
 
@@ -427,7 +427,7 @@ Aus allen anderen Gerüsten wird erst mit `PUT /outlines/{id}/confirmation { top
 
 Wer nur ein Thema nennt, muss nichts bestätigen (#564). Mit `direct: true` braucht `POST /outlines` keine Wochen, und der Worker übernimmt die Themen selbst, im selben Speichern wie das fertige Gerüst. Er fragt mit einem eigenen Prompt nach höchstens 3 Hauptthemen mit je höchstens 3 Unterthemen, so passen alle Lerntexte in das Kontingent eines Tages. Kann das Thema ganz Verschiedenes meinen, antwortet die KI statt mit Themen mit 2 bis 4 Bereichen. Das Gerüst hat dann den Status `unclear` und die Bereiche in `areas`, bestätigen lässt es sich nicht. Die App schickt den gewählten Bereich als `subject` und das zuerst eingegebene Thema als `goal`. Mit einem `goal` fragt die KI nicht noch einmal zurück. Die Rückfrage kostet eine Generierung wie jedes Gerüst, Moderation, Pause und Budget gelten genauso. Hat das Lernziel schon Lerntexte, bleibt es bei einem Vorschlag.
 
-In der App steht das Feld „Was willst du lernen?“ über dem ersten Schritt von „Neues Lernziel“ (`QuickStart`). Es legt ein Lernziel der Art Freies Lernen auf Deutsch an und führt auf die Seite des Themengerüsts. Dort stehen Rückfrage, Fehler und der Stand je Lerntext, auch nach einem Neuladen. Wer die Schritte des Assistenten geht und Freies Lernen wählt, findet den Weg zum Themengerüst im Material-Schritt. Sobald ein Lerntext fertig ist und der Tagesplan einen offenen Block für das Lernziel hat, führt „Jetzt lernen“ von der Seite direkt in die Session.
+In der App steht das Feld „Was willst du lernen?“ über dem ersten Schritt von „Neues Lernziel“ (`QuickStart`). Es legt ein Lernziel der Art Freies Lernen auf Deutsch an und führt auf die Seite des Themengerüsts. Dort stehen Rückfrage, Fehler und der Stand je Lerntext, auch nach einem Neuladen. Wer die Schritte des Assistenten geht und Freies Lernen wählt, findet den Weg zum Themengerüst auf der Seite „Dein Start“, solange das Lernziel kein Material hat. Sobald ein Lerntext fertig ist und der Tagesplan einen offenen Block für das Lernziel hat, führt „Jetzt lernen“ von der Seite direkt in die Session.
 
 Der Assistent merkt sich nicht gespeicherte Eingaben auch beim Wechsel auf eine andere Seite der App, nur im Speicher und nur für dasselbe Konto.
 
@@ -469,25 +469,28 @@ Jede Bewertung (`Card.Review`) legt den Lerntag fest, ab dem die Karte wieder f�
 
 `GET /cards/due` zählt die fälligen Karten des Nutzers in einem Aufruf über alle Lernziele: `{ topics: [{ learningGoalId, topicId, dueCards, newCards }], newCardsLeft }`, nur Themen mit fälligen Karten. `newCards` sind die davon, die noch keinen Verlauf haben. `newCardsLeft` sagt, wie viele neue Karten heute über alle Themen zusammen noch dazukommen dürfen, nach derselben Rechnung wie bei den [Karten für heute](#karten-für-heute). Pausierte Karten zählen nicht. Den Lerntag bestimmt Flashcards selbst.
 
+Karten beendeter Lernziele zählen hier mit. Die einzige Abnehmerin ist Planning, und Planning weiß selbst, welche Lernziele beendet sind, und lässt deren Karten weg. Würde Flashcards filtern, müsste es mitten in der Abfrage bei Planning zurückfragen.
+
 ## Karten für heute
 
 `GET /cards/today` schlägt die Karten für den laufenden Lerntag vor, in der Reihenfolge, in der sie dran sind: `{ cards, remainingDue, newCardLimitReached, masteryAvailable }`. Die Abfrage speichert nichts. Was nicht mehr hineinpasst, bleibt fällig (`remainingDue`) und lässt sich trotzdem bewerten.
 
 - **Wie viele:** Das Tagesbudget des Wochentags kommt aus Planning (`GET /daily-budget`). Eine Karte zählt 30 Sekunden, 30 Minuten sind also 60 Karten. Jede Bewertung des Lerntags geht davon ab, auch jedes „Nochmal“.
 - **Neue Karten:** Höchstens 20 am Lerntag, über alle Lernziele zusammen. Es zählt nur die erste Bewertung einer Karte (`Answer.NewCard`). `newCardLimitReached` heißt, dass nur dieses Limit weitere neue Karten zurückhält.
+- **Beendete Lernziele:** Ihre Karten bleiben draußen und nehmen den anderen weder Zeit noch neue Karten weg. Welche Lernziele beendet sind, fragt Flashcards bei Planning ab (`GET /learning-goals/completed`), zusammen mit dem Tagesbudget. An den Karten ändert sich nichts: [Läuft das Lernziel wieder](#nach-dem-prüfungstermin), sind sie mit ihrem alten Verlauf wieder da. Antwortet Planning nicht, kommen sie mit.
 - **Reihenfolge:** Erst die Wiederholungen, die am längsten überfälligen zuerst, bei gleichem Termin die aus dem Thema mit der niedrigeren Mastery. Danach die neuen Karten, die ältesten zuerst.
 
 30 Sekunden und 20 Karten sind ein Vorschlag, beide stehen in `DailyCards`. Planning rechnet mit derselben [Zeit je Karte](#zeitbedarf).
 
-Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht bei Planning nach und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
+Mit `?minutes=` (1 bis 720) gibt der Aufrufer die Zeit vor, etwa für einen Block. Dann fragt Flashcards nicht nach dem Tagesbudget und zieht die Bewertungen des Tages nicht ab, weil die Minuten schon der Rest sind. Das Limit für neue Karten gilt weiter für den ganzen Lerntag.
 
-Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig.
+Die Lernansicht holt ihre Karten mit derselben Abfrage: `?topicId=` nennt ein Thema und darf bis zu 100-mal vorkommen, ohne gelten alle außer denen beendeter Lernziele, und `?limit=` (1 bis 100) sagt, wie viele Karten höchstens kommen. Auch mit `limit` zählt das Tagesbudget nicht, mit `minutes` zusammen gilt die kleinere Zahl. Jede Karte bringt mit, was die Ansicht zeigt: Vorder- und Rückseite, Erklärung, Quelle und `nextReviewNumber` für die Bewertung. Eine bewertete Karte fällt bei der nächsten Abfrage heraus, bei „Nochmal“ bleibt sie fällig.
 
 Mit `?sessionId=` (bis zu 20-mal) gilt `limit` für alle genannten Sessions zusammen (#459). Wer nach 4 von 10 Karten neu lädt, bekommt also noch 6, und andere fällige Karten rücken nicht nach. Abgezogen wird jede Karte, die der Nutzer dort bewertet hat und die nicht mehr fällig ist. Mit „Nochmal“ bewertete kommen zuerst wieder. Es zählen nur Bewertungen des Nutzers aus dem Token, unbekannte und fremde IDs ändern nichts. Das Limit für neue Karten gilt unverändert.
 
 `GET /cards/learned?sessionId=` (1- bis 20-mal) zählt für das Ergebnis einer Session die Karten, die der Nutzer dort bewertet hat: `{ cards }`. Eine mehrmals bewertete Karte zählt einmal, auch über mehrere Sessions.
 
-`cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt.
+`cards` und `remainingDue` ergeben zusammen immer die Zahl, die `GET /cards/due` für diese Themen nennt. Ohne `topicId` fehlen darin die Karten beendeter Lernziele.
 
 In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{id}/karten/lernen` (`LearnCardsView`). Die Karten selbst zeigt `CardRun`. Es lädt nichts, bekommt seine Karten von außen und meldet am Ende, wie viele gelernt sind:
 
@@ -587,7 +590,7 @@ Eine Bewertung schickt der Client mit `POST /cards/{id}/reviews`: `number`, `rat
 
 Kein Termin reicht über die Prüfung hinaus: Hat das Lernziel der Karte einen Prüfungstermin, ist sie spätestens am Tag davor wieder fällig. Den Termin fragt Flashcards vor dem Speichern bei Planning ab (`GET /learning-goals/{id}/profile`), mit dem Token des Nutzers und bei jeder Bewertung neu. Ein geänderter Prüfungstermin gilt deshalb ab der nächsten Bewertung, schon gesetzte Termine bleiben. Ab dem Tag vor der Prüfung gibt es keinen Deckel mehr, sonst käme die Karte am selben Tag immer wieder. Antwortet Planning nicht, zählt die Bewertung trotzdem, der Termin entsteht ohne Deckel, und das Log hält den Ausfall fest.
 
-Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin und das Tagesbudget, Planning die fälligen Karten (`GET /cards/due`) und die gelernten einer Session (`GET /cards/learned`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nie ab: Ohne `?minutes=` oder `?limit=` fragt Flashcards dafür bei Planning nach dem Tagesbudget, die Abfrage liefe also im Kreis.
+Planning und Flashcards hören nicht auf die Ereignisse des anderen, sie fragen sich nur gegenseitig ab: Flashcards den Prüfungstermin, das Tagesbudget und die beendeten Lernziele, Planning die fälligen Karten (`GET /cards/due`) und die gelernten einer Session (`GET /cards/learned`). Beide beantworten diese Abfragen allein aus der eigenen Datenbank. Keine löst also eine weitere aus. Die [Karten für heute](#karten-für-heute) fragt Planning nie ab: Flashcards fragt dafür selbst bei Planning nach, die Abfrage liefe also im Kreis.
 
 Jede Nummer zählt genau einmal. Kommt sie noch einmal, gibt es das gespeicherte Ergebnis zurück, auch wenn die Karte inzwischen pausiert oder die Bewertung diesmal anders lautet. Von zwei gleichzeitigen Bewertungen, etwa aus zwei Tabs, zählt die erste. Dafür sorgt die `Version` der Karte: Die spätere speichert nichts, auch kein Ereignis, und bekommt das Ergebnis der ersten.
 
@@ -697,6 +700,14 @@ Jeder Nutzer hat ein Standard-Lernziel, auch bevor er selbst eines anlegt. Es ge
 
 Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID und der Zahl der bisher gelöschten Standard-Lernziele ab (`LearningGoal.DefaultIdFor`). Kommen zwei erste Aufrufe gleichzeitig, legen beide dieselbe Zeile an, die Datenbank lässt nur eine durch, und der andere liest sie danach. Weil jeder mit der Nutzer-ID die Id ausrechnen kann, schützt sie nichts. Wer ein Lernziel sieht, regelt allein der Owner-Filter. Das erste Lernziel, das der Nutzer anlegt, übernimmt diese Id, und was darauf verweist, bleibt gleich. Es gehört dem Nutzer und geht mit `UserDeleted`.
 
+### Vom Lernziel zur ersten Session
+
+Nach dem Anlegen führt die App auf `/lernziele/{id}/start` (#558), auch beim Demo-Lernziel. Bei genau einem Lernziel führt auch Home dorthin, solange Themen oder Fragen fehlen. Die Seite nennt immer nur den nächsten Schritt: Material hinzufügen, Themen einschätzen, Kurztest machen, erste Session. Welcher das ist, liest sie bei jedem Besuch neu aus dem Stand der Services ab (`GoalStart.StepOf`), gespeichert wird davon nichts. Ein Neuladen oder ein anderes Gerät landet deshalb am selben Schritt.
+
+Sobald der Tagesplan einen offenen Block dieses Lernziels hat, wird „Jetzt lernen“ zum Hauptknopf. Einschätzen und Kurztest bleiben daneben freiwillig. Fällt LearningEngine oder Assessment aus, fehlt nur dieser eine Schritt. Wer einen von beiden überspringt, kommt mit `?einschaetzung=1` oder `?kurztest=1` zurück, dann wird er nicht noch einmal zum nächsten Schritt. Steht heute nichts im Plan, sagt die Seite das und führt zum Wochenplan. Sie fragt nur nach, solange etwas entsteht, und hört an derselben Grenze auf wie die Seite „Themen“.
+
+Ob das Lernziel schon eine Session hatte, sagt `GET /learning-goals/{id}` in `hasSessions`. Auch eine abgebrochene zählt. Die Liste der Lernziele nennt das Feld nicht. Ab der ersten Session führt die Seite zu den Themen des Lernziels, ein altes Lesezeichen also auch. Bei einem beendeten Lernziel oder nach der Prüfung bietet sie keine Session an.
+
 ### Lernziel ändern
 
 `PUT /learning-goals/{id}` ändert alles außer der Art. Wer ein Lernziel auf zwei Geräten offen hat, soll mit dem älteren Stand nicht still den neueren überschreiben. Der Client schickt deshalb in `basedOn` den Zeitpunkt mit, den er gelesen hat: `updatedAt`, vor der ersten Änderung `createdAt`. Passt er nicht mehr, antwortet Planning mit 409 und speichert nichts. Die Seite behält dann die Eingaben und bietet an, den neuen Stand zu laden. Fehlt `basedOn`, prüft Planning nichts. Kommen zwei Änderungen im selben Augenblick an, können beide durchgehen, dann gilt die spätere.
@@ -713,7 +724,7 @@ Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder 
 | `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
 | `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
 
-`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben.
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf, und seine Karten fehlen bei den [Karten für heute](#karten-für-heute). Themen, Material, Karten und Mastery bleiben.
 
 Eine laufende Session des Lernziels gilt mit dem Beenden als abgebrochen, im selben Speichern, und `SessionCompleted` geht noch hinaus. Was der Nutzer beantwortet hat, zählt also. Fortsetzen lässt sie sich nicht mehr, auch nicht, wenn das Lernziel danach einen neuen Termin bekommt. `GET /sessions/{id}` nennt den Grund in `goalCompleted`, solange das Lernziel beendet ist. Die App führt dann auf Home und sagt, warum die Session vorbei ist. Dasselbe macht sie, wenn das Lernziel gelöscht wurde.
 
@@ -735,7 +746,7 @@ Kommt danach noch ein `TopicsChanged` zu diesem Lernziel an, legt Planning kein 
 
 ### Beim Einfügen eines Textes
 
-Auf `/themen` liegen Einfügen und Hochladen hinter „Material hinzufügen“, ohne Material ist der Bereich offen. Zugeklappt bleiben beide Formulare in der Seite, damit kein getippter Text verloren geht. Die Oberfläche nennt dabei das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
+Auf `/themen` liegen Einfügen und Hochladen hinter „Material hinzufügen“. Hat das Lernziel noch kein Material, ist der Bereich offen. Ohne Lernziel bleibt er zugeklappt, und die Seite führt zuerst zu „Neues Lernziel“, ebenso wie das leere Themenverzeichnis und die leere Kartenliste. Zugeklappt bleiben beide Formulare in der Seite, damit kein getippter Text verloren geht. Die Oberfläche nennt dabei das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
 
 Das Dokument merkt sich das Lernziel (`Document.LearningGoalId`), `GET /documents` nennt es als `learningGoalId`, und der Worker gibt es in `DocumentAnalyzed` weiter. Knowledge hängt die Themen daran, und mit `TopicsChanged` erfahren es Planning, Assessment und LearningEngine. Fragen tragen kein eigenes Lernziel. Sie hängen an der Themen-ID, und das Thema an seinem Lernziel.
 
@@ -876,7 +887,7 @@ Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört z
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 
-`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
+`dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt, und ein beendetes Lernziel zählt nie. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
 
 ## Wiederholung zusammenstellen
 

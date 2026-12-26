@@ -43,6 +43,9 @@
         case ViewState.Shown when !(ShowsLoose && Nothing is Missing.CardsInTopics or Missing.CardsOfRunningGoals):
             @switch (Nothing)
             {
+                case Missing.Cards when goals.Count == 0:
+                    <EmptyState Title="@FeedbackTexts.Plan.NoGoal" Hint="@FeedbackTexts.GoalStart.NoGoalHint" />
+                    break;
                 case Missing.Cards:
                     <EmptyState Title="@FeedbackTexts.CardList.Empty" Hint="@FeedbackTexts.CardList.EmptyHint" />
                     break;
@@ -83,6 +86,9 @@ else if (state == ViewState.Shown)
         case Missing.CardsInTopics when ShowsLoose:
             break;
         case Missing.Cards or Missing.CardsInTopics when WithoutCards.Count > 0:
+            break;
+        case Missing.Cards when goals.Count == 0:
+            <StateActions Href="lernziele/neu" LinkText="@FeedbackTexts.Plan.NoGoalLink" />
             break;
         case Missing.Cards or Missing.CardsInTopics:
             <StateActions Href="@Topics.Path" LinkText="@FeedbackTexts.CardList.ToTopics" />

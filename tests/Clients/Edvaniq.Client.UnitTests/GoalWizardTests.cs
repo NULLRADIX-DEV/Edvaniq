@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 
 using Bunit;
+using Bunit.TestDoubles;
 
 using Edvaniq.Client.Core;
 using Edvaniq.Client.UI.Feedback;
@@ -206,11 +207,11 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal("button", page.Find(".goal-actions .goal-back").GetAttribute("type"));
     }
 
-    // #280 AC1: in either kind the saved goal leads on to the skippable material step
+    // #558: both kinds go on at the start page, and the way back leaves the wizard out
     [Theory]
     [InlineData(LearningGoalValues.ExamPreparation)]
     [InlineData(LearningGoalValues.FreeLearning)]
-    public void SavedGoal_LeadsToTheMaterial_WhichCanBeSkipped(string kind)
+    public void SavedGoal_LeadsToItsStart(string kind)
     {
         var id = Guid.NewGuid();
         goals.Create(CallOutcome<LearningGoalInfo>.Ok(Goal(id)));
@@ -226,55 +227,11 @@ public sealed class GoalWizardTests : BunitContext
         Next(page);
         Next(page);
         Next(page);
+        Assert.Empty(Navigation.History);
         Next(page);
 
-        var saved = page.Find("[role=status] .goal-saved");
-        Assert.Contains(FeedbackTexts.Goal.Saved, saved.TextContent);
-        Assert.Equal(FeedbackTexts.Goal.MaterialStep, page.Find("#goal-step-heading").TextContent);
-        AssertFocused(page, "#goal-step-heading");
-        Assert.Equal(
-            [(GoalList.MaterialLaterHref, FeedbackTexts.Goal.MaterialSkip), ($"themen?lernziel={id}", FeedbackTexts.Goal.ToTopics)],
-            page.Find(".goal-step > .state-actions").QuerySelectorAll("a").Select(link => (link.GetAttribute("href"), link.TextContent)));
-        Assert.Empty(page.FindAll(".goal-form"));
-        Assert.NotNull(page.Find("#paste-text"));
-        Assert.NotNull(page.Find("#upload-file"));
-
-        // #564: free learning also works without any
-        Assert.Equal(
-            kind == LearningGoalValues.FreeLearning ? [(GoalOutline.PathOf(id), FeedbackTexts.Outline.EntryLink)] : [],
-            page.FindAll(".goal-outline a").Select(link => (link.GetAttribute("href"), link.TextContent)));
-    }
-
-    // #280 AC2: no placement before M5, the material step is the last one
-    [Fact]
-    public void MaterialStep_IsTheLast()
-    {
-        var page = Render<GoalWizard>();
-        SaveFreeGoal(page);
-
-        Assert.Empty(page.FindAll(".goal-step-count"));
-        Assert.Empty(page.FindAll(".goal-actions"));
-        Assert.Single(page.FindAll("h2#goal-step-heading"));
-    }
-
-    // #532: a later goal gets its material too, without a choice of another one.
-    [Fact]
-    public void LaterGoal_TakesItsOwnMaterial()
-    {
-        var later = Goal(Guid.NewGuid()) with { InPlan = false };
-        goals.List(Goal(Guid.NewGuid()), later).Create(CallOutcome<LearningGoalInfo>.Ok(later));
-        var page = Render<GoalWizard>();
-        SaveFreeGoal(page);
-
-        Assert.EndsWith(FeedbackTexts.Goal.Saved, page.Find("[role=status] .goal-saved").TextContent.TrimEnd());
-        AssertFocused(page, "#goal-step-heading");
-        Assert.Empty(page.FindAll("#material-goal"));
-
-        page.Confirm();
-        page.Find("#paste-text").Change("Die Lichtreaktion läuft in den Thylakoiden ab.");
-        page.Find(".paste-form").Submit();
-
-        Assert.Equal([later.Id], material.Goals);
+        Assert.EndsWith(GoalStartPage.PathOf(id), Navigation.Uri, StringComparison.Ordinal);
+        Assert.True(Assert.Single(Navigation.History).Options.ReplaceHistoryEntry);
     }
 
     [Fact]
@@ -498,6 +455,8 @@ public sealed class GoalWizardTests : BunitContext
             "Zellatmung: Der Name ist leer. Gib dem Thema einen Namen.",
             page.Find("[role=status] .goal-topics-rejected li").TextContent);
         Assert.Empty(page.FindAll(".state-actions button"));
+        Assert.Empty(Navigation.History);
+        Assert.StartsWith("lernziele/", page.Find(".state-actions a").GetAttribute("href"), StringComparison.Ordinal);
     }
 
     // The goal is saved, a topic didn't get through. Trying again sends only what is missing, and no second goal.
@@ -514,8 +473,11 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Equal(["Fotosynthese", "Enzyme"], problem.QuerySelectorAll("li").Select(item => item.TextContent));
         Assert.Contains(TraceId, problem.QuerySelector(".request-id")!.TextContent);
         Assert.Equal(["Zellatmung", "Fotosynthese"], topics.Added.Select(added => added.Name));
+        Assert.Empty(Navigation.History);
 
         page.Find(".state-actions button").Click();
+
+        Assert.Contains("/start", Assert.Single(Navigation.History).Uri, StringComparison.Ordinal);
 
         Assert.Equal(["Zellatmung", "Fotosynthese", "Fotosynthese", "Enzyme"], topics.Added.Select(added => added.Name));
         Assert.Single(goals.Created);
@@ -538,6 +500,8 @@ public sealed class GoalWizardTests : BunitContext
         Assert.Single(topics.Added);
         Assert.Empty(page.FindAll(".state-actions button"));
     }
+
+    private BunitNavigationManager Navigation => Services.GetRequiredService<BunitNavigationManager>();
 
     private static LearningGoalInfo Goal(Guid id) =>
         new(id, "FreeLearning", "C#", null, null, null, "de", null, DateTime.UnixEpoch, InPlan: true);
