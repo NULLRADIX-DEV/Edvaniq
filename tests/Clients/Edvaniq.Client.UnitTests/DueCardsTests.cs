@@ -227,6 +227,7 @@ public sealed class DueCardsTests : BunitContext
     {
         Services.AddSingleton<ITodayPlan>(plans);
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        Services.AddSingleton<IHomeStatistics>(new FakeHomeStatistics());
         Services.AddSingleton<ILearningProgress>(progress);
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial().Topics(new TopicInfo(Topic, "Photosynthese", [])));
         Services.AddSingleton(new AnswerSync(progress));

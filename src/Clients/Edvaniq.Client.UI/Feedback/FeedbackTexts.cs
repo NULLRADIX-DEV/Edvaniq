@@ -1432,6 +1432,58 @@ public static class FeedbackTexts
         public const string Less = "Weniger anzeigen";
     }
 
+    // #567: the numbers on Home. No praise, no goal, no comparison, not even with yesterday.
+    public static class Numbers
+    {
+        public const string Heading = "Deine Zahlen";
+
+        public const string Today = "Lernzeit heute";
+
+        public const string Week = "Lernzeit diese Woche";
+
+        public const string Minutes = "{0} Min.";
+
+        public const string Hours = "{0} Std. {1} Min.";
+
+        public const string UnderAMinute = "unter 1 Min.";
+
+        // Screen readers get the time in full words
+        public const string UnderAMinuteSpoken = "unter 1 Minute";
+
+        public const string HourSpoken = "Stunde";
+
+        public const string HoursSpoken = "Stunden";
+
+        public const string Answered = "Beantwortete Fragen";
+
+        public const string Accuracy = "Richtig beantwortet";
+
+        public const string Percent = "{0} %";
+
+        public const string Span = "In den letzten 12 Monaten";
+
+        public const string Strongest = "Das sitzt am besten";
+
+        public const string Weakest = "Hier bringt Üben am meisten";
+
+        public const string More = "Mehr anzeigen";
+
+        public const string Less = "Weniger anzeigen";
+
+        public const string Empty =
+            "Sobald du lernst, siehst du hier deine Lernzeit, deine beantworteten Fragen und deine stärksten Themen.";
+
+        public const string NoAnswers = "Nach den ersten Fragen siehst du hier, wie viel du richtig hattest und was schon sitzt.";
+
+        public const string LoadFailed = "Deine Zahlen ließen sich gerade nicht laden.";
+
+        public const string TimeFailed = "Deine Lernzeit ließ sich gerade nicht laden.";
+
+        public const string AnswersFailed = "Deine Antworten und Themen ließen sich gerade nicht laden.";
+
+        public const string TopicsFailed = "Deine Themen ließen sich gerade nicht laden.";
+    }
+
     // Today's plan on Home.
     public static class Plan
     {

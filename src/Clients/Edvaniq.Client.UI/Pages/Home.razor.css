@@ -1,4 +1,4 @@
-/* Cards and weaknesses are one line each below the plan. */
+/* Cards, numbers and weaknesses are short sections below the plan. */
 .home-more {
     border-top: 1px solid var(--color-line);
 }
@@ -29,6 +29,11 @@
 }
 
 @media (max-width: 49.99rem) {
+    /* The weaknesses open together with the numbers. */
+    .home-more:has(.numbers-toggle[aria-expanded="false"]) ::deep .weaknesses {
+        display: none;
+    }
+
     .home ::deep h1 {
         margin-bottom: var(--space-1);
         font-size: min(2rem, 9vw);

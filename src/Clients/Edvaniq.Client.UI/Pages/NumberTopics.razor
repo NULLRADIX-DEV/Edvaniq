@@ -1,0 +1,33 @@
+@* One list of topics below the numbers on Home, nothing without a topic. *@
+@if (Topics.Count > 0)
+{
+    <h3 id="@($"numbers-{Key}")">@Title</h3>
+    <ul class="number-topics" aria-labelledby="@($"numbers-{Key}")">
+        @foreach (var (topic, name) in Topics)
+        {
+            var standingId = $"{Key}-{topic.TopicId:N}";
+            <li @key="topic.TopicId" class="number-topic">
+                <a class="number-topic-link" href="@TopicDirectory.LinkTo(topic.TopicId)" aria-describedby="@standingId">@name</a>
+                <TopicStanding Id="@standingId" Progress="topic" />
+                @if (WithPractice)
+                {
+                    <PracticeLink TopicId="topic.TopicId" Name="@name" />
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Key { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(TopicProgress Progress, string Name)> Topics { get; set; } = [];
+
+    [Parameter]
+    public bool WithPractice { get; set; }
+}
