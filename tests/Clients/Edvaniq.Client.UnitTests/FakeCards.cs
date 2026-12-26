@@ -61,6 +61,10 @@ internal sealed class FakeCards : ICards
 
     public FakeCards Today(int remaining, params CardInfo[] cards) => Today(CallOutcome<TodaysCards>.Ok(new TodaysCards(cards, remaining)));
 
+    // #445: as Today, with the limit of new cards reached
+    public FakeCards TodayAtTheLimit(int remaining, params CardInfo[] cards) =>
+        Today(CallOutcome<TodaysCards>.Ok(new TodaysCards(cards, remaining, NewCardLimitReached: true)));
+
     public FakeCards Today(CallOutcome<TodaysCards> outcome)
     {
         todays.Enqueue(outcome);

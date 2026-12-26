@@ -80,7 +80,7 @@ public enum TopicRefusal
 }
 
 // RemainingDue are cards that stay due, too many for today
-public sealed record TodaysCards(IReadOnlyList<CardInfo> Cards, int RemainingDue);
+public sealed record TodaysCards(IReadOnlyList<CardInfo> Cards, int RemainingDue, bool NewCardLimitReached = false);
 
 public enum CardRating
 {

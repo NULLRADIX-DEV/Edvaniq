@@ -30,7 +30,7 @@ public sealed class HttpCardReviewTests
                 $"GET /api/flashcards/cards/today?topicId={Topic}&limit=20 ",
             ],
             requests);
-        Assert.Equal((CallResult.Ok, 3, 0), (outcome.Result, outcome.Value!.RemainingDue, outcome.Value.Cards.Count));
+        Assert.Equal((CallResult.Ok, 3, 0, true), (outcome.Result, outcome.Value!.RemainingDue, outcome.Value.Cards.Count, outcome.Value.NewCardLimitReached));
     }
 
     [Theory]
