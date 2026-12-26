@@ -29,7 +29,7 @@ Edvaniq läuft auf einem einzelnen Server. Deshalb zählt, wie schnell ein Ausfa
 | Q10 | Ein kaputter Stand lässt sich zurücknehmen. | 15 Minuten | Rollback über den Workflow „Deploy“, einmal auf dem Server erprobt (#127). Nach einem roten Smoke-Test rollt der Workflow selbst zurück ([Deploy](../deploy.md#hat-es-geklappt)). | M0 |
 | Q11 | Ein fehlgeschlagenes Deployment lässt sich samt Datenbanken auf den letzten getaggten Stand zurücksetzen. | 30 Minuten | Probelauf vor der Demo: Stand und Datenbanken kommen zurück, danach ist der Kernfluss-Test grün (#421). | M3 |
 | Q12 | Fällt der Server komplett aus, geht höchstens ein Tag an Daten verloren. | 24 Stunden, folgt aus der täglichen Sicherung | Tägliche verschlüsselte Sicherung außerhalb des Servers (#227), Alarm bei einer fehlgeschlagenen Sicherung (#232). Vor jeder Migration entsteht zusätzlich eine Sicherung. | M1 |
-| Q13 | Eine Datenbank lässt sich aus der Sicherung wiederherstellen. | 4 Stunden (Vorschlag) | Restore-Test mit gemessener Dauer (#229). Vor dem Pilot folgt der Restore aus der Sicherung außerhalb des Servers für Datenbanken und Uploads (#582). | M1 |
+| Q13 | Eine Datenbank lässt sich aus der Sicherung wiederherstellen. | 4 Stunden, wenn der ganze Server weg ist, 1 Stunde, wenn nur die Daten weg sind | Restore-Test mit gemessener Dauer (#229). Vor dem Pilot folgt der Restore aus der Sicherung außerhalb des Servers für Datenbanken und Uploads (#582). | M1 |
 
 ## Speicher und Last
 
@@ -39,8 +39,19 @@ Die Obergrenze für die ganze App und die Grenzen je Container stehen in `deploy
 |---|---|---|---|---|
 | Q14 | Die ganze App bleibt in ihrem Speicherbudget, und jeder Container hat eine feste Grenze ohne Swap. | 6 GB als Summe aller Grenzen | Summe der `mem_limit` in `deploy/compose.yml`, im Review jeder Änderung daran von Hand geprüft. Der Server lehnt eine Compose-Datei ohne Grenzen ab. | M0 |
 | Q15 | Jeder Container hat im Normalbetrieb Luft nach oben. | höchstens 80 % seiner Grenze (Vorschlag) | RAM-Messung je Container im Ruhezustand ([#165](../deploy.md#verbrauch-im-ruhebetrieb)) und unter Durchstich-Last (#243), erneut nach dem siebten Service (#502) und nach der Abstimmung der Grenzen vor dem Pilot (#576). | M0 |
-| Q16 | Die App hält Last aus, ohne dass ein Container wegen Speichermangel beendet wird. | 5 parallele Sessions neben einer Analyse, später 20 gleichzeitig aktive Nutzer (Vorschlag), jeweils 0 Beendigungen durch Speichermangel | Lasttest-Stichprobe (#415). Danach ein wiederholbares Szenario mit simulierten Pilotnutzern und KI-Test-Double (#578, #579), dessen Nutzerzahl aus der Pilotplanung kommt. | M3 |
+| Q16 | Die App hält Last aus, ohne dass ein Container wegen Speichermangel beendet wird. | 5 parallele Sessions neben einer Analyse, vor dem Pilot 20 gleichzeitig lernende Nutzer (Vorschlag), jeweils 0 Beendigungen durch Speichermangel | Lasttest-Stichprobe (#415). Danach der [Lasttest vor dem Pilot](#lasttest-vor-dem-pilot) (#578, #579). | M3 |
 | Q17 | Der Plattenplatz reicht, und das Team erfährt früh, wenn er knapp wird. | Alarm bei 80 % belegtem Platz (Vorschlag) | Testweise ausgelöster Alarm (#231). Das Logvolumen je Container ist begrenzt und wird rotiert (#167). | M1 |
+
+### Lasttest vor dem Pilot
+
+Der Test spielt eine Schulklasse nach: 30 Konten, von denen 20 gleichzeitig lernen. Die Zahlen sind vorläufig, bis die Pilotgruppe feststeht (#612). Im Alltag wären bei 30 Konten nur etwa vier Nutzer gleichzeitig aktiv, 20 decken also auch eine Klasse ab, die zusammen anfängt.
+
+- **Startseite:** Alle 30 öffnen sie zusammen und danach immer wieder.
+- **Sessions:** Erst 5, dann 10, dann 20 Nutzer arbeiten Blöcke aus ihrem Plan durch, mit Bedenkzeit vor jeder Antwort. Danach lernen sie Karten.
+- **Analysen:** Neben den 20 Sessions laufen große Dokumente durch die Analyse, je drei gleichzeitig.
+- **Neuplanung:** Alle 30 rufen ihren Wochenplan gleichzeitig ab. Die nächtliche Neuplanung kommt dazu, sobald es sie gibt (#525).
+
+Die KI ist simuliert ([Teamkonto für Tests](../tokens.md#teamkonto-für-tests)), der Test kostet also nichts und sagt nichts über die Wartezeit auf die echte KI. Jeder Lauf beginnt mit neuen Konten und löscht sie am Ende samt ihren Daten. Bestanden ist er, wenn Q1, Q2, Q15 und Q16 eingehalten sind und keine Anfrage scheitert.
 
 ## Barrierefreiheit
 

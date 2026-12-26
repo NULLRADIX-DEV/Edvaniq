@@ -1375,6 +1375,8 @@ public static class FeedbackTexts
         // Below the heading, there is one line for it.
         public const string LoadFailed = "Nicht geladen.";
 
+        public const string Limited = "Warte einen Moment.";
+
         public const string Details = "Details";
     }
 
@@ -1884,6 +1886,31 @@ public static class FeedbackTexts
         public const string Kept = "Deine Änderungen sind noch nicht gespeichert. Sie bleiben hier, bis du dich neu angemeldet hast.";
 
         public const string DraftBack = "Deine Änderungen von vorhin sind noch da. Prüf sie und speichere sie.";
+    }
+
+    // #522: what is the same for a document stands in MaterialList.
+    public static class GoalDeletion
+    {
+        public const string Delete = "Lernziel löschen";
+
+        public static readonly IReadOnlyList<string> Goes =
+        [
+            "dein Material",
+            "alle Themen, auch selbst angelegte",
+            "Fragen, Zusammenfassungen und die Karten daraus",
+            "dein Lernstand und dein Fortschritt",
+        ];
+
+        public static string OwnCards(int count) => count == 1
+            ? "Zu diesem Lernziel gibt es eine Karte von dir. Was soll mit ihr passieren?"
+            : $"Zu diesem Lernziel gibt es {count} Karten von dir. Was soll mit ihnen passieren?";
+
+        public const string OwnCardsUnknown = "Karten, die du selbst geschrieben hast, bleiben erhalten.";
+
+        public const string Deleted = "Dein Lernziel ist gelöscht. Material und Themen verschwinden in den nächsten Minuten.";
+
+        public const string Unclear =
+            "Wir haben keine Antwort bekommen. Vielleicht ist das Lernziel schon gelöscht. Versuch es noch einmal, dabei kann nichts doppelt passieren.";
     }
 
     // #548: the user's own rating before the first answer.

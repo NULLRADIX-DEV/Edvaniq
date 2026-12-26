@@ -286,7 +286,7 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         var exception = Assert.Throws<DbUpdateException>(() => Query(db =>
         {
             db.LearningRecords.Add(LearningRecord.Create(
-                record.AnswerId, frank, record.TopicId, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, Now));
+                record.AnswerId, frank, record.TopicId, Guid.NewGuid(), null, true, 2, null, Mode.Practice, Now));
             return db.SaveChanges();
         }));
 
@@ -310,11 +310,11 @@ public sealed class RetentionTests(RetentionTests.ShortRetention service) : ICla
         KnownTopic.Create(owner, topicId, learningGoalId, hidden: false);
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, int difficulty, Guid? itemId = null) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, difficulty, 4200, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
 
     private static LearningRecord Card(string owner, Guid topicId, DateTime answeredAt, CardRating rating) =>
         LearningRecord.Create(
-            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, rating != CardRating.Again, null, 3200, null, Mode.Practice, answeredAt, rating);
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), null, rating != CardRating.Again, null, null, Mode.Practice, answeredAt, rating);
 
     private void FlagOf(string owner, Guid itemId, Guid topicId, DateTime flaggedAt, DateTime? releasedAt) =>
         Query(db =>

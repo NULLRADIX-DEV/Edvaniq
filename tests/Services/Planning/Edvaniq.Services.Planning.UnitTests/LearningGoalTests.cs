@@ -80,6 +80,93 @@ public sealed class LearningGoalTests
         Assert.Throws<InvalidOperationException>(() =>
             LearningGoal.CreateDefault("alice", Created).Update(Exam("Mathe", null), Created));
 
+    // #520: the exam day still belongs to the exam, it ends at four in the morning
+    [Theory]
+    [InlineData("2026-11-30T10:00:00Z", LearningGoalStatus.Active)]
+    [InlineData("2026-12-01T10:00:00Z", LearningGoalStatus.Active)]
+    [InlineData("2026-12-02T02:59:00Z", LearningGoalStatus.Active)]
+    [InlineData("2026-12-02T03:00:00Z", LearningGoalStatus.NeedsDecision)]
+    [InlineData("2027-12-01T10:00:00Z", LearningGoalStatus.NeedsDecision)]
+    public void AfterTheExam_AGoalNeedsADecision(string now, LearningGoalStatus status) =>
+        Assert.Equal(status, GoalWithExam(ExamDay).StatusAt(Utc(now)));
+
+    [Fact]
+    public void WithoutADate_AGoalNeverNeedsADecision_AndCantBeCompleted()
+    {
+        var goal = GoalWithExam(null);
+        var muchLater = Created.AddYears(5);
+
+        Assert.False(goal.Complete(muchLater));
+        Assert.Equal(LearningGoalStatus.Active, goal.StatusAt(muchLater));
+        Assert.Null(goal.UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData("2026-12-01T10:00:00Z", false)]
+    [InlineData("2026-12-02T02:59:00Z", false)]
+    [InlineData("2026-12-02T03:00:00Z", true)]
+    public void Complete_WorksOnlyAfterTheExam(string now, bool completed)
+    {
+        var goal = GoalWithExam(ExamDay);
+
+        Assert.Equal(completed, goal.Complete(Utc(now)));
+        Assert.Equal((completed, completed ? Utc(now) : null), (goal.IsCompleted, goal.UpdatedAt));
+    }
+
+    [Fact]
+    public void CompletingAgain_ChangesNothing()
+    {
+        var goal = GoalWithExam(ExamDay);
+        goal.Complete(DayAfter);
+
+        Assert.True(goal.Complete(DayAfter.AddHours(1)));
+        Assert.Equal((LearningGoalStatus.Completed, DayAfter), (goal.StatusAt(DayAfter), goal.UpdatedAt));
+    }
+
+    [Fact]
+    public void ACompletedGoal_StaysCompleted_WhenOnlyItsNameChanges()
+    {
+        var goal = GoalWithExam(ExamDay);
+        goal.Complete(DayAfter);
+
+        goal.Update(Exam("Mathe 2", ExamDay), DayAfter.AddHours(1));
+
+        Assert.Equal(LearningGoalStatus.Completed, goal.StatusAt(DayAfter.AddDays(30)));
+    }
+
+    [Fact]
+    public void ANewDate_OpensTheGoal_AndOnceItPassesTheUserDecidesAgain()
+    {
+        var goal = GoalWithExam(ExamDay);
+        goal.Complete(DayAfter);
+
+        goal.Update(Exam("Mathe", ExamDay.AddDays(20)), DayAfter);
+
+        Assert.Equal(LearningGoalStatus.Active, goal.StatusAt(DayAfter));
+        Assert.Equal(LearningGoalStatus.NeedsDecision, goal.StatusAt(DayAfter.AddDays(20)));
+        Assert.True(goal.Complete(DayAfter.AddDays(20)));
+    }
+
+    [Fact]
+    public void WithoutItsDate_ACompletedGoalIsOpenAgain()
+    {
+        var goal = GoalWithExam(ExamDay);
+        goal.Complete(DayAfter);
+
+        goal.Update(Exam("Mathe", null), DayAfter);
+
+        Assert.Equal((LearningGoalStatus.Active, false), (goal.StatusAt(DayAfter), goal.IsCompleted));
+    }
+
+    private static readonly DateOnly ExamDay = new(2026, 12, 1);
+
+    private static readonly DateTime DayAfter = new(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc);
+
+    private static LearningGoal GoalWithExam(DateOnly? date) => LearningGoal.Create(Guid.NewGuid(), "alice", Exam("Mathe", date), Created);
+
+    private static DateTime Utc(string time) =>
+        DateTime.Parse(time, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal);
+
     private static LearningGoalFields Exam(string name, DateOnly? date) =>
         new(LearningGoalKind.ExamPreparation, name, ExamType.Schulaufgabe, date, null, "de", null);
 

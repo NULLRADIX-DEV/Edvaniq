@@ -66,6 +66,19 @@ public sealed class TopicStandingTests : BunitContext
         Assert.Equal("42 %, Schwäche", Standing(page, "Photosynthese"));
     }
 
+    // #455: even when LearningEngine still names it for a moment
+    [Fact]
+    public void HiddenWeakness_ShowsNoValueAndNoState()
+    {
+        var page = RenderPage(progress.Answer(
+            new TopicProgress(HiddenTopic, 10, TopicState.Weakness, Answer), new TopicProgress(Upper, 62, TopicState.Building, Answer)));
+
+        page.Find(".directory-hidden h2 button").Click();
+
+        Assert.False(Toggle(page, "Zellatmung").HasAttribute("aria-describedby"));
+        Assert.Equal("62 %, im Aufbau", Assert.Single(page.FindAll(".topic-standing")).TextContent.Trim());
+    }
+
     [Fact]
     public void NewTopic_ShowsOnlyTheWord()
     {

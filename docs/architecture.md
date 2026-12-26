@@ -675,9 +675,25 @@ Die Id des Standard-Lernziels leitet Planning aus der Nutzer-ID und der Zahl der
 
 Ein neuer Prüfungstermin darf nicht in der Vergangenheit liegen. Ist die Prüfung schon vorbei, darf der Termin aber stehen bleiben, sonst ließe sich nicht einmal mehr der Name ändern.
 
+### Nach dem Prüfungstermin
+
+Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder mit einem neuen Termin weiterlernen. Jedes Lernziel nennt dafür in `status`, wie es steht. Planning rechnet das bei jeder Abfrage aus.
+
+| `status` | Bedeutung |
+|---|---|
+| `active` | Die Prüfung liegt vor dem Nutzer, oder es gibt keinen Termin. |
+| `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
+| `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
+
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben, und eine laufende Session geht normal zu Ende.
+
+Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch bei einem schon beendeten Lernziel. Ohne Termin geht es ebenso. Planning merkt sich nämlich nicht nur, dass ein Lernziel beendet ist, sondern für welchen Termin (`CompletedExamDate`). Jeder andere Termin öffnet es wieder, und ist auch der vorbei, muss der Nutzer neu entscheiden.
+
 ### Lernziel löschen
 
 `DELETE /learning-goals/{id}?deleteOwnCards=true|false` entfernt das Lernziel mit seinen Themen, Blöcken und Sessions und hinterlässt einen Merker, alles in einem Speichern. Ab da fehlt es in der Liste, im Tagesplan und im Wochenplan. Eine laufende Session des Lernziels gilt als abgebrochen, und `SessionCompleted` geht noch hinaus. Der Aufruf antwortet auch beim zweiten Mal mit 204, solange es den Merker gibt, und die erste Wahl zu den eigenen Karten bleibt. Ein fremdes, ein unbekanntes und das unbenannte Standard-Lernziel ergeben 404. Wie Content, Knowledge und die übrigen Services davon erfahren, steht unter [Löschen](decisions/deletion.md#lernziel-löschen).
+
+Gelöscht wird auf der Seite „Lernziel bearbeiten“, nach einer Warnung, die alles nennt, was mitgeht. Danach steht der Nutzer in der Liste seiner Lernziele. Kommt keine klare Antwort, fragt die Seite das Lernziel noch einmal ab: Ein 404 heißt, das Löschen hat geklappt. Material und Themen sind dort bis zu einer halben Minute länger zu sehen, weil Content und Knowledge erst nachfragen müssen.
 
 Mit den erledigten Blöcken verschwinden auch ihre Minuten. Der Tagesplan verteilt die frei gewordene Zeit noch am selben Tag auf die übrigen Lernziele. War es das letzte, ist der Plan leer und nennt `noTopics`.
 
@@ -783,7 +799,7 @@ Solange sich die Mastery nicht ändert, bleiben alle offenen Blöcke stehen, wen
 
 Ein Thema, das heute eingeführt wurde, zählt erst ab morgen als eingeführt. Sonst käme mitten am ersten Tag eine Wiederholung dazu, oder die Endphase würde die übrigen neuen Themen streichen. Planning erkennt den ersten Tag eines Lernziels daran, dass dort noch keine Wiederholung erledigt ist. Hat ein Lernziel nur ein eingeführtes Thema und lernt der Nutzer es vor der Wiederholung, fällt sie deshalb für heute weg.
 
-Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
+Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlen beendete Lernziele und das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 

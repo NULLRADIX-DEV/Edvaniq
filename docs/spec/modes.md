@@ -2,7 +2,7 @@
 
 Der Modus legt fest, wie die Antworten einer Aktivität zählen und was dabei erlaubt ist ([Glossar](glossary.md#modus)). Diese Seite nennt für Übung, Einstufung und Prüfungsmodus, was der Nutzer nach einer Antwort sieht, welche Hilfen es gibt und wie sich Antworten auf Mastery und XP auswirken. Jede Antwort zählt in genau einem Modus und trägt ihn als Quelle im Lern-Nachweis.
 
-In allen drei Modi wird jede Antwort sofort gespeichert, und doppeltes Absenden zählt nur einmal. Die Antwortzeit wird mitgespeichert, fließt aber nicht in die Mastery ein.
+In allen drei Modi wird jede Antwort sofort gespeichert, und doppeltes Absenden zählt nur einmal. Die Antwortzeit gehört zur Antwort, steht aber nicht im Lern-Nachweis und fließt nicht in die Mastery ein.
 
 Regeln ohne Kennzeichnung gelten schon im MVP. Das MVP-Plus (Meilenstein M7) besteht aus optionalen Paketen, die erst nach dem MVP-Kern dazukommen. Für die Modi zählen vier davon:
 

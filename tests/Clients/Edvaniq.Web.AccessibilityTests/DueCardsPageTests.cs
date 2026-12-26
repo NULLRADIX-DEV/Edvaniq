@@ -46,12 +46,16 @@ public sealed class DueCardsPageTests(WebShell shell)
 
     // The list below must not jump, neither with the answer nor with the failure
     [Theory]
-    [InlineData(SmallestPhone, false)]
-    [InlineData(SmallestPhone, true)]
-    [InlineData(WebShell.DesktopWidth, false)]
-    [InlineData(WebShell.DesktopWidth, true)]
-    public async Task Weaknesses_StandStill_WhileTheCardsLoad(int width, bool fails)
+    [InlineData(SmallestPhone, 200)]
+    [InlineData(SmallestPhone, 429)]
+    [InlineData(SmallestPhone, 503)]
+    [InlineData(WebShell.DesktopWidth, 200)]
+    [InlineData(WebShell.DesktopWidth, 429)]
+    [InlineData(WebShell.DesktopWidth, 503)]
+    public async Task Weaknesses_StandStill_WhileTheCardsLoad(int width, int status)
     {
+        var fails = status != 200;
+
         // Opening a page waits for its calls, so the held one starts on the way from another page
         var held = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var open = await OpenHomeAsync(
@@ -64,7 +68,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         var before = await TopOfWeaknessesAsync(page);
 
         var route = await held.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
-        await (fails ? FailAsync(route) : FulfillAsync(route, Today(cards: 12, remaining: 28)));
+        await (fails ? FailAsync(route, status) : FulfillAsync(route, Today(cards: 12, remaining: 28)));
 
         await Assertions.Expect(page.Locator(fails ? ".due-cards button" : ".due-cards a")).ToBeVisibleAsync();
         Assert.Equal(before, await TopOfWeaknessesAsync(page), 0.5);
@@ -104,13 +108,13 @@ public sealed class DueCardsPageTests(WebShell shell)
     }));
 
     // Flashcards is gone, for every call
-    internal static Task FailAsync(IPage page) => page.RouteAsync("**/api/flashcards/**", FailAsync);
+    internal static Task FailAsync(IPage page) => page.RouteAsync("**/api/flashcards/**", route => FailAsync(route));
 
-    private static Task FailAsync(IRoute route) => route.FulfillAsync(new RouteFulfillOptions
+    private static Task FailAsync(IRoute route, int status = 503) => route.FulfillAsync(new RouteFulfillOptions
     {
-        Status = 503,
+        Status = status,
         ContentType = "application/problem+json",
-        Body = """{"status":503,"traceId":"4bf92f3577b34da6a3ce929d0e0e4736"}""",
+        Body = $$"""{"status":{{status}},"traceId":"4bf92f3577b34da6a3ce929d0e0e4736"}""",
     });
 
     private Task<ShellPage> OpenHomeAsync(int width, Func<IPage, Task> prepare, string from = "/") => shell.OpenSignedInAsync(from, width, prepare: async browser =>

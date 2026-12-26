@@ -288,9 +288,9 @@ public sealed class DeletedTopicTests(ServiceFactory service) : IClassFixture<Se
         var db = DbIn(scope);
         var now = DateTime.UtcNow;
         var expired = LearningRecord.Create(
-            Guid.NewGuid(), user, topic, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, now.AddMonths(-13));
+            Guid.NewGuid(), user, topic, Guid.NewGuid(), null, true, 2, null, Mode.Practice, now.AddMonths(-13));
         var record = LearningRecord.Create(
-            Guid.NewGuid(), user, topic, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, now.AddMinutes(-1));
+            Guid.NewGuid(), user, topic, Guid.NewGuid(), null, true, 2, null, Mode.Practice, now.AddMinutes(-1));
         db.LearningRecords.Add(record);
         db.MasteryCarries.Add(MasteryCarry.Fold(null, user, topic, [expired], null));
         db.TopicIntroductions.Add(TopicIntroduction.Create(user, topic, Guid.NewGuid(), now));

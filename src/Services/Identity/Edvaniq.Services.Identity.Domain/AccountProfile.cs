@@ -11,7 +11,7 @@ public static partial class AccountProfile
     public const int PseudonymMaxLength = 24;
 
     // Plausible ages in years, by the year alone.
-    public const int MinAge = 8;
+    public const int MinAge = 10;
 
     public const int MaxAge = 100;
 
@@ -31,6 +31,10 @@ public static partial class AccountProfile
 
     public static bool IsPlausibleBirthYear(int birthYear, int currentYear) =>
         birthYear >= currentYear - MaxAge && birthYear <= currentYear - MinAge;
+
+    // Tells a real but too recent year from a typo
+    public static bool IsTooYoung(int birthYear, int currentYear) =>
+        birthYear > currentYear - MinAge && birthYear <= currentYear;
 
     public static bool IsMinor(int birthYear, int currentYear) => currentYear - birthYear < AgeOfMajority;
 

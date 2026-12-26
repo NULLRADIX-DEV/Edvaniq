@@ -39,19 +39,21 @@ internal static class LearningGoalEndpoints
             }
 
             var goal = await goals.CreateAsync(fields, cancellationToken);
-            return Results.Created($"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)));
+            return Results.Created(
+                $"/learning-goals/{goal.Id}", LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)));
         });
 
-        goals.MapGet("/", async (ILearningGoals goals, CancellationToken cancellationToken) =>
+        goals.MapGet("/", async (ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
         {
             var defaultId = await goals.DefaultIdAsync(cancellationToken);
-            return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, defaultId));
+            var now = NowOf(time);
+            return (await goals.ListAsync(cancellationToken)).Select(goal => LearningGoalResponse.From(goal, defaultId, now));
         });
 
         // Someone else's goal and one that does not exist look the same: 404.
-        goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, CancellationToken cancellationToken) =>
+        goals.MapGet("/{id:guid}", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
             await goals.FindAsync(id, cancellationToken) is { } goal
-                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)))
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time)))
                 : Results.NotFound());
 
         // Changes everything but the kind (#516), with the rules of POST. A kind in the body is ignored, the request has no
@@ -70,7 +72,7 @@ internal static class LearningGoalEndpoints
                 return Results.Problem(title: ChangedElsewhere, statusCode: StatusCodes.Status409Conflict);
             }
 
-            var now = time.GetUtcNow().UtcDateTime;
+            var now = NowOf(time);
             var fields = LearningGoalFields.Parse(
                 goal.Kind!.Value.ToString(),
                 request.Name,
@@ -89,7 +91,26 @@ internal static class LearningGoalEndpoints
 
             goal.Update(fields, now);
             return await goals.TrySaveAsync(cancellationToken)
-                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken)))
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), now))
+                : Results.NotFound();
+        });
+
+        // Ends a goal after its exam (#520), a new exam date opens it again
+        goals.MapPut("/{id:guid}/completed", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
+        {
+            if (await goals.FindForChangeAsync(id, cancellationToken) is not { } goal)
+            {
+                return Results.NotFound();
+            }
+
+            var now = NowOf(time);
+            if (!goal.Complete(now))
+            {
+                return Results.Problem(title: ExamNotOver, statusCode: StatusCodes.Status409Conflict);
+            }
+
+            return await goals.TrySaveAsync(cancellationToken)
+                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), now))
                 : Results.NotFound();
         });
 
@@ -142,6 +163,10 @@ internal static class LearningGoalEndpoints
     };
 
     private const string ChangedElsewhere = "Dieses Lernziel wurde inzwischen woanders geändert.";
+
+    private const string ExamNotOver = "Dieses Lernziel kannst du erst nach dem Prüfungstermin beenden.";
+
+    private static DateTime NowOf(TimeProvider time) => time.GetUtcNow().UtcDateTime;
 }
 
 // Content and Knowledge read this, keep the fields.
@@ -201,9 +226,10 @@ internal sealed record LearningGoalResponse(
     string? Goal,
     DateTime CreatedAt,
     bool InPlan,
-    DateTime? UpdatedAt)
+    DateTime? UpdatedAt,
+    string Status)
 {
-    public static LearningGoalResponse From(LearningGoal goal, Guid defaultId) =>
+    public static LearningGoalResponse From(LearningGoal goal, Guid defaultId, DateTime utcNow) =>
         new(
             goal.Id,
             goal.Kind!.Value.ToString(),
@@ -215,5 +241,11 @@ internal sealed record LearningGoalResponse(
             goal.Goal,
             goal.CreatedAt,
             goal.Id == defaultId,
-            goal.UpdatedAt);
+            goal.UpdatedAt,
+            goal.StatusAt(utcNow) switch
+            {
+                LearningGoalStatus.NeedsDecision => "needsDecision",
+                LearningGoalStatus.Completed => "completed",
+                _ => "active",
+            });
 }

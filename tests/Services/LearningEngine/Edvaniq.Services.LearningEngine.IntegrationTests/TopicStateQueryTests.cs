@@ -76,7 +76,7 @@ public sealed class TopicStateQueryTests(ServiceFactory service) : IClassFixture
 
     private static LearningRecord Record(string owner, Guid topic, bool correct, int difficulty, DateTime answeredAt) =>
         LearningRecord.Create(
-            Guid.NewGuid(), owner, topic, Guid.NewGuid(), Guid.NewGuid(), correct, difficulty, 4200, null, Mode.Practice, answeredAt);
+            Guid.NewGuid(), owner, topic, Guid.NewGuid(), Guid.NewGuid(), correct, difficulty, null, Mode.Practice, answeredAt);
 
     // Introduced long before every answer here, so all of them count. Topics, introductions and records go into the
     // database directly, IntroductionTests and MasteryTests cover the ways through events.

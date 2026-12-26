@@ -124,5 +124,5 @@ public sealed class WeakAndSecureTests
     }
 
     private static LearningRecord Answer(bool correct, DateTime answeredAt, int difficulty = 2, Guid? item = null) =>
-        LearningRecord.Create(Guid.NewGuid(), "alice", A, item ?? Guid.NewGuid(), null, correct, difficulty, 3000, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), "alice", A, item ?? Guid.NewGuid(), null, correct, difficulty, null, Mode.Practice, answeredAt);
 }

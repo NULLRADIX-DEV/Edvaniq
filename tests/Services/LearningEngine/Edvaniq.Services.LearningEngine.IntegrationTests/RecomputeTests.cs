@@ -74,7 +74,7 @@ public sealed class RecomputeTests(ServiceFactory service) : IClassFixture<Servi
             {
                 (true, 1, 0), (false, 2, 3), (true, 3, 7), (true, 2, 12), (false, 1, 16), (true, 3, 21), (true, 2, 28),
             }.Select(answer => LearningRecord.Create(
-                Guid.NewGuid(), owner, topic, Guid.NewGuid(), Guid.NewGuid(), answer.Correct, answer.Difficulty, 4200, null,
+                Guid.NewGuid(), owner, topic, Guid.NewGuid(), Guid.NewGuid(), answer.Correct, answer.Difficulty, null,
                 Mode.Practice, introduced.AddDays(answer.Day))),
         ];
 
