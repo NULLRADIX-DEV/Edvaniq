@@ -82,13 +82,22 @@ public class PlanSeriesTests
         return blocks;
     }
 
-    // the same plan as for someone who never learned a block before
+    // against someone without any past, only the topic of a review may differ
     private async Task AssertNothingToCatchUpAsync(IReadOnlyList<DayBlock> blocks)
     {
-        var done = world.Done.ToList();
+        var (done, pasts) = (world.Done.ToList(), world.Pasts.ToList());
         world.Done.Clear();
-        Assert.Equal(blocks, (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks);
+        world.Pasts.Clear();
+        var fresh = (await world.Plans().TodayAsync(TestContext.Current.CancellationToken)).Blocks;
         world.Done.AddRange(done);
+        pasts.ForEach(entry => world.Pasts.Add(entry.Key, entry.Value));
+
+        Assert.Equal(Learn(fresh), Learn(blocks));
+        Assert.Equal(Reviews(fresh), Reviews(blocks));
+
+        static IEnumerable<DayBlock> Learn(IEnumerable<DayBlock> day) => day.Where(block => block.Block.Kind == BlockKind.Learn);
+        static IEnumerable<(Guid, int)> Reviews(IEnumerable<DayBlock> day) =>
+            day.Where(block => block.Block.Kind == BlockKind.Review).Select(block => (block.LearningGoalId, block.Block.Minutes));
     }
 
     // learned topics get better, all others fade
@@ -96,7 +105,7 @@ public class PlanSeriesTests
     {
         foreach (var block in learned)
         {
-            world.Done.Add(DoneBlock.Create(block.Id, PlanWorld.Owner, block.LearningGoalId, DateOnly.FromDateTime(world.Now), block.Block, world.Now));
+            world.Finish(block);
         }
 
         var gains = learned.ToLookup(block => block.Block.TopicId, block => block.Block.Kind == BlockKind.Review ? 3 : 8);
