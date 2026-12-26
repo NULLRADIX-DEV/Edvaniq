@@ -617,10 +617,13 @@ internal static class Material
     }
 
     // Planning's learning goals: none yet, and a new one comes back as it was sent. What was sent lands in the list.
-    public static Task AnswerGoalsAsync(IPage page, List<string> created)
+    public static async Task AnswerGoalsAsync(IPage page, List<string> created)
     {
         var listed = new List<object>();
-        return page.RouteAsync("**/api/planning/learning-goals", route =>
+        var byId = new Dictionary<string, object>();
+        await page.RouteAsync("**/api/planning/learning-goals/*", route =>
+            byId.TryGetValue(route.Request.Url[^36..], out var goal) ? FulfillAsync(route, goal) : route.FallbackAsync());
+        await page.RouteAsync("**/api/planning/learning-goals", route =>
         {
             if (route.Request.Method != "POST")
             {
@@ -644,6 +647,7 @@ internal static class Material
                 inPlan = listed.Count == 0,
             };
             listed.Add(saved);
+            byId[saved.id.ToString()] = saved;
             return FulfillAsync(route, saved, 201);
         });
     }

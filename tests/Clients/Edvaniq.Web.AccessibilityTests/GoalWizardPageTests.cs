@@ -73,10 +73,10 @@ public sealed class GoalWizardPageTests(WebShell shell)
         await keys.PressAsync("Tab");
         await keys.PressAsync("Enter");
 
-        // #280: saved, the assistant goes on to the material.
-        await Assertions.Expect(page.Page.Locator("[role=status] .goal-saved")).ToBeVisibleAsync();
-        await Assertions.Expect(heading).ToHaveTextAsync("Material hinzufügen");
-        await Assertions.Expect(heading).ToBeFocusedAsync();
+        // #558: saved, the start page goes on with the material.
+        await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/lernziele/[0-9a-f-]{36}/start$"));
+        await Assertions.Expect(page.Page.Locator("h1")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator(".goal-start-step")).ToHaveTextAsync("Als Nächstes: Material hinzufügen");
         await Assertions.Expect(page.Page.Locator("#paste-text")).ToBeVisibleAsync();
         await CheckAsync(page.Page, "material step");
         using var sent = JsonDocument.Parse(Assert.Single(created));
@@ -88,7 +88,6 @@ public sealed class GoalWizardPageTests(WebShell shell)
         Assert.Equal("en", goal.GetProperty("outputLanguage").GetString());
 
         // #317 AC1: the topic is in the list of topics, once.
-        await Assertions.Expect(page.Page.Locator("[role=status] .goal-saved")).ToContainTextAsync("Deine Themen stehen jetzt in deiner Themenübersicht.");
         using var topic = JsonDocument.Parse(Assert.Single(added));
         Assert.Equal("Zellatmung", topic.RootElement.GetProperty("name").GetString());
         Assert.NotEqual(Guid.Empty, topic.RootElement.GetProperty("learningGoalId").GetGuid());

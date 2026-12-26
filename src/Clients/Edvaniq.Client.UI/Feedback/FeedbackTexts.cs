@@ -934,8 +934,6 @@ public static class FeedbackTexts
         public const string NoPersonalData =
             "Gib keine persönlichen Daten ein, etwa Namen, Adressen oder Telefonnummern. Eine KI wertet den Text aus.";
 
-        public const string Empty = "Du hast noch keinen Text eingefügt.";
-
         // #532: the goal the page shows, new material goes there.
         public const string GoalLabel = "Lernziel";
 
@@ -1676,9 +1674,6 @@ public static class FeedbackTexts
         // #280: the material step after saving, skippable
         public const string MaterialStep = "Material hinzufügen";
 
-        public const string MaterialHint =
-            "Füge einen Text ein oder lade eine Datei hoch, aus der du lernen willst. Du kannst das auch überspringen und später nachholen.";
-
         public const string MaterialSkip = "Überspringen";
 
         public const string ToTopics = "Weiter zu deinen Themen";
@@ -1886,6 +1881,32 @@ public static class FeedbackTexts
         public const string Completed = "Beendet";
 
         public const string ExamOver = "Termin vorbei";
+    }
+
+    // #558: the page from a new goal to its first session
+    public static class GoalStart
+    {
+        public const string Heading = "Dein Start";
+
+        public const string LoadFailed = "Dein Start ließ sich gerade nicht laden.";
+
+        // A step on the way, also the text of its button
+        public const string Assessment = "Themen einschätzen";
+
+        public const string Preparing = "Deine erste Session entsteht gerade.";
+
+        public const string Ready = "Deine erste Session ist bereit.";
+
+        public const string NotToday = "Für dieses Lernziel steht heute nichts im Plan.";
+
+        public const string Completed = "Du hast dieses Lernziel beendet.";
+
+        public const string Voluntary = "Freiwillig";
+
+        // The pages that need a goal first, the title is Plan.NoGoal
+        public const string NoGoalHint = "Leg eins an oder sieh dich mit dem Demo-Lernziel um.";
+
+        public static string Next(string step) => $"Als Nächstes: {step}";
     }
 
     // #521: asks on Home what comes after the exam

@@ -16,6 +16,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<ForwardUserToken>();
 builder.Services.AddQuickQuery<IExamDates, PlanningExamDates>(PlanningExamDates.Address);
 builder.Services.AddQuickQuery<IDailyMinutes, PlanningDailyMinutes>(PlanningExamDates.Address);
+builder.Services.AddQuickQuery<ICompletedGoals, PlanningCompletedGoals>(PlanningExamDates.Address);
 builder.Services.AddQuickQuery<ITopicMastery, LearningEngineMastery>(LearningEngineMastery.Address);
 #pragma warning disable EXTEXP0001
 builder.Services.AddHttpClient<ITopicSource, KnowledgeTopicSource>(client => client.BaseAddress = KnowledgeTopicSource.Address)

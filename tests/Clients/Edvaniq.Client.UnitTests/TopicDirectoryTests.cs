@@ -272,9 +272,20 @@ public sealed class TopicDirectoryTests : BunitContext
     }
 
     [Fact]
-    public void WithoutMaterial_SaysSo_AndLeadsToAddingSome()
+    public void WithoutAGoal_LeadsToTheWizard()
     {
         var page = RenderPage(new FakeTopicDirectory());
+
+        var status = page.Find("[role=status]").TextContent;
+        Assert.Contains(FeedbackTexts.Plan.NoGoal, status);
+        Assert.Contains(FeedbackTexts.GoalStart.NoGoalHint, status);
+        AssertStep(page, "lernziele/neu", FeedbackTexts.Plan.NoGoalLink);
+    }
+
+    [Fact]
+    public void WithoutMaterial_SaysSo_AndLeadsToAddingSome()
+    {
+        var page = RenderPage(new FakeTopicDirectory(), FakeLearningGoals.WithOne());
 
         Assert.Contains(FeedbackTexts.TopicDirectory.NoMaterial, page.Find("[role=status]").TextContent);
         var next = page.Find(".state-actions a");
@@ -420,13 +431,13 @@ public sealed class TopicDirectoryTests : BunitContext
         Assert.Equal((href, text), (link.GetAttribute("href"), link.TextContent));
     }
 
-    private IRenderedComponent<TopicDirectory> RenderPage(FakeTopicDirectory directory)
+    private IRenderedComponent<TopicDirectory> RenderPage(FakeTopicDirectory directory, FakeLearningGoals? goals = null)
     {
         Services.AddSingleton<ITopicDirectory>(directory);
         Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
         Services.AddSingleton<ICards>(new FakeCards());
         Services.AddSingleton<ICardRequests>(new FakeCardRequests());
-        Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
+        Services.AddSingleton<ILearningGoals>(goals ?? new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
         Services.AddSingleton(new AnswerSync(new FakeLearningProgress()));
         JSInterop.Mode = JSRuntimeMode.Loose;

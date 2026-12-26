@@ -59,6 +59,17 @@ public sealed class PlacementTestTests : BunitContext
         Assert.Empty(page.FindAll(".notice, .connection-problem"));
     }
 
+    // #558: whoever came from the start page of the goal goes on there
+    [Fact]
+    public void FromTheStartPage_GoesBackThere()
+    {
+        placement.Found.Enqueue(Quiz(PlacementStatus.Unavailable));
+
+        Render("?von=start");
+
+        Assert.Equal(Navigation.BaseUri + GoalStartPage.PathOf(Goal, placementSeen: true), Navigation.Uri);
+    }
+
     [Fact]
     public void TheOffer_StartsNothingByItself()
     {

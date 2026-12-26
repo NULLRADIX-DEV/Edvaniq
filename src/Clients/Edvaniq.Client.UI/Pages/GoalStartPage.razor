@@ -1,0 +1,37 @@
+@page "/lernziele/{Id:guid}/start"
+@attribute [Authorize]
+
+<PageTitle>@FeedbackTexts.GoalStart.Heading – Edvaniq</PageTitle>
+
+<h1>@FeedbackTexts.GoalStart.Heading</h1>
+
+<ThreadScene Shape="new ThreadShape(ThreadKind.Goal)" />
+
+@* Only the browser talks to the services, see GoalWizard. *@
+@if (RendererInfo.IsInteractive)
+{
+    <GoalStartView @key="Id" Id="Id" AssessmentSeen="@((Assessment ?? Placement) is not null)" PlacementSeen="@(Placement is not null)" />
+}
+else
+{
+    <PageLoading />
+}
+
+@code {
+    private const string AssessmentQuery = "einschaetzung";
+
+    private const string PlacementQuery = "kurztest";
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = AssessmentQuery)]
+    public string? Assessment { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlacementQuery)]
+    public string? Placement { get; set; }
+
+    // The way back names the last step seen, a skipped one doesn't come up again
+    public static string PathOf(Guid goalId, bool assessmentSeen = false, bool placementSeen = false) =>
+        $"lernziele/{goalId:D}/start{(placementSeen ? $"?{PlacementQuery}=1" : assessmentSeen ? $"?{AssessmentQuery}=1" : "")}";
+}

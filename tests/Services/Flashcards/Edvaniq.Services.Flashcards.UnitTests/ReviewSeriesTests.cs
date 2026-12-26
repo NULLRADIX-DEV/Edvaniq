@@ -148,7 +148,7 @@ public class ReviewSeriesTests
     }
 
     // One user with the store, Planning and LearningEngine in one.
-    private sealed class Learner : IAnswers, ICards, IExamDates, IDailyMinutes, ITopicMastery, IEventOutbox
+    private sealed class Learner : IAnswers, ICards, IExamDates, IDailyMinutes, ITopicMastery, ICompletedGoals, IEventOutbox
     {
         private static readonly CardRating[] Pattern =
             [CardRating.Good, CardRating.Easy, CardRating.Again, CardRating.Good, CardRating.Hard, CardRating.Good, CardRating.Good];
@@ -162,7 +162,7 @@ public class ReviewSeriesTests
         {
             _minutes = minutes;
             _reviews = new(this, this, this, _time);
-            _today = new(this, this, this, _time);
+            _today = new(this, this, this, this, _time);
             Guid[] topics = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
             Mastery = topics.Index().ToDictionary(topic => topic.Item, topic => 80 - (topic.Index * 30));
             var created = Start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddDays(-1);
@@ -214,7 +214,8 @@ public class ReviewSeriesTests
 
         Task<bool> IAnswers.SaveAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
-        Task<IReadOnlyList<DueCard>> ICards.FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
+        Task<IReadOnlyList<DueCard>> ICards.FindDueAsync(
+            DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, IReadOnlyCollection<Guid> withoutGoals, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<DueCard>>([.. Due(studyDay).Select(card => new DueCard(card.Id, card.TopicId, card.DueOn, card.CreatedAt))]);
 
         Task<IReadOnlyList<Card>> ICards.LoadDueAsync(DateOnly studyDay, IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
@@ -232,6 +233,9 @@ public class ReviewSeriesTests
 
         Task<IReadOnlyDictionary<Guid, int>?> ITopicMastery.FindAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<Guid, int>?>(Mastery);
+
+        Task<IReadOnlyCollection<Guid>?> ICompletedGoals.FindAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyCollection<Guid>?>([]);
 
         void IEventOutbox.Add(IIntegrationEvent integrationEvent)
         {

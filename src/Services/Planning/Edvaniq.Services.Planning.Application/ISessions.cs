@@ -19,6 +19,9 @@ public interface ISessions
     // Every session of the user on the block, running or ended (#403).
     Task<IReadOnlyList<Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken);
 
+    // #558: whether the user ever started one for the goal, however it ended
+    Task<bool> AnyOfGoalAsync(Guid learningGoalId, CancellationToken cancellationToken);
+
     // #459: the goal's finished reviews of that day, one entry per session, without bonus reviews
     Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken);
 
