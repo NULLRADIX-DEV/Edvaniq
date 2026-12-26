@@ -261,8 +261,7 @@ public class StudyPlannerTests
         Assert.Equal(finalPhase, StudyPlanner.FinalPhaseDays(studyDays));
     }
 
-    // 10 days: the last 2 are the final phase. D is new and learned before it, so it may come back. C is new and too light
-    // to get time before it, so it gets none in the final phase either, although minutes would be left for it.
+    // the last 2 of 10 days are the final phase, both new topics start before it
     [Fact]
     public void FinalPhase_HasNoNewTopic()
     {
@@ -274,10 +273,26 @@ public class StudyPlannerTests
         var finalPhase = plan.Days.TakeLast(2).SelectMany(day => day.Blocks).Select(block => block.TopicId).ToHashSet();
         var before = plan.Days.SkipLast(2).SelectMany(day => day.Blocks).Select(block => block.TopicId).ToHashSet();
         Assert.Contains(d, before);
-        Assert.DoesNotContain(C, before);
-        Assert.DoesNotContain(C, finalPhase);
+        Assert.Contains(C, before);
         Assert.Contains(d, finalPhase);
         Assert.All(plan.Days.TakeLast(2), day => Assert.Equal(30, day.Blocks.Sum(block => block.Minutes)));
+    }
+
+    // #1319: one step before the final phase goes to the largest new topic, the other one stays out for good
+    [Fact]
+    public void TooLittleTimeBeforeTheFinalPhase_TheLargestNewTopicGoesFirst()
+    {
+        TopicToPlan[] topics = [new(A, 10, 0), new(B, 1, 0, IsNew: true), new(C, 2, 0, IsNew: true)];
+        var exam = Today.AddDays(3);
+
+        var plan = StudyPlanner.Plan(topics, day => day == Today ? 10 : 60, Today, exam);
+        var reversed = StudyPlanner.Plan(topics.Reverse().ToArray(), day => day == Today ? 10 : 60, Today, exam);
+
+        Assert.Empty(plan.Shortened);
+        Assert.Equal([C], plan.Days[0].Blocks.Where(block => block.Kind == BlockKind.Learn).Select(block => block.TopicId));
+        Assert.False(MinutesPerTopic(plan).ContainsKey(B));
+        Assert.Equal([10, 60, 60], plan.Days.Select(day => day.Blocks.Sum(block => block.Minutes)));
+        Assert.Equal(Flat(plan), Flat(reversed));
     }
 
     // 3 study days with a new topic: it is learned on day 1, the final phase of 2 days only repeats and deepens.
@@ -619,6 +634,57 @@ public class StudyPlannerTests
         Assert.NotEmpty(first.Shortened);
         Assert.Equal(first.Shortened, reversed.Shortened);
         Assert.Equal(Flat(first), Flat(reversed));
+    }
+
+    // #1319
+    [Fact]
+    public void SmallNewTopic_GetsABlock_FromTheLargestTopic()
+    {
+        TopicToPlan[] topics = [new(A, 100, 0, IsNew: true), new(B, 40, 0, IsNew: true), new(C, 1, 0, IsNew: true)];
+
+        var minutes = MinutesPerTopic(StudyPlanner.Plan(topics, DailyBudget.Uniform(30), Today, ExamInTenDays), BlockKind.Learn);
+        var withoutC = MinutesPerTopic(StudyPlanner.Plan(topics[..2], DailyBudget.Uniform(30), Today, ExamInTenDays), BlockKind.Learn);
+
+        Assert.Equal(StudyPlanner.Step, minutes[C]);
+        Assert.Equal(withoutC[B], minutes[B]);
+        Assert.Equal(withoutC[A] - StudyPlanner.Step, minutes[A]);
+    }
+
+    // #1319: enough budget means nothing is shortened and every topic fits before the final phase
+    [Fact]
+    public void ManyLearningGoals_WithEnoughBudget_LeaveNoNewTopicOut()
+    {
+        var random = new Random(1319);
+        var (checkedGoals, small, missing) = (0, 0, new List<string>());
+        for (var run = 0; run < 3000; run++)
+        {
+            var budget = DailyBudget.Of(Enum.GetValues<DayOfWeek>().ToDictionary(day => day, _ => random.Next(DailyBudget.MinMinutes, 91)));
+            DateOnly? exam = random.Next(4) == 0 ? null : Today.AddDays(random.Next(3, 61));
+            var topics = Enumerable.Range(0, random.Next(2, 25))
+                .Select(rank => new TopicToPlan(
+                    RandomId(random), random.Next(3) == 0 ? random.Next(50, 400) : random.Next(1, 4), random.Next(90),
+                    IsNew: random.Next(3) > 0, IsWeakness: random.Next(5) == 0, Rank: rank))
+                .Select(topic => topic.IsNew ? topic with { Mastery = 0, IsWeakness = false } : topic)
+                .ToArray();
+
+            var plan = StudyPlanner.Plan(topics, budget, Today, exam);
+
+            Assert.All(plan.Days, day => Assert.True(day.Blocks.Sum(block => block.Minutes) <= budget.MinutesOn(day.StudyDay), $"run {run}"));
+            var finalPhase = exam is null ? 0 : StudyPlanner.FinalPhaseDays(plan.Days.Count);
+            var beforeFinal = plan.Days.Take(plan.Days.Count - finalPhase).SelectMany(day => day.Blocks).Where(block => block.Kind == BlockKind.Learn).Sum(block => block.Minutes);
+            if (plan.Shortened.Count > 0 || beforeFinal < StudyPlanner.Step * topics.Length)
+            {
+                continue;
+            }
+
+            checkedGoals++;
+            var learn = MinutesPerTopic(plan, BlockKind.Learn);
+            small += topics.Count(topic => topic.IsNew && learn.GetValueOrDefault(topic.TopicId) == StudyPlanner.Step);
+            missing.AddRange(topics.Where(topic => topic.IsNew && !learn.ContainsKey(topic.TopicId)).Select(topic => $"run {run}, topics {topics.Length}, exam {exam}, size {topic.Size}"));
+        }
+
+        Assert.True(missing.Count == 0, $"{missing.Count} missing of {checkedGoals} goals: {string.Join("; ", missing.Take(8))}");
+        Assert.True(checkedGoals > 1000 && small > 1000, $"{checkedGoals} goals, {small} small topics");
     }
 
     // Many random inputs with a fixed seed. A failure names seed and run, so Run(seed + run) reproduces it.

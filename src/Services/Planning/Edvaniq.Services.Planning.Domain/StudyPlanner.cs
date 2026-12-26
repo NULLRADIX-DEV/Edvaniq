@@ -95,6 +95,7 @@ public static class StudyPlanner
         var first = InMaterialOrder(weighted).First(i => learnWeights[i] > 0);
 
         var before = Share(beforeMinutes, learnWeights);
+        KeepSmallNewTopics(before, weighted, learnWeights);
         var inFinal = weighted.Select((topic, i) => !topic.IsNew || before[i] > 0 || (i == first && leftOnDayZero > 0)).ToList();
         var final = Share(
             learnMinutes.Skip(firstFinal).Sum(minutes => (long)minutes),
@@ -204,6 +205,32 @@ public static class StudyPlanner
 
         quotas[weights.FindIndex(weight => weight > 0)] += total % Step;
         return quotas;
+    }
+
+    // a new topic whose share rounds to nothing gets one step from the largest share
+    private static void KeepSmallNewTopics(long[] quotas, List<Weighted> topics, List<long> weights)
+    {
+        for (var i = 0; i < quotas.Length; i++)
+        {
+            if (!topics[i].IsNew || weights[i] == 0 || quotas[i] > 0)
+            {
+                continue;
+            }
+
+            var giver = Enumerable.Range(0, quotas.Length)
+                .Where(other => quotas[other] >= (topics[other].IsNew || topics[other].IsWeakness ? 2 * Step : Step))
+                .OrderByDescending(other => quotas[other])
+                .ThenByDescending(other => other)
+                .Cast<int?>()
+                .FirstOrDefault();
+            if (giver is null)
+            {
+                return;
+            }
+
+            quotas[giver.Value] -= Step;
+            quotas[i] = Step;
+        }
     }
 
     private static StudyPlan Fill(
