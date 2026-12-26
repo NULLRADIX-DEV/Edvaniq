@@ -110,14 +110,16 @@ public sealed class PlacementAnswerTests(RetentionFactory service) : IClassFixtu
     {
         await AddTopicAsync();
         var quiz = await OpenAsync();
-        var bob = $"bob-{Guid.NewGuid():N}";
+        using var bob = ClientFor($"bob-{Guid.NewGuid():N}");
 
-        using var answer = await PostAsync($"questions/{quiz.Questions[0].Id}/answer", new { option = 1, responseTimeMs = 0 }, bob);
-        using var finish = await PostAsync("finish", new { learningGoalId = _goal }, bob);
-        using var unknown = await PostAsync("finish", new { learningGoalId = Guid.NewGuid() });
+        await IsolationCheck.LooksUnknownAsync(
+            bob, "POST", id => $"/quizzes/placement/questions/{id}/answer", quiz.Questions[0].Id, _ => new { option = 1, responseTimeMs = 0 });
+        await IsolationCheck.LooksUnknownAsync(bob, "POST", _ => "/quizzes/placement/finish", _goal, id => new { learningGoalId = id });
 
-        Assert.All([answer, finish, unknown], response => Assert.Equal(HttpStatusCode.NotFound, response.StatusCode));
-        Assert.False((await LookAsync()).Questions[0].Answered);
+        var after = await LookAsync();
+        Assert.Equal("started", after.Status);
+        Assert.All(after.Questions, question => Assert.False(question.Answered));
+        Assert.Empty(Records());
     }
 
     [Theory]
