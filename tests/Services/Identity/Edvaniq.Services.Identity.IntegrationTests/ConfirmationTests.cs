@@ -248,22 +248,41 @@ public sealed partial class ConfirmationTests(IdentityDatabase database) : IClas
         Assert.DoesNotContain(unconfirmed, lines, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<string> RegisterAsync(IdentityFactory identity, int birthYear = 2005, string? email = null)
+    // The swept account is gone for good, its invitation code stays spent
+    [Fact]
+    public async Task Sweep_KeepsTheCodeSpent_AndAConfirmedMinor()
     {
-        string code;
-        using (var scope = identity.Services.CreateScope())
+        var time = new TestTime();
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString, time: time);
+        var code = await CodeAsync(identity);
+        var unconfirmed = await RegisterAsync(identity, code: code);
+        var minor = await RegisterAsync(identity, birthYear: DateTime.UtcNow.Year - AccountProfile.MinAge);
+        using (await ConfirmAsync(identity, Assert.Single(await SentTokensAsync(identity, minor))))
         {
-            code = (await scope.ServiceProvider.GetRequiredService<InviteService>().CreateAsync(1, Cancel))[0].Code;
         }
 
+        time.Advance(AccountSweep.UnconfirmedFor);
+        identity.Services.GetRequiredService<AccountSweep>().Sweep();
+        using var again = await PostRegistrationAsync(identity, unconfirmed, code, birthYear: 2000);
+
+        Assert.Null(Find(identity, unconfirmed));
+        await AssertRefusedAsync(again, "invite_redeemed");
+        Assert.Equal(AccountStatus.AwaitingApproval, Find(identity, minor)!.Status);
+    }
+
+    private static async Task<string> RegisterAsync(IdentityFactory identity, int birthYear = 2005, string? email = null, string? code = null)
+    {
         email ??= $"lena-{Guid.NewGuid():N}@example.org";
-        using var response = await identity.CreateClient().PostAsJsonAsync(
-            "/accounts",
-            new { email, password = Password, inviteCode = code, pseudonym = "Lernfuchs", birthYear, acceptedTermsVersion = Legal, acceptedPrivacyVersion = Legal },
-            Cancel);
+        using var response = await PostRegistrationAsync(identity, email, code ?? await CodeAsync(identity), birthYear);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return email;
     }
+
+    private static Task<HttpResponseMessage> PostRegistrationAsync(IdentityFactory identity, string email, string code, int birthYear) =>
+        identity.CreateClient().PostAsJsonAsync(
+            "/accounts",
+            new { email, password = Password, inviteCode = code, pseudonym = "Lernfuchs", birthYear, acceptedTermsVersion = Legal, acceptedPrivacyVersion = Legal },
+            Cancel);
 
     private static Task<HttpResponseMessage> ConfirmAsync(IdentityFactory identity, string? token) =>
         identity.CreateClient().PostAsJsonAsync("/accounts/confirmations", new { token }, Cancel);
@@ -310,6 +329,12 @@ public sealed partial class ConfirmationTests(IdentityDatabase database) : IClas
     {
         using var scope = identity.Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<IdentityDbContext>());
+    }
+
+    private static async Task<string> CodeAsync(IdentityFactory identity)
+    {
+        using var scope = identity.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<InviteService>().CreateAsync(1, Cancel))[0].Code;
     }
 
     [GeneratedRegex(@"#t=(\S+)")]

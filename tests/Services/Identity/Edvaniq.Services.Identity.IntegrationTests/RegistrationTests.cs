@@ -109,6 +109,23 @@ public sealed class RegistrationTests(IdentityDatabase database) : IClassFixture
         Assert.Equal(HttpStatusCode.Accepted, later.StatusCode);
     }
 
+    // Year of birth only, whoever turns 10 this year may register
+    [Fact]
+    public async Task YoungerThanTen_HearsTheMinimumAge_AndKeepsTheCode()
+    {
+        await using var identity = new IdentityFactory(connectionString: database.ConnectionString);
+        var code = await CodeAsync(identity);
+        var tenthYearBack = DateTime.UtcNow.Year - AccountProfile.MinAge;
+
+        using var tooYoung = await RegisterAsync(identity, NewEmail(), code, birthYear: tenthYearBack + 1);
+        using var oldEnough = await RegisterAsync(identity, NewEmail(), code, birthYear: tenthYearBack);
+
+        await AssertRefusedAsync(tooYoung, "birth_year_invalid");
+        var problem = await tooYoung.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        Assert.Contains("erst ab 10 Jahren", problem.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, oldEnough.StatusCode);
+    }
+
     // The same answer as for a new address, the code is gone all the same, and the address hears it has an account.
     [Fact]
     public async Task KnownAddress_GetsTheSameAnswer_AndAMail()
