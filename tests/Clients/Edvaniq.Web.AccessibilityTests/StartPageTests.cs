@@ -82,9 +82,53 @@ public sealed class StartPageTests(WebShell shell)
         });
         await Assertions.Expect(page.Page.Locator(".plan-block")).ToHaveCountAsync(3);
         await Assertions.Expect(page.Page.Locator(".due-cards-link")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".numbers-toggle")).ToBeVisibleAsync();
 
         await AssertOneScreenAsync(page.Page, height, "Home");
+    }
+
+    // #567: nothing learned yet, the hint takes more room than the study time
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_OnTheFirstDay_FitsOnOneScreen(int width, int height)
+    {
+        await using var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day());
+            await HomeNumbersPageTests.AnswerAsync(browser, HomeNumbersPageTests.NothingYet());
+        });
+        await Assertions.Expect(page.Page.Locator(".numbers-empty")).ToBeVisibleAsync();
+
+        await AssertOneScreenAsync(page.Page, height, "Home on the first day");
+    }
+
+    // #567: the longest times and more than one weakness, both need the most room
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithLongTimesAndTwoWeaknesses_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day());
+            await HomeNumbersPageTests.AnswerAsync(browser, HomeNumbersPageTests.Numbers(todaySeconds: 11 * 3600 + 3540, weekSeconds: 12 * 3600 + 600));
+            await browser.RouteAsync("**/api/learningengine/mastery", route => route.FulfillAsync(new RouteFulfillOptions
+            {
+                ContentType = "application/json",
+                Body = JsonSerializer.Serialize(new
+                {
+                    ruleVersion = 2,
+                    topics = new[]
+                    {
+                        new { topicId = Material.TopicId, mastery = 30, state = "weakness" },
+                        new { topicId = Material.LightReactionId, mastery = 40, state = "weakness" },
+                    },
+                }, JsonSerializerOptions.Web),
+            }));
+        });
+        await Assertions.Expect(page.Page.Locator(".numbers-time [aria-hidden]")).ToHaveTextAsync("Lernzeit: heute 11 Std. 59 Min., Woche 12 Std. 10 Min.");
+        await Assertions.Expect(page.Page.Locator(".weakness-more")).ToHaveCountAsync(1);
+
+        await AssertOneScreenAsync(page.Page, height, "Home with long times and two weaknesses");
     }
 
     // #466: the plan says once what is missing
@@ -329,7 +373,7 @@ public sealed class StartPageTests(WebShell shell)
         });
         await Assertions.Expect(page.Page.Locator(".plan-cards")).ToHaveTextAsync("Deine fälligen Karten sind gerade nicht abrufbar. Lernen kannst du trotzdem.");
         await Assertions.Expect(page.Page.Locator(".due-cards-status")).ToContainTextAsync("Nicht geladen.");
-        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".numbers-time")).ToBeVisibleAsync();
         return page;
     }
 

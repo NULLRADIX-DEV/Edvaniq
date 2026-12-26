@@ -26,6 +26,8 @@
     grid-row: 1;
     grid-column: 2;
     max-width: 45vw;
+    /* 44 px to hit, the line stays as low as the heading */
+    margin: -0.4rem 0;
 }
 
 .numbers ::deep .loading {
@@ -33,8 +35,11 @@
 }
 
 .numbers-status,
-.numbers-hint,
-.numbers-span {
+.numbers-empty,
+.numbers-none,
+.numbers-time,
+.numbers-span,
+.numbers-topics-status p {
     margin: 0;
     color: var(--color-ink-muted);
     font-size: 0.9375rem;
@@ -79,12 +84,11 @@
     font-size: 0.9375rem;
 }
 
-.numbers-all,
 .numbers-values {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-4);
-    margin: 0;
+    gap: var(--space-1) var(--space-6);
+    margin: var(--space-2) 0 0;
 }
 
 .numbers-values dt {
@@ -102,18 +106,4 @@
 .numbers-span {
     font-size: 0.8125rem;
     line-height: 1.3;
-}
-
-/* Everything but the topics is on screen here already. */
-@media (min-width: 50rem) {
-    .numbers-toggle-phone {
-        display: none;
-    }
-}
-
-/* A phone shows the study time, the rest opens in place. */
-@media (max-width: 49.99rem) {
-    .numbers:not(.numbers-open) .numbers-learning {
-        display: none;
-    }
 }

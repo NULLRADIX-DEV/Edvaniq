@@ -1437,9 +1437,8 @@ public static class FeedbackTexts
     {
         public const string Heading = "Deine Zahlen";
 
-        public const string Today = "Lernzeit heute";
-
-        public const string Week = "Lernzeit diese Woche";
+        // {0} is the time today, {1} the time this week
+        public const string Time = "Lernzeit: heute {0}, Woche {1}";
 
         public const string Minutes = "{0} Min.";
 

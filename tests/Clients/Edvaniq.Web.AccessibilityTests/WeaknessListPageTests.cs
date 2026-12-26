@@ -98,8 +98,9 @@ public sealed class WeaknessListPageTests(WebShell shell)
 
     private static object Standing(Guid topicId, int mastery, string state) => new { topicId, mastery, state, lastAnswerId = (Guid?)null };
 
-    private Task<ShellPage> OpenHomeAsync(int width, object[] standings) =>
-        shell.OpenSignedInAsync("/", width, prepare: async browser =>
+    private async Task<ShellPage> OpenHomeAsync(int width, object[] standings)
+    {
+        var home = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
         {
             await TopicDirectoryPageTests.AnswerAsync(browser);
             await Material.AnswerPlanAsync(browser, Material.Plan());
@@ -111,6 +112,9 @@ public sealed class WeaknessListPageTests(WebShell shell)
             await browser.RouteAsync("**/api/knowledge/topics", route => FulfillAsync(route, topics));
             await browser.RouteAsync("**/api/learningengine/mastery", route => FulfillAsync(route, new { ruleVersion = 2, topics = standings }));
         });
+        await HomeNumbersPageTests.OpenNumbersAsync(home.Page);
+        return home;
+    }
 
     private static Task FulfillAsync(IRoute route, object body) =>
         route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = JsonSerializer.Serialize(body, JsonSerializerOptions.Web) });

@@ -17,6 +17,7 @@ public sealed class HomeNumbersTests : BunitContext
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
     private static readonly StudyTime Time = new(1500, 7800);
+    private const string TimeLine = "Lernzeit: heute 25 Min., Woche 2 Std. 10 Min.";
 
     private static readonly Guid Cell = Guid.Parse("5f0c4a3e-1b2d-4c5e-8f9a-0b1c2d3e4f50");
     private static readonly Guid Light = Guid.Parse("6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
@@ -49,24 +50,25 @@ public sealed class HomeNumbersTests : BunitContext
     }
 
     [Fact]
-    public void Numbers_AllShow_TopicsOpenInPlace()
+    public void StudyTime_ShowsAtOnce_TheRestOpensInPlace()
     {
         material.Topics(Topics);
         var page = RenderNumbers(Time, Learning);
 
-        Assert.Equal(["25 Min.", "2 Std. 10 Min.", "10", "70 %"], Values(page));
-        Assert.Equal(["25 Minuten", "2 Stunden 10 Minuten"], page.FindAll("dd .visually-hidden").Select(time => time.TextContent));
-        Assert.Equal(
-            [FeedbackTexts.Numbers.Today, FeedbackTexts.Numbers.Week, FeedbackTexts.Numbers.Answered, FeedbackTexts.Numbers.Accuracy],
-            page.FindAll("dt").Select(label => label.TextContent));
-        Assert.Equal(FeedbackTexts.Numbers.Span, page.Find(".numbers-span").TextContent);
-        Assert.Equal("false", Toggle(page).GetAttribute("aria-expanded"));
-        Assert.Empty(page.FindAll(".number-topic"));
+        Assert.Equal(TimeLine, Shown(page));
+        Assert.Equal("Lernzeit: heute 25 Minuten, Woche 2 Stunden 10 Minuten", Spoken(page));
+        Assert.Equal(("false", FeedbackTexts.Numbers.More), (Toggle(page).GetAttribute("aria-expanded"), Toggle(page).TextContent.Trim()));
+        Assert.True(IsFolded(page));
+        Assert.Empty(page.FindAll("dl, .number-topic"));
         Assert.Equal(0, material.TopicCalls);
 
         Toggle(page).Click();
 
         Assert.Equal(("true", FeedbackTexts.Numbers.Less), (Toggle(page).GetAttribute("aria-expanded"), Toggle(page).TextContent.Trim()));
+        Assert.False(IsFolded(page));
+        Assert.Equal([FeedbackTexts.Numbers.Answered, FeedbackTexts.Numbers.Accuracy], page.FindAll("dt").Select(label => label.TextContent));
+        Assert.Equal(["10", "70 %"], Values(page));
+        Assert.Equal(FeedbackTexts.Numbers.Span, page.Find(".numbers-span").TextContent);
         Assert.Equal([FeedbackTexts.Numbers.Strongest, FeedbackTexts.Numbers.Weakest], page.FindAll("h3").Select(title => title.TextContent));
         Assert.Equal(["Zelle", "Lichtreaktion"], Names(page, "strongest"));
         Assert.Equal(["Zellatmung", "Genetik"], Names(page, "weakest"));
@@ -76,6 +78,7 @@ public sealed class HomeNumbersTests : BunitContext
         Assert.Equal(["Üben zu „Zellatmung“", "Üben zu „Genetik“"], page.FindAll(".practice-link").Select(link => link.TextContent));
 
         Toggle(page).Click();
+        Assert.True(IsFolded(page));
         Toggle(page).Click();
 
         Assert.Equal(1, material.TopicCalls);
@@ -92,8 +95,8 @@ public sealed class HomeNumbersTests : BunitContext
     {
         var page = RenderNumbers(new StudyTime(seconds, 90000), Learning);
 
-        Assert.Equal(shown, page.Find("dd [aria-hidden]").TextContent);
-        Assert.Equal(spoken, page.Find("dd .visually-hidden").TextContent);
+        Assert.Equal($"Lernzeit: heute {shown}, Woche 25 Std. 0 Min.", Shown(page));
+        Assert.Equal($"Lernzeit: heute {spoken}, Woche 25 Stunden 0 Minuten", Spoken(page));
     }
 
     // A bad day gets the same plain numbers as a good one
@@ -102,9 +105,11 @@ public sealed class HomeNumbersTests : BunitContext
     {
         var page = RenderNumbers(new StudyTime(0, 600), Learning with { AccuracyPercent = 0 });
 
-        Assert.Equal(["0 Min.", "10 Min.", "10", "0 %"], Values(page));
+        Toggle(page).Click();
+
+        Assert.Equal("Lernzeit: heute 0 Min., Woche 10 Min.", Shown(page));
+        Assert.Equal(["10", "0 %"], Values(page));
         Assert.Equal("", Status(page));
-        Assert.Empty(page.FindAll(".numbers-hint"));
     }
 
     [Fact]
@@ -112,18 +117,21 @@ public sealed class HomeNumbersTests : BunitContext
     {
         var page = RenderNumbers(new StudyTime(0, 0), new LearningNumbers(0, null, [], []));
 
-        Assert.Equal(FeedbackTexts.Numbers.Empty, page.Find(".numbers-hint").TextContent);
-        Assert.Empty(page.FindAll("dl, button"));
+        Assert.Equal(FeedbackTexts.Numbers.Empty, page.Find(".numbers-empty").TextContent);
+        Assert.Empty(page.FindAll(".numbers-time, dl, button"));
+        Assert.True(IsFolded(page));
     }
 
     [Fact]
-    public void WithoutAnswers_TheStudyTimeShows_AndWhatComes()
+    public void WithoutAnswers_TheStudyTimeShows_AndWhatComesOpens()
     {
         var page = RenderNumbers(Time, new LearningNumbers(0, null, [], []));
 
-        Assert.Equal(["25 Min.", "2 Std. 10 Min."], Values(page));
-        Assert.Equal(FeedbackTexts.Numbers.NoAnswers, page.Find(".numbers-hint").TextContent);
-        Assert.Empty(page.FindAll("button"));
+        Assert.Equal(TimeLine, Shown(page));
+        Assert.Empty(page.FindAll(".numbers-none"));
+        Toggle(page).Click();
+        Assert.Equal(FeedbackTexts.Numbers.NoAnswers, page.Find(".numbers-none").TextContent);
+        Assert.Empty(page.FindAll("dl, .numbers-topics"));
     }
 
     // Cards alone give a topic its mastery
@@ -133,8 +141,8 @@ public sealed class HomeNumbersTests : BunitContext
         material.Topics(Topics);
         var page = RenderNumbers(Time, Learning with { AnsweredQuestions = 0, AccuracyPercent = null });
 
-        Assert.Equal(["25 Min.", "2 Std. 10 Min.", "0"], Values(page));
         Toggle(page).Click();
+        Assert.Equal(["0"], Values(page));
         Assert.Equal(["Zelle", "Lichtreaktion"], Names(page, "strongest"));
     }
 
@@ -145,7 +153,9 @@ public sealed class HomeNumbersTests : BunitContext
         var page = Render<HomeNumbers>();
 
         Assert.Equal(FeedbackTexts.Numbers.AnswersFailed, Status(page));
-        Assert.Equal(["25 Min.", "2 Std. 10 Min."], Values(page));
+        Assert.Equal(TimeLine, Shown(page));
+        Assert.Empty(page.FindAll(".numbers-toggle"));
+        Assert.False(IsFolded(page));
 
         page.Find(".state-actions button").Click();
 
@@ -160,8 +170,9 @@ public sealed class HomeNumbersTests : BunitContext
         var page = Render<HomeNumbers>();
 
         Assert.Equal(FeedbackTexts.Numbers.TimeFailed, Status(page));
-        Assert.Equal(["10", "70 %"], Values(page));
+        Assert.Empty(page.FindAll(".numbers-time"));
         Toggle(page).Click();
+        Assert.Equal(["10", "70 %"], Values(page));
         Assert.Equal(["Zelle", "Lichtreaktion"], Names(page, "strongest"));
 
         page.Find(".state-actions button").Click();
@@ -176,7 +187,7 @@ public sealed class HomeNumbersTests : BunitContext
         var page = Render<HomeNumbers>();
 
         Assert.Equal(FeedbackTexts.Numbers.LoadFailed, Status(page));
-        Assert.Empty(page.FindAll("dl, .numbers-toggle, .numbers-hint"));
+        Assert.Empty(page.FindAll("dl, .numbers-toggle, .numbers-time, .numbers-empty"));
 
         page.Find(".state-actions button").Click();
 
@@ -235,7 +246,7 @@ public sealed class HomeNumbersTests : BunitContext
 
         signal.Return();
 
-        page.WaitForAssertion(() => Assert.Equal(["30 Min.", "2 Std. 15 Min.", "12", "70 %"], Values(page)), Wait);
+        page.WaitForAssertion(() => Assert.Equal("Lernzeit: heute 30 Min., Woche 2 Std. 15 Min.", Shown(page)), Wait);
     }
 
     [Theory]
@@ -263,7 +274,7 @@ public sealed class HomeNumbersTests : BunitContext
 
         Assert.Equal([FeedbackTexts.Numbers.Weakest], page.FindAll("h3").Select(title => title.TextContent));
         Assert.Equal(["Zellatmung", "Genetik"], Names(page, "weakest"));
-        Assert.Empty(page.FindAll(".numbers-hint"));
+        Assert.Equal("", page.Find(".numbers-topics [role=status]").TextContent.Trim());
     }
 
     [Fact]
@@ -275,7 +286,7 @@ public sealed class HomeNumbersTests : BunitContext
         Toggle(page).Click();
 
         Assert.Equal(FeedbackTexts.Numbers.TopicsFailed, page.Find(".numbers-topics [role=status]").TextContent.Trim());
-        Assert.Equal(["25 Min.", "2 Std. 10 Min.", "10", "70 %"], Values(page));
+        Assert.Equal(["10", "70 %"], Values(page));
 
         page.Find(".numbers-topics .state-actions button").Click();
 
@@ -339,18 +350,16 @@ public sealed class HomeNumbersTests : BunitContext
         Assert.Equal([FeedbackTexts.Numbers.Strongest], page.FindAll("h3").Select(title => title.TextContent));
     }
 
-    // Nothing to open next to numbers already on screen, a phone still needs the button
     [Fact]
-    public void WithoutTopicsLeft_TheButtonIsOnlyForThePhone()
+    public void WithoutTopicsLeft_TheNumbersStillOpen()
     {
         var weak = Topic(Breath, 30, TopicState.Weakness);
-        var page = RenderNumbers(Time, new LearningNumbers(3, 33, [weak], [weak]));
-        Assert.DoesNotContain("numbers-toggle-phone", Toggle(page).ClassList);
+        statistics.Answer(Time, new LearningNumbers(3, 33, [weak], [weak]));
+        var page = Render<HomeNumbers>(parameters => parameters.Add(numbers => numbers.Weaknesses, [Breath]));
 
-        page.Render(parameters => parameters.Add(numbers => numbers.Weaknesses, [Breath]));
-
-        Assert.Contains("numbers-toggle-phone", Toggle(page).ClassList);
         Toggle(page).Click();
+
+        Assert.Equal(["3", "33 %"], Values(page));
         Assert.Empty(page.FindAll(".numbers-topics"));
         Assert.Equal(0, material.TopicCalls);
     }
@@ -362,13 +371,14 @@ public sealed class HomeNumbersTests : BunitContext
         sync.Track(Cell, answer);
         statistics.Answer(Time, Learning).Answer(Time, Learning with { AnsweredQuestions = 11 });
         var page = Render<HomeNumbers>();
-        Assert.Equal("10", Values(page)[2]);
+        Toggle(page).Click();
+        Assert.Equal("10", Values(page)[0]);
 
         progress.Answer(new TopicProgress(Cell, 90, TopicState.Secure, answer));
         await sync.WaitAsync(Xunit.TestContext.Current.CancellationToken);
         page.Render(parameters => parameters.Add(numbers => numbers.Weaknesses, []));
 
-        Assert.Equal("11", Values(page)[2]);
+        Assert.Equal("11", Values(page)[0]);
         Assert.Equal(2, statistics.Calls);
     }
 
@@ -381,13 +391,15 @@ public sealed class HomeNumbersTests : BunitContext
         statistics.Answer(Time, Learning).Answer(Time, Learning with { AnsweredQuestions = 11 });
         var page = Render<HomeNumbers>();
         Assert.Single(page.FindAll(".loading"));
+        Assert.True(IsFolded(page));
 
         progress.Answer(new TopicProgress(Cell, 90, TopicState.Secure, answer));
         await sync.WaitAsync(Xunit.TestContext.Current.CancellationToken);
         statistics.Gate.SetResult();
 
-        page.WaitForAssertion(() => Assert.Equal("11", Values(page)[2]), Wait);
-        Assert.Equal(2, statistics.Calls);
+        page.WaitForAssertion(() => Assert.Equal(2, statistics.Calls), Wait);
+        Toggle(page).Click();
+        Assert.Equal("11", Values(page)[0]);
     }
 
     [Fact]
@@ -462,7 +474,14 @@ public sealed class HomeNumbersTests : BunitContext
     private static string Status(IRenderedComponent<HomeNumbers> page) => page.Find(".numbers-status[role=status]").TextContent.Trim();
 
     private static List<string> Values(IRenderedComponent<HomeNumbers> page) =>
-        [.. page.FindAll("dd").Select(value => (value.QuerySelector("[aria-hidden]") ?? value).TextContent)];
+        [.. page.FindAll("dd").Select(value => value.TextContent)];
+
+    private static string Shown(IRenderedComponent<HomeNumbers> page) => page.Find(".numbers-time [aria-hidden]").TextContent;
+
+    private static string Spoken(IRenderedComponent<HomeNumbers> page) => page.Find(".numbers-time .visually-hidden").TextContent;
+
+    // Home hides the weaknesses by this class
+    private static bool IsFolded(IRenderedComponent<HomeNumbers> page) => page.Find(".numbers").ClassList.Contains("numbers-closed");
 
     private static List<string> Names<T>(IRenderedComponent<T> page, string list)
         where T : IComponent =>
@@ -470,8 +489,14 @@ public sealed class HomeNumbersTests : BunitContext
 
     private static void AssertComplete(IRenderedComponent<HomeNumbers> page)
     {
-        Assert.Equal(["25 Min.", "2 Std. 10 Min.", "10", "70 %"], Values(page));
+        if (IsFolded(page))
+        {
+            Toggle(page).Click();
+        }
+
+        Assert.Equal(TimeLine, Shown(page));
+        Assert.Equal(["10", "70 %"], Values(page));
         Assert.Equal("", Status(page));
-        Assert.Empty(page.FindAll(".state-actions"));
+        Assert.Empty(page.FindAll(".numbers > .state-actions"));
     }
 }

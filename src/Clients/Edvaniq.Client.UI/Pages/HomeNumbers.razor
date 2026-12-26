@@ -9,11 +9,11 @@
 
 @if (!signedOut)
 {
-    <section class="numbers @(open ? "numbers-open" : null)" aria-labelledby="numbers-heading">
+    <section class="numbers @(Folded ? "numbers-closed" : null)" aria-labelledby="numbers-heading">
         <h2 id="numbers-heading">@FeedbackTexts.Numbers.Heading</h2>
         @if (HasMore)
         {
-            <button type="button" class="button-quiet numbers-toggle @(HasTopics ? null : "numbers-toggle-phone")"
+            <button type="button" class="button-quiet numbers-toggle"
                     aria-expanded="@(open ? "true" : "false")" aria-describedby="numbers-heading" @onclick="ToggleAsync">
                 @(open ? FeedbackTexts.Numbers.Less : FeedbackTexts.Numbers.More)
             </button>
@@ -45,48 +45,35 @@
 
         @if (IsEmpty)
         {
-            <p class="numbers-hint">@FeedbackTexts.Numbers.Empty</p>
+            <p class="numbers-empty">@FeedbackTexts.Numbers.Empty</p>
         }
-        else if (time is not null || learning is not null)
+        else if (time is not null)
         {
-            <div class="numbers-all">
-                @if (time is not null)
+            <p class="numbers-time">
+                <span aria-hidden="true">@TimeOf(time, StudyTimeText.Short)</span><span class="visually-hidden">@TimeOf(time, StudyTimeText.Spoken)</span>
+            </p>
+        }
+
+        @if (open && HasMore && !HasAnswers)
+        {
+            <p class="numbers-none">@FeedbackTexts.Numbers.NoAnswers</p>
+        }
+        else if (open && HasMore)
+        {
+            <dl class="numbers-values">
+                <div>
+                    <dt>@FeedbackTexts.Numbers.Answered</dt>
+                    <dd>@learning!.AnsweredQuestions</dd>
+                </div>
+                @if (learning.AccuracyPercent is { } accuracy)
                 {
-                    <dl class="numbers-values">
-                        <div>
-                            <dt>@FeedbackTexts.Numbers.Today</dt>
-                            <dd><span aria-hidden="true">@StudyTimeText.Short(time.TodaySeconds)</span><span class="visually-hidden">@StudyTimeText.Spoken(time.TodaySeconds)</span></dd>
-                        </div>
-                        <div>
-                            <dt>@FeedbackTexts.Numbers.Week</dt>
-                            <dd><span aria-hidden="true">@StudyTimeText.Short(time.WeekSeconds)</span><span class="visually-hidden">@StudyTimeText.Spoken(time.WeekSeconds)</span></dd>
-                        </div>
-                    </dl>
-                }
-                @if (HasMore)
-                {
-                    <div class="numbers-learning">
-                        <dl class="numbers-values">
-                            <div>
-                                <dt>@FeedbackTexts.Numbers.Answered</dt>
-                                <dd>@learning!.AnsweredQuestions</dd>
-                            </div>
-                            @if (learning.AccuracyPercent is { } accuracy)
-                            {
-                                <div>
-                                    <dt>@FeedbackTexts.Numbers.Accuracy</dt>
-                                    <dd>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Numbers.Percent, accuracy)</dd>
-                                </div>
-                            }
-                        </dl>
-                        <p class="numbers-span">@FeedbackTexts.Numbers.Span</p>
+                    <div>
+                        <dt>@FeedbackTexts.Numbers.Accuracy</dt>
+                        <dd>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Numbers.Percent, accuracy)</dd>
                     </div>
                 }
-                else if (learning is not null)
-                {
-                    <p class="numbers-hint">@FeedbackTexts.Numbers.NoAnswers</p>
-                }
-            </div>
+            </dl>
+            <p class="numbers-span">@FeedbackTexts.Numbers.Span</p>
         }
 
         @if (open && HasTopics)
@@ -96,10 +83,10 @@
                 {
                     <Loading />
                 }
-                <div role="status">
+                <div class="numbers-topics-status" role="status">
                     @if (namesFailed)
                     {
-                        <p class="numbers-hint">@FeedbackTexts.Numbers.TopicsFailed</p>
+                        <p>@FeedbackTexts.Numbers.TopicsFailed</p>
                     }
                 </div>
                 @if (namesFailed)
@@ -139,9 +126,16 @@
         _ => null,
     };
 
-    private bool HasMore => learning is not null && (learning.AnsweredQuestions > 0 || learning.Strongest.Count > 0 || learning.Weakest.Count > 0);
+    private bool IsEmpty => time is { TodaySeconds: 0, WeekSeconds: 0 }
+        && learning is { AnsweredQuestions: 0, Strongest.Count: 0, Weakest.Count: 0 };
 
-    private bool IsEmpty => time is { TodaySeconds: 0, WeekSeconds: 0 } && learning is not null && !HasMore;
+    private bool HasMore => learning is not null && !IsEmpty;
+
+    // Cards alone bring topics too
+    private bool HasAnswers => learning is { AnsweredQuestions: > 0 } || HasTopics;
+
+    // Home hides the weaknesses with it, without LearningEngine's part there is no button to open them
+    private bool Folded => !asked || (learning is not null && !open);
 
     // With few topics a weakness is among the strongest too
     private IEnumerable<TopicProgress> Strongest => learning?.Strongest.Where(topic => topic.State != TopicState.Weakness) ?? [];
@@ -149,6 +143,9 @@
     private IEnumerable<TopicProgress> Weakest => learning?.Weakest.Where(topic => !Weaknesses.Contains(topic.TopicId)) ?? [];
 
     private bool HasTopics => Strongest.Any() || Weakest.Any();
+
+    private static string TimeOf(StudyTime time, Func<int, string> read) =>
+        string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Numbers.Time, read(time.TodaySeconds), read(time.WeekSeconds));
 
     protected override Task OnInitializedAsync() => AskAsync();
 
