@@ -61,6 +61,7 @@ public sealed class PrivacyTests : BunitContext
 
         Assert.Contains("wann du sie beginnst und beendest und wie lange du darin aktiv lernst.", text);
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
+        Assert.Contains("Beendete Sessions und erledigte Blöcke deines Tagesplans löscht Edvaniq nach 12 Monaten.", text);
     }
 
     // #562: released word for word
