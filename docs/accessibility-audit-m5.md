@@ -1,6 +1,6 @@
 # Barrierefreiheit vor dem Pilot: Bestandsaufnahme zu M5
 
-Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist, welcher Mangel noch offen ist und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
+Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
 
 Stand: 26.12.2026, mit dem Pull Request, der diese Datei angelegt hat. Geprüft wurde mit Chromium gegen einen Web-Host mit festen Antworten. Ein echter Screenreader lief dabei nicht.
 
@@ -33,7 +33,7 @@ Auf „Dein Start“ behält der Knopf den Fokus, wenn der nächste Schritt dran
 
 ## Mängel
 
-Die vierzehn Mängel aus dieser Prüfung sind behoben. Offen ist noch, dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleich heißen, das steht im [Protokoll zu M4](accessibility-audit-m4.md#offen).
+Die vierzehn Mängel aus dieser Prüfung sind behoben. Was ein Mensch noch prüfen muss, steht in den nächsten beiden Abschnitten.
 
 ## Prüfung mit NVDA
 
