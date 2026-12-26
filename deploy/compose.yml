@@ -187,6 +187,9 @@ services:
         required: true
       - path: identity-tokens.env
         required: true
+      - path: identity-mail.env
+        required: false
+    networks: [inner, data, egress]
     environment:
       <<: *messaging-environment
       Tokens__Issuer: *issuer

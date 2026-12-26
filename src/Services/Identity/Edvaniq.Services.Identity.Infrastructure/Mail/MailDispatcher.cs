@@ -1,3 +1,5 @@
+using System.Net.Mail;
+
 using Edvaniq.Services.Identity.Application;
 using Edvaniq.Services.Identity.Domain;
 
@@ -111,12 +113,22 @@ public sealed partial class MailDispatcher(
     private async Task<bool> SendAsync(IdentityDbContext db, OutgoingMail mail, CancellationToken cancellationToken)
     {
         var account = db.Accounts.Single(item => item.Id == mail.AccountId);
+        if (mail.Kind == MailKind.Confirmation && account.Status != AccountStatus.Unconfirmed)
+        {
+            // Confirmed by hand in the meantime
+            db.OutgoingMails.Remove(mail);
+            return false;
+        }
+
         var now = time.GetUtcNow().UtcDateTime;
         AccountToken? token = null;
         string? value = null;
         if (SystemMails.TokenOf(mail.Kind) is { } purpose)
         {
+            // Saved first, a mail that arrives despite an error still has a working link
             (token, value) = AccountToken.Create(account, purpose, now);
+            db.AccountTokens.Add(token);
+            db.SaveChanges();
         }
 
         var content = SystemMails.Write(mail.Kind, links, value);
@@ -127,19 +139,18 @@ public sealed partial class MailDispatcher(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             mail.Postpone(now);
-            LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, exception.GetType().Name, mail.DueAt);
+            LogFailed(logger, mail.Id, mail.Kind, mail.Attempts, ReasonOf(exception), mail.DueAt);
             return false;
         }
 
         if (token is not null)
         {
             // The newest link holds, every older one of the same purpose is replaced.
-            foreach (var older in db.AccountTokens.Where(item => item.AccountId == account.Id && item.Purpose == token.Purpose && item.UsedAt == null))
+            foreach (var older in db.AccountTokens.Where(item =>
+                item.AccountId == account.Id && item.Purpose == token.Purpose && item.UsedAt == null && item.Id != token.Id))
             {
                 older.Use(now);
             }
-
-            db.AccountTokens.Add(token);
         }
 
         mail.Sent(now);
@@ -150,7 +161,15 @@ public sealed partial class MailDispatcher(
     [LoggerMessage(EventId = 34100, Level = LogLevel.Information, Message = "Mail {MailId} ({Kind}) is sent after {Attempts} attempts")]
     private static partial void LogSent(ILogger logger, Guid mailId, MailKind kind, int attempts);
 
-    // The type only: a message could quote the address.
+    // Type and status code only: a message could quote the address.
+    private static string ReasonOf(Exception exception) => exception switch
+    {
+        // SmtpClient swallows the refused login, the next command then gets a 530
+        SmtpException { StatusCode: SmtpStatusCode.MustIssueStartTlsFirst } => "SmtpException, login refused",
+        SmtpException smtp => $"SmtpException {smtp.StatusCode}",
+        _ => exception.GetType().Name,
+    };
+
     [LoggerMessage(EventId = 34101, Level = LogLevel.Warning, Message = "Mail {MailId} ({Kind}) failed {Attempts} times ({Error}), next attempt at {DueAt:o}")]
     private static partial void LogFailed(ILogger logger, Guid mailId, MailKind kind, int attempts, string error, DateTime dueAt);
 

@@ -73,10 +73,15 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IMailOutbox, MailOutbox>();
         builder.Services.AddScoped<IAccountTokens, AccountTokens>();
         builder.Services.AddScoped<SystemMails>();
-        if (builder.Configuration.GetValue<MailProvider>($"{MailOptions.Section}:{nameof(MailOptions.Provider)}") == MailProvider.Recording)
+        switch (builder.Configuration.GetValue<MailProvider>($"{MailOptions.Section}:{nameof(MailOptions.Provider)}"))
         {
-            builder.Services.AddSingleton<RecordingMailSender>();
-            builder.Services.AddSingleton<IMailSender>(services => services.GetRequiredService<RecordingMailSender>());
+            case MailProvider.Recording:
+                builder.Services.AddSingleton<RecordingMailSender>();
+                builder.Services.AddSingleton<IMailSender>(services => services.GetRequiredService<RecordingMailSender>());
+                break;
+            case MailProvider.Smtp:
+                builder.Services.AddSingleton<IMailSender, SmtpMailSender>();
+                break;
         }
 
         builder.Services.AddSingleton<MailDispatcher>();
