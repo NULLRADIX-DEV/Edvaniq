@@ -92,7 +92,7 @@ Geh die Zeilen der Reihe nach durch. Der Wortlaut darf abweichen, der Sinn muss 
 | Nr. | Was du tust | Was du hören sollst | Ergebnis |
 |---|---|---|---|
 | 1 | Anmeldung öffnen, leer abschicken, dann richtig anmelden | den Namen jedes Feldes, die Meldung zu den leeren Feldern, danach die Überschrift der Startseite | |
-| 2 | „Neues Lernziel“ anlegen, ohne Material aus dem Assistenten hinaus | je Schritt „Schritt … von …“, am Ende „Dein Start“ und „Als Nächstes: Material hinzufügen“ | |
+| 2 | „Neues Lernziel“ anlegen und speichern | je Schritt „Schritt … von …“, am Ende „Dein Start“ und „Als Nächstes: Material hinzufügen“ | |
 | 3 | Text einfügen, Bestätigung ankreuzen, „Themen erkennen“ | dass der Text analysiert wird, ohne dass du etwas drückst | |
 | 4 | Während der Analyse: „Lernziele“ öffnen, das Lernziel bearbeiten, Namen ändern, speichern | „Deine Änderungen sind gespeichert.“ | |
 | 5 | Auf derselben Seite „Lernziel löschen“, dann „Abbrechen“ | die Frage mit dem Namen des Lernziels und was gelöscht wird, danach wieder den Knopf „Lernziel löschen“ | |
