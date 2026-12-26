@@ -131,6 +131,18 @@ public sealed class ThreadTests : BunitContext
     }
 
     [Fact]
+    public void SystemStatus_DrawsWhatThePingFound()
+    {
+        Services.AddSingleton<IPing>(new FakePing(PingOutcome.Failed("trace"), new PingOutcome(new PingResult(42, DateTimeOffset.UnixEpoch))));
+
+        var check = Render<PingCheck>(parameters => parameters.AddCascadingValue(board));
+        Assert.Equal(ThreadKind.Wrong, board.Shape?.Kind);
+
+        check.Find("button").Click();
+        Assert.Equal(ThreadKind.Right, board.Shape?.Kind);
+    }
+
+    [Fact]
     public void TodayPlan_DrawsItsBlocks()
     {
         Guid first = Guid.NewGuid(), second = Guid.NewGuid(), third = Guid.NewGuid();

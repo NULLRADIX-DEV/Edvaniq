@@ -87,6 +87,8 @@
         ["card"] = new(ThreadKind.Card),
         ["turned"] = new(ThreadKind.Card) { Picked = true },
         ["goal"] = new(ThreadKind.Goal),
+        ["key"] = new(ThreadKind.Key),
+        ["tangle"] = new(ThreadKind.Tangle),
     };
 
     private static readonly ChoiceOption[] ShapeOptions =
@@ -103,6 +105,8 @@
         new("card", "Karte"),
         new("turned", "Umgedrehte Karte"),
         new("goal", "Lernziel"),
+        new("key", "Schlüssel"),
+        new("tangle", "Knäuel"),
     ];
 
     private string shape = "path";
