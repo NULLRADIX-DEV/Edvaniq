@@ -46,7 +46,7 @@ internal sealed class UserDeletionReplay<TContext>(TContext db, IUserDeletion de
         return new DeletionCounts(back.Count);
     }
 
-    // The UserDeleted handler can remember the same user first, then look again.
+    // The UserDeleted handler can get to the same user first, then look again.
     private async Task SaveAsync(Func<Task> change)
     {
         for (var attempt = 1; ; attempt++)
@@ -58,10 +58,13 @@ internal sealed class UserDeletionReplay<TContext>(TContext db, IUserDeletion de
                 db.ChangeTracker.Clear();
                 return;
             }
-            catch (DbUpdateException exception) when (attempt < Tries && exception.InnerException is MySqlException { Number: DuplicateKey })
+            catch (DbUpdateException exception) when (attempt < Tries && WasDeletedMeanwhile(exception))
             {
                 db.ChangeTracker.Clear();
             }
         }
     }
+
+    private static bool WasDeletedMeanwhile(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey };
 }

@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using Edvaniq.BuildingBlocks.Application;
 using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Testing;
@@ -15,7 +17,7 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
 {
     private static readonly DateTime DeletedAt = new(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
 
-    private readonly BeforeFirstMarker meanwhile = new();
+    private readonly Meanwhile meanwhile = new();
     private TestService<NotesDbContext>? service;
 
     public async ValueTask InitializeAsync() =>
@@ -58,6 +60,36 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
         Assert.Equal(back.Select(DeletedUser.HashOf).Order(), Remembered());
     }
 
+    // The rows go in several batches, the first one already finds nothing
+    [Fact]
+    public async Task UserWithManyRowsDeletedMeanwhile_DoesNotStopTheList()
+    {
+        var (alice, kept) = (NewUser("alice"), NewUser("erin"));
+        AddNotes([.. Enumerable.Repeat(alice, 50), kept]);
+        meanwhile.Other = () => Delete([alice]);
+
+        await RepeatAsync([alice], deleted: 1);
+
+        Assert.Equal([kept], Owners());
+        Assert.Equal([DeletedUser.HashOf(alice)], Remembered());
+    }
+
+    // The rows are loaded, then the event takes them before the look at the marker
+    [Fact]
+    public async Task UserDeletedBeforeTheMarkerCheck_DoesNotStopTheList()
+    {
+        string[] back = [NewUser("alice"), NewUser("bob")];
+        var kept = NewUser("erin");
+        AddNotes([.. back, kept]);
+        meanwhile.AtMarkerCheck = true;
+        meanwhile.Other = () => Delete(back);
+
+        await RepeatAsync(back, deleted: 2);
+
+        Assert.Equal([kept], Owners());
+        Assert.Equal(back.Select(DeletedUser.HashOf).Order(), Remembered());
+    }
+
     // Nothing came back, the list only remembers the users
     [Fact]
     public async Task UserWithoutDataDeletedMeanwhile_DoesNotStopTheList()
@@ -81,9 +113,9 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
         var taken = service!.Query(db => db.Notes.IgnoreQueryFilters().Single(note => note.OwnerId == kept).Id);
         using var scope = service.Scope();
         var deletion = (CountedDeletion)scope.ServiceProvider.GetRequiredService<IUserDeletion>();
-        deletion.AlsoAdd = number == 1062
+        deletion.Also = db => db.Notes.Add(number == 1062
             ? new Note { Id = taken, OwnerId = kept }
-            : new Note { Id = Guid.NewGuid(), OwnerId = null! };
+            : new Note { Id = Guid.NewGuid(), OwnerId = null! });
         var replay = scope.ServiceProvider.GetRequiredKeyedService<IDeletionReplay>(DatabaseExtensions.DeletedUsersKind);
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => replay.RepeatAsync(
@@ -92,6 +124,25 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
         Assert.Equal(number, Assert.IsType<MySqlException>(error.InnerException).Number);
         Assert.Equal(tries, deletion.Deletes);
         Assert.Equal([alice, kept], Owners());
+        Assert.Empty(Remembered());
+    }
+
+    // A row that is never there
+    [Fact]
+    public async Task ConflictThatStays_StopsTheList()
+    {
+        var alice = NewUser("alice");
+        AddNotes([alice]);
+        using var scope = service!.Scope();
+        var deletion = (CountedDeletion)scope.ServiceProvider.GetRequiredService<IUserDeletion>();
+        deletion.Also = db => db.Notes.Remove(new Note { Id = Guid.NewGuid(), OwnerId = alice });
+        var replay = scope.ServiceProvider.GetRequiredKeyedService<IDeletionReplay>(DatabaseExtensions.DeletedUsersKind);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => replay.RepeatAsync(
+            [new DeletionEntry(DeletedUser.HashOf(alice), DeletedAt)], dryRun: false, TestContext.Current.CancellationToken));
+
+        Assert.Equal(5, deletion.Deletes);
+        Assert.Equal([alice], Owners());
         Assert.Empty(Remembered());
     }
 
@@ -139,7 +190,7 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
 
     private sealed class CountedDeletion(NotesDbContext db, IUserDataRemover userData) : IUserDeletion
     {
-        public Note? AlsoAdd { get; set; }
+        public Action<NotesDbContext>? Also { get; set; }
 
         public int Deletes { get; private set; }
 
@@ -147,30 +198,49 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
         {
             Deletes++;
             userData.RemoveAll(userId);
-            if (AlsoAdd is { } extra)
-            {
-                db.Notes.Add(extra);
-            }
-
+            Also?.Invoke(db);
             return Task.CompletedTask;
         }
     }
 
-    private sealed class BeforeFirstMarker : SaveChangesInterceptor
+    // Runs once, right before the first marker is saved or looked up
+    private sealed class Meanwhile : ISaveChangesInterceptor, IDbCommandInterceptor
     {
         public Action? Other { get; set; }
 
+        public bool AtMarkerCheck { get; set; }
+
         public bool Done { get; private set; }
 
-        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        public InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
         {
-            if (!Done && Other is { } other && eventData.Context!.ChangeTracker.Entries<DeletedUser>().Any())
+            if (!AtMarkerCheck && eventData.Context!.ChangeTracker.Entries<DeletedUser>().Any())
+            {
+                Run();
+            }
+
+            return result;
+        }
+
+        public InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            if (AtMarkerCheck && command.CommandText.Contains($"FROM `{MessagingModel.DeletedUsersTable}`", StringComparison.Ordinal)
+                && command.CommandText.Contains("WHERE", StringComparison.Ordinal))
+            {
+                Run();
+            }
+
+            return result;
+        }
+
+        private void Run()
+        {
+            if (!Done && Other is { } other)
             {
                 Done = true;
                 other();
             }
-
-            return result;
         }
     }
 }
