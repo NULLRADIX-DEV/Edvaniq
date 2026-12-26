@@ -98,6 +98,17 @@ public sealed class HttpTopicOutlinesTests
 
     // Names and order only, in one call.
     [Fact]
+    public async Task Unclear_BringsItsAreas()
+    {
+        var body = Outline("unclear", more: ",\"direct\":true,\"areas\":[\"Java (Insel)\",\"Java (Sprache)\"]");
+
+        var outcome = await Outlines([], Answer(HttpStatusCode.OK, body)).LatestAsync(Guid.Parse(Goal), TestContext.Current.CancellationToken);
+
+        Assert.Equal((OutlineStatus.Unclear, true), (outcome.Value!.Status, outcome.Value.Direct));
+        Assert.Equal(["Java (Insel)", "Java (Sprache)"], outcome.Value.Areas!);
+    }
+
+    [Fact]
     public async Task Confirm_PutsTheWholeOutline()
     {
         var sent = new List<(HttpMethod, string, string?)>();
@@ -179,7 +190,7 @@ public sealed class HttpTopicOutlinesTests
     [InlineData("<html>Bad Gateway</html>")]
     public async Task AnswerThatIsNoOutline_Fails(string body)
     {
-        foreach (var answer in new[] { body, Outline("cooking"), Outline("ready") })
+        foreach (var answer in new[] { body, Outline("cooking"), Outline("ready"), Outline("unclear"), Outline("unclear", more: ",\"areas\":[]") })
         {
             var outcome = await Outlines([], Answer(HttpStatusCode.OK, answer)).LatestAsync(Guid.Parse(Goal), TestContext.Current.CancellationToken);
             Assert.Equal(CallResult.Failed, outcome.Result);

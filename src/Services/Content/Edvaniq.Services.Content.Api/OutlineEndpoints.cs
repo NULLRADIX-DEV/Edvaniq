@@ -89,7 +89,7 @@ internal static class OutlineEndpoints
             }
         });
 
-        // Weeks sent along win, else the time to the exam of the goal counts.
+        // Weeks sent along win, else the time to the exam counts. A direct one needs none.
         outlines.MapPost("/", async (
             OutlineRequest request,
             ILearningGoals goals,
@@ -156,7 +156,7 @@ internal static class OutlineEndpoints
                 return Results.NotFound();
             }
 
-            var weeks = request.Weeks
+            var weeks = request.Direct ? TopicOutline.DirectWeeks : request.Weeks
                 ?? (found.ExamDate is { } exam ? TopicOutline.WeeksUntil(exam, time.GetUtcNow().UtcDateTime) : null);
             if (weeks is not { } duration)
             {
@@ -180,7 +180,7 @@ internal static class OutlineEndpoints
 
             try
             {
-                var outline = await outlines.RequestAsync(found.Id, subject, goal, duration, cancellationToken);
+                var outline = await outlines.RequestAsync(found.Id, subject, goal, duration, request.Direct, cancellationToken);
                 return Results.Json(OutlineResponse.From(new OutlineView(outline, [])), statusCode: StatusCodes.Status202Accepted);
             }
             catch (LearningGoalDeletedException)
@@ -197,11 +197,11 @@ internal static class OutlineEndpoints
             statusCode: StatusCodes.Status409Conflict, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
 }
 
-internal sealed record OutlineRequest(Guid? LearningGoalId, string? Subject, string? Goal, int? Weeks);
+internal sealed record OutlineRequest(Guid? LearningGoalId, string? Subject, string? Goal, int? Weeks, bool Direct = false);
 
 internal sealed record OutlineConfirmationRequest(IReadOnlyList<ConfirmedTopic?>? Topics);
 
-// Topics are the confirmed ones once ConfirmedAt is set. Status is pending, ready or failed.
+// Topics are the confirmed ones once ConfirmedAt is set. Areas only come with the status unclear.
 internal sealed record OutlineResponse(
     Guid Id,
     Guid LearningGoalId,
@@ -217,7 +217,9 @@ internal sealed record OutlineResponse(
     string? PromptVersion,
     DateTime CreatedAt,
     DateTime? ReadyAt,
-    DateTime? ConfirmedAt)
+    DateTime? ConfirmedAt,
+    bool Direct,
+    IReadOnlyList<string> Areas)
 {
     public static OutlineResponse From(OutlineView view) => From(view.Outline, view.Lessons.ToDictionary(lesson => lesson.Position));
 
@@ -227,7 +229,7 @@ internal sealed record OutlineResponse(
         outline.Subject,
         outline.Goal,
         outline.Weeks,
-        outline.Status.ToString().ToLowerInvariant(),
+        outline.AreasJson is null ? outline.Status.ToString().ToLowerInvariant() : "unclear",
         [.. outline.TopicList().Select((topic, position) => new OutlineTopicResponse(
             topic.Name, topic.Subtopics, Lesson.GenerationsFor(topic), LessonResponse.From(lessons.GetValueOrDefault(position))))],
         outline.FailureCode?.ToString(),
@@ -237,7 +239,9 @@ internal sealed record OutlineResponse(
         outline.PromptVersion,
         outline.CreatedAt,
         outline.ReadyAt,
-        outline.ConfirmedAt);
+        outline.ConfirmedAt,
+        outline.Direct,
+        outline.AreaList());
 }
 
 // Generations is what the learning text and its questions take from the daily quota.

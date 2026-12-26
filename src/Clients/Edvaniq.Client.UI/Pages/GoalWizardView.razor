@@ -83,6 +83,12 @@
 }
 else
 {
+    @if (step == 1)
+    {
+        <QuickStart />
+        <p class="goal-or">@FeedbackTexts.QuickStart.Or</p>
+    }
+
     <section class="goal-step" aria-labelledby="goal-step-heading">
         @* A new element per step, so each step change reads as one. *@
         <h2 @key="step" id="goal-step-heading" tabindex="-1" @ref="stepHeading">

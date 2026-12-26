@@ -2162,6 +2162,26 @@ public static class FeedbackTexts
             "Schreib hier nichts Persönliches hinein, etwa Namen, Adressen oder etwas über deine Gesundheit. Eine KI liest den Text.";
     }
 
+    // #564: only a topic, the AI does the rest
+    public static class QuickStart
+    {
+        public const string Heading = "Mit einem Thema starten";
+
+        public const string TopicLabel = "Was willst du lernen?";
+
+        public const string TopicHint = "Zum Beispiel „Java“. Die KI legt dir ein Lernziel mit Themen, Lerntexten, Fragen und Karten an.";
+
+        public const string TopicMissing = "Gib ein Thema an.";
+
+        public const string Start = "Loslegen";
+
+        public const string Starting = "Wird angelegt …";
+
+        public const string Failed = "Das hat gerade nicht geklappt. Dein Thema steht noch da.";
+
+        public const string Or = "Oder leg dein Lernziel Schritt für Schritt an.";
+    }
+
     // #562: a topic outline for a goal without material
     public static class Outline
     {
@@ -2216,6 +2236,13 @@ public static class FeedbackTexts
         public const string BackToOutline = "Zurück zu deinem Themengerüst";
 
         public const string ReplacesChanges = "Ein neuer Vorschlag ersetzt deine Änderungen.";
+
+        // {0} is what the user typed.
+        public const string WhichArea = "Was meinst du mit „{0}“?";
+
+        public const string WhichAreaHint = "Wähl einen Bereich, dann schreibt die KI deine Lerntexte.";
+
+        public const string OtherArea = "Etwas anderes";
 
         public const string Ready = "Dein Themengerüst ist da.";
 

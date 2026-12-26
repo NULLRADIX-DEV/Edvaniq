@@ -25,6 +25,7 @@ internal static class ClientTextRule
         "SubtopicInfo.Name",
         "SummarySource.DocumentTitle",
         "TopicInfo.Name",
+        "TopicOutline.Areas",
         "TopicOutline.Goal",
         "TopicOutline.Subject",
 

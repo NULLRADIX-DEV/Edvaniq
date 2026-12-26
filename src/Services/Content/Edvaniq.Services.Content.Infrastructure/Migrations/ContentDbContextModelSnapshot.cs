@@ -962,6 +962,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.Property<int>("AiOutages")
                         .HasColumnType("int");
 
+                    b.Property<string>("AreasJson")
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("ConfirmedAt")
                         .HasColumnType("datetime(6)");
 
@@ -970,6 +973,9 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("Direct")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("FailureCode")
                         .HasMaxLength(32)

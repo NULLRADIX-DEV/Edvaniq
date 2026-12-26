@@ -2,6 +2,10 @@
     overflow-wrap: anywhere;
 }
 
+.goal-or {
+    margin: 0 0 var(--space-6);
+}
+
 .goal-step h2 {
     overflow-wrap: anywhere;
 }

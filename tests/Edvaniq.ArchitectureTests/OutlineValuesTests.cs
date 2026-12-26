@@ -14,6 +14,7 @@ public class OutlineValuesTests
         Assert.Equal(TopicOutline.SubjectMaxLength, OutlineValues.SubjectMaxLength);
         Assert.Equal(TopicOutline.GoalMaxLength, OutlineValues.GoalMaxLength);
         Assert.Equal(TopicOutline.MaxWeeks, OutlineValues.MaxWeeks);
+        Assert.Equal(TopicOutline.DirectWeeks, OutlineValues.DirectWeeks);
         Assert.Equal(TopicOutlineGeneration.MaxTopics, OutlineValues.MaxTopics);
         Assert.Equal(TopicOutlineGeneration.MaxSubtopics, OutlineValues.MaxSubtopics);
         Assert.Equal(TopicOutlineGeneration.NameMaxLength, TopicValues.NameMaxLength);

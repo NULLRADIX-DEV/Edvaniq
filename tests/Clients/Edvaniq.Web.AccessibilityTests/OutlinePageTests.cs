@@ -68,6 +68,57 @@ public sealed class OutlinePageTests(WebShell shell)
             body.RootElement.GetProperty("topics").EnumerateArray().Select(topic => topic.GetProperty("name").GetString()));
     }
 
+    // #564: from one topic over the question back to the learning texts, without a mouse
+    [Theory]
+    [InlineData(320)]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task OneTopic_LeadsToItsTexts_ByKeyboard(int width)
+    {
+        var sent = new List<string>();
+        await using var page = await shell.OpenSignedInAsync("/lernziele/neu", width, prepare: browser => AnswerDirectAsync(browser, sent));
+        await CheckAsync(page.Page, $"the start with one topic at {width} px");
+
+        await page.Page.Locator("#quick-start-topic").FocusAsync();
+        await page.Page.Keyboard.TypeAsync("Java");
+        await page.Page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Page.Locator(".outline-area")).ToHaveCountAsync(2);
+        await CheckAsync(page.Page, $"the areas at {width} px");
+        await ReflowTests.AssertTabWalkAsync(page.Page, Path);
+
+        await page.Page.Locator(".outline-area").First.FocusAsync();
+        await page.Page.Keyboard.PressAsync("Enter");
+        await Assertions.Expect(page.Page.Locator(".lessons-list li")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.Page.Locator("h2[data-focus-rescue]")).ToBeFocusedAsync();
+        await CheckAsync(page.Page, $"the texts of the area at {width} px");
+        Assert.Equal([null, "Java"], sent.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("goal").GetString()));
+    }
+
+    // The first request is unclear, the second one has its texts
+    private static async Task AnswerDirectAsync(IPage page, List<string> sent)
+    {
+        await Material.AnswerGoalAsync(page, []);
+        await page.RouteAsync("**/api/planning/learning-goals", route => FulfillAsync(route, Material.Goals[0]));
+        await page.RouteAsync("**/api/content/outlines?learningGoalId=*", route => FulfillAsync(route, sent.Count > 1 ? Outline(confirmed: true) : Unclear));
+        await page.RouteAsync("**/api/content/outlines", route =>
+        {
+            sent.Add(route.Request.PostData ?? "");
+            return FulfillAsync(route, sent.Count > 1 ? Outline(confirmed: true) : Unclear);
+        });
+    }
+
+    private static object Unclear => new
+    {
+        id = Guid.Parse("4d5e6f7a-8b9c-4d0e-8f1a-2b3c4d5e6f7a"),
+        learningGoalId = Material.GoalId,
+        subject = "Java",
+        weeks = 2,
+        status = "unclear",
+        direct = true,
+        topics = Array.Empty<object>(),
+        areas = new[] { "Java (Programmiersprache)", Material.LongWord },
+    };
+
     // The goal, a proposal and its confirmation as Planning and Content answer them.
     internal static async Task AnswerAsync(IPage page, List<string> sent)
     {

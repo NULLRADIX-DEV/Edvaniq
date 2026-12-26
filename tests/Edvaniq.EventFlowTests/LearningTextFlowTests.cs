@@ -57,6 +57,28 @@ public sealed class LearningTextFlowTests(FlowServices services) : IDisposable
         await WaitForAsync(() => CardTopics().SequenceEqual(topics), "Flashcards did not take the cards of every topic over.");
     }
 
+    // #564: nobody confirms anything
+    [Fact(Timeout = 180_000)]
+    public async Task OneTopic_BecomesLearnable_WithoutAnotherStep()
+    {
+        var token = TestTokens.Create(alice);
+        using var planning = FlowSteps.Client(services.Planning.CreateClient(), token);
+        using var content = FlowSteps.Client(services.Content.CreateClient(), token);
+        var goal = await IdAsync(await planning.PostAsJsonAsync("/learning-goals", new { kind = "FreeLearning", name = "Fotosynthese" }, Cancel));
+        var outline = await IdAsync(await content.PostAsJsonAsync("/outlines", new { learningGoalId = goal, subject = "Fotosynthese", direct = true }, Cancel));
+
+        await steps.WriteOutlinesAsync(Cancel);
+        foreach (var lesson in LessonsOf(await content.GetFromJsonAsync<JsonElement>($"/outlines/{outline}", Cancel)))
+        {
+            await steps.WriteLessonAsync(lesson.Id, Cancel);
+        }
+
+        await WaitForAsync(() => Topics().Count == 9, "Knowledge did not take the topics over.");
+        var topics = Topics().Select(topic => topic.Id).Order().ToList();
+        await WaitForAsync(() => steps.QuestionTopics(alice).Order().SequenceEqual(topics), "Assessment did not take the questions of every topic over.");
+        await WaitForAsync(() => CardTopics().SequenceEqual(topics), "Flashcards did not take the cards of every topic over.");
+    }
+
     public void Dispose() => steps.Dispose();
 
     private static async Task<Guid> IdAsync(HttpResponseMessage response)

@@ -51,7 +51,7 @@ Ein Assistent legt das Lernziel mit Name, Art, Prüfungsart als Label, optionale
 
 ### MVP3 Art des Lernziels
 
-Der Assistent bietet Prüfungsvorbereitung und Freies Lernen an. Freies Lernen mit eigenem Material läuft wie die Prüfungsvorbereitung, ohne Material erzeugt die KI ein Themengerüst, das der Nutzer bestätigt und ändert (M2, M5).
+Der Assistent bietet Prüfungsvorbereitung und Freies Lernen an. Freies Lernen mit eigenem Material läuft wie die Prüfungsvorbereitung, ohne Material erzeugt die KI ein Themengerüst, das der Nutzer bestätigt und ändert (M2, M5). Nennt er nur ein Thema, legt die KI Themen und Lerntexte sofort an.
 
 | Nicht im MVP | Wohin |
 |---|---|
