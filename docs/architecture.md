@@ -461,7 +461,7 @@ Mit `?sessionId=` (bis zu 20-mal) gilt `limit` für alle genannten Sessions zusa
 
 In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{id}/karten/lernen` (`LearnCardsView`). Die Karten selbst zeigt `CardRun`. Es lädt nichts, bekommt seine Karten von außen und meldet am Ende, wie viele gelernt sind:
 
-- Vor dem Aufdecken steht nur die Vorderseite im HTML. Rückseite, Erklärung, Quelle und Themenname könnten die Antwort verraten.
+- Vor dem Aufdecken steht nur die Vorderseite im HTML. Rückseite, Erklärung, Quelle und Themenname könnten die Antwort verraten. In einer gemischten Runde steht das Thema deshalb erst nach dem Aufdecken unter der Karte.
 - Eine Karte bleibt stehen, bis ihre Bewertung gespeichert ist. Der zweite Versuch schickt dieselbe Nummer und dieselbe Zeit, zählt also nicht doppelt.
 - „Nochmal“ bringt die Karte ans Ende der Runde. Dafür gilt die Stufe aus der Antwort, ein zweiter Tab kann schneller gewesen sein.
 - Solange `remainingDue` nicht 0 ist, sagt die Ansicht nicht „Alles erledigt“, sondern bietet 20 Karten über das Tagesbudget hinaus an.
@@ -664,7 +664,7 @@ Kommt danach noch ein `TopicsChanged` zu diesem Lernziel an, legt Planning kein 
 
 ### Beim Einfügen eines Textes
 
-Die Oberfläche nennt beim Einfügen und Hochladen das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
+Auf `/themen` liegen Einfügen und Hochladen hinter „Material hinzufügen“, ohne Material ist der Bereich offen. Zugeklappt bleiben beide Formulare in der Seite, damit kein getippter Text verloren geht. Die Oberfläche nennt dabei das Lernziel, das der Nutzer gewählt hat. Nur wer noch keins angelegt hat, schickt keins mit. Dann fragt `POST /documents` in Content Planning nach dem Standard-Lernziel, bevor es das Dokument speichert (`IDefaultLearningGoal`). Nur dieser eine HttpClient bekommt das Token des Nutzers mit (`ForwardUserToken`), sonst nichts aus der Anfrage. Antwortet Planning nicht oder mit einem Fehler, antwortet Content mit 503 und speichert nichts. Der Nutzer schickt den Text dann einfach noch einmal. Weil er dabei am Knopf wartet, hat der Aufruf eigene Grenzen statt der Standard-Resilience: höchstens drei Versuche zu je 2 s und nach 8 s ist Schluss. Wiederholen ist hier in Ordnung, weil der Endpunkt in Planning idempotent ist.
 
 Das Dokument merkt sich das Lernziel (`Document.LearningGoalId`), `GET /documents` nennt es als `learningGoalId`, und der Worker gibt es in `DocumentAnalyzed` weiter. Knowledge hängt die Themen daran, und mit `TopicsChanged` erfahren es Planning, Assessment und LearningEngine. Fragen tragen kein eigenes Lernziel. Sie hängen an der Themen-ID, und das Thema an seinem Lernziel.
 
@@ -760,7 +760,7 @@ Solange sich die Mastery nicht ändert, bleiben alle offenen Blöcke stehen, wen
 
 Ein Thema, das heute eingeführt wurde, zählt erst ab morgen als eingeführt. Sonst käme mitten am ersten Tag eine Wiederholung dazu, oder die Endphase würde die übrigen neuen Themen streichen. Planning erkennt den ersten Tag eines Lernziels daran, dass dort noch keine Wiederholung erledigt ist. Hat ein Lernziel nur ein eingeführtes Thema und lernt der Nutzer es vor der Wiederholung, fällt sie deshalb für heute weg.
 
-Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat.
+Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört zum Lernziel ihres Blocks. Name und Termin stehen einmal je Antwort in `learningGoals`. Darin fehlt das Standard-Lernziel, solange der Nutzer noch keines angelegt hat. `examDate` und `daysToExam` nennen die nächste anstehende Prüfung über alle Lernziele. Der Wochenplan endet mit dem letzten Tag, der Blöcke hat. In der App ist darin nur der nächste Tag mit Blöcken aufgeklappt, von den übrigen stehen Datum und Minuten da. Home und Wochenplan nennen das Lernziel an einem Block nur, wenn es mehrere gibt.
 
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 
