@@ -965,6 +965,16 @@ public static class FeedbackTexts
 
         public const string AnalyzingHint = "Das kann ein paar Minuten dauern. Die Themen erscheinen hier von selbst.";
 
+        // #555: the second step of an analysis
+        public const string QuestionsHint = "Die Themen sind erkannt. Jetzt entstehen die Fragen dazu.";
+
+        public const string AiDown = "Die KI ist gerade nicht verfügbar.";
+
+        public const string AiDownHint = "Edvaniq versucht es in ein paar Minuten von selbst noch einmal. Du kannst die Seite verlassen.";
+
+        public static string Progress(int ready, int failed, int all) =>
+            failed == 0 ? $"{ready} von {all} fertig" : $"{ready} von {all} fertig, {failed} fehlgeschlagen";
+
         public const string AnalysisSlow = "Die Analyse von „{0}“ dauert länger als gedacht.";
 
         public const string AnalysisSlowHint = "Du kannst weiter warten oder später wiederkommen.";
@@ -1008,12 +1018,15 @@ public static class FeedbackTexts
             _ => "Datei",
         };
 
-        public static string StatusOf(DocumentStatus status) => status switch
+        public static string StatusOf(DocumentInfo document) => document switch
         {
-            DocumentStatus.Uploaded => "Wartet auf die Analyse",
-            DocumentStatus.Analyzing => "Wird analysiert",
-            DocumentStatus.Ready => "Bereit",
-            _ => "Fehlgeschlagen",
+            { Status: DocumentStatus.Ready } => "Bereit",
+            { Status: DocumentStatus.Failed } => "Fehlgeschlagen",
+            { WaitsForAi: true } => "Wartet auf die KI",
+            { Status: DocumentStatus.Uploaded } => "Wartet auf die Analyse",
+            { Step: DocumentSteps.Topics } => "Themen werden erkannt",
+            { Step: DocumentSteps.Questions } => "Fragen werden erstellt",
+            _ => "Wird analysiert",
         };
 
         public const string Delete = "Löschen";
