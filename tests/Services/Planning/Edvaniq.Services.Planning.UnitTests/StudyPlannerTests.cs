@@ -348,14 +348,14 @@ public class StudyPlannerTests
         [
             "L1:15 L2:15",
             "R2:5 L4:15 L3:10",
-            "R4:5 L3:15 L4:10",
-            "R3:5 L4:15 L2:10",
             "R1:5 L3:15 L4:10",
             "R4:5 L4:15 L2:10",
-            "R3:5 L3:15 L1:5 L4:5",
-            "R2:5 L4:15 L2:5 L3:5",
-            "R1:5 L4:15 L3:10",
-            "R4:5 L2:10 L1:5 L3:5 L4:5",
+            "R3:5 L3:15 L4:10",
+            "R2:5 L4:15 L2:10",
+            "R1:5 L3:15 L1:5 L4:5",
+            "R4:5 L4:15 L2:5 L3:5",
+            "R3:5 L4:15 L3:10",
+            "R2:5 L2:10 L1:5 L3:5 L4:5",
         ];
         Assert.Equal(expected, plan.Days.Select(day => string.Join(
             " ", day.Blocks.Select(block => $"{(block.Kind == BlockKind.Review ? "R" : "L")}{block.TopicId.ToByteArray()[0]}:{block.Minutes}"))));

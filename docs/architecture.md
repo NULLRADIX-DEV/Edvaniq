@@ -803,7 +803,7 @@ In der Endphase, dem letzten Fünftel der Tage vor der Prüfung und mindestens z
 
 Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen und dann die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit, wird aber weiter wiederholt.
 
-Bei den Wiederholungen wechseln sich die eingeführten Themen ab. Ein Thema im Zustand „sicher“ setzt dabei jede zweite Runde aus. Bei 30 Minuten am Tag und drei gleich großen Themen sieht eine Woche ohne Prüfungstermin so aus:
+Bei den Wiederholungen wechseln sich die eingeführten Themen über die Tage ab (#1357). Dran ist das Thema, dessen letzte Wiederholung am längsten her ist. Bei einem Thema im Zustand „sicher“ zählt die Wartezeit nur halb, es kommt also seltener. Gibt es nur ein sicheres und ein anderes Thema, kommt das andere deshalb auch an zwei Tagen hintereinander, im Verhältnis 2:1. Bei 30 Minuten am Tag und drei gleich großen Themen, zu denen es noch keine Session gibt, sieht eine Woche ohne Prüfungstermin so aus:
 
 | Thema und Mastery | Zustand | Wiederholung an Tag | Minuten |
 |---|---|---|---|
@@ -811,7 +811,11 @@ Bei den Wiederholungen wechseln sich die eingeführten Themen ab. Ein Thema im Z
 | B, 60 % | im Aufbau | 2, 5 und 7 | 15 |
 | C, 90 % | sicher | 3 | 5 |
 
-Hat ein sicheres Thema in der Endphase keine Lernzeit mehr, kommt es dort wieder in jeder Runde dran. So fehlt es kurz vor der Prüfung nicht so leicht. Auch mit voller Mastery wird es weiter wiederholt, solange ein anderes Thema noch etwas zu lernen hat. Lernzeit bekommt es dann nicht.
+Als Wiederholung zählt eine abgeschlossene Session, auch eine Bonus-Wiederholung. Maßgeblich ist der Lerntag ihres Blocks, auch wenn sie erst nach 04:00 Uhr endet. Abgebrochene Sessions und verpasste Tage zählen nicht. Ist die Wiederholung von heute begonnen, bleibt sie bei ihrem Thema, auch wenn sich der Plan ändert.
+
+Ein neues Thema wartet ab dem Lerntag der Lern-Session, die es eingeführt hat, auf die erste Wiederholung, mit vier Tagen Vorsprung. Die Wiederholung vom selben Tag verdrängt es nicht. Es kommt damit früh dran, verdrängt die anderen aber nicht auf Dauer. Kommt über viele Wochen täglich ein neues Thema dazu, wird der Abstand zwischen zwei Wiederholungen eines sicheren Themas trotzdem immer größer. Ein eingeführtes Thema, zu dem Planning weder die Einführung noch eine Wiederholung kennt, kommt zuerst, weil niemand weiß, wie lange es wartet. Andere Lern-Sessions ändern daran nichts. Das gilt auch, wenn seine Sessions nach 12 Monaten gelöscht sind. Kommt täglich ein Thema dazu, das außerhalb einer Session eingeführt wurde, müssen die anderen so lange warten.
+
+Hat ein sicheres Thema in der Endphase keine Lernzeit mehr, zählt seine Wartezeit dort voll. So fehlt es kurz vor der Prüfung nicht so leicht. Auch mit voller Mastery wird es weiter wiederholt, solange ein anderes Thema noch etwas zu lernen hat. Lernzeit bekommt es dann nicht.
 
 Ein kleines neues Thema fällt nicht aus dem Plan, nur weil sein Anteil auf null gerundet würde. Es bekommt 5 Minuten, und die gibt das Thema mit der meisten Lernzeit ab. Passen vor der Endphase nicht alle neuen Themen in den Plan, kommen die mit dem größten Gewicht zuerst. Der Rest bleibt draußen, weil die Endphase nichts Neues mehr einführt.
 
