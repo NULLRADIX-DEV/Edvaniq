@@ -328,10 +328,16 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
     [Fact]
     public async Task NewPassword_WaitsForTheNewAddress()
     {
-        await using var identity = NewIdentity();
+        var time = new TestTime();
+        await using var identity = NewIdentity(time);
         var account = await AddAsync(identity);
         await RunAsync(identity, "suspend", account.Email!);
         await CorrectEmailAsync(identity, account.Email!, NewEmail());
+        await SendAsync(identity);
+
+        // Also once the link ran out and the sweep came by.
+        time.Advance(AccountToken.LifetimeOf(TokenPurpose.EmailChange) + TimeSpan.FromHours(1));
+        identity.Services.GetRequiredService<AccountSweep>().Sweep();
 
         Assert.Equal(
             (AccountCommand.Unknown, "still suspended, a new address waits"),
