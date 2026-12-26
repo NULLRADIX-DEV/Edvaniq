@@ -487,6 +487,7 @@ In der App liegt sie unter `/karten/lernen` und für ein Thema unter `/themen/{i
 - Eine Karte bleibt stehen, bis ihre Bewertung gespeichert ist. Der zweite Versuch schickt dieselbe Nummer und dieselbe Zeit, zählt also nicht doppelt.
 - „Nochmal“ bringt die Karte ans Ende der Runde. Dafür gilt die Stufe aus der Antwort, ein zweiter Tab kann schneller gewesen sein.
 - Solange `remainingDue` nicht 0 ist, sagt die Ansicht nicht „Alles erledigt“, sondern bietet 20 Karten über das Tagesbudget hinaus an.
+- Hält nur noch das Limit für neue Karten welche zurück, sagt sie das und bietet nichts weiter an (#445). `newCardLimitReached` allein reicht dafür nicht, bei aufgebrauchtem Tagesbudget können noch Wiederholungen fällig sein. Sie fragt deshalb erst nach 20 weiteren Karten und sagt es nur, wenn keine kommt.
 - Kommt gar keine Karte, fragt sie `GET /cards/counts`, ob es zu dem Thema überhaupt welche gibt. Gibt es keine, sagt sie das und führt zum Üben, ohne Thema zu den Themen. Lädt die Zahl nicht, bleibt „Alles erledigt“.
 
 Home nennt die Zahl der Karten für heute und führt in die Lernansicht (`DueCards`, #460). Der Abschnitt stellt dieselbe Abfrage wie sie, die Zahl passt also immer zur Runde, die der Nutzer dann öffnet. Dafür lädt Home auch die Texte dieser Karten, obwohl es nur zählt. Ist nichts fällig, führt Home zur Kartenliste, ebenso ganz ohne Karten, dort lassen sich welche [erstellen](#karten-auf-wunsch). Fällt Flashcards aus, sagt das nur dieser Abschnitt, Tagesplan und Schwächen bleiben nutzbar.

@@ -190,10 +190,13 @@
         loading = !quiet;
         CallOutcome<TodaysCards> outcome;
         var none = false;
+        var onlyNew = false;
         try
         {
             outcome = await Cards.ListTodayAsync(topic, most, life.Token);
             none = outcome.Value is { Cards.Count: 0, RemainingDue: 0 } && await HasNoCardsAsync(topic);
+            onlyNew = outcome.Value is { Cards.Count: 0, RemainingDue: > 0 } today
+                && (most is not null || (today.NewCardLimitReached && await HasOnlyNewCardsAsync(topic)));
         }
         catch (OperationCanceledException)
         {
@@ -219,7 +222,7 @@
             { Value: null } => View.Failed,
             { Value.Cards.Count: > 0 } => View.Round,
             { Value.RemainingDue: 0 } => none ? View.NoCards : View.AllDone,
-            _ => most is null ? View.Enough : View.OnlyNew,
+            _ => onlyNew ? View.OnlyNew : View.Enough,
         };
 
         // A refresh that swaps the view takes the button away that may hold the focus.
@@ -233,6 +236,10 @@
     private async Task<bool> HasNoCardsAsync(Guid? topic) =>
         await Cards.CountAsync(life.Token) is { Result: CallResult.Ok, Value: { } counts }
         && !counts.Any(count => count.Cards > 0 && (topic is null || count.TopicId == topic));
+
+    // #445: the limit alone doesn't tell, a used up budget holds reviews back as well
+    private async Task<bool> HasOnlyNewCardsAsync(Guid? topic) =>
+        await Cards.ListTodayAsync(topic, ExtraCards, life.Token) is { Value: { Cards.Count: 0, RemainingDue: > 0 } };
 
     private void Finished(int count)
     {

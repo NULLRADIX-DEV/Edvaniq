@@ -98,6 +98,42 @@ public sealed class LearnCardsPageTests(WebShell shell)
         await CheckAsync(page, "nothing due");
     }
 
+    // #445: one review, then only new cards are left and the limit holds them back
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task NewCardLimitReached_SaysSo_WithTheKeyboardOnly(int width)
+    {
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            var asked = 0;
+            await AnswerCardsAsync(browser);
+            await browser.RouteAsync("**/api/flashcards/cards/today*", route => FulfillAsync(route, new
+            {
+                cards = asked++ == 0 ? new[] { Card(1, "Wo läuft die Lichtreaktion ab?", FirstBack) } : [],
+                remainingDue = 5,
+                newCardLimitReached = true,
+                masteryAvailable = true,
+            }));
+        });
+        var page = open.Page;
+        await RateAsync(page, "Gut");
+        await Assertions.Expect(page.Locator("#cards-done-heading")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await page.Keyboard.PressAsync("Enter");
+
+        var done = page.Locator("#cards-done-heading");
+        await Assertions.Expect(done).ToHaveTextAsync("Für heute genug.");
+        await Assertions.Expect(done).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".cards-done")).ToContainTextAsync("Du hast die neuen Karten für heute geschafft.");
+        await Assertions.Expect(page.Locator(".cards-done button")).ToHaveCountAsync(0);
+        await CheckAsync(page, $"the limit of new cards, {width} px wide");
+        var plan = page.Locator(".cards-done a");
+        await AssertLargeEnoughAsync(plan);
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(plan).ToBeFocusedAsync();
+    }
+
     // Question, answer and rating stand together above the bar at the bottom
     [Theory]
     [InlineData(375, 812)]

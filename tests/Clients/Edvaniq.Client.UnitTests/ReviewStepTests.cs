@@ -176,6 +176,21 @@ public sealed class ReviewStepTests : BunitContext
         Assert.Equal([StartCall, "advance 1"], sessions.Calls);
     }
 
+    // #445: a session just goes on, the hint about new cards belongs to learning cards
+    [Fact]
+    public void NewCardLimitReached_IsNoTopicHere()
+    {
+        cards.TodayAtTheLimit(5);
+        quizzes.Open(BlockQuizOf());
+        var sessions = SessionWith(OnlyCards, Quiz);
+        var view = Open(sessions);
+
+        Assert.Equal([StartCall, "advance 1"], sessions.Calls);
+        Assert.Equal("Schritt 2 von 3: Quiz", view.Find("#runner-heading").TextContent);
+        Assert.DoesNotContain(FeedbackTexts.LearnCards.OnlyNewHint, view.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain(FeedbackTexts.LearnCards.ToPlan, view.Markup, StringComparison.Ordinal);
+    }
+
     // A reload after that starts at the step Planning keeps
     [Fact]
     public void NothingLeft_ThenReloaded_StaysOnTheNextStep()

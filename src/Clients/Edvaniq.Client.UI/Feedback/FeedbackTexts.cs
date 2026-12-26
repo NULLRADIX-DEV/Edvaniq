@@ -634,7 +634,9 @@ public static class FeedbackTexts
 
         public const string KeepLearning = "Weiterlernen";
 
-        public const string OnlyNewHint = "Morgen kommen wieder neue Karten dazu.";
+        // #445: the limit of new cards a day
+        public const string OnlyNewHint =
+            "Du hast die neuen Karten für heute geschafft. In kleinen Portionen bleiben sie besser im Kopf, morgen kommen wieder neue dazu.";
 
         public const string ToPlan = "Zum Tagesplan";
     }
