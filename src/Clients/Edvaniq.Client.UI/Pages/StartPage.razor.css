@@ -41,7 +41,7 @@
 
 .start-more {
     min-height: 2.75rem;
-    padding: 0 var(--space-2);
+    padding: 0;
     border: 0;
     background: none;
     color: var(--color-ink-muted);
