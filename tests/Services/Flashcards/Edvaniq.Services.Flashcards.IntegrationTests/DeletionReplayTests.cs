@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Flashcards.Application;
 using Edvaniq.Services.Flashcards.Domain;
@@ -8,6 +10,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+
+using MySql.Data.MySqlClient;
 
 namespace Edvaniq.Services.Flashcards.IntegrationTests;
 
@@ -105,6 +109,54 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
         Assert.Equal(2, Query(db => db.DeletedTopics.IgnoreQueryFilters().Count(topic => topic.OwnerId == alice)));
     }
 
+    // A change holds the second card and wants the first one, the list does it the other way round
+    [Fact]
+    public async Task DeadlockWithAnotherChange_DoesNotStopTheList()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var alice = NewUser("alice");
+        var (topic, source) = (Guid.NewGuid(), new CardSource(Guid.NewGuid(), Guid.NewGuid(), "simulated", "questions-9"));
+        var kept = await service.AddCardAsync(alice);
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        db.Cards.AddRange(Enumerable.Range(0, 2).Select(_ => Card.CreateGenerated(Guid.NewGuid(), alice, topic, "Frage", "Antwort", source, Seed.Now)));
+        await db.SaveChangesAsync(cancellation);
+        var ids = await db.Cards.IgnoreQueryFilters().Where(card => card.TopicId == topic).OrderBy(card => card.Id).Select(card => card.Id).ToListAsync(cancellation);
+
+        // MySQL ends the smaller transaction, that has to be the one of the list
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        db.Cards.AddRange(Enumerable.Range(0, 20).Select(_ => Card.Create(Guid.NewGuid(), NewUser("bob"), Guid.NewGuid(), "Frage", "Antwort", Seed.Now)));
+        await db.SaveChangesAsync(cancellation);
+        await db.Database.ExecuteSqlAsync($"UPDATE Cards SET Front = 'Neu' WHERE Id = {ids[1]}", cancellation);
+
+        var deadlocks = new Deadlocks();
+        await using var host = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.ConfigureDbContext<FlashcardsDbContext>(options => options.AddInterceptors(deadlocks))));
+        var list = DeletionLists.Of(("document", $"{source.DocumentId}", DeletedAt, true));
+        var repeated = Task.Run(() => DeletionLists.RepeatAsync(host.Services, list), cancellation);
+        await WaitForLockAsync("SELECT * FROM Cards%FOR UPDATE%", cancellation);
+        await db.Database.ExecuteSqlAsync($"UPDATE Cards SET Front = 'Neu' WHERE Id = {ids[0]}", cancellation);
+        await transaction.RollbackAsync(cancellation);
+
+        Assert.Contains("document: 1 listed, 1 deleted, 0 without a choice", await repeated);
+        Assert.Equal(1, deadlocks.Count);
+        Assert.Equal([kept.Id], CardsOf(alice));
+    }
+
+    // The test user may not read the lock tables, but it sees its own statements
+    private async Task WaitForLockAsync(string statement, CancellationToken cancellationToken)
+    {
+        using var scope = service.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (await db.Database.SqlQuery<int>(
+            $"SELECT COUNT(*) AS Value FROM information_schema.PROCESSLIST WHERE INFO LIKE {statement} AND TIME >= 1").SingleAsync(cancellationToken) == 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The list never waited for a lock.");
+            await Task.Delay(50, cancellationToken);
+        }
+    }
+
     private List<Guid> CardsOf(string user) =>
         Query(db => db.Cards.IgnoreQueryFilters().Where(card => card.OwnerId == user).Select(card => card.Id).ToList());
 
@@ -114,6 +166,23 @@ public sealed class DeletionReplayTests(ServiceFactory service) : IClassFixture<
     {
         using var scope = service.Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<FlashcardsDbContext>());
+    }
+
+    private sealed class Deadlocks : DbCommandInterceptor
+    {
+        private int count;
+
+        public int Count => count;
+
+        public override Task CommandFailedAsync(DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Exception is MySqlException { Number: 1213 })
+            {
+                Interlocked.Increment(ref count);
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class BeforeFirstMarker(Func<Task> other) : SaveChangesInterceptor
