@@ -37,6 +37,7 @@
     --color-paper: #1c1b19;
     --color-surface: #262522;
     --color-line: #3f3c36;
+    --color-edge: #78746a;
     --color-ink: #f3f0e8;
     --color-ink-muted: #aca79b;
     --color-accent: #f3f0e8;
@@ -70,6 +71,7 @@
     --color-paper: #f7f5ee;
     --color-surface: #fffefa;
     --color-line: #dbd6c9;
+    --color-edge: #858071;
     --color-ink: #1c1b19;
     --color-ink-muted: #5f5b51;
     --color-accent: #1c1b19;
@@ -514,6 +516,27 @@ input[type="file"]::file-selector-button {
     transform: rotate(45deg);
 }
 
+/* The arrows of the browser do not match anything here, the field brings its own buttons. */
+input[type="number"] {
+    appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+}
+
+::-webkit-calendar-picker-indicator {
+    opacity: 0.65;
+    cursor: pointer;
+    transition: opacity 0.25s;
+}
+
+::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+}
+
 /* Still a real select, a browser without base-select opens its own list. */
 @supports (appearance: base-select) {
     select,
@@ -623,6 +646,7 @@ input[type="file"]::file-selector-button {
         --color-paper: Canvas;
         --color-surface: Canvas;
         --color-line: CanvasText;
+        --color-edge: CanvasText;
         --color-ink: CanvasText;
         --color-ink-muted: CanvasText;
         --color-accent: CanvasText;

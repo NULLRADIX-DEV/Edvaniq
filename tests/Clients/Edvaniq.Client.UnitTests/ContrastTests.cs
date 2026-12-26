@@ -35,6 +35,9 @@ public sealed partial class ContrastTests
         { "--color-alert", "--color-surface", 4.5 },
         { "--color-surface", "--color-right", 3.0 },
         { "--color-surface", "--color-alert", 3.0 },
+        // the frame of a field
+        { "--color-edge", "--color-paper", 3.0 },
+        { "--color-edge", "--color-surface", 3.0 },
         // code blocks
         { "--color-code-keyword", "--color-paper", 4.5 },
         { "--color-code-text", "--color-paper", 4.5 },

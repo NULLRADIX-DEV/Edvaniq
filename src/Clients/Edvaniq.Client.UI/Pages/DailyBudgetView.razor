@@ -45,8 +45,8 @@
 
             <form class="budget-form" @onsubmit="SaveAsync" novalidate>
                 <TextField @ref="field" Id="budget-minutes" Label="@FeedbackTexts.Budget.Label" Hint="@FeedbackTexts.Budget.Hint"
-                           Value="@input" ValueChanged="Typed" Error="@error" Immediate="true" Required="true"
-                           type="number" inputmode="numeric" min="@DailyBudgetValues.MinMinutes" max="@DailyBudgetValues.MaxMinutes" step="1" />
+                           Value="@input" ValueChanged="Typed" Error="@error" Required="true"
+                           StepBy="5" Min="DailyBudgetValues.MinMinutes" Max="DailyBudgetValues.MaxMinutes" />
                 @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
                 <button type="submit" class="button">@(saving ? FeedbackTexts.Budget.Saving : FeedbackTexts.Budget.Save)</button>
 

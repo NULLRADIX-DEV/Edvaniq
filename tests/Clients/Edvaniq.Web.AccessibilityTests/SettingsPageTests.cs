@@ -47,6 +47,34 @@ public sealed class SettingsPageTests(WebShell shell)
         Assert.All(week.RootElement.EnumerateObject(), day => Assert.Equal(45, day.Value.GetInt32()));
     }
 
+    // The buttons go in steps of five and stop at the limits, the keyboard has the arrow keys instead.
+    [Fact]
+    public async Task Buttons_ChangeTheMinutes()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser => AnswerAsync(browser, []));
+        var field = page.Page.GetByLabel("Lernzeit pro Tag (Minuten)");
+        var (less, more) = (page.Page.Locator(".field-step-down"), page.Page.Locator(".field-step-up"));
+        await AssertLargeEnoughAsync(less);
+        await AssertLargeEnoughAsync(more);
+
+        await field.FillAsync("32");
+        await more.ClickAsync();
+        await Assertions.Expect(field).ToHaveValueAsync("35");
+        await less.ClickAsync();
+        await less.ClickAsync();
+        await Assertions.Expect(field).ToHaveValueAsync("25");
+
+        await field.FillAsync("3");
+        await less.ClickAsync();
+        await Assertions.Expect(field).ToHaveValueAsync("1");
+        await field.FillAsync("720");
+        await more.ClickAsync();
+        await Assertions.Expect(field).ToHaveValueAsync("720");
+        await field.PressAsync("ArrowDown");
+        await Assertions.Expect(field).ToHaveValueAsync("719");
+        await CheckAsync(page.Page, "the buttons");
+    }
+
     // #296: the password change by keyboard
     [Fact]
     public async Task KeyboardAlone_ChangesThePassword_OnAPhone()

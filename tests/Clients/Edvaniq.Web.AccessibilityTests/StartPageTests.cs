@@ -288,7 +288,7 @@ public sealed class StartPageTests(WebShell shell)
     }
 
     // Fits with the footer, and the shell still reaches down to the edge.
-    private static async Task AssertOneScreenAsync(IPage page, int height, string where)
+    internal static async Task AssertOneScreenAsync(IPage page, int height, string where)
     {
         await page.SetViewportSizeAsync(page.ViewportSize!.Width, height);
 

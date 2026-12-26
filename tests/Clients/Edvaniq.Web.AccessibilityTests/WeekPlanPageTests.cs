@@ -34,6 +34,40 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with a plan at {width} px");
     }
 
+    // Five blocks today and all seven days, without scrolling
+    [Theory]
+    [InlineData(1920, 950)]
+    [InlineData(WebShell.DesktopWidth, 720)]
+    [InlineData(WebShell.PhoneWidth, 812)]
+    public async Task Week_FitsOnOneScreen(int width, int height)
+    {
+        string[] names = ["Lineare Suche", "Binäre Suche", "Bubblesort", "Sortieren durch Einfügen", "Mergesort"];
+        var goal = Guid.NewGuid();
+        var topics = names.Select((name, i) => new { id = Guid.NewGuid(), name, position = i, learningGoalId = goal, documentId = Material.TopicId, subtopics = Array.Empty<object>() }).ToArray();
+        var blocks = topics.Select(topic => new { topicId = topic.id, minutes = 15, kind = "learn", learningGoalId = goal }).ToArray();
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerWeekAsync(browser, new
+            {
+                learningGoals = new[] { new { id = goal, name = "Algorithmen" } },
+                days = Enumerable.Range(0, 7).Select(day => new { studyDay = new DateOnly(2026, 12, 24).AddDays(day), blocks = day == 3 ? [] : blocks }),
+                masteryAvailable = true,
+                shortenedTopicIds = Array.Empty<Guid>(),
+                questionPoolsAvailable = true,
+                notReadyTopicIds = Array.Empty<Guid>(),
+            });
+            await browser.RouteAsync("**/api/knowledge/topics", route => route.FulfillAsync(new RouteFulfillOptions
+            {
+                ContentType = "application/json",
+                Body = System.Text.Json.JsonSerializer.Serialize(topics, System.Text.Json.JsonSerializerOptions.Web),
+            }));
+        });
+        await Assertions.Expect(page.Page.Locator(".week-day")).ToHaveCountAsync(7);
+        await Assertions.Expect(page.Page.Locator(".week-block:visible .week-topic")).ToHaveTextAsync(names);
+
+        await StartPageTests.AssertOneScreenAsync(page.Page, height, Path);
+    }
+
     // #1070: the browser app only has the culture data of the browser's language, the days stay German anyway.
     [Fact]
     public async Task Days_AreGerman_InAJapaneseBrowser()
