@@ -152,7 +152,7 @@ public static class StudyPlanner
         return new Overbooked(tooClose ? OverbookedCause.ExamTooClose : OverbookedCause.Budget, [.. without.Select(topic => topic.TopicId).Order()]);
     }
 
-    // #370: with less than one block each, some topics get no learn time, the order is in docs/architecture.md
+    // #370: too short for a block each, the order of who stays is in docs/architecture.md
     private static bool[] Shorten(List<Weighted> topics, long learnMinutes, bool newCanLearn)
     {
         var shortened = new bool[topics.Count];
