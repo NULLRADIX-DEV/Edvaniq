@@ -109,6 +109,45 @@ public sealed class HttpBlockQuizTests
         Assert.Equal(CallResult.Failed, outcome.Result);
     }
 
+    // #459: the questions of a review
+    [Fact]
+    public async Task OpenReview_PostsQuestionsAndTopics_AndReadsTheQuestions()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        var quizzes = Quizzes(requests, Answer(HttpStatusCode.OK, QuizJson));
+
+        var outcome = await quizzes.OpenReviewAsync(
+            Guid.Parse(BlockId), [Guid.Parse(FirstAttempt)], [new ReviewRefresh(Guid.Parse(TopicId), 2)], TestContext.Current.CancellationToken);
+
+        var (request, body) = Assert.Single(requests);
+        Assert.Equal((HttpMethod.Post, new Uri("https://edvaniq.test/api/assessment/quizzes/review")), (request.Method, request.RequestUri));
+        Assert.Equal($$"""{"blockId":"{{BlockId}}","questionIds":["{{FirstAttempt}}"],"refresh":[{"topicId":"{{TopicId}}","count":2}]}""", body);
+        Assert.Equal([true, false], outcome.Value!.Questions.Select(question => question.Answered));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    [InlineData(HttpStatusCode.Conflict, CallResult.NotReady)]
+    [InlineData(HttpStatusCode.BadGateway, CallResult.Failed)]
+    public async Task OpenReview_Errors_AreNamed(HttpStatusCode status, CallResult expected)
+    {
+        var outcome = await Quizzes([], Problem(status)).OpenReviewAsync(Guid.Parse(BlockId), [], [], TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome.Result);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    public async Task OpenReview_WithoutQuestions_Fails(string questions)
+    {
+        var quizzes = Quizzes([], Answer(HttpStatusCode.OK, $$"""{"id":"{{QuizId}}","blockId":"{{BlockId}}","questions":{{questions}}}"""));
+
+        var outcome = await quizzes.OpenReviewAsync(Guid.Parse(BlockId), [], [], TestContext.Current.CancellationToken);
+
+        Assert.Equal(CallResult.Failed, outcome.Result);
+    }
+
     private static IBlockQuiz Quizzes(List<(HttpRequestMessage Request, string? Body)> requests, params HttpResponseMessage[] answers)
     {
         var queue = new Queue<HttpResponseMessage>(answers);

@@ -639,6 +639,37 @@ public static class FeedbackTexts
         public const string ToPlan = "Zum Tagesplan";
     }
 
+    // #459: the review at the start of a session, cards first, then questions
+    public static class Review
+    {
+        public const string LoadingQuestions = "Fragen werden geladen …";
+
+        public const string QuestionsFailed = "Die Fragen ließen sich gerade nicht laden.";
+
+        public const string CardsStayDue = "Du kannst auch ohne Karten weitermachen. Sie bleiben fällig und kommen wieder.";
+
+        public const string QuestionsLater = "Du kannst auch ohne diese Fragen weitermachen.";
+
+        public const string WithoutCards = "Ohne Karten weiter";
+
+        public const string WithoutQuestions = "Ohne Fragen weiter";
+
+        // Planning got no answer when it put the review together
+        public const string CardsMissing = "Deine Karten sind gerade nicht erreichbar.";
+
+        public const string CardsMissingHint = "Es geht ohne sie weiter. Sie bleiben fällig und kommen wieder.";
+
+        public const string QuestionsMissing = "Ein Teil deiner Fragen ist gerade nicht erreichbar.";
+
+        public const string BothMissing = "Deine Karten und ein Teil deiner Fragen sind gerade nicht erreichbar.";
+
+        public const string MissingHint = "Es geht ohne sie weiter. Sie kommen ein anderes Mal.";
+
+        public const string NotYet = "Das hat gerade noch nicht geklappt.";
+
+        public const string Done = "Wiederholung geschafft.";
+    }
+
     // Hints on the practice page around the question.
     public static class Quiz
     {
@@ -791,7 +822,7 @@ public static class FeedbackTexts
 
         public const string Complete = "Session abschließen";
 
-        // A step this app version can't show yet, like a review with content in M4
+        // A step this app version can't show yet
         public const string UnknownStep = "Diesen Schritt kann die App noch nicht anzeigen.";
 
         public const string UnknownStepHint = "Mit dem nächsten Schritt geht es weiter.";

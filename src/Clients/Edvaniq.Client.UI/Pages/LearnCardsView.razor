@@ -256,10 +256,7 @@
         {
             if (await Material.ListTopicsAsync(life.Token) is { Result: CallResult.Ok, Value: { } topics })
             {
-                topicNames = topics.Select(topic => (topic.Id, topic.Name))
-                    .Concat(topics.SelectMany(topic => topic.Subtopics).Select(subtopic => (subtopic.Id, subtopic.Name)))
-                    .DistinctBy(topic => topic.Id)
-                    .ToDictionary(topic => topic.Id, topic => topic.Name);
+                topicNames = TopicNames.Of(topics);
             }
         }
         catch (OperationCanceledException)

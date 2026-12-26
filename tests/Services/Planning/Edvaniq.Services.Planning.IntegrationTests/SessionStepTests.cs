@@ -10,8 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// #377: a session comes with its fixed steps. Review first (empty here, nothing is due), the introduction unit only for a new topic,
-// then the quiz. Fixed at the start, so they stay when the topic's state changes later.
+// #377: the steps are fixed at the start, a later change of the topic doesn't touch them
 public sealed class SessionStepTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private static readonly Step EmptyReview = new("review", true);

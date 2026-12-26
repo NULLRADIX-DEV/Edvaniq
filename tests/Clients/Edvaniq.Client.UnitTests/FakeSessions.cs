@@ -21,6 +21,9 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
 
     public string? GatedCall { get; set; }
 
+    // That many calls pass the gate first
+    public int FreeCalls { get; set; }
+
     public static SessionInfo Of(params SessionStep[] steps) => new(
         Guid.Parse("3a4b5c6d-7e8f-4a9b-8c0d-1e2f3a4b5c63"),
         Guid.Parse("2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a62"),
@@ -73,7 +76,7 @@ internal sealed class FakeSessions(SessionInfo session) : ISessions
     private async Task<CallOutcome<SessionInfo>> AnswerAsync(string call, string record, Func<SessionInfo> change)
     {
         Calls.Add(record);
-        if (Gate is not null && (GatedCall is null || GatedCall == call))
+        if (Gate is not null && Calls.Count > FreeCalls && (GatedCall is null || GatedCall == call))
         {
             await Gate.Task;
         }

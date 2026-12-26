@@ -53,6 +53,12 @@ public sealed record SessionReview(
     public bool HasQuestions => QuestionIds.Count + Refresh.Count > 0;
 
     public bool IsIncomplete => CardsMissing || QuestionsMissing;
+
+    public bool IsSameAs(SessionReview other) =>
+        (CardsMissing, QuestionsMissing, Cards?.Limit) == (other.CardsMissing, other.QuestionsMissing, other.Cards?.Limit)
+        && (Cards?.TopicIds ?? []).SequenceEqual(other.Cards?.TopicIds ?? [])
+        && QuestionIds.SequenceEqual(other.QuestionIds)
+        && Refresh.SequenceEqual(other.Refresh);
 }
 
 // What was rated in these sessions is off the limit already
