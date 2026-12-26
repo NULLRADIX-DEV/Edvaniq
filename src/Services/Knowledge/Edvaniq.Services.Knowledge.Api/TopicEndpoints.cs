@@ -30,8 +30,8 @@ internal static class TopicEndpoints
 
         // The sections that are the topic's material (#294). Where they stand and on which page only Content knows, the
         // client asks it per document. Hidden like /terms, someone else's or none at all: 404.
-        topics.MapGet("/{id:guid}/sections", async (Guid id, ITopics topics, CancellationToken cancellationToken) =>
-            await topics.SectionsAsync(id, cancellationToken) is { } sections
+        topics.MapGet("/{id:guid}/sections", async (Guid id, ITopics topics, CancellationToken cancellationToken, bool orSubtopics = false) =>
+            await topics.SectionsAsync(id, orSubtopics, cancellationToken) is { } sections
                 ? Results.Ok(sections.Select(section => new TopicSectionResponse(section.DocumentId, section.SectionId)))
                 : Results.NotFound());
 

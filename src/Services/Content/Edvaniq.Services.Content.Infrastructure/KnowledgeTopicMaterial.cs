@@ -12,11 +12,17 @@ namespace Edvaniq.Services.Content.Infrastructure;
 // for that user's topics. The response type is ours, nothing of Knowledge is referenced (rule 6).
 public sealed partial class KnowledgeTopicMaterial(HttpClient http, ILogger<KnowledgeTopicMaterial> logger) : ITopicMaterial
 {
-    public async Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken) =>
+        AskAsync($"topics/{topicId}/sections", cancellationToken);
+
+    public Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> SectionsOrSubtopicsAsync(Guid topicId, CancellationToken cancellationToken) =>
+        AskAsync($"topics/{topicId}/sections?orSubtopics=true", cancellationToken);
+
+    private async Task<IReadOnlyList<(Guid DocumentId, Guid SectionId)>?> AskAsync(string path, CancellationToken cancellationToken)
     {
         try
         {
-            using var response = await http.GetAsync(new Uri($"topics/{topicId}/sections", UriKind.Relative), cancellationToken);
+            using var response = await http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return null;

@@ -16,7 +16,8 @@ public interface ITopics
 
     // The sections of Content that are the topic's material (#294), by document, null if the user has no such topic. A
     // hidden topic has them too, like its terms.
-    Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken);
+    // With orSubtopics a topic without any gets those of its visible subtopics
+    Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, bool orSubtopics, CancellationToken cancellationToken);
 
     // The names must have passed Topic.CheckName.
     Task<TopicResult> RenameAsync(Guid id, string name, CancellationToken cancellationToken);

@@ -53,6 +53,48 @@ public sealed class TopicSectionTests(ServiceFactory service) : IClassFixture<Se
         Assert.Empty(sections!);
     }
 
+    [Fact]
+    public async Task TopicThatOnlyHoldsSubtopics_GivesTheirSections_OnlyWhenAsked()
+    {
+        var alice = NewUser();
+        var document = Guid.NewGuid();
+        var (shared, light, dark) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(new DocumentAnalyzed(
+            alice,
+            document,
+            [new("Photosynthese", null, []), new("Lichtreaktion", 0, [shared, light]), new("Calvinzyklus", 0, [shared, dark])],
+            Guid.NewGuid()));
+        var topic = TopicCalled(alice, "Photosynthese");
+        using var client = ClientFor(alice);
+
+        Assert.Empty((await client.GetFromJsonAsync<SectionDto[]>($"/topics/{topic}/sections", Cancel))!);
+        Assert.Equal(Ordered(shared, light, dark), await SectionsOrSubtopicsAsync(client, topic));
+
+        using var hidden = await client.PutAsync($"/topics/{TopicCalled(alice, "Calvinzyklus")}/hidden", null, Cancel);
+        Assert.True(hidden.IsSuccessStatusCode);
+        Assert.Equal(Ordered(shared, light), await SectionsOrSubtopicsAsync(client, topic));
+
+        using var foreign = ClientFor(NewUser());
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.GetAsync($"/topics/{topic}/sections?orSubtopics=true", Cancel)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TopicWithItsOwnMaterial_KeepsToIt()
+    {
+        var alice = NewUser();
+        var (own, below) = (Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(new DocumentAnalyzed(
+            alice, Guid.NewGuid(), [new("Photosynthese", null, [own]), new("Lichtreaktion", 0, [below])], Guid.NewGuid()));
+        using var client = ClientFor(alice);
+
+        Assert.Equal([own], await SectionsOrSubtopicsAsync(client, TopicCalled(alice, "Photosynthese")));
+    }
+
+    private static Guid[] Ordered(params Guid[] sections) => [.. sections.Order()];
+
+    private static async Task<Guid[]> SectionsOrSubtopicsAsync(HttpClient client, Guid topic) =>
+        Ordered([.. (await client.GetFromJsonAsync<SectionDto[]>($"/topics/{topic}/sections?orSubtopics=true", Cancel))!.Select(section => section.SectionId)]);
+
     private async Task HandleAsync(DocumentAnalyzed analysis)
     {
         using var scope = service.Services.CreateScope();

@@ -47,18 +47,25 @@ internal sealed class Topics(
         return [.. terms.DistinctBy(term => KeyTerm.KeyOf(term.Term))];
     }
 
-    public async Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TopicSection>?> SectionsAsync(Guid topicId, bool orSubtopics, CancellationToken cancellationToken)
     {
         if (!await db.Topics.AnyAsync(topic => topic.Id == topicId, cancellationToken))
         {
             return null;
         }
 
-        return await db.TopicSections.AsNoTracking()
-            .Where(section => section.TopicId == topicId)
-            .OrderBy(section => section.DocumentId)
-            .ThenBy(section => section.SectionId)
-            .ToListAsync(cancellationToken);
+        var own = await OrderedAsync(db.TopicSections.Where(section => section.TopicId == topicId));
+        if (own.Count > 0 || !orSubtopics)
+        {
+            return own;
+        }
+
+        var subtopics = db.Topics.Where(topic => topic.ParentId == topicId && !topic.Hidden).Select(topic => topic.Id);
+        var theirs = await OrderedAsync(db.TopicSections.Where(section => subtopics.Contains(section.TopicId)));
+        return [.. theirs.DistinctBy(section => section.SectionId)];
+
+        Task<List<TopicSection>> OrderedAsync(IQueryable<TopicSection> sections) =>
+            sections.AsNoTracking().OrderBy(section => section.DocumentId).ThenBy(section => section.SectionId).ToListAsync(cancellationToken);
     }
 
     public async Task<TopicResult> RenameAsync(Guid id, string name, CancellationToken cancellationToken)
