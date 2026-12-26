@@ -141,7 +141,7 @@ public sealed class BlockQuizTests(ServiceFactory service) : IClassFixture<Servi
         var empty = await AddTopicAsync(alice, questions: 0);
         var block = Guid.NewGuid();
 
-        var (_, quiz) = await OpenAsync(alice, small, block, size: 5);
+        var (_, quiz) = await OpenAsync(alice, small, block, size: 15);
         var (emptyStatus, _) = await OpenAsync(alice, empty, Guid.NewGuid(), size: 5);
         var (otherStatus, _) = await OpenAsync(alice, empty, block, size: 5);
 

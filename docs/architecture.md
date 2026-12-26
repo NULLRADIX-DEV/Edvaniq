@@ -758,12 +758,17 @@ Damit ein Tag voll wird, ohne überzulaufen, braucht jede Blockart eine angenomm
 | Karte | 30 s | Frage lesen, sich erinnern, aufdecken und bewerten |
 | Frage | 60 s | Frage und Antworten lesen, antworten, Erklärung lesen |
 | Thema auffrischen | 2 min | zwei Fragen |
-| Quiz | 5 min | fünf Fragen |
+| Quiz bei neuem Thema oder Wiederholung | 5 min | fünf Fragen |
+| Quiz eines eingeführten Themas | so lang wie der Lernblock | eine Frage je Minute, höchstens 20 |
 | Neues Thema | 15 min | bis zu drei Checkfragen und das Quiz brauchen 8 min, der Rest bleibt für die Zusammenfassung und zum Nachlesen |
 
 Flashcards rechnet mit derselben Zeit je Karte aus, wie viele [Karten für heute](#karten-für-heute) ins Budget passen. Weil kein Service die Domain eines anderen nutzen darf, steht der Wert dort noch einmal, und `CardTimeTests` hält beide gleich.
 
-Ein Lernblock zu einem Thema, das schon eingeführt ist, enthält außer der Wiederholung nur das Quiz. Geplant wird er heute trotzdem mit bis zu 15 Minuten, also länger, als sein Quiz nach dieser Annahme dauert.
+Ein Lernblock zu einem Thema, das schon eingeführt ist, enthält außer der Wiederholung nur das Quiz. Deshalb füllt das Quiz den ganzen Block: 15 Minuten ergeben 15 Fragen (`SessionSteps.QuestionsFor`). Mehr als 20 werden es nie, weil Assessment in einem Quiz nicht mehr annimmt, `QuizSizeTests` hält beide Grenzen gleich. Die Wiederholung geht davon nicht ab, sie hat ihre eigenen Minuten.
+
+Die Zahl steht mit dem Start der Session fest. Bricht der Nutzer ab und startet den Block neu, bleibt sie gleich, auch wenn der Plan dem Block inzwischen andere Minuten gibt. Sessions aus der Zeit vor dieser Regel behalten fünf Fragen.
+
+Planning weiß nicht, wie viele Fragen ein Thema hat. Hat es weniger als verlangt, kommen die vorhandenen, und der Block ist früher fertig als geplant. Bei höchstens 20 Fragen je Thema reichen nach einem langen Quiz die übrigen oft nicht für das nächste. Fragen aus den letzten 7 Tagen kommen dann noch einmal, und der Client sagt, dass es zu dem Thema erst wenige Fragen gibt ([Fragenauswahl](#fragenauswahl)).
 
 Nach der ersten Testrunde vergleicht das Team die Werte mit echten Sessions und passt sie an. Planning speichert dafür zu jeder Session die geplanten Minuten und die [aktive Lernzeit](spec/glossary.md#aktive-lernzeit).
 
