@@ -53,7 +53,7 @@ public sealed class SuspensionsTests
     {
         await service.SetPasswordAsync("ben", Password, Cancel);
 
-        Assert.True((await suspensions.SuspendAsync("ben", Cancel))!.Changed);
+        Assert.Equal(SuspensionOutcome.Changed, (await suspensions.SuspendAsync("ben", Cancel))!.Outcome);
         await service.SetPasswordAsync("ben", "another long password", Cancel);
 
         Assert.Null(await service.LoginAsync("ben", "another long password", Cancel));
@@ -69,7 +69,23 @@ public sealed class SuspensionsTests
 
         Assert.Null(account.SuspendedAt);
         Assert.Null(await service.LoginAsync(Email, Password, Cancel));
-        Assert.Equal([(account.Id, TokenPurpose.PasswordReset)], tokens.Revoked);
+        Assert.Contains((account.Id, TokenPurpose.PasswordReset), tokens.Revoked);
+    }
+
+    // Only a change of address started during the suspension survives it.
+    [Fact]
+    public async Task Suspension_WithdrawsAWaitingAddress_ASecondOneDoesNot()
+    {
+        var account = AddUser(AccountStatus.Active);
+        account.RequestEmail("thief@example.org");
+
+        Assert.Equal(SuspensionOutcome.ChangedAndWithdrawn, (await suspensions.SuspendAsync(Email, Cancel))!.Outcome);
+        Assert.Null(account.PendingEmail);
+        Assert.Contains((account.Id, TokenPurpose.EmailChange), tokens.Revoked);
+
+        account.RequestEmail("owner@example.org");
+        await suspensions.SuspendAsync(Email, Cancel);
+        Assert.Equal("owner@example.org", account.PendingEmail);
     }
 
     // An open account keeps its password, the command answers that it wasn't suspended.
@@ -78,7 +94,7 @@ public sealed class SuspensionsTests
     {
         var account = AddUser(AccountStatus.Active);
 
-        Assert.False((await suspensions.UnsuspendAsync(Email, true, Cancel))!.Changed);
+        Assert.Equal(SuspensionOutcome.Unchanged, (await suspensions.UnsuspendAsync(Email, true, Cancel))!.Outcome);
 
         Assert.Equal(account.Id, await service.LoginAsync(Email, Password, Cancel));
         Assert.Empty(tokens.Revoked);
@@ -92,7 +108,7 @@ public sealed class SuspensionsTests
         var first = account.SuspendedAt;
         time.Advance(TimeSpan.FromDays(1));
 
-        Assert.Equal(new SuspensionResult(account.Id, false, false), await suspensions.SuspendAsync(Email, Cancel));
+        Assert.Equal(new SuspensionResult(SuspensionOutcome.Unchanged, account.Id), await suspensions.SuspendAsync(Email, Cancel));
 
         Assert.NotNull(first);
         Assert.Equal(first, account.SuspendedAt);

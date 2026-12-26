@@ -291,23 +291,55 @@ public sealed partial class SuspensionTests(IdentityDatabase database) : IClassF
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
-    // The operator hears of a change under way, it could be the thief's.
-    [Fact]
-    public async Task WaitingAddress_IsNamedAtTheSuspension_AndCanBeWithdrawn()
+    // A change of address under way could be the thief's, it ends with the suspension.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangeStartedBefore_EndsWithTheSuspension(bool mailSent)
     {
         await using var identity = NewIdentity();
         var account = await AddAsync(identity);
         var email = NewEmail();
         await CorrectEmailAsync(identity, account.Email!, email);
+        if (mailSent)
+        {
+            await SendAsync(identity);
+        }
+
+        Assert.Equal(
+            (AccountCommand.Ok, "suspended, the waiting new address is withdrawn"), await RunAsync(identity, "suspend", account.Email!));
+
         await SendAsync(identity);
+        if (mailSent)
+        {
+            using var response = await UseAsync(identity, TokenPurpose.EmailChange, LinkOf(identity, email));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        else
+        {
+            Assert.DoesNotContain(Sent(identity), mail => mail.To == email);
+        }
 
-        Assert.Equal((AccountCommand.Ok, "suspended, a new address waits"), await RunAsync(identity, "suspend", account.Email!));
-        await CorrectEmailAsync(identity, account.Email!, account.Email!);
-        using var response = await UseAsync(identity, TokenPurpose.EmailChange, LinkOf(identity, email));
+        var kept = Find(identity, account.Id)!;
+        Assert.Equal((account.Email, null), (kept.Email, kept.PendingEmail));
+    }
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(account.Email, Find(identity, account.Id)!.Email);
-        Assert.Equal((AccountCommand.Ok, "already suspended"), await RunAsync(identity, "suspend", account.Email!));
+    // Opened too early, the reset would go to the thief's address.
+    [Fact]
+    public async Task NewPassword_WaitsForTheNewAddress()
+    {
+        await using var identity = NewIdentity();
+        var account = await AddAsync(identity);
+        await RunAsync(identity, "suspend", account.Email!);
+        await CorrectEmailAsync(identity, account.Email!, NewEmail());
+
+        Assert.Equal(
+            (AccountCommand.Unknown, "still suspended, a new address waits"),
+            await RunAsync(identity, ["account", "unsuspend", AccountCommand.NewPasswordOption], $"{account.Email}\n"));
+
+        var kept = Find(identity, account.Id)!;
+        Assert.NotNull(kept.SuspendedAt);
+        Assert.Equal(account.PasswordHash, kept.PasswordHash);
     }
 
     [Fact]

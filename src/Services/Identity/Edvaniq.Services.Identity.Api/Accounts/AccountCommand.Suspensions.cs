@@ -36,21 +36,25 @@ internal static partial class AccountCommand
                 return Unknown;
             }
 
-            if (result.Changed)
+            if (result.Outcome == SuspensionOutcome.AddressWaits)
+            {
+                await error.WriteLineAsync("still suspended, a new address waits");
+                return Unknown;
+            }
+
+            if (result.Outcome != SuspensionOutcome.Unchanged)
             {
                 LogSuspension(logger, string.Join(' ', args[1..]), result.AccountId);
             }
 
-            var text = (suspends, result.Changed) switch
+            await output.WriteLineAsync((suspends, result.Outcome) switch
             {
-                (true, true) => "suspended",
-                (true, false) => "already suspended",
-                (false, true) => "unsuspended",
+                (true, SuspensionOutcome.ChangedAndWithdrawn) => "suspended, the waiting new address is withdrawn",
+                (true, SuspensionOutcome.Changed) => "suspended",
+                (true, _) => "already suspended",
+                (false, SuspensionOutcome.Changed) => "unsuspended",
                 _ => "not suspended",
-            };
-
-            // Its link works during the suspension, the operator may want to withdraw it.
-            await output.WriteLineAsync(suspends && result.AddressWaits ? $"{text}, a new address waits" : text);
+            });
             return Ok;
         }
         catch (Exception exception)

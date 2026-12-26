@@ -61,7 +61,7 @@ internal static partial class AccountCommand
         if (name is null)
         {
             await error.WriteLineAsync(
-                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account id <name or email>, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending, account consent <email> {CorrectUsage} or {SuspendUsage}.");
+                $"Usage: account set <name> [{TestDoubleOption}], with the password on stdin, account id <name or email>, account delete <name or email>, account confirm <email>, account approve <email>, account revoke <email>, account pending, account consent <email>, {CorrectUsage}, or {SuspendUsage}.");
             return Invalid;
         }
 
