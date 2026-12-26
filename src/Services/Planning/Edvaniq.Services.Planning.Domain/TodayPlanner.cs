@@ -116,6 +116,9 @@ public static class TodayPlanner
                 Math.Clamp(standing.Mastery, 0, 100),
                 IsNew: IsNew(topicId, standings),
                 IsWeakness: standing.State == TopicState.Weakness)
+            {
+                IsSecure = standing.State == TopicState.Secure,
+            }
             : new TopicToPlan(topicId, DefaultSize, MasteryOfATopicLearningEngineDoesNotKnow, IsNew: true);
 
     // New exactly when LearningEngine says so or knows nothing of the topic, also when it couldn't be asked (#377).

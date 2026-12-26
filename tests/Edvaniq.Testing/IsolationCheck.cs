@@ -43,6 +43,11 @@ public sealed partial class IsolationCheck
             throw new ArgumentException("An exemption needs a reason.", nameof(reason));
         }
 
+        if (RouteParameter().IsMatch(route))
+        {
+            throw new ArgumentException($"{Key(method, route)} names a resource, its exemption needs the test that shows the isolation.", nameof(route));
+        }
+
         return Add(new Entry(Kind.Exempt, method, route, null, reason));
     }
 
@@ -55,7 +60,7 @@ public sealed partial class IsolationCheck
             throw new ArgumentException("A proof names the test that shows the isolation.", nameof(proof));
         }
 
-        return Exempt(method, route, $"{reason} Shown by {proof}.");
+        return Add(new Entry(Kind.Exempt, method, route, null, $"{reason} Shown by {proof}."));
     }
 
     // Every endpoint a user's token reaches is listed, and nothing listed is gone. Endpoints open to anyone (health) and
@@ -112,6 +117,49 @@ public sealed partial class IsolationCheck
         if (after != before)
         {
             throw new IsolationCheckException($"User B changed A's resource {owned.ReadPath}. Before: {before} After: {after}");
+        }
+    }
+
+    // Routes for another service answer a user's token with 401, new ones are found by themselves
+    public static async Task InternalRoutesRefuseUsersAsync<TEntryPoint>(WebApplicationFactory<TEntryPoint> factory)
+        where TEntryPoint : class
+    {
+        using var user = ClientFor(factory, $"alice-{Guid.NewGuid():N}");
+        var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(IsInternal)
+            .SelectMany(endpoint => (endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+                .Select(method => (Method: method, Route: endpoint.RoutePattern.RawText ?? "")))
+            .ToList();
+        if (routes.Count == 0)
+        {
+            throw new InvalidOperationException("The service has no internal route, the check would pass for nothing.");
+        }
+
+        foreach (var (method, route) in routes)
+        {
+            var path = RouteParameter().Replace(route, parameter =>
+                parameter.Value.Contains("length(64)", StringComparison.Ordinal) ? new string('a', 64) : Guid.NewGuid().ToString());
+            var answer = await SendAsync(user, method, path, body: null, TestContext.Current.CancellationToken);
+            if (answer.Status != HttpStatusCode.Unauthorized)
+            {
+                throw new IsolationCheckException($"{Key(method, route)} answers a user's token with {(int)answer.Status}.");
+            }
+        }
+    }
+
+    // For what Item can't send: A's id gets B the very same refusal as an unknown one
+    public static async Task LooksUnknownAsync(HttpClient other, string method, Func<Guid, string> path, Guid foreignId, Func<Guid, object>? body = null)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var unknownId = Guid.NewGuid();
+        var foreign = await SendAsync(other, method, path(foreignId), body?.Invoke(foreignId), cancellationToken);
+        var unknown = await SendAsync(other, method, path(unknownId), body?.Invoke(unknownId), cancellationToken);
+        if (foreign.Status != HttpStatusCode.NotFound || foreign.Status != unknown.Status || foreign.Comparable != unknown.Comparable)
+        {
+            throw new IsolationCheckException(
+                $"{method} {path(foreignId)} has to answer like for an unknown id. "
+                + $"A's: {(int)foreign.Status} {foreign.Comparable} Unknown: {(int)unknown.Status} {unknown.Comparable}");
         }
     }
 

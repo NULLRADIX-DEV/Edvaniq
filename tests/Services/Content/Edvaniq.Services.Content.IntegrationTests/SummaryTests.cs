@@ -198,6 +198,8 @@ public sealed class SummaryTests(ServiceFactory service) : IClassFixture<Service
         Assert.Equal(
             [SummaryLength.Short],
             Query(db => db.TopicSummaries.IgnoreQueryFilters().Where(summary => summary.TopicId == topic).Select(summary => summary.Length).ToList()));
+        await IsolationCheck.LooksUnknownAsync(bob, "GET", id => $"/topics/{id}/summaries/short", topic);
+        await IsolationCheck.LooksUnknownAsync(bob, "POST", id => $"/topics/{id}/summaries/standard", topic);
     }
 
     [Fact]

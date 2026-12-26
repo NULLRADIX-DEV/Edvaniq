@@ -31,6 +31,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDeletedLearningGoals, DeletedLearningGoals>();
         builder.Services.AddScoped<ILearningGoalDeletion, LearningGoalDeletion>();
         builder.Services.AddHostedService<DeletedLearningGoalRetention>();
+        builder.Services.AddHostedService<SessionRetention>();
         builder.Services.TryAddSingleton(TimeProvider.System);
 
         builder.Services.AddOptions<DailyBudgetOptions>()

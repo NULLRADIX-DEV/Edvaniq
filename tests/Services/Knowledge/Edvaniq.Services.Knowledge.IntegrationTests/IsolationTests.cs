@@ -36,7 +36,19 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);
 
     [Fact]
+    public Task InternalRoutes_RefuseUsers() => IsolationCheck.InternalRoutesRefuseUsersAsync(service);
+
+    [Fact]
     public Task OtherUser_CanNeitherSeeNorChangeTheTopics() => Check().RunAsync(service, owner => SeedAsync(service, owner));
+
+    // The check itself: a route with an id can't be left out by a reason alone
+    [Fact]
+    public void Check_TakesNoExemptionWithAnId_WithoutItsTest()
+    {
+        var error = Assert.Throws<ArgumentException>(() => new IsolationCheck().Exempt("GET", "/topics/{id:guid}", "Harmless."));
+
+        Assert.Contains("GET /topics/{id:guid}", error.Message, StringComparison.Ordinal);
+    }
 
     // The check itself: an endpoint the list forgets fails it.
     [Fact]

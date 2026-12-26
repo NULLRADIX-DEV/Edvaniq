@@ -12,6 +12,11 @@ public sealed record TopicDetails(
     IReadOnlyList<SourceGroup> Sources,
     CallProblem? Problem = null)
 {
+    public IReadOnlySet<Guid> AiDocuments { get; init; } = new HashSet<Guid>();
+
+    // A definition quotes its document, so it's the AI's only where the AI wrote that
+    public bool IsFromAi(KeyTermInfo term) => term.DocumentId is { } document && AiDocuments.Contains(document);
+
     public static TopicDetails Failed(CallProblem? problem) => new(CallResult.Failed, [], [], problem);
 
     public static readonly TopicDetails SignedOut = new(CallResult.SignedOut, [], []);
@@ -80,7 +85,10 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
             }
         }
 
-        return new TopicDetails(CallResult.Ok, terms.Value!, groups);
+        return new TopicDetails(CallResult.Ok, terms.Value!, groups)
+        {
+            AiDocuments = documents.Where(document => DocumentOrigins.IsSynthetic(document.Origin)).Select(document => document.Id).ToHashSet(),
+        };
     }
 
     public static string Place(DocumentSectionInfo section) => section switch

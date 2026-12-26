@@ -163,6 +163,9 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .HasColumnType("varchar(16)")
                         .HasDefaultValue("Active");
 
+                    b.Property<DateTime?>("SuspendedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("TermsVersion")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");

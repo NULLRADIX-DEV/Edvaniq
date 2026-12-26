@@ -42,6 +42,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<Confirmation>();
         builder.Services.AddScoped<Approvals>();
         builder.Services.AddScoped<AccountCorrection>();
+        builder.Services.AddScoped<Suspensions>();
         builder.Services.AddScoped<PasswordReset>();
         builder.Services.AddSingleton(LegalVersionsOf(builder.Configuration));
         builder.Services.AddSingleton<AccountSweep>();

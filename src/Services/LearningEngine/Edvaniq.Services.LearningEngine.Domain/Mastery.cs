@@ -11,8 +11,8 @@ namespace Edvaniq.Services.LearningEngine.Domain;
 // rule made it.
 public static class Mastery
 {
-    // 5 since #476, flagged items don't count. 6 since #444, cards do. 7 since #547, the user's rating
-    public const int RuleVersion = 7;
+    // 8 since #551, the short test corrects the start
+    public const int RuleVersion = 8;
 
     public const double Start = 50;
 

@@ -104,6 +104,35 @@ public sealed class QuestionCardTests : BunitContext
         Assert.NotNull(card.Find(".quiz-feedback .source"));
     }
 
+    [Fact]
+    public void QuestionAndSolution_CarryTheMark_TheRestDoesNot()
+    {
+        var card = RenderCard(new FakeQuiz().Answer(Graded(option: 0, answer: 1)), Single);
+        Assert.Equal(["Wo findet die Lichtreaktion statt?", "Im Zellkern", "In den Thylakoiden", "Im Cytoplasma"], Marked(card));
+
+        Answer(card, 0);
+
+        Assert.Equal(
+            [
+                "Wo findet die Lichtreaktion statt?", "Im Zellkern", "In den Thylakoiden", "Im Cytoplasma",
+                "Richtige Antwort: In den Thylakoiden", "Erklärung: Weil die Membranen dort sitzen.",
+            ],
+            Marked(card));
+        Assert.Empty(card.FindAll("[data-ai-generated] .source, [data-ai-generated] button"));
+    }
+
+    [Fact]
+    public void SeveralRightAnswers_CarryTheMark()
+    {
+        var graded = Graded(option: null, answer: 0) with { Options = [0], Answers = [0, 2] };
+        var card = RenderCard(new FakeQuiz().Answer(graded), Multiple);
+
+        card.Find("#option-0").Change(true);
+        card.Find("form").Submit();
+
+        Assert.Equal(["Licht", "Wasser"], card.FindAll(".quiz-right-list[data-ai-generated=true] > li").Select(item => item.TextContent));
+    }
+
     // AK2: a wrong answer and a shown solution are no verdict on the person, both bring solution and explanation.
     [Theory]
     [InlineData(false, FeedbackTexts.Answer.Wrong, FeedbackTexts.Answer.WrongHint)]
@@ -295,6 +324,9 @@ public sealed class QuestionCardTests : BunitContext
         Assert.NotEmpty(id);
         return id;
     }
+
+    private static IEnumerable<string> Marked(IRenderedComponent<QuestionCard> card) =>
+        card.FindAll("[data-ai-generated=true]").Select(element => Squeeze(element.TextContent));
 
     private static string Squeeze(string text) =>
         string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

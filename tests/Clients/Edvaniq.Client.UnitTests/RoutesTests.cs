@@ -57,6 +57,7 @@ public sealed class RoutesTests : BunitContext
     [InlineData("/nutzungsbedingungen", "Nutzungsbedingungen")]
     [InlineData("/konto/passwort-vergessen", "Passwort vergessen")]
     [InlineData("/datenschutz", "Datenschutzhinweis")]
+    [InlineData("/ki-kennzeichnung", "Kennzeichnung von KI-Inhalten")]
     [InlineData("/open-source", "Open-Source-Hinweise")]
     [InlineData("/bausteine", "Bausteine")]
     public void PublicPages_NeedNoLogin(string path, string heading)

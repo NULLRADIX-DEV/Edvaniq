@@ -9,7 +9,7 @@ public sealed class ShellScanTests(WebShell shell)
 {
     private const string NotFound = "/there-is-no-such-page";
 
-    public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/open-source", "/bausteine", NotFound]);
+    public static TheoryData<string, int> Pages { get; } = Combine(["/", "/login", "/registrieren", "/konto/bestaetigen", "/konto/passwort-vergessen", "/konto/passwort-neu", "/konto/loeschung", "/nutzungsbedingungen", "/datenschutz", "/ki-kennzeichnung", "/open-source", "/bausteine", NotFound]);
 
     public static TheoryData<string, int> SignedInPages { get; } = Combine(["/", "/plan", "/lernziele", "/lernziele/neu", "/systemstatus", "/themen", "/themen/verzeichnis", "/einstellungen", "/einstellungen/konto-loeschen"]);
 

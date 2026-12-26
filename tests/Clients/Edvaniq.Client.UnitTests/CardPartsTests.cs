@@ -180,6 +180,19 @@ public sealed class CardPartsTests : BunitContext
     [Fact]
     public void OwnCard_HasNoLabel() => Assert.Empty(Note(Card(CardOrigins.Own)).FindAll(".ai-note"));
 
+    [Theory]
+    [InlineData(CardOrigins.Generated, true)]
+    [InlineData(CardOrigins.Mistake, true)]
+    [InlineData("later", true)]
+    [InlineData(CardOrigins.Own, false)]
+    public void Answer_CarriesTheMark_OnlyFromTheAi(string origin, bool marked)
+    {
+        var answer = Answer(Card(origin) with { Explanation = CardText.Markdown("Darum"), Source = Source, TextChanged = true });
+
+        Assert.Equal(marked ? ["Hinten", "Darum"] : [], answer.FindAll("[data-ai-generated=true]").Select(part => part.TextContent.Trim()));
+        Assert.Equal(marked ? 2 : 0, answer.FindAll("[data-ai-generated]").Count);
+    }
+
     // Whoever learns sees the front first, nothing around it may give the answer away
     [Fact]
     public void FrontAndLabel_SayNothingOfTheAnswer()

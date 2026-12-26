@@ -20,6 +20,9 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
     public void EveryEndpoint_IsInTheCheck() => Check().AssertCovers(service.Services);
 
     [Fact]
+    public Task InternalRoutes_RefuseUsers() => IsolationCheck.InternalRoutesRefuseUsersAsync(service);
+
+    [Fact]
     public Task OtherUser_CanNeitherSeeNorChangeTheItems() => Check().RunAsync(service, SeedAsync);
 
     // "Alice" and "alice" are two users, the id is compared byte for byte.
