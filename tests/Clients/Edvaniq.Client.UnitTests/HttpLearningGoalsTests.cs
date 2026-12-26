@@ -132,6 +132,36 @@ public sealed class HttpLearningGoalsTests
         Assert.Equal(expected, outcome.Result);
     }
 
+    // #521: Planning says where a goal stands, an answer without it counts as running
+    [Theory]
+    [InlineData("", LearningGoalValues.Active)]
+    [InlineData(",\"status\":\"needsDecision\"", LearningGoalValues.NeedsDecision)]
+    [InlineData(",\"status\":\"completed\"", LearningGoalValues.Completed)]
+    public async Task Complete_AsksForTheGoal_AndReadsItsStatus(string status, string expected)
+    {
+        var requests = new List<(HttpRequestMessage Request, string Body)>();
+        var goals = Goals(requests, Answer(HttpStatusCode.OK, $$"""
+            {"id":"{{Id}}","kind":"ExamPreparation","name":"Bio","examType":"Klausur","examDate":"2026-12-01","level":null,
+             "outputLanguage":"de","goal":null,"createdAt":"2026-11-12T10:00:00Z"{{status}}}
+            """));
+
+        var outcome = await goals.CompleteAsync(Guid.Parse(Id), TestContext.Current.CancellationToken);
+
+        var (request, body) = Assert.Single(requests);
+        Assert.Equal((HttpMethod.Put, new Uri($"https://edvaniq.test/api/planning/learning-goals/{Id}/completed")), (request.Method, request.RequestUri));
+        Assert.Equal("", body);
+        Assert.Equal((CallResult.Ok, expected), (outcome.Result, outcome.Value!.Status));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, CallResult.NotFound)]
+    [InlineData(HttpStatusCode.Conflict, CallResult.Conflict)]
+    [InlineData(HttpStatusCode.Unauthorized, CallResult.SignedOut)]
+    [InlineData(HttpStatusCode.TooManyRequests, CallResult.Limited)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, CallResult.Failed)]
+    public async Task Complete_TellsTheAnswersApart(HttpStatusCode status, CallResult expected) =>
+        Assert.Equal(expected, (await Goals([], Problem(status)).CompleteAsync(Guid.Parse(Id), TestContext.Current.CancellationToken)).Result);
+
     [Fact]
     public async Task SignedOut_IsSaid()
     {

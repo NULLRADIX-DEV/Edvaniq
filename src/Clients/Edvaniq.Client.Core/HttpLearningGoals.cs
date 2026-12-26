@@ -46,6 +46,9 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
     public Task<CallOutcome<LearningGoalInfo>> ChangeAsync(Guid id, EditedLearningGoal goal, CancellationToken cancellationToken = default) =>
         OneAsync(() => http.PutAsJsonAsync($"{Path}/{id}", goal, GoalJson.Default.EditedLearningGoal, cancellationToken), cancellationToken);
 
+    public Task<CallOutcome<LearningGoalInfo>> CompleteAsync(Guid id, CancellationToken cancellationToken = default) =>
+        OneAsync(() => http.PutAsync($"{Path}/{id}/completed", null, cancellationToken), cancellationToken);
+
     // Every call about one goal is answered with that goal.
     private static Task<CallOutcome<LearningGoalInfo>> OneAsync(Func<Task<HttpResponseMessage>> call, CancellationToken cancellationToken) =>
         HostCall.GuardAsync(
