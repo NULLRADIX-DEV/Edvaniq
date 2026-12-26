@@ -33,6 +33,9 @@ public sealed class Account
     // A user account's login, normalized, see AccountEmail. Null for a team account.
     public string? Email { get; private set; }
 
+    // The corrected address until its link confirms it, the login stays Email.
+    public string? PendingEmail { get; private set; }
+
     // What the app calls a user (#255). Null for a team account.
     public string? Pseudonym { get; private set; }
 
@@ -127,6 +130,32 @@ public sealed class Account
         ApprovedAt = null;
         Status = AccountStatus.AwaitingApproval;
         return true;
+    }
+
+    // Null withdraws a waiting change. Only with an address from AccountEmail.Normalize.
+    public void RequestEmail(string? email) => PendingEmail = email;
+
+    // The new address proved itself, for an unconfirmed account that is its confirmation too.
+    public void TakePendingEmail(DateTime now)
+    {
+        Email = PendingEmail ?? throw new InvalidOperationException("No new address waits.");
+        PendingEmail = null;
+        Confirm(now);
+    }
+
+    public void CorrectPseudonym(string pseudonym) => Pseudonym = pseudonym;
+
+    // Same age rule as Confirm, an approval by the parents stays good.
+    public void CorrectBirthYear(int birthYear, int currentYear)
+    {
+        BirthYear = birthYear;
+        var minor = AccountProfile.IsMinor(birthYear, currentYear);
+        Status = Status switch
+        {
+            AccountStatus.Active when minor && ApprovedAt is null => AccountStatus.AwaitingApproval,
+            AccountStatus.AwaitingApproval when !minor => AccountStatus.Active,
+            _ => Status,
+        };
     }
 
     public void SetTestDouble(bool usesTestDouble) => UsesTestDouble = usesTestDouble;

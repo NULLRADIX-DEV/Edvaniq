@@ -8,6 +8,9 @@ public enum ConfirmResult
     Invalid,
     Expired,
     Used,
+
+    // The link to a corrected address, only the operator starts a new one.
+    ChangeExpired,
 }
 
 // Confirms a new account's address (#250), flow and resend limits in docs/tokens.md
@@ -30,10 +33,16 @@ public sealed class Confirmation(
         await using var transaction = await transactions.BeginAsync(cancellationToken);
         if (await tokens.TryUseAsync(hash, TokenPurpose.Confirmation, now, cancellationToken) is not { } accountId)
         {
+            if (await tokens.TryUseAsync(hash, TokenPurpose.EmailChange, now, cancellationToken) is { } changingId)
+            {
+                return await TakeNewEmailAsync(changingId, transaction, now, cancellationToken);
+            }
+
             return await tokens.FindByHashAsync(hash, cancellationToken) switch
             {
-                { Purpose: TokenPurpose.Confirmation, UsedAt: not null } => ConfirmResult.Used,
+                { Purpose: TokenPurpose.Confirmation or TokenPurpose.EmailChange, UsedAt: not null } => ConfirmResult.Used,
                 { Purpose: TokenPurpose.Confirmation } => ConfirmResult.Expired,
+                { Purpose: TokenPurpose.EmailChange } => ConfirmResult.ChangeExpired,
                 _ => ConfirmResult.Invalid,
             };
         }
@@ -42,6 +51,44 @@ public sealed class Confirmation(
         await accounts.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return confirmed ? ConfirmResult.Confirmed : ConfirmResult.Used;
+    }
+
+    // Keeps nothing if the address is taken, the unique index decides between two at once.
+    private async Task<ConfirmResult> TakeNewEmailAsync(
+        Guid accountId, IIdentityTransaction transaction, DateTime now, CancellationToken cancellationToken)
+    {
+        if (await accounts.FindByIdAsync(accountId, cancellationToken) is not { PendingEmail: { } email } account)
+        {
+            return ConfirmResult.Invalid;
+        }
+
+        if (await accounts.FindByEmailAsync(email, cancellationToken) is { } holder)
+        {
+            // Like at registration, an unconfirmed account doesn't hold the address.
+            if (holder.Status != AccountStatus.Unconfirmed)
+            {
+                return ConfirmResult.Invalid;
+            }
+
+            accounts.Remove(holder);
+            if (!await accounts.SaveUnlessGoneAsync(cancellationToken))
+            {
+                return ConfirmResult.Invalid;
+            }
+        }
+
+        account.TakePendingEmail(now);
+
+        // No link sent to the old address may open the account anymore.
+        await tokens.RevokeAsync(account.Id, TokenPurpose.PasswordReset, now, cancellationToken);
+        await tokens.RevokeAsync(account.Id, TokenPurpose.Confirmation, now, cancellationToken);
+        if (!await accounts.SaveUnlessTakenAsync(cancellationToken))
+        {
+            return ConfirmResult.Invalid;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return ConfirmResult.Confirmed;
     }
 
     // Always the same answer: whether the address has an account, is confirmed already or asked too often stays unsaid.

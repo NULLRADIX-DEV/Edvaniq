@@ -3,6 +3,7 @@ using Edvaniq.BuildingBlocks.Infrastructure;
 using Edvaniq.Services.Identity.Domain;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Edvaniq.Services.Identity.Infrastructure;
 
@@ -21,6 +22,10 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     public DbSet<DeletionOperation> DeletionOperations => Set<DeletionOperation>();
 
+    // MySQL quotes the address in a duplicate key error, EF would log it.
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed));
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         var account = modelBuilder.Entity<Account>();
@@ -35,6 +40,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         account.Property(item => item.Email).HasMaxLength(AccountEmail.MaxLength);
         account.Property(item => item.Pseudonym).HasMaxLength(Account.PseudonymMaxLength);
         account.HasIndex(item => item.Email).IsUnique();
+
+        // #1278: not unique, only the confirmed address is held.
+        account.Property(item => item.PendingEmail).HasMaxLength(AccountEmail.MaxLength);
 
         // #261: the versions of the legal texts agreed to at registration.
         account.Property(item => item.TermsVersion).HasMaxLength(Account.LegalVersionMaxLength);

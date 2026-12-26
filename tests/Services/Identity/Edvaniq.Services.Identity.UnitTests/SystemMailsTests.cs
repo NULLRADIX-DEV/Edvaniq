@@ -84,11 +84,27 @@ public sealed partial class SystemMailsTests
         Assert.Null(SystemMails.TokenOf(MailKind.AlreadyRegistered));
     }
 
+    // #1278: the new address gets a link to the confirm page, the old one none.
+    [Fact]
+    public void EmailChange_LinksToTheConfirmPage_TheNoticeToNothing()
+    {
+        var mail = SystemMails.Write(MailKind.EmailChange, Links, "tok");
+        var notice = SystemMails.Write(MailKind.EmailChangeNotice, Links, null);
+
+        Assert.Equal([Base + "konto/bestaetigen#t=tok"], LinksIn(mail.Body));
+        Assert.Contains("24 Stunden", mail.Body, StringComparison.Ordinal);
+        Assert.Equal(TokenPurpose.EmailChange, SystemMails.TokenOf(MailKind.EmailChange));
+        Assert.Empty(LinksIn(notice.Body));
+        Assert.Null(SystemMails.TokenOf(MailKind.EmailChangeNotice));
+    }
+
     // No HTML, no images, no tracking parameters, no pseudonym, a few sentences.
     [Theory]
     [InlineData(MailKind.Confirmation)]
     [InlineData(MailKind.AlreadyRegistered)]
     [InlineData(MailKind.PasswordReset)]
+    [InlineData(MailKind.EmailChange)]
+    [InlineData(MailKind.EmailChangeNotice)]
     public void EveryMail_IsShortPlainTextWithoutTracking(MailKind kind)
     {
         var mail = SystemMails.Write(kind, Links, "t1");
