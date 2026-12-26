@@ -97,6 +97,17 @@ def expect(step, method, path, status, body=None):
     return answer
 
 
+# 502 and 503 mean a service is still starting after the deploy
+def ask(method, path, body=None, statuses=(200,)):
+    while True:
+        code, answer = call(method, path, body)
+        if code in statuses:
+            return code, answer
+        if code not in (502, 503) or time.monotonic() > deadline:
+            raise unexpected(method, path, code, answer)
+        time.sleep(2)
+
+
 def wait(step, probe, interval=2):
     while True:
         result = probe()
@@ -301,7 +312,7 @@ def due_cards(wanted):
 
     def reached():
         nonlocal last
-        last = today()["dueCards"]
+        last = ask("GET", "/api/planning/plan/today")[1]["dueCards"]
         return last if last is not None and wanted(last) else None
 
     try:
@@ -314,34 +325,22 @@ def due_cards(wanted):
 def cards_and_review():
     go("mistake card")
     before = due_cards(lambda count: count > 0)
-    attempt = expect(step, "POST", "/api/assessment/attempts", 201, {"topicId": introduced[-1]})
-    graded = expect(step, "POST", f"/api/assessment/attempts/{attempt['id']}/answer", 200, {"showSolution": True, "responseTimeMs": 5000})
+    attempt = ask("POST", "/api/assessment/attempts", {"topicId": introduced[-1]}, statuses=(201,))[1]
+    graded = ask("POST", f"/api/assessment/attempts/{attempt['id']}/answer", {"showSolution": True, "responseTimeMs": 5000})[1]
     if graded["correct"]:
         raise Failed("a shown solution counts as right")
 
-    def saved():
-        code, answer = call("POST", "/api/flashcards/cards/from-answer", {"answerId": attempt["id"]})
-        if code not in (200, 201, 503):
-            raise unexpected("POST", "/api/flashcards/cards/from-answer", code, answer)
-        return None if code == 503 else answer["card"]
-
-    mistake = wait(step, saved)
+    mistake = ask("POST", "/api/flashcards/cards/from-answer", {"answerId": attempt["id"]}, statuses=(200, 201))[1]["card"]
 
     go("due cards")
     due = due_cards(lambda count: count == before + 1)
 
     # a new account has no review block on its first day, the bonus review takes the same cards
     go("review")
-
-    def start():
-        code, answer = call("POST", "/api/planning/sessions/bonus")
-        if code == 200:
-            expect(step, "POST", f"/api/planning/sessions/{answer['id']}/abort", 200)
-        elif code not in (201, 503):
-            raise unexpected("POST", "/api/planning/sessions/bonus", code, answer)
-        return answer if code == 201 else None
-
-    session = wait(step, start)
+    code, session = ask("POST", "/api/planning/sessions/bonus", statuses=(200, 201))
+    if code == 200:
+        ask("POST", f"/api/planning/sessions/{session['id']}/abort")
+        session = ask("POST", "/api/planning/sessions/bonus", statuses=(201,))[1]
     path = f"/api/planning/sessions/{session['id']}"
     review = session["review"]
 
@@ -351,35 +350,33 @@ def cards_and_review():
             return review["cards"]
         if "cards" not in review["missing"]:
             raise Failed("the review has no cards")
-        review = expect(step, "POST", f"{path}/review", 200)["review"]
+        review = ask("POST", f"{path}/review")[1]["review"]
         return review["cards"]
 
     wanted = wait(step, with_cards)
     query = "&".join([f"limit={wanted['limit']}", f"sessionId={session['id']}"] + [f"topicId={topic}" for topic in wanted["topicIds"]])
-    cards = expect(step, "GET", f"/api/flashcards/cards/today?{query}", 200)["cards"]
+    cards = ask("GET", f"/api/flashcards/cards/today?{query}")[1]["cards"]
     if not any(card["id"] == mistake["id"] for card in cards):
         raise Failed(f"the mistake card is missing among the {len(cards)} cards of the review")
     rated = [card for card in cards if card["id"] != mistake["id"]][:2] + [mistake]
     for card in rated:
-        last = expect(step, "POST", f"/api/flashcards/cards/{card['id']}/reviews", 200, {
-            "number": card["nextReviewNumber"], "rating": "good", "responseTimeMs": 5000, "sessionId": session["id"]})
-    expect(step, "POST", f"{path}/advance", 200, {"step": len(session["steps"]) - 1})
-    expect(step, "POST", f"{path}/complete", 200)
+        last = ask("POST", f"/api/flashcards/cards/{card['id']}/reviews", {
+            "number": card["nextReviewNumber"], "rating": "good", "responseTimeMs": 5000, "sessionId": session["id"]})[1]
+    ask("POST", f"{path}/advance", {"step": len(session["steps"]) - 1})
+    ask("POST", f"{path}/complete")
 
     go("reviewed")
     due_cards(lambda count: count == due - len(rated))
 
     def counted():
-        mastery = expect(step, "GET", "/api/learningengine/mastery", 200)
+        mastery = ask("GET", "/api/learningengine/mastery")[1]
         return True if any(item["lastAnswerId"] == last["id"] for item in mastery["topics"]) else None
 
     wait(step, counted, interval=1)
 
     def result():
-        code, answer = call("GET", f"{path}/result")
-        if code not in (200, 503):
-            raise unexpected("GET", f"{path}/result", code, answer)
-        return answer if code == 200 and answer["cards"] is not None else None
+        answer = ask("GET", f"{path}/result")[1]
+        return answer if answer["cards"] is not None else None
 
     reviewed = wait(step, result, interval=1)["cards"]
     if reviewed != len(rated):
@@ -420,7 +417,7 @@ try:
     expect(step, "POST", "/session/login", 204, {"name": account, "password": password})
 
     go("goal")
-    goal = expect(step, "POST", "/api/planning/learning-goals", 201, {"kind": "FreeLearning", "name": "Durchstich"})["id"]
+    goal = ask("POST", "/api/planning/learning-goals", {"kind": "FreeLearning", "name": "Durchstich"}, statuses=(201,))[1]["id"]
 
     go("paste")
     document = expect(step, "POST", "/api/content/documents", 201, {

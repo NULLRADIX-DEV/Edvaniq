@@ -29,6 +29,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
     public void Dispose()
     {
         services.DueCardsAreDown = null;
+        browsers.FlashcardsIsDown = null;
         steps.Dispose();
     }
 
@@ -48,6 +49,8 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         // two calls per plan, right after a deploy it has no number of due cards at first
         const int Refused = 6;
         var dueCalls = 0;
+        var flashcardsCalls = 0;
+        browsers.FlashcardsIsDown = () => Interlocked.Increment(ref flashcardsCalls) <= 2;
         services.DueCardsAreDown = () => HasMistakeCard(user) && Interlocked.Increment(ref dueCalls) <= Refused;
 
         var (exitCode, output) = await RunAsync(account, password, async stop =>
