@@ -88,6 +88,9 @@ public sealed class StubService : IAsyncDisposable
     public void Fail(string method, string path, int status, string? contentType = null, string body = "") =>
         failures[(method, path)] = new Failure(status, contentType, body);
 
+    // Makes every request wait before it's answered
+    public TimeSpan Delay { get; set; }
+
     public static async Task<StubService> StartAsync(string name)
     {
         var stub = new StubService();
@@ -99,7 +102,13 @@ public sealed class StubService : IAsyncDisposable
         {
             Interlocked.Increment(ref stub.requests);
             stub.LastTraceParent = context.Request.Headers["traceparent"].ToString();
-            return next(context);
+            return stub.Delay > TimeSpan.Zero ? WaitAsync() : next(context);
+
+            async Task WaitAsync()
+            {
+                await Task.Delay(stub.Delay, context.RequestAborted);
+                await next(context);
+            }
         });
         app.MapGet("/slow", async (CancellationToken cancellationToken) =>
         {
