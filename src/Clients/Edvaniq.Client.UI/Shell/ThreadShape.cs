@@ -15,7 +15,7 @@ public sealed record ThreadShape(ThreadKind Kind)
     public ThreadTone Tone { get; init; }
 
     // Next to a list or a form the phone keeps more room for them
-    public bool Small { get; init; } = Kind is ThreadKind.Curve or ThreadKind.Card or ThreadKind.Goal;
+    public bool Small { get; init; } = Kind is ThreadKind.Curve or ThreadKind.Card or ThreadKind.Goal or ThreadKind.Key;
 
     public bool Picked { get; init; }
 
@@ -38,6 +38,8 @@ public enum ThreadKind
     Curve,
     Card,
     Goal,
+    Key,
+    Tangle,
 }
 
 // The color of the field

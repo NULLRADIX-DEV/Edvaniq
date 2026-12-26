@@ -10,21 +10,21 @@
 {
     case AccountDeletionEnd.Deleted:
         <p class="deletion-done">@FeedbackTexts.Deletion.Done</p>
-        <p><a href="">@FeedbackTexts.Deletion.ToStart</a></p>
+        <p><a class="button" href="">@FeedbackTexts.Deletion.ToStart</a></p>
         break;
     case AccountDeletionEnd.Unclear:
         <p class="deletion-open">@FeedbackTexts.Deletion.SignedOutUnclear</p>
-        <p><a href="login">@FeedbackTexts.Deletion.ToLogin</a></p>
+        <p><a class="button" href="login">@FeedbackTexts.Deletion.ToLogin</a></p>
         break;
     default:
         <AuthorizeView>
             <Authorized>
                 <p class="deletion-signed-in">@FeedbackTexts.Deletion.StillSignedIn</p>
-                <p><a href="einstellungen">@FeedbackTexts.Deletion.ToSettings</a></p>
+                <p><a class="button" href="einstellungen">@FeedbackTexts.Deletion.ToSettings</a></p>
             </Authorized>
             <NotAuthorized>
                 <p class="deletion-neutral">@FeedbackTexts.Deletion.Neutral</p>
-                <p><a href="">@FeedbackTexts.Deletion.ToStart</a></p>
+                <p><a class="button" href="">@FeedbackTexts.Deletion.ToStart</a></p>
             </NotAuthorized>
         </AuthorizeView>
         break;

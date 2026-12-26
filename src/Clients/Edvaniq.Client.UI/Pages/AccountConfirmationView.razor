@@ -3,6 +3,8 @@
 @inject IJSRuntime JS
 @using Microsoft.JSInterop
 
+<ThreadScene Shape="Drawing" />
+
 @* Always there: a screen reader announces the outcome. *@
 <div role="status">
     @switch (outcome?.Result)
@@ -37,7 +39,7 @@
 
 @if (outcome?.Result == ConfirmResult.Confirmed)
 {
-    <p><a href="login">@FeedbackTexts.Registration.ToLogin</a></p>
+    <p><a class="button" href="login">@FeedbackTexts.Registration.ToLogin</a></p>
 }
 else if (retrying || (outcome?.Result == ConfirmResult.Unavailable && token is not null))
 {
@@ -68,6 +70,13 @@ else if (retrying || (outcome?.Result == ConfirmResult.Unavailable && token is n
 
 @code {
     public const string LinkTokenModule = "./_content/Edvaniq.Client.UI/link-token.js";
+
+    private ThreadShape Drawing => outcome?.Result switch
+    {
+        null => new(ThreadKind.Path) { Small = true, Steps = [ThreadStep.Done, ThreadStep.Next, ThreadStep.Open] },
+        ConfirmResult.Confirmed => new(ThreadKind.Right) { Small = true },
+        _ => new(ThreadKind.Wrong) { Small = true },
+    };
 
     private readonly CancellationTokenSource life = new();
     private TextField? emailField;

@@ -245,6 +245,34 @@ const scenes = {
 
         return { line: even(points), dot: [cx, cy], field: [cx, cy, size * 0.22], color: 'clay' };
     },
+
+    // the way into the account
+    key(_, w, h) {
+        const size = Math.min(w, h);
+        const [bow, tilt] = [size * 0.15, -0.38];
+        const points = [];
+        for (let i = 0; i <= 120; i++) {
+            const angle = TAU * i / 120;
+            points.push([Math.cos(angle) * bow - size * 0.2, Math.sin(angle) * bow]);
+        }
+
+        [[0.24, 0], [0.24, 0.1], [0.24, 0], [0.37, 0], [0.37, 0.13]].forEach(([x, y]) => points.push([x * size, y * size]));
+        const turn = ([x, y]) => [w / 2 + x * Math.cos(tilt) - y * Math.sin(tilt), h / 2 + x * Math.sin(tilt) + y * Math.cos(tilt)];
+        const middle = turn([-size * 0.2, 0]);
+        return { line: even(points.map(turn)), dot: middle, field: [...middle, size * 0.25], color: 'lilac' };
+    },
+
+    // lost the way
+    tangle(_, w, h) {
+        const size = Math.min(w, h);
+        const points = [];
+        for (let i = 0; i <= 500; i++) {
+            const t = TAU * 0.94 * i / 500;
+            points.push([w / 2 + size * 0.38 * Math.sin(3 * t + 0.5), h / 2 + size * 0.28 * Math.sin(4 * t)]);
+        }
+
+        return { line: even(points), dot: points[500], field: [w / 2, h / 2, size * 0.22], color: 'ocher' };
+    },
 };
 
 export function attach(canvas) {

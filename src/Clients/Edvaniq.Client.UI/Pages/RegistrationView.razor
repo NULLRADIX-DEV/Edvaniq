@@ -4,6 +4,9 @@
 @inject IJSRuntime JS
 @using Microsoft.JSInterop
 
+@* First the account, then the mail, then learning *@
+<ThreadScene Shape="@(new ThreadShape(ThreadKind.Path) { Small = true, Steps = sent is null ? [ThreadStep.Next, ThreadStep.Open, ThreadStep.Open] : [ThreadStep.Done, ThreadStep.Next, ThreadStep.Open] })" />
+
 @* Always there: a screen reader announces the outcome. *@
 <div role="status">
     @if (sent is not null)
