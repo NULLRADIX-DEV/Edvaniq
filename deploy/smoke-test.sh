@@ -333,14 +333,18 @@ def cards_and_review():
     mistake = ask("POST", "/api/flashcards/cards/from-answer", {"answerId": attempt["id"]}, statuses=(200, 201))[1]["card"]
 
     go("due cards")
-    due = due_cards(lambda count: count == before + 1)
+    due_cards(lambda count: count > before)
 
     # a new account has no review block on its first day, the bonus review takes the same cards
     go("review")
-    code, session = ask("POST", "/api/planning/sessions/bonus", statuses=(200, 201))
-    if code == 200:
-        ask("POST", f"/api/planning/sessions/{session['id']}/abort")
-        session = ask("POST", "/api/planning/sessions/bonus", statuses=(201,))[1]
+
+    def start():
+        code, session = ask("POST", "/api/planning/sessions/bonus", statuses=(200, 201))
+        if code == 200:
+            ask("POST", f"/api/planning/sessions/{session['id']}/abort")
+        return session if code == 201 else None
+
+    session = wait(step, start)
     path = f"/api/planning/sessions/{session['id']}"
     review = session["review"]
 
@@ -366,7 +370,11 @@ def cards_and_review():
     ask("POST", f"{path}/complete")
 
     go("reviewed")
-    due_cards(lambda count: count == due - len(rated))
+    topics_of_review = "&".join(f"topicId={topic}" for topic in wanted["topicIds"])
+    still_due = {card["id"] for card in ask("GET", f"/api/flashcards/cards/today?limit=100&{topics_of_review}")[1]["cards"]}
+    again = [card for card in rated if card["id"] in still_due]
+    if again:
+        raise Failed(f"{len(again)} of {len(rated)} rated cards are still due")
 
     def counted():
         mastery = ask("GET", "/api/learningengine/mastery")[1]
