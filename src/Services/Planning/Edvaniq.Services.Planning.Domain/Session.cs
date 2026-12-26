@@ -54,7 +54,10 @@ public sealed class Session : IOwnedByUser
     // topic got introduced in this session or LearningEngine answers differently.
     public bool TopicIsNew { get; private set; }
 
-    public IReadOnlyList<SessionStep> Steps => SessionSteps.For(Kind, TopicIsNew, Review?.IsEmpty ?? true);
+    public IReadOnlyList<SessionStep> Steps => SessionSteps.For(Kind, TopicIsNew, Review?.IsEmpty ?? true, QuizQuestions ?? SessionSteps.QuizQuestions);
+
+    // Fixed at the start, null for a session from before #1267
+    public int? QuizQuestions { get; private set; }
 
     // UTC.
     public DateTime StartedAt { get; private set; }
@@ -117,7 +120,11 @@ public sealed class Session : IOwnedByUser
             block.Block.Minutes,
             previous?.TopicIsNew ?? topicIsNew,
             previous?.CurrentStep ?? 0,
-            Stored(startedAt));
+            Stored(startedAt))
+        {
+            // Assessment keeps the quiz of a block, new minutes don't change it
+            QuizQuestions = previous is null ? SessionSteps.QuestionsFor(block.Block, topicIsNew) : previous.QuizQuestions,
+        };
     }
 
     // A bonus review on the topic (BonusReview.TopicOf), with a new block id: started again, it is a new review with a
@@ -129,6 +136,7 @@ public sealed class Session : IOwnedByUser
             id, ownerId, learningGoalId, blockId, studyDay, topicId, BlockKind.Review, BonusReview.Minutes, topicIsNew: false, currentStep: 0, Stored(startedAt))
         {
             IsBonus = true,
+            QuizQuestions = SessionSteps.QuizQuestions,
         };
     }
 

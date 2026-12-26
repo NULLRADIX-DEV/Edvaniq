@@ -11,8 +11,8 @@ namespace Edvaniq.Services.LearningEngine.Domain;
 // rule made it.
 public static class Mastery
 {
-    // 8 since #551, the short test corrects the start
-    public const int RuleVersion = 8;
+    // 9 since #446, a changed or deleted card starts over
+    public const int RuleVersion = 9;
 
     public const double Start = 50;
 

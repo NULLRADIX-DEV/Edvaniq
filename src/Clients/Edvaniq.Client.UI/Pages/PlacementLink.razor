@@ -1,0 +1,74 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* Only there while the short test can be taken, without a word otherwise. *@
+<RefreshOnReturn OnReturn="AskAsync" />
+
+@if (offered)
+{
+    <a class="placement-link" href="@PlacementTest.PathOf(GoalId, FromDirectory)">@FeedbackTexts.Placement.Take</a>
+}
+else
+{
+    @* The page would jump if the link needed new room when it arrives. *@
+    <span class="placement-room" aria-hidden="true">@FeedbackTexts.Placement.Take</span>
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private (Guid Goal, object? State)? asked;
+    private bool offered;
+
+    [Parameter, EditorRequired]
+    public Guid GoalId { get; set; }
+
+    [Parameter]
+    public bool FromDirectory { get; set; }
+
+    // Whenever it changes on the page, the questions may have changed too.
+    [Parameter]
+    public object? State { get; set; }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (asked is { } last && last.Goal == GoalId && Equals(last.State, State))
+        {
+            return Task.CompletedTask;
+        }
+
+        offered &= asked?.Goal == GoalId;
+        asked = (GoalId, State);
+        return AskAsync();
+    }
+
+    private async Task AskAsync()
+    {
+        if (Services.GetService<IPlacementQuiz>() is not { } placement)
+        {
+            return;
+        }
+
+        var goal = GoalId;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        limit.CancelAfter((Services.GetService<RetryTiming>() ?? RetryTiming.Default).OfferWait);
+        try
+        {
+            var outcome = await placement.FindAsync(goal, limit.Token);
+            if (outcome.Result == CallResult.Ok && goal == GoalId)
+            {
+                offered = outcome.Value!.IsOffered;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is gone or the answer too late
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

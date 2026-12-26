@@ -87,6 +87,25 @@ public sealed class StartPageTests(WebShell shell)
         await AssertOneScreenAsync(page.Page, height, "Home");
     }
 
+    // #466: the plan says once what is missing
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithoutCards_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await OpenWithoutCardsAsync(width);
+
+        await AssertOneScreenAsync(page.Page, height, "Home without cards");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"Home without cards at {width} px");
+    }
+
+    [Fact]
+    public async Task Home_WithoutCards_FitsTheNarrowestScreen()
+    {
+        await using var page = await OpenWithoutCardsAsync(Narrow);
+
+        await ReflowTests.AssertFitsAsync(page.Page, $"Home without cards at {Narrow} px");
+    }
+
     // #495: Enter opens, Space closes, the links wait until the answer is open.
     [Fact]
     public async Task Faq_OpensByKeyboard_OnTheNarrowestScreen()
@@ -288,6 +307,20 @@ public sealed class StartPageTests(WebShell shell)
     }
 
     // Fits with the footer, and the shell still reaches down to the edge.
+    private async Task<ShellPage> OpenWithoutCardsAsync(int width)
+    {
+        var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day(cardsAvailable: false));
+            await DueCardsPageTests.FailAsync(browser);
+            await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        });
+        await Assertions.Expect(page.Page.Locator(".plan-cards")).ToHaveTextAsync("Deine fälligen Karten sind gerade nicht abrufbar. Lernen kannst du trotzdem.");
+        await Assertions.Expect(page.Page.Locator(".due-cards-status")).ToContainTextAsync("Nicht geladen.");
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToBeVisibleAsync();
+        return page;
+    }
+
     internal static async Task AssertOneScreenAsync(IPage page, int height, string where)
     {
         await page.SetViewportSizeAsync(page.ViewportSize!.Width, height);

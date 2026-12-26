@@ -15,8 +15,9 @@ public sealed class DeletionOperation
 
     private readonly List<DeletionConfirmation> confirmations = [];
 
-    private DeletionOperation(string? userId, string userHash, DateTime requestedAt)
+    private DeletionOperation(string? userId, string userHash, DateTime requestedAt, DeletionTrigger? trigger)
     {
+        Trigger = trigger;
         UserId = userId;
         UserHash = userHash;
         RequestedAt = requestedAt;
@@ -34,6 +35,9 @@ public sealed class DeletionOperation
     // UTC, like every time here.
     public DateTime RequestedAt { get; private set; }
 
+    // Null for a deletion from before this was kept
+    public DeletionTrigger? Trigger { get; private set; }
+
     public DateTime LastSentAt { get; private set; }
 
     public int Repeats { get; private set; }
@@ -42,9 +46,9 @@ public sealed class DeletionOperation
 
     public IReadOnlyList<DeletionConfirmation> Confirmations => confirmations;
 
-    public static DeletionOperation Start(string userId, string userHash, DateTime now, IEnumerable<string> services)
+    public static DeletionOperation Start(string userId, string userHash, DateTime now, DeletionTrigger trigger, IEnumerable<string> services)
     {
-        var operation = new DeletionOperation(userId, userHash, now);
+        var operation = new DeletionOperation(userId, userHash, now, trigger);
         operation.confirmations.AddRange(services.Select(service => new DeletionConfirmation(operation.Id, service)));
         return operation;
     }
@@ -74,6 +78,17 @@ public sealed class DeletionOperation
     }
 
     public bool IsOverdue(DateTime now) => CompletedAt is null && now >= RequestedAt + OverdueAfter;
+}
+
+// Stored by name
+public enum DeletionTrigger
+{
+    User,
+
+    Operator,
+
+    // Unused or never approved for too long
+    Retention,
 }
 
 // The state of one service in it, open without a time.

@@ -62,9 +62,14 @@ else if (FixedGoal is null && goals is [var only])
         case ViewState.Empty:
             <EmptyState Title="@(goalId is null ? FeedbackTexts.Material.Empty : FeedbackTexts.Material.GoalEmpty)" Hint="@FeedbackTexts.Material.GoalEmptyHint" />
             break;
+        case ViewState.Analyzing or ViewState.AnalysisSlow when latest!.WaitsForAi:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.AiDown" class="material-ai-down">
+                <p>@(gaveUp ? FeedbackTexts.Material.AnalysisSlowHint : FeedbackTexts.Material.AiDownHint)</p>
+            </Notice>
+            break;
         case ViewState.Analyzing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.Analyzing, latest!.Title)" class="material-analyzing">
-                <p>@(DocumentOrigins.IsDemo(latest.Origin) ? FeedbackTexts.Demo.AnalyzingHint : FeedbackTexts.Material.AnalyzingHint)</p>
+                <p>@AnalyzingHint</p>
             </Notice>
             break;
         case ViewState.AnalysisSlow:
@@ -91,6 +96,22 @@ else if (FixedGoal is null && goals is [var only])
             break;
     }
 </div>
+
+@* #555: its own region, a new number alone is read out *@
+<LiveRegion class="material-progress">
+    @if (ProgressText is { } progress)
+    {
+        <p>@progress</p>
+    }
+    @if (SlowOlder is { } slow)
+    {
+        <p>@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.AnalysisSlow, slow.Title)</p>
+    }
+</LiveRegion>
+@if (SlowOlder is not null)
+{
+    <StateActions ActionText="@FeedbackTexts.Material.KeepWaiting" OnAction="StartFollowing" />
+}
 
 @if (State == ViewState.LoadFailed || reloading)
 {
@@ -251,7 +272,7 @@ else if (FixedGoal is null && goals is [var only])
             @* #548: as soon as there are topics, also while the next text is analysed *@
             @if (goalId is { } assessed && State is not (ViewState.Loading or ViewState.LoadFailed))
             {
-                <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" /></p>
+                <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="State" />
             }
         </section>
     }
@@ -370,6 +391,10 @@ else if (FixedGoal is null && goals is [var only])
 
     // Documents that got ready while this page was open.
     private readonly HashSet<Guid> fresh = [];
+
+    // #555: the documents counted together, from the first one running to the last one done
+    private readonly HashSet<Guid> round = [];
+    private bool roundRuns;
     private bool listed;
     private string? confirmMessage;
 
@@ -478,6 +503,29 @@ else if (FixedGoal is null && goals is [var only])
     // A failed document shows its reason in the list, the newest one says it above.
     private bool ListOpen => listOpen ?? documents.Any(document => document.Status == DocumentStatus.Failed && document.Id != latest?.Id);
 
+    private string AnalyzingHint =>
+        latest?.Step == DocumentSteps.Questions ? FeedbackTexts.Material.QuestionsHint
+        : DocumentOrigins.IsDemo(latest?.Origin) ? FeedbackTexts.Demo.AnalyzingHint
+        : FeedbackTexts.Material.AnalyzingHint;
+
+    // Only worth a line with several. A failed one keeps it there when the list is folded up.
+    private string? ProgressText
+    {
+        get
+        {
+            var counted = documents.Where(document => round.Contains(document.Id)).ToList();
+            var ready = counted.Count(document => document.Status == DocumentStatus.Ready);
+            var failed = counted.Count(document => document.Status == DocumentStatus.Failed);
+            return State is ViewState.Loading or ViewState.SignedOut || counted.Count < 2 || ready == counted.Count
+                ? null
+                : FeedbackTexts.Material.Progress(ready, failed, counted.Count);
+        }
+    }
+
+    // The state above speaks of the newest one alone.
+    private DocumentInfo? SlowOlder =>
+        gaveUp && State is ViewState.Ready or ViewState.Failed ? documents.FirstOrDefault(Running) : null;
+
     private bool GoalsKnown => goals is not null || FixedGoal is not null;
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. (goals ?? []).Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
@@ -579,6 +627,25 @@ else if (FixedGoal is null && goals is [var only])
         looseDocuments = [.. allDocuments.Where(document => IsLoose(document.LearningGoalId))];
         looseTopics = [.. allTopics.Where(topic => IsLoose(topic.LearningGoalId))];
         latest = documents.FirstOrDefault();
+        CountRound();
+    }
+
+    private void CountRound()
+    {
+        if (AnyRunning && !roundRuns)
+        {
+            // Done in an earlier round, a failed one still counts
+            round.ExceptWith(allDocuments.Where(document => document.Status == DocumentStatus.Ready).Select(document => document.Id));
+        }
+
+        roundRuns = AnyRunning;
+        round.UnionWith(allDocuments.Where(Running).Select(document => document.Id));
+
+        // Stays open afterwards, folding up by itself would take the focus along
+        if (documents.Any(document => Running(document) && document.Id != latest?.Id))
+        {
+            listOpen ??= true;
+        }
     }
 
     private bool InGoal(Guid? id) => goalId is null || id == goalId;
@@ -679,10 +746,20 @@ else if (FixedGoal is null && goals is [var only])
             allTopics = found.Value!;
             Sort();
         }
+        else if (allDocuments.Any(TopicsAhead) && await Material.ListTopicsAsync(cancellationToken) is { Result: CallResult.Ok, Value: { } early })
+        {
+            allTopics = early;
+            Sort();
+        }
 
         loadFailed = false;
         return true;
     }
+
+    // Its topics are out while the questions still come, the user can rate them meanwhile
+    private bool TopicsAhead(DocumentInfo document) =>
+        Running(document) && document.Step == DocumentSteps.Questions
+        && !allTopics.Any(topic => topic.DocumentId == document.Id || topic.Subtopics.Any(subtopic => subtopic.DocumentId == document.Id));
 
     // A list already known does until the next time.
     private bool TakeGoals(CallOutcome<IReadOnlyList<LearningGoalInfo>> outcome)
@@ -1363,9 +1440,13 @@ else if (FixedGoal is null && goals is [var only])
                     <p class="material-item-meta">
                         <span class="material-item-kind">@(DocumentOrigins.IsDemo(document.Origin) ? FeedbackTexts.Demo.Kind : FeedbackTexts.MaterialList.KindOf(document.Source, document.Format))</span>
                         <span class="material-item-status material-item-@document.Status.ToString().ToLowerInvariant()">
-                            <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document.Status)
+                            <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document)
                         </span>
                     </p>
+                    @if (Running(document) && document.WaitsForAi && latest is not { WaitsForAi: true })
+                    {
+                        <p class="material-item-reason">@FeedbackTexts.Material.AiDownHint</p>
+                    }
                     @if (document.Status == DocumentStatus.Failed)
                     {
                         <p class="material-item-reason">@(document.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>

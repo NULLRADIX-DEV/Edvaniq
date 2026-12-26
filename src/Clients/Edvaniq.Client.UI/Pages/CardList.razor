@@ -14,7 +14,8 @@
 @* Only the browser talks to Flashcards, nobody to ask while prerendering *@
 @if (RendererInfo.IsInteractive)
 {
-    <CardListView Goal="@Goal" Target="@(Guid.TryParse(Topic, out var id) ? id : null)" OnlyFromQuestions="@(Origin == FromQuestions)" />
+    <CardListView Goal="@Goal" Target="@(Guid.TryParse(Topic, out var id) ? id : null)" OnlyFromQuestions="@(Origin == FromQuestions)"
+                  ShowCompleted="@(Completed == CompletedShown)" />
 }
 else
 {
@@ -30,6 +31,10 @@ else
 
     public const string FromQuestions = "fragen";
 
+    public const string CompletedQuery = "beendete";
+
+    public const string CompletedShown = "ja";
+
     [SupplyParameterFromQuery(Name = Topics.GoalQuery)]
     public string? Goal { get; set; }
 
@@ -39,12 +44,15 @@ else
     [SupplyParameterFromQuery(Name = OriginQuery)]
     public string? Origin { get; set; }
 
+    [SupplyParameterFromQuery(Name = CompletedQuery)]
+    public string? Completed { get; set; }
+
     // The list with this topic open
     public static string LinkTo(Guid topicId) => $"{Path}?{TopicQuery}={topicId:D}";
 
-    public static string LinkTo(Guid? goalId, bool onlyFromQuestions)
+    public static string LinkTo(Guid? goalId, bool onlyFromQuestions, bool completed = false)
     {
-        var query = new List<string>(2);
+        var query = new List<string>(3);
         if (goalId is { } goal)
         {
             query.Add($"{Topics.GoalQuery}={goal:D}");
@@ -53,6 +61,11 @@ else
         if (onlyFromQuestions)
         {
             query.Add($"{OriginQuery}={FromQuestions}");
+        }
+
+        if (completed)
+        {
+            query.Add($"{CompletedQuery}={CompletedShown}");
         }
 
         return query.Count == 0 ? Path : $"{Path}?{string.Join('&', query)}";

@@ -98,6 +98,24 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.Empty(view.FindAll(".unit-step"));
     }
 
+    // #1267: asked for 15, the topic has fewer, the block still gets done
+    [Fact]
+    public void FewerQuestionsThanAskedFor_StillCompletesTheBlock()
+    {
+        var sessions = new FakeSessions(FakeSessions.Of(Review, Quiz(15)));
+        var quizzes = new FakeBlockQuiz().Open(QuizOf(answered: false));
+        var view = RenderRunner(sessions, quizzes);
+        Assert.Equal([(Topic, Block, 15)], quizzes.Opened);
+
+        view.Find("#option-1").Change("1");
+        view.Find("form").Submit();
+        view.Find(".quiz-feedback ~ .quiz-actions button").Click();
+        view.Find(".block-quiz-done ~ .runner-way .runner-go-on").Click();
+
+        Assert.Equal([StartCall, "advance 1", "complete"], sessions.Calls);
+        Assert.NotEmpty(view.FindAll(".session-result-title"));
+    }
+
     // AC: a session already running for the block goes on at the step Planning kept, without moving it.
     [Fact]
     public void Existing_GoesOnAtTheKeptStep()

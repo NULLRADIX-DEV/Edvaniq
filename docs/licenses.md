@@ -121,6 +121,7 @@ Diese Pakete kommen über ein gelistetes Paket dazu und haben keine erlaubte SPD
 |---|---|---|
 | Hanken Grotesk | OFL-1.1 | Fließtext und Bedienelemente in Web und App, unverändert von Google Fonts, Lizenztext daneben (`fonts` in `Edvaniq.Client.DesignSystem`) |
 | Newsreader | OFL-1.1 | Überschriften in Web und App, unverändert von Google Fonts, Lizenztext daneben (`fonts` in `Edvaniq.Client.DesignSystem`) |
+| STIX Two Math | OFL-1.1 | Formeln in Web und App, unverändert von Google Fonts, lädt erst mit einer Formel, Lizenztext daneben (`fonts` in `Edvaniq.Client.DesignSystem`) |
 
 ### GitHub Actions
 

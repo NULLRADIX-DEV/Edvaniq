@@ -68,7 +68,7 @@
             </button>
             @if (AssessedGoal is { } assessed && topics.Count > 0)
             {
-                <SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" />
+                <GoalStartLinks GoalId="assessed" Topics="topics.Count" State="Analyzing" FromDirectory="true" />
             }
         </div>
         <div id="topic-add" class="directory-add-panel" hidden="@(!showAdd)">

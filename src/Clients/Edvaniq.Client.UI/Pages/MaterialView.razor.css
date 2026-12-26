@@ -159,6 +159,12 @@ p.paste-optional {
     margin: var(--space-6) 0;
 }
 
+::deep .material-progress p {
+    margin: var(--space-2) 0 0;
+    color: var(--color-ink-muted);
+    overflow-wrap: anywhere;
+}
+
 .material-list-title {
     margin: 0;
     font-size: 1.0625rem;

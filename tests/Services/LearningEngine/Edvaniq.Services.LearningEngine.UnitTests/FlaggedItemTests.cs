@@ -35,6 +35,40 @@ public sealed class FlaggedItemTests
         }
     }
 
+    // A reset carries the card's creation as both report times
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public void Reset_LeavesTheReportAsItIs_InEveryOrder(int happened, bool flagged)
+    {
+        var created = Start.AddDays(-1);
+        var (first, last) = (Start.AddMinutes(30), Start.AddHours(5));
+        (DateTime, DateTime?, DateTime?)[] resets = [(created, created, first), (created, created, last)];
+        var events = Events[..happened].Select(report => (report.FlaggedAt, report.ReleasedAt, (DateTime?)null)).Concat(resets).ToArray();
+
+        foreach (var order in Orders(events))
+        {
+            var item = FlaggedItem.Create("alice", Item, Topic, order[0].Item1, order[0].Item2, order[0].Item3);
+            foreach (var (flaggedAt, releasedAt, resetAt) in order[1..])
+            {
+                item.Take(Topic, flaggedAt, releasedAt, resetAt);
+            }
+
+            Assert.Equal((flagged, last), (IsFlagged(item), item.ResetAt));
+            Assert.Equal(flagged ? DateTime.MaxValue : last, item.ExcludedUntil);
+        }
+    }
+
+    [Fact]
+    public void ReleasedItem_ThatNeverStartedOver_ExcludesNothing()
+    {
+        Assert.Null(Arrive(Events[1]).ExcludedUntil);
+        Assert.Empty(FlaggedItem.Exclusions([Arrive(Events[1])]));
+    }
+
     [Fact]
     public void ReleaseWithoutItsFlag_LeavesTheItemCounting()
     {

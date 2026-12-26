@@ -136,6 +136,65 @@ public sealed class CardListPageTests(WebShell shell)
         await CheckAsync(open.Page, "no cards", SmallestPhone);
     }
 
+    // #1318: cards of a completed goal, shown and hidden again by keyboard alone
+    [Theory]
+    [InlineData(SmallestPhone, false)]
+    [InlineData(SmallestPhone, true)]
+    [InlineData(WebShell.PhoneWidth, true)]
+    [InlineData(WebShell.DesktopWidth, false)]
+    [InlineData(WebShell.DesktopWidth, true)]
+    public async Task CompletedGoal_IsShownAndHiddenAgain(int width, bool largeText)
+    {
+        await using var open = await shell.OpenSignedInAsync("/karten", width, prepare: AnswerWithCompletedGoalAsync);
+        var page = open.Page;
+        if (largeText)
+        {
+            await page.EvaluateAsync("() => { document.documentElement.style.fontSize = '200%'; }");
+        }
+
+        var state = largeText ? " with large text" : "";
+        var toggle = page.GetByRole(AriaRole.Switch, new PageGetByRoleOptions { Name = "Karten beendeter Lernziele anzeigen", Exact = true });
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        await Assertions.Expect(page.Locator(".card-group")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".card-list-status")).ToContainTextAsync("Du kannst sie oben einblenden.");
+        await AssertLargeEnoughAsync(page.Locator(".switch-field label"));
+        await CheckAsync(page, "hidden cards" + state, width);
+
+        await toggle.PressAsync("Space");
+
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await Assertions.Expect(toggle).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".card-group")).ToHaveCountAsync(2);
+        await CheckAsync(page, "the cards of a completed goal" + state, width);
+        await page.ReloadAsync();
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+
+        await toggle.PressAsync("Space");
+
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        await Assertions.Expect(toggle).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".card-group")).ToHaveCountAsync(0);
+    }
+
+    // The tick alone has to tell on from off, the system's own colors leave nothing else
+    [Fact]
+    public async Task CompletedGoalSwitch_LooksDifferentWhenOn_InForcedColors()
+    {
+        await using var open = await shell.OpenSignedInAsync("/karten", SmallestPhone, prepare: AnswerWithCompletedGoalAsync);
+        var page = open.Page;
+        await page.EmulateMediaAsync(new PageEmulateMediaOptions { ForcedColors = ForcedColors.Active });
+        var toggle = page.Locator("#cards-completed");
+        await toggle.PressAsync("Space");
+        await Assertions.Expect(toggle).ToBeCheckedAsync();
+        await CheckAsync(page, "the switch in forced colors", SmallestPhone);
+        var on = await toggle.ScreenshotAsync();
+
+        await toggle.PressAsync("Space");
+
+        await Assertions.Expect(toggle).Not.ToBeCheckedAsync();
+        Assert.NotEqual(on, await toggle.ScreenshotAsync());
+    }
+
     // #435: from the topic to a card of one's own, the text stays when its answer got lost
     [Theory]
     [InlineData(SmallestPhone)]
@@ -341,6 +400,14 @@ public sealed class CardListPageTests(WebShell shell)
                     },
                     nextCursor = (string?)"weiter",
                 }));
+    }
+
+    private static async Task AnswerWithCompletedGoalAsync(IPage page)
+    {
+        await AnswerAsync(page);
+        var completed = JsonSerializer.SerializeToNode(Material.Goals[0])!.AsObject();
+        completed["status"] = "completed";
+        await Material.AnswerGoalListAsync(page, [completed, Material.Goals[1]]);
     }
 
     private static object Card(string front, string back, string origin, bool suspended = false) => new

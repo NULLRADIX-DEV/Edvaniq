@@ -126,6 +126,10 @@
                     }
                     <PracticeLink TopicId="block.TopicId" Name="@name" />
                     <span class="plan-minutes">@MinutesOf(block.Minutes)</span>
+                    @if (block == ReviewWithoutCards)
+                    {
+                        <span class="plan-cards">@FeedbackTexts.Plan.CardsUnavailable</span>
+                    }
                 </li>
             }
         </ol>
@@ -209,6 +213,10 @@
     private bool noGoal;
     private DocumentInfo? analyzing;
     private bool announceGoal;
+
+    // the due cards on Home have their own message, this one belongs to the first open review
+    private PlanBlock? ReviewWithoutCards =>
+        plan!.CardsAvailable ? null : plan.Blocks.FirstOrDefault(block => !block.Done && block.Kind == BlockKind.Review);
 
     // The next block comes first in the short list, finished ones only fill it up.
     private IEnumerable<(PlanBlock Block, int Index)> ShownBlocks

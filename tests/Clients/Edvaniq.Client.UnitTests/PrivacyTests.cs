@@ -137,6 +137,7 @@ public sealed class PrivacyTests : BunitContext
     [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan und speichert, welche Blöcke du erledigt hast.")]
     [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast und wie lange du dafür gebraucht hast, löscht Edvaniq nach 30 Tagen.")]
     [InlineData("Schätzt du ein Thema selbst von 1 bis 5 ein, speichert Edvaniq auch das und berechnet daraus den Startwert deines Lernstands.")]
+    [InlineData("Änderst du den Text einer bewerteten Karte oder löschst du sie, speichert Edvaniq, wann das war. Deine Bewertungen von davor zählen dann nicht mehr für den Lernstand.")]
     [InlineData("Bestätigst du deine E-Mail-Adresse nicht, löscht Edvaniq das Konto nach etwa 7 Tagen.")]
     [InlineData("Braucht dein Konto die Erlaubnis deiner Eltern und sie kommt nicht innerhalb von 30 Tagen, löscht Edvaniq das Konto.")]
     [InlineData("Edvaniq speichert auch, an welchem Tag du dich zuletzt angemeldet hast, aber nicht die Uhrzeit. Meldest du dich 12 Monate lang nicht an, löscht Edvaniq dein Konto. Mindestens 30 Tage vorher bekommst du eine Mail. Meldest du dich danach an, bleibt es.")]
@@ -162,7 +163,11 @@ public sealed class PrivacyTests : BunitContext
     {
         var text = string.Join(' ', Render<Privacy>().Find("h1").ParentElement!.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-        Assert.Contains("Lern-Nachweise werden 12 Monate nach der Antwort gelöscht", text);
+        Assert.Contains(
+            "Lern-Nachweise werden 12 Monate nach der Antwort gelöscht. Danach bleibt je Thema nur der daraus berechnete Lernstand, "
+            + "wann du zuletzt geantwortet hast, ob deine letzten drei Antworten richtig waren und wie viele Fragen du im Kurztest richtig "
+            + "und wie viele du falsch beantwortet hast.",
+            text);
         Assert.Contains("Fällt ein Thema weg, weil du sein Material löschst, löscht Edvaniq auch seine Lern-Nachweise und seinen Lernstand.", text);
         Assert.Contains("Spätestens mit dem Konto wird alles davon gelöscht.", text);
     }

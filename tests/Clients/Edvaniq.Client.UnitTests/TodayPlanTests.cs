@@ -162,6 +162,32 @@ public sealed class TodayPlanTests : BunitContext
         Assert.Single(page.FindAll(".plan-block"));
     }
 
+    // #466
+    [Fact]
+    public void WithoutCards_TheFirstOpenReviewSaysSo()
+    {
+        var plan = Plan(
+            new PlanBlock(LightReaction, 5, BlockKind.Review, Done: true, Id: Guid.NewGuid()),
+            new PlanBlock(Photosynthesis, 5, BlockKind.Review, Id: Guid.NewGuid()),
+            new PlanBlock(Respiration, 5, BlockKind.Review, Id: Guid.NewGuid()));
+
+        var page = Render(new FakeTodayPlan().Answer(plan with { CardsAvailable = false }));
+
+        var hint = Assert.Single(page.FindAll(".plan-cards"));
+        Assert.Equal(FeedbackTexts.Plan.CardsUnavailable, hint.TextContent);
+        Assert.Contains("Photosynthese", hint.Closest("li")!.TextContent);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void WithCardsOrWithoutAnOpenReview_ThePlanSaysNothing(bool cardsAvailable, bool reviewDone)
+    {
+        var plan = Plan(new PlanBlock(Photosynthesis, 5, BlockKind.Review, reviewDone), new PlanBlock(Respiration, 15, BlockKind.Learn));
+
+        Assert.Empty(Render(new FakeTodayPlan().Answer(plan with { CardsAvailable = cardsAvailable })).FindAll(".plan-cards"));
+    }
+
     [Fact]
     public void ShortenedAndNotReadyTopics_AreNamed()
     {

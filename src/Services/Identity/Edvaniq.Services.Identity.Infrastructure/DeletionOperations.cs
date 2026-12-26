@@ -9,11 +9,11 @@ namespace Edvaniq.Services.Identity.Infrastructure;
 
 internal sealed class DeletionOperations(IdentityDbContext db, IOptions<DeletionOptions> options, TimeProvider time) : IDeletionOperations
 {
-    public void Start(Guid accountId)
+    public void Start(Guid accountId, DeletionTrigger trigger)
     {
         var userId = accountId.ToString("D");
         db.DeletionOperations.Add(DeletionOperation.Start(
-            userId, DeletedUser.HashOf(userId), time.GetUtcNow().UtcDateTime, options.Value.Services.Keys));
+            userId, DeletedUser.HashOf(userId), time.GetUtcNow().UtcDateTime, trigger, options.Value.Services.Keys));
     }
 
     public IReadOnlyList<DeletionOperation> List() =>
