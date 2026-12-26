@@ -6,7 +6,7 @@
 }
 
 .week-days {
-    margin-top: var(--space-6);
+    margin-top: clamp(0rem, 5vh - 2rem, 1.5rem);
 }
 
 .week-day {
@@ -20,7 +20,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0 var(--space-3);
-    min-height: 3.5rem;
+    min-height: clamp(2.75rem, 5.6vh, 3.5rem);
 }
 
 .week-date {
@@ -47,21 +47,30 @@
 }
 
 .week-blocks:not([hidden]) {
-    padding-bottom: var(--space-4);
+    padding-bottom: var(--space-2);
 }
 
 .week-free {
-    margin: 0;
+    margin: 0 0 0 auto;
     color: var(--color-ink-muted);
 }
 
-/* A dot, the name with its details below, then the minutes, as on the start page. */
+/* A dot, the name with its details, then the minutes. */
 .week-block {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     column-gap: min(0.875rem, 3.6vw);
-    padding: 0.375rem 0;
+    padding: 0.1875rem 0;
+}
+
+/* Long details move below the name. */
+.week-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    min-width: 0;
 }
 
 /* Names from the analysis can be one long word. */
@@ -78,8 +87,6 @@
 }
 
 .week-details {
-    grid-row: 2;
-    grid-column: 2 / -1;
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--space-3);
@@ -94,4 +101,18 @@
 
 .week-status {
     overflow-wrap: anywhere;
+}
+
+@media (max-width: 49.99rem) {
+    .week-days {
+        margin-top: var(--space-1);
+    }
+
+    .week-head {
+        min-height: 2.75rem;
+    }
+
+    .week-block {
+        padding: 0.0625rem 0;
+    }
 }

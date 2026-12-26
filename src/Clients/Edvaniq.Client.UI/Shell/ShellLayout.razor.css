@@ -246,7 +246,7 @@
     outline: none;
 }
 
-/* The two start pages fit on one screen, so everything around them gets out of the way. */
+/* These pages fit on one screen, so everything around them gets out of the way. */
 .shell:has(.one-screen) .shell-main {
     padding-top: 0;
     padding-bottom: 0;
@@ -418,6 +418,12 @@
         flex-direction: column;
         justify-content: center;
         padding-top: 0;
+    }
+
+    /* Stays where it is while the page loads and when a day opens. */
+    .shell:has(.one-screen-top) .shell-main {
+        justify-content: flex-start;
+        padding-top: clamp(0rem, 40vh - 20rem, 8rem);
     }
 
     .shell:has(.one-screen) .shell-footer {

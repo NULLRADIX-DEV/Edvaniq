@@ -1,3 +1,4 @@
+@using System.Globalization
 @* A text field with its label. Hint and error hang on the field via aria-describedby, so a screen reader reads them
    with it. A required field says so in words, not only with a star. Other attributes like type, name or autocomplete
    go straight to the input. *@
@@ -24,6 +25,19 @@
                       aria-describedby="@DescribedBy" class="@InputClass" value="@Value" @onchange="ChangeAsync"
                       @ref="element"></textarea>
         }
+    }
+    else if (StepBy > 0)
+    {
+        @* Only for mouse and finger, the field itself has the arrow keys. *@
+        <div class="field-stepper">
+            <button type="button" class="field-step field-step-down" tabindex="-1" aria-label="@($"{StepBy} weniger")"
+                    @onclick="() => StepAsync(-1)"></button>
+            <input @attributes="AdditionalAttributes" id="@Id" type="number" inputmode="numeric" min="@Min" max="@Max" step="1"
+                   required="@Required" aria-invalid="@Invalid" aria-describedby="@DescribedBy" class="@InputClass"
+                   value="@Value" @oninput="ChangeAsync" @ref="element" />
+            <button type="button" class="field-step field-step-up" tabindex="-1" aria-label="@($"{StepBy} mehr")"
+                    @onclick="() => StepAsync(1)"></button>
+        </div>
     }
     else if (Immediate)
     {
@@ -83,6 +97,16 @@
     [Parameter]
     public bool Immediate { get; set; }
 
+    // Set, the field takes whole numbers from Min to Max and gets a button on each side
+    [Parameter]
+    public int StepBy { get; set; }
+
+    [Parameter]
+    public int Min { get; set; }
+
+    [Parameter]
+    public int Max { get; set; } = int.MaxValue;
+
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
@@ -119,6 +143,15 @@
     }
 
     public ValueTask FocusAsync() => element.FocusAsync();
+
+    // To the next multiple, from 32 up to 35 and down to 30
+    private Task StepAsync(int direction)
+    {
+        var next = !long.TryParse(Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) ? Min
+            : direction > 0 ? (Math.Clamp(number, Min, Max) / StepBy + 1) * StepBy
+            : (Math.Clamp(number, Min, Max) - 1) / StepBy * StepBy;
+        return ValueChanged.InvokeAsync(Math.Clamp(next, Min, Max).ToString(CultureInfo.InvariantCulture));
+    }
 
     private Task ChangeAsync(ChangeEventArgs change) => ValueChanged.InvokeAsync(change.Value as string ?? "");
 }

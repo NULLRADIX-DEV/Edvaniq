@@ -41,6 +41,7 @@ else if (state == ViewState.Shown && IsEmpty)
                     @if (day.Blocks.Count == 0)
                     {
                         <h2 id="@headingId" class="week-date">@DayOf(day.StudyDay, index)</h2>
+                        <p class="week-free">@FeedbackTexts.Week.FreeDay</p>
                     }
                     else
                     {
@@ -49,30 +50,28 @@ else if (state == ViewState.Shown && IsEmpty)
                         <span class="week-sum">@MinutesOf(day.Blocks.Sum(block => block.Minutes))</span>
                     }
                 </div>
-                @if (day.Blocks.Count == 0)
-                {
-                    <p class="week-free">@FeedbackTexts.Week.FreeDay</p>
-                }
-                else
+                @if (day.Blocks.Count > 0)
                 {
                     <ol id="@($"{headingId}-blocks")" class="week-blocks" aria-labelledby="@headingId" hidden="@(!IsOpen(day))">
                         @foreach (var (block, position) in day.Blocks.Select((block, position) => (block, position)))
                         {
                             <li @key="position" class="week-block">
                                 <span class="@TopicTone.ClassOf(index == 0 ? ThreadTone.Clay : ThreadTone.Sky)" aria-hidden="true"></span>
-                                <span class="week-topic">@NameOf(block.TopicId)</span>
-                                <span class="week-minutes">@MinutesOf(block.Minutes)</span>
-                                <span class="week-details">
-                                    @if (KindOf(block.Kind) is { } kind)
-                                    {
-                                        <span class="week-kind">@kind</span>
-                                    }
-                                    <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
-                                    @if (plan.ShortenedTopicIds.Contains(block.TopicId))
-                                    {
-                                        <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
-                                    }
+                                <span class="week-text">
+                                    <span class="week-topic">@NameOf(block.TopicId)</span>
+                                    <span class="week-details">
+                                        @if (KindOf(block.Kind) is { } kind)
+                                        {
+                                            <span class="week-kind">@kind</span>
+                                        }
+                                        <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
+                                        @if (plan.ShortenedTopicIds.Contains(block.TopicId))
+                                        {
+                                            <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
+                                        }
+                                    </span>
                                 </span>
+                                <span class="week-minutes">@MinutesOf(block.Minutes)</span>
                             </li>
                         }
                     </ol>

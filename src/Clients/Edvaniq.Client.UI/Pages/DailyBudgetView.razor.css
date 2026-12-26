@@ -14,7 +14,3 @@
 .budget-form ::deep .field {
     margin-bottom: var(--space-4);
 }
-
-.budget-form ::deep .field-input {
-    max-width: 8rem;
-}

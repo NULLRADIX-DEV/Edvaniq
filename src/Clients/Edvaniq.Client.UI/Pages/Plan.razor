@@ -3,16 +3,18 @@
 
 <PageTitle>Dein Plan – Edvaniq</PageTitle>
 
-<h1>@FeedbackTexts.Week.Heading</h1>
+<div class="one-screen one-screen-top">
+    <h1>@FeedbackTexts.Week.Heading</h1>
 
-<ThreadScene Shape="new ThreadShape(ThreadKind.Path) { Small = true }" />
+    <ThreadScene Shape="new ThreadShape(ThreadKind.Path) { Small = true }" />
 
-@* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
-@if (RendererInfo.IsInteractive)
-{
-    <WeekPlanView />
-}
-else
-{
-    <PageLoading />
-}
+    @* Only the browser talks to Planning. While the page is prerendered on the server there is nobody to ask. *@
+    @if (RendererInfo.IsInteractive)
+    {
+        <WeekPlanView />
+    }
+    else
+    {
+        <PageLoading />
+    }
+</div>
