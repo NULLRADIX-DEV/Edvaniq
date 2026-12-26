@@ -6,6 +6,8 @@
 @* #396: a block's session, a reload brings it back at the step Planning kept *@
 <h1 class="runner-title visually-hidden">@FeedbackTexts.Runner.Title</h1>
 
+<ThreadScene Shape="new ThreadShape(ThreadKind.Path) { Small = true }" />
+
 @if (RendererInfo.IsInteractive)
 {
     <SessionRunnerView BlockId="BlockId" OtherSession="OtherSession" />

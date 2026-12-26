@@ -8,7 +8,6 @@
 @inject NavigationManager Navigation
 
 @* The topics that have cards, each opens to its cards. Hidden ones stand at the end. *@
-<ThreadScene Shape="new ThreadShape(ThreadKind.Card)" />
 @if (state == ViewState.Shown && !retrying)
 {
     <p class="cards-new"><NewCardLink TopicId="missingTopic?.Id" Name="@missingTopic?.Name" /></p>

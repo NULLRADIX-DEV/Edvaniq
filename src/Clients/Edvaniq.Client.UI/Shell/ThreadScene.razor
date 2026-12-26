@@ -1,6 +1,7 @@
 @implements IDisposable
 
-@* Put on a page, tells the shell what to draw next to it. Without a shell nothing happens. *@
+@* Put on a page, tells the shell what to draw next to it. Without a shell nothing happens. A page names its shape before
+   anything has loaded, a part of it may then name a better one. *@
 
 @code {
     [CascadingParameter]
