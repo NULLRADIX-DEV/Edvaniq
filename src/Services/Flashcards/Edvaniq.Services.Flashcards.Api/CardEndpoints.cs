@@ -131,9 +131,13 @@ internal static class CardEndpoints
         var error = sessionIds.Length > DailyCards.MaxSessions ? TooManySessions
             : sessionIds.Length == 0 || sessionIds.Contains(Guid.Empty) ? SessionMissing
             : null;
-        return error is null
-            ? Results.Ok(new LearnedCardsResponse((await cards.FindRatedInAsync(sessionIds, cancellationToken)).Count))
-            : Results.ValidationProblem(new Dictionary<string, string[]> { ["sessionId"] = [error] });
+        if (error is not null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["sessionId"] = [error] });
+        }
+
+        var learned = await cards.CountLearnedAsync(sessionIds, cancellationToken);
+        return Results.Ok(new LearnedCardsResponse(learned.Cards, learned.Reviews, learned.LastReviewedAt));
     }
 
     private static async Task<IResult> CreateAsync(NewCard request, ITopicSource topics, ICards cards, CancellationToken cancellationToken)
@@ -336,7 +340,8 @@ internal sealed record DueCardsResponse(IReadOnlyList<DueTopic> Topics, int NewC
 internal sealed record TodaysCardsResponse(
     IReadOnlyList<CardResponse> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
 
-internal sealed record LearnedCardsResponse(int Cards);
+// Reviews: how many ratings LearningEngine should have. LastReviewedAt in UTC.
+internal sealed record LearnedCardsResponse(int Cards, int Reviews, DateTime? LastReviewedAt);
 
 internal sealed record OwnCardsResponse(IReadOnlyList<OwnCardsOfTopic> Topics);
 

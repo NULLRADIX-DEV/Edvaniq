@@ -22,16 +22,23 @@ public interface IMasteries
     // goal (WeakAndSecure, #453).
     Task<WeakAndSecureTopics> WeakAndSecureAsync(Guid? learningGoalId, CancellationToken cancellationToken);
 
-    // How the topics stood at from and at to (MasteryChange, #403), only those the user knows, and how many of the
-    // answers have no learning record yet.
+    // How the user's topics stood at from and at to, and how many answers and card reviews haven't arrived.
     Task<MasteryChanges> ChangesAsync(
-        IReadOnlyCollection<Guid> topicIds, DateTime from, DateTime to, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken);
+        IReadOnlyCollection<Guid> topicIds,
+        DateTime from,
+        DateTime to,
+        IReadOnlyCollection<Guid> answerIds,
+        ExpectedCardReviews cardReviews,
+        CancellationToken cancellationToken);
 }
 
 // Introduced: the topic has an introduction, whichever session made it.
 public sealed record TopicChange(Guid TopicId, TopicStanding? Before, TopicStanding? After, bool Introduced);
 
-public sealed record MasteryChanges(IReadOnlyList<TopicChange> Topics, int MissingAnswers);
+public sealed record MasteryChanges(IReadOnlyList<TopicChange> Topics, int MissingAnswers, int MissingCardReviews);
+
+// What Flashcards has stored for these sessions, only a number since "again" repeats without end.
+public sealed record ExpectedCardReviews(IReadOnlyCollection<Guid> SessionIds, int Count);
 
 // LastAnswerId: the answer of the newest learning record of the topic, counted or not, null without any.
 public sealed record TopicMastery(Guid TopicId, int Mastery, TopicState State, Guid? LastAnswerId = null);

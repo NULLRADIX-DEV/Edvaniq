@@ -13,13 +13,22 @@ namespace Edvaniq.Services.Planning.Infrastructure;
 // The response type is ours, the states are read by LearningEngineMastery.StateOf.
 public sealed partial class LearningEngineMasteryChanges(HttpClient http, ILogger<LearningEngineMasteryChanges> logger) : IMasteryChanges
 {
+    // LearningEngine takes no more
+    private const int MaxCardReviews = 10_000;
+
     public async Task<MasteryChanges?> BetweenAsync(
-        IReadOnlyCollection<Guid> topicIds, SessionWindow window, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> topicIds,
+        SessionWindow window,
+        IReadOnlyCollection<Guid> answerIds,
+        CardReviewsOfSessions cardReviews,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(cardReviews);
         var query = string.Join('&', [
             .. topicIds.Select(id => $"topicId={id}"),
             .. answerIds.Select(id => $"answerId={id}"),
+            .. cardReviews.Count == 0 ? [] : cardReviews.SessionIds.Select(id => $"sessionId={id}").Append($"cardReviews={Math.Min(cardReviews.Count, MaxCardReviews)}"),
             $"from={Moment(window.From)}",
             $"to={Moment(window.To)}",
         ]);
@@ -30,7 +39,8 @@ public sealed partial class LearningEngineMasteryChanges(HttpClient http, ILogge
                 ?? throw new InvalidDataException("LearningEngine answered without a body.");
             return new MasteryChanges(
                 [.. answer.Topics.Select(topic => new TopicChange(topic.TopicId, Of(topic.Before), Of(topic.After), topic.Introduced))],
-                answer.MissingAnswers);
+                answer.MissingAnswers,
+                answer.MissingCardReviews);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -50,7 +60,7 @@ public sealed partial class LearningEngineMasteryChanges(HttpClient http, ILogge
     [LoggerMessage(EventId = PlanningLog.Queries.MasteryChangesUnavailable, EventName = "MasteryChangesUnavailable", Level = LogLevel.Warning, Message = "LearningEngine could not be asked for the mastery changes ({Error}, status {Status})")]
     private partial void LogUnavailable(string error, int? status);
 
-    private sealed record ChangeList(int RuleVersion, int MissingAnswers, IReadOnlyList<Change> Topics);
+    private sealed record ChangeList(int RuleVersion, int MissingAnswers, IReadOnlyList<Change> Topics, int MissingCardReviews = 0);
 
     private sealed record Change(Guid TopicId, Standing? Before, Standing? After, bool Introduced);
 

@@ -139,11 +139,20 @@ app.MapGet("/mastery/changes", async (
     var errors = new Dictionary<string, string[]>();
     var topicIds = Guids(request, "topicId", MasteryChangeLimits.Topics, errors);
     var answerIds = Guids(request, "answerId", MasteryChangeLimits.Answers, errors);
+
+    // Flashcards has stored this many card reviews for these sessions
+    var sessionIds = Guids(request, "sessionId", MasteryChangeLimits.Sessions, errors);
+    var cardReviews = CardReviews(request, "cardReviews", errors);
     var from = Moment(request, "from", errors);
     var to = Moment(request, "to", errors);
     if (topicIds is { Count: 0 })
     {
         errors["topicId"] = ["Is required."];
+    }
+
+    if (cardReviews > 0 && sessionIds is { Count: 0 })
+    {
+        errors["sessionId"] = ["Is required with cardReviews."];
     }
 
     if (from > to)
@@ -156,12 +165,16 @@ app.MapGet("/mastery/changes", async (
         return Results.ValidationProblem(errors);
     }
 
-    var changes = await masteries.ChangesAsync(topicIds!, from!.Value, to!.Value, answerIds!, cancellationToken);
-    LearningEngineLog.IfAnswersLate(
-        loggers.CreateLogger("Edvaniq.Services.LearningEngine.MasteryChanges"), changes.MissingAnswers, answerIds!.Count, to.Value, time.GetUtcNow().UtcDateTime);
+    var changes = await masteries.ChangesAsync(
+        topicIds!, from!.Value, to!.Value, answerIds!, new ExpectedCardReviews(sessionIds!, cardReviews!.Value), cancellationToken);
+    var logger = loggers.CreateLogger("Edvaniq.Services.LearningEngine.MasteryChanges");
+    var now = time.GetUtcNow().UtcDateTime;
+    LearningEngineLog.IfAnswersLate(logger, changes.MissingAnswers, answerIds!.Count, to.Value, now);
+    LearningEngineLog.IfCardReviewsLate(logger, changes.MissingCardReviews, cardReviews.Value, to.Value, now);
     return Results.Ok(new MasteryChangesResponse(
         Mastery.RuleVersion,
         changes.MissingAnswers,
+        changes.MissingCardReviews,
         [.. changes.Topics.Select(topic => new TopicChangeEntry(
             topic.TopicId, StandingEntry.Of(topic.Before), StandingEntry.Of(topic.After), topic.Introduced))]));
 });
@@ -194,6 +207,24 @@ static List<Guid>? Guids(HttpRequest request, string name, int limit, Dictionary
     }
 
     return [.. ids.Distinct()];
+}
+
+// 0 when left out
+static int? CardReviews(HttpRequest request, string name, Dictionary<string, string[]> errors)
+{
+    if (!request.Query.ContainsKey(name))
+    {
+        return 0;
+    }
+
+    if (int.TryParse(request.Query[name].ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count)
+        && count <= MasteryChangeLimits.CardReviews)
+    {
+        return count;
+    }
+
+    errors[name] = [$"Must be a number from 0 to {MasteryChangeLimits.CardReviews}."];
+    return null;
 }
 
 static DateTime? Moment(HttpRequest request, string name, Dictionary<string, string[]> errors)
@@ -235,7 +266,9 @@ internal sealed record SecureEntry(Guid TopicId, int Mastery);
 
 // MissingAnswers: how many of the answers named have no learning record yet. Before is null when the start lies before
 // what the kept records still tell. Introduced: the topic has its introduction (from SessionCompleted).
-internal sealed record MasteryChangesResponse(int RuleVersion, int MissingAnswers, IReadOnlyList<TopicChangeEntry> Topics);
+// MissingCardReviews: the same for the card reviews expected, 0 when none were named.
+internal sealed record MasteryChangesResponse(
+    int RuleVersion, int MissingAnswers, int MissingCardReviews, IReadOnlyList<TopicChangeEntry> Topics);
 
 internal sealed record TopicChangeEntry(Guid TopicId, StandingEntry? Before, StandingEntry? After, bool Introduced);
 
@@ -252,6 +285,12 @@ internal static class MasteryChangeLimits
     // A quiz of at most 20 questions and a few check questions in each session of the block. 100 ids keep the address
     // below 5 KB.
     public const int Answers = 100;
+
+    // As many sessions as Planning puts into one result
+    public const int Sessions = 20;
+
+    // Far more than anyone rates in one block, Planning never asks for more
+    public const int CardReviews = 10_000;
 }
 
 // The names on the wire, fixed here so renaming the enum can't change the contract.

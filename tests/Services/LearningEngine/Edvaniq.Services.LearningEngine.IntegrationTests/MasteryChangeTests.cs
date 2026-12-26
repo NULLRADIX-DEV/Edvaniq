@@ -73,6 +73,87 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
         Assert.NotEqual("new", change.After!.State);
     }
 
+    // #1368: only card records of the sessions count, however often a card came again
+    [Fact]
+    public async Task CardReviews_AreMissingUntilTheirRecordsAreThere()
+    {
+        var alice = NewUser("alice");
+        var (topic, other, first, second) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync(
+            [Topic(alice, topic)],
+            [
+                Card(alice, topic, first),
+                Card(alice, topic, first),
+                Card(alice, other, second),
+                Card(alice, topic, Guid.NewGuid()),
+                Record(alice, topic, From.AddMinutes(4), correct: true, session: first),
+            ]);
+        var sessions = $"&sessionId={first}&sessionId={second}";
+
+        var pending = await ChangesAsync(alice, Query([topic], []) + sessions + "&cardReviews=5");
+        var arrived = await ChangesAsync(alice, Query([topic], []) + sessions + "&cardReviews=3");
+        var fewer = await ChangesAsync(alice, Query([topic], []) + sessions + "&cardReviews=1");
+        var unasked = await ChangesAsync(alice, Query([topic], []));
+
+        Assert.Equal((2, 0, 0, 0), (pending.MissingCardReviews, arrived.MissingCardReviews, fewer.MissingCardReviews, unasked.MissingCardReviews));
+        Assert.Equal(0, pending.MissingAnswers);
+    }
+
+    [Fact]
+    public async Task FlaggedCard_IsNotMissing()
+    {
+        var alice = NewUser("alice");
+        var (topic, session) = (Guid.NewGuid(), Guid.NewGuid());
+        var record = Card(alice, topic, session);
+        await SeedAsync([Topic(alice, topic)], [record]);
+        using (var scope = service.Services.CreateScope())
+        {
+            var items = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
+            items.FlaggedItems.Add(FlaggedItem.Create(alice, record.ItemId, topic, From.AddMinutes(5)));
+            await items.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(0, (await ChangesAsync(alice, Query([topic], []) + $"&sessionId={session}&cardReviews=1")).MissingCardReviews);
+    }
+
+    [Fact]
+    public async Task ForeignCardReviews_AreMissing()
+    {
+        var (alice, bob) = (NewUser("alice"), NewUser("bob"));
+        var (topic, session) = (Guid.NewGuid(), Guid.NewGuid());
+        await SeedAsync([Topic(alice, topic)], [Card(alice, topic, session)]);
+
+        Assert.Equal(1, (await ChangesAsync(bob, Query([topic], []) + $"&sessionId={session}&cardReviews=1")).MissingCardReviews);
+    }
+
+    [Theory]
+    [InlineData("&sessionId={0}&cardReviews=-1", false)]
+    [InlineData("&sessionId={0}&cardReviews=viele", false)]
+    [InlineData("&sessionId={0}&cardReviews=10001", false)]
+    [InlineData("&cardReviews=1", false)]
+    [InlineData("&sessionId=heute&cardReviews=1", false)]
+    [InlineData("&sessionId={0}&cardReviews=10000", true)]
+    [InlineData("&cardReviews=0", true)]
+    public async Task CardReviews_HaveLimits(string query, bool ok)
+    {
+        using var response = await GetAsync(
+            NewUser("alice"), Query([Guid.NewGuid()], []) + string.Format(System.Globalization.CultureInfo.InvariantCulture, query, Guid.NewGuid()));
+
+        Assert.Equal(ok ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionLimit_HoldsTwentyAndRejectsMore()
+    {
+        var alice = NewUser("alice");
+        string Sessions(int count) => string.Concat(Enumerable.Range(0, count).Select(_ => $"&sessionId={Guid.NewGuid()}"));
+
+        using var atLimit = await GetAsync(alice, Query([Guid.NewGuid()], []) + Sessions(20));
+        using var over = await GetAsync(alice, Query([Guid.NewGuid()], []) + Sessions(21));
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest), (atLimit.StatusCode, over.StatusCode));
+    }
+
     // Bob asks with Alice's topic and answer: the topic is left out, the answer missing, like an unknown one.
     [Fact]
     public async Task ForeignTopicsAndAnswers_CountAsUnknown()
@@ -121,6 +202,10 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, Guid? session = null) =>
         LearningRecord.Create(Guid.NewGuid(), owner, topicId, Guid.NewGuid(), session, correct, 2, null, Mode.Practice, answeredAt);
 
+    private static LearningRecord Card(string owner, Guid topicId, Guid session) =>
+        LearningRecord.Create(
+            Guid.NewGuid(), owner, topicId, Guid.NewGuid(), session, true, null, null, Mode.Practice, From.AddMinutes(3), CardRating.Good);
+
     private static StandingDto Entry(TopicStanding standing) =>
         new(standing.Mastery, standing.State switch
         {
@@ -162,7 +247,7 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
         return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
-    private sealed record ChangesDto(int RuleVersion, int MissingAnswers, IReadOnlyList<ChangeDto> Topics);
+    private sealed record ChangesDto(int RuleVersion, int MissingAnswers, int MissingCardReviews, IReadOnlyList<ChangeDto> Topics);
 
     private sealed record ChangeDto(Guid TopicId, StandingDto? Before, StandingDto? After, bool Introduced);
 

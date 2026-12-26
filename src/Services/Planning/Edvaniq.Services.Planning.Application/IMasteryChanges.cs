@@ -8,5 +8,9 @@ public interface IMasteryChanges
 {
     // Null when LearningEngine can't be asked.
     Task<MasteryChanges?> BetweenAsync(
-        IReadOnlyCollection<Guid> topicIds, SessionWindow window, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken);
+        IReadOnlyCollection<Guid> topicIds,
+        SessionWindow window,
+        IReadOnlyCollection<Guid> answerIds,
+        CardReviewsOfSessions cardReviews,
+        CancellationToken cancellationToken);
 }

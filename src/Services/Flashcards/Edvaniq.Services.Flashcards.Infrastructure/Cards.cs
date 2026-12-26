@@ -98,6 +98,24 @@ internal sealed class Cards(
             .Distinct()
             .ToListAsync(cancellationToken)).ToHashSet();
 
+    public async Task<LearnedCards> CountLearnedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
+    {
+        var ratings = await db.Answers.AsNoTracking()
+            .Where(answer => answer.SessionId != null && sessionIds.Contains(answer.SessionId.Value))
+            .Select(answer => new
+            {
+                answer.CardId,
+                answer.AnsweredAt,
+                TopicDeleted = db.DeletedTopics.Any(topic => topic.TopicId == answer.TopicId),
+            })
+            .ToListAsync(cancellationToken);
+        var counted = ratings.Where(rating => !rating.TopicDeleted).ToList();
+        return new(
+            ratings.Select(rating => rating.CardId).Distinct().Count(),
+            counted.Count,
+            counted.Count == 0 ? null : counted.Max(rating => rating.AnsweredAt));
+    }
+
     public Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken) => RetryAsync(async () =>
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

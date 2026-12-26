@@ -38,6 +38,46 @@ public sealed class CardFlowTests(FlowServices services)
         Assert.Equal(1, Records());
     }
 
+    // #1368: rated in a session, "again" included, and the result shows the mastery with it
+    [Fact]
+    public async Task CardsRatedInASession_AreInTheMasteryOfItsResult()
+    {
+        var topic = await IntroducedTopicAsync();
+        var card = await AddCardAsync(topic);
+        using var planning = Client(services.Planning.CreateClient());
+        using var flashcards = Client(services.Flashcards.CreateClient());
+        var plan = await planning.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
+        var block = plan.GetProperty("blocks").EnumerateArray().First(entry => entry.GetProperty("topicId").GetGuid() == topic).GetProperty("id").GetGuid();
+        using var started = await planning.PostAsJsonAsync("/sessions", new { blockId = block }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+        var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        var sessionId = session.GetProperty("id").GetGuid();
+        Assert.True(session.GetProperty("review").GetProperty("cards").GetProperty("limit").GetInt32() > 0);
+        foreach (var (number, rating) in new[] { (1, "again"), (2, "again"), (3, "good") })
+        {
+            using var reviewed = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number, rating, responseTimeMs = 3000, sessionId }, Cancel);
+            Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+        }
+
+        using var aborted = await planning.PostAsync($"/sessions/{sessionId}/abort", null, Cancel);
+        Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
+
+        JsonElement result = default;
+        await WaitForAsync(
+            async () =>
+            {
+                result = await planning.GetFromJsonAsync<JsonElement>($"/sessions/{sessionId}/result", Cancel);
+                var complete = result.GetProperty("complete").GetBoolean();
+                Assert.False(complete && Records() < 3, "Complete before all three reviews arrived.");
+                return complete;
+            },
+            "The result never got complete.");
+
+        Assert.Equal((1, 0), (result.GetProperty("cards").GetInt32(), result.GetProperty("answered").GetInt32()));
+        var after = result.GetProperty("topics")[0].GetProperty("after");
+        Assert.Equal(await StandingAsync(topic), (after.GetProperty("mastery").GetInt32(), after.GetProperty("state").GetString()!));
+    }
+
     [Fact]
     public async Task FlaggedCard_IsPaused_AndItsReviewLeavesTheMastery()
     {
@@ -109,12 +149,18 @@ public sealed class CardFlowTests(FlowServices services)
     private List<Guid> Topics() =>
         services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Where(topic => topic.OwnerId == _alice).Select(topic => topic.Id).ToList());
 
-    private async Task<Guid> ReviewNewCardAsync(Guid topicId, string rating)
+    private async Task<Guid> AddCardAsync(Guid topicId)
     {
         using var flashcards = Client(services.Flashcards.CreateClient());
         using var created = await flashcards.PostAsJsonAsync("/cards", new { topicId, front = "Frage", back = "Antwort" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var card = (await created.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("cards")[0].GetProperty("id").GetGuid();
+        return (await created.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("cards")[0].GetProperty("id").GetGuid();
+    }
+
+    private async Task<Guid> ReviewNewCardAsync(Guid topicId, string rating)
+    {
+        var card = await AddCardAsync(topicId);
+        using var flashcards = Client(services.Flashcards.CreateClient());
         using var reviewed = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number = 1, rating, responseTimeMs = 3000 }, Cancel);
         Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
         return card;

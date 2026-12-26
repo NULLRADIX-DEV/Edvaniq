@@ -29,7 +29,7 @@ public sealed class SessionResultsTests
     public async Task Cards_AreCountedApartFromTheAnswers()
     {
         others.Answers.AddRange([Answer(1, true), Answer(2, false)]);
-        others.Cards = 4;
+        others.Learned = new(4, 6, null);
 
         var lookup = await ResultAsync([Ended(0, cards: 5)]);
 
@@ -39,22 +39,82 @@ public sealed class SessionResultsTests
     [Fact]
     public async Task OnlyCards_GiveACompleteResultWithoutAnswers()
     {
-        others.Cards = 3;
+        others.Learned = new(3, 3, null);
 
         var lookup = await ResultAsync([Ended(0, cards: 5)]);
 
         Assert.Equal((SessionResultStatus.Ready, 0, true, 3), (lookup.Status, lookup.Result!.Answered, lookup.Result.Complete, lookup.Cards));
     }
 
+    // #1368: a review could still be on its way
     [Fact]
-    public async Task FlashcardsDown_LeavesTheRestAsItIs()
+    public async Task FlashcardsDown_GivesTheRestWithoutMastery()
     {
         others.Answers.Add(Answer(1, true));
-        others.Cards = null;
+        others.Learned = null;
 
         var lookup = await ResultAsync([Ended(0, cards: 5)]);
 
-        Assert.Equal((SessionResultStatus.Ready, 1, true, null), (lookup.Status, lookup.Result!.Answered, lookup.Result.Complete, lookup.Cards));
+        Assert.Equal((SessionResultStatus.Ready, 1, null), (lookup.Status, lookup.Result!.Answered, lookup.Cards));
+        Assert.Equal((false, null, true), (lookup.Result.Complete, lookup.Result.Topics, lookup.MasteryAvailable));
+        Assert.Null(others.Window);
+    }
+
+    [Fact]
+    public async Task Mastery_WaitsForTheCardReviews()
+    {
+        others.Answers.Add(Answer(1, true));
+        others.Learned = new(2, 5, null);
+        others.Arrived = 4;
+        var session = Ended(0, cards: 5);
+
+        var pending = await ResultAsync([session]);
+        others.Arrived = 5;
+        var arrived = await ResultAsync([session]);
+
+        Assert.Equal((1, 2, false, null), (pending.Result!.Answered, pending.Cards, pending.Result.Complete, pending.Result.Topics));
+        Assert.True(arrived.Result!.Complete);
+        Assert.Equal([session.Id], others.Expected!.SessionIds);
+        Assert.Equal(5, others.Expected.Count);
+    }
+
+    // LearningEngine has dropped the topic, Flashcards hears of it a moment later
+    [Fact]
+    public async Task TopicDeletedOnOneSideFirst_IsDoneOnceBothKnow()
+    {
+        others.Learned = new(2, 2, null);
+        others.Arrived = 1;
+        var session = Ended(0, cards: 5);
+
+        var between = await ResultAsync([session]);
+        others.Learned = new(2, 1, null);
+        var after = await ResultAsync([session]);
+
+        Assert.Equal((false, true), (between.Result!.Complete, after.Result!.Complete));
+    }
+
+    // Flashcards drops old ratings, LearningEngine keeps its records longer
+    [Fact]
+    public async Task OldSession_WhoseRatingsAreGone_IsComplete()
+    {
+        others.Learned = LearnedCards.None;
+        others.Arrived = 4;
+
+        var lookup = await ResultAsync([Ended(0, cards: 5)]);
+
+        Assert.Equal((0, true), (lookup.Cards, lookup.Result!.Complete));
+    }
+
+    [Fact]
+    public async Task ReviewStoredAfterTheEnd_IsInsideTheWindow()
+    {
+        var session = Ended(0, cards: 5);
+        others.Learned = new(1, 1, session.EndedAt!.Value.AddSeconds(2));
+        others.Arrived = 1;
+
+        await ResultAsync([session]);
+
+        Assert.Equal(session.EndedAt.Value.AddSeconds(2), others.Window!.To);
     }
 
     // An outage of Flashcards doesn't matter then
@@ -63,11 +123,12 @@ public sealed class SessionResultsTests
     [InlineData(null)]
     public async Task ReviewWithoutCards_AsksNobody(int? cards)
     {
-        others.Cards = null;
+        others.Learned = null;
 
         var lookup = await ResultAsync([Ended(0, cards)]);
 
-        Assert.Equal((0, 0), (lookup.Cards, others.CardsAskedFor.Count));
+        Assert.Equal((0, 0, 0), (lookup.Cards, others.CardsAskedFor.Count, others.Expected!.Count));
+        Assert.True(lookup.Result!.Complete);
     }
 
     [Fact]
@@ -132,7 +193,12 @@ public sealed class SessionResultsTests
     {
         public List<SessionAnswer> Answers { get; } = [];
 
-        public int? Cards { get; set; } = 0;
+        public LearnedCards? Learned { get; set; } = LearnedCards.None;
+
+        // Card reviews LearningEngine has
+        public int Arrived { get; set; } = int.MaxValue;
+
+        public CardReviewsOfSessions? Expected { get; private set; }
 
         public List<IReadOnlyCollection<Guid>> AnswersAskedFor { get; } = [];
 
@@ -150,17 +216,21 @@ public sealed class SessionResultsTests
         }
 
         public Task<MasteryChanges?> BetweenAsync(
-            IReadOnlyCollection<Guid> topicIds, SessionWindow window, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken)
+            IReadOnlyCollection<Guid> topicIds,
+            SessionWindow window,
+            IReadOnlyCollection<Guid> answerIds,
+            CardReviewsOfSessions cardReviews,
+            CancellationToken cancellationToken)
         {
-            (Window, MasteryAskedFor) = (window, answerIds);
+            (Window, MasteryAskedFor, Expected) = (window, answerIds, cardReviews);
             var standing = new TopicStanding(50, TopicState.Building);
-            return Task.FromResult<MasteryChanges?>(new([.. topicIds.Select(id => new TopicChange(id, standing, standing, true))], 0));
+            return Task.FromResult<MasteryChanges?>(new([.. topicIds.Select(id => new TopicChange(id, standing, standing, true))], 0, Math.Max(0, cardReviews.Count - Arrived)));
         }
 
-        public Task<int?> InSessionsAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
+        public Task<LearnedCards?> InSessionsAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
         {
             CardsAskedFor.Add(sessionIds);
-            return Task.FromResult(Cards);
+            return Task.FromResult(Learned);
         }
     }
 

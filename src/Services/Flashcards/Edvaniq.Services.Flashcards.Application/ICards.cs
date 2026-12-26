@@ -32,6 +32,9 @@ public interface ICards
     // The user's cards rated in these sessions, due again or not.
     Task<IReadOnlySet<Guid>> FindRatedInAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
 
+    // LearningEngine drops the ratings of a deleted topic, they are no reviews here either.
+    Task<LearnedCards> CountLearnedAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken);
+
     // Stores the card or both directions, plus what Knowledge just said about the topic.
     Task<AddedCards> AddAsync(TopicState topic, CardText text, CancellationToken cancellationToken);
 
@@ -53,6 +56,9 @@ public interface ICards
 
 // NewCards are the due ones without a history.
 public sealed record DueTopic(Guid LearningGoalId, Guid TopicId, int DueCards, int NewCards);
+
+// Cards counts each card once, Reviews every rating.
+public sealed record LearnedCards(int Cards, int Reviews, DateTime? LastReviewedAt);
 
 public sealed record OwnCards(Guid TopicId, int Count);
 
