@@ -238,6 +238,28 @@ namespace Edvaniq.Services.Content.Infrastructure.Migrations
                     b.ToTable("AiAttempts");
                 });
 
+            modelBuilder.Entity("Edvaniq.Services.Content.Domain.AiProviderCheck", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("FailingSince")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("Since")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AiProviderChecks");
+                });
+
             modelBuilder.Entity("Edvaniq.Services.Content.Domain.AiSwitch", b =>
                 {
                     b.Property<int>("Id")

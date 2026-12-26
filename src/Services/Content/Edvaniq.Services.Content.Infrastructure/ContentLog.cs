@@ -222,4 +222,19 @@ internal static partial class ContentLog
 
     [LoggerMessage(EventId = 33982, Level = LogLevel.Warning, Message = "Folding AI usage into daily sums failed, trying again in {Delay}")]
     public static partial void AiUsageFoldFailed(ILogger logger, Exception exception, TimeSpan delay);
+
+    [LoggerMessage(EventId = 33983, Level = LogLevel.Warning, Message = "The AI provider is unreachable since {Since:yyyy-MM-dd HH:mm} UTC")]
+    public static partial void AiProviderUnreachable(ILogger logger, DateTime since);
+
+    [LoggerMessage(EventId = 33984, Level = LogLevel.Information, Message = "The AI provider is reachable again, it was {Before}")]
+    public static partial void AiProviderBack(ILogger logger, AiProviderHealth before);
+
+    [LoggerMessage(EventId = 33985, Level = LogLevel.Error, Message = "The AI provider refuses our key since {Since:yyyy-MM-dd HH:mm} UTC, check the AI settings")]
+    public static partial void AiProviderRefused(ILogger logger, DateTime since);
+
+    [LoggerMessage(EventId = 33986, Level = LogLevel.Information, Message = "The AI provider does not tell its state")]
+    public static partial void AiProviderUnknown(ILogger logger);
+
+    [LoggerMessage(EventId = 33987, Level = LogLevel.Warning, Message = "Checking the AI provider failed, trying again in {Delay}")]
+    public static partial void AiProviderCheckFailed(ILogger logger, Exception exception, TimeSpan delay);
 }

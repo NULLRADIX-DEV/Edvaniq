@@ -164,7 +164,7 @@
     private void Open(Guid id)
     {
         goal = null;
-        Navigation.NavigateTo(Topics.LinkTo(id));
+        Navigation.NavigateTo(GoalStartPage.PathOf(id));
     }
 
     // The shell says that the login ran out.

@@ -279,6 +279,29 @@ def session_to_result():
 
 answered = set()
 
+
+# The walkthrough runs on the simulated AI, an outage of the real one is no reason to fail
+def report_provider():
+    try:
+        code, answer = call("GET", "/api/content/ai/provider")
+        state, since = (answer["state"], answer["since"]) if code == 200 else ("Unknown", None)
+    except Exception:
+        state, since = "Unknown", None
+    if state == "Reachable":
+        print("KI-Anbieter erreichbar")
+        return
+    since = f"{str(since)[:16].replace('T', ' ')} UTC"
+    line = {
+        "Unreachable": f"KI-Anbieter nicht erreichbar seit {since}",
+        "Refused": f"KI-Anbieter lehnt unseren Zugang ab seit {since}, bitte die KI-Einstellungen auf dem Server ansehen",
+    }.get(state, "Zustand des KI-Anbieters unbekannt")
+    print(f"::warning::{line}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(line + "\n\n")
+
+
 try:
     if not account or not password:
         raise Failed("no smoke account, the workflow did not prepare one")
@@ -314,11 +337,16 @@ try:
 
     within_one_day(answer_and_replan)
     within_one_day(session_to_result)
+    report_provider()
     print("Walkthrough passed")
 except Failed as failure:
+    if step != "login":
+        report_provider()
     print(f"::error::Walkthrough failed at step {steps.index(step) + 1}/{len(steps)} ({step}): {failure}")
     sys.exit(1)
 except Exception as error:
+    if step != "login":
+        report_provider()
     print(f"::error::Walkthrough failed at step {steps.index(step) + 1}/{len(steps)} ({step}): {type(error).__name__}: {error}")
     sys.exit(1)
 PY

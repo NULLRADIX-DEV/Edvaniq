@@ -305,6 +305,20 @@ public sealed class CardListTests : BunitContext
         Assert.Empty(page.FindAll(".card-request"));
     }
 
+    // #558: without a goal the wizard comes first
+    [Fact]
+    public void WithoutAGoal_ThePageLeadsToTheWizard()
+    {
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok([]);
+        goals.List();
+
+        var page = Open();
+
+        Assert.Equal(FeedbackTexts.Plan.NoGoal, EmptyTitle(page));
+        Assert.Contains(FeedbackTexts.GoalStart.NoGoalHint, page.Find(".empty-state").TextContent);
+        Assert.Equal((FeedbackTexts.Plan.NoGoalLink, "lernziele/neu"), (page.Find(".state-actions a").TextContent, page.Find(".state-actions a").GetAttribute("href")));
+    }
+
     [Fact]
     public void TopicWithoutCards_GetsSome_AndOpensWithThem()
     {
