@@ -113,6 +113,7 @@ public sealed class CardListTests : BunitContext
 
         Assert.Equal(facts, page.Find(".card-facts").TextContent);
         Assert.Equal(origin == CardOrigins.Own ? 0 : 1, page.FindAll(".ai-label").Count);
+        Assert.Equal(origin == CardOrigins.Own ? 0 : 1, page.FindAll(".card-front-text[data-ai-generated=true]").Count);
     }
 
     // Cards whose topic is gone must not look like no cards at all

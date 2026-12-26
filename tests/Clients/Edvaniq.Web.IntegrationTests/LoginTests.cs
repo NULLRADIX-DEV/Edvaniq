@@ -309,6 +309,7 @@ public sealed partial class LoginTests
     [InlineData("/konto/loeschung")]
     [InlineData("/nutzungsbedingungen")]
     [InlineData("/datenschutz")]
+    [InlineData("/ki-kennzeichnung")]
     [InlineData("/open-source")]
     [InlineData("/bausteine")]
     public async Task PublicPages_NeedNoLogin(string path)

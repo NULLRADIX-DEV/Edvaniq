@@ -81,7 +81,7 @@ public sealed class TopicDirectoryTests : BunitContext
         Toggle(page, "Photosynthese").Click();
 
         var panel = Panel(page, "Photosynthese");
-        Assert.Equal("Chlorophyll", panel.QuerySelector("dl.topic-terms dt")!.TextContent);
+        Assert.Equal("Chlorophyll", panel.QuerySelector("dl.topic-terms[data-ai-generated=true] dt")!.TextContent);
         Assert.Equal("Grüner Farbstoff, der Licht aufnimmt.", panel.QuerySelector("dl.topic-terms dd")!.TextContent);
         Assert.Equal(
             ["Biologie.pdf: S. 3–4, S. 7", "Mitschrift: Abschnitt 2"],

@@ -31,7 +31,7 @@
 @* Question, options and explanation are Markdown from the AI, shown through SafeMarkdown: never as HTML. *@
 <form class="quiz-form" @onsubmit="SubmitAsync" novalidate>
     <fieldset class="quiz-question" disabled="@(graded is not null)" aria-describedby="@(Question.IsMultipleChoice ? "quiz-several" : null)">
-        <legend tabindex="-1" @ref="questionLegend"><SafeMarkdown Text="@Question.Text" Inline /></legend>
+        <legend tabindex="-1" @ref="questionLegend" @attributes="AiMark.Always"><SafeMarkdown Text="@Question.Text" Inline /></legend>
         @if (Question.IsMultipleChoice)
         {
             <p id="quiz-several" class="quiz-several">@FeedbackTexts.Quiz.SeveralRight</p>
@@ -52,7 +52,7 @@
                                checked="@(Chosen == option)" @onchange="() => Choose(option)" />
                     }
                     <label for="option-@option">
-                        <span class="quiz-option-text"><SafeMarkdown Text="@Question.Options[option]" Inline /></span>
+                        <span class="quiz-option-text" @attributes="AiMark.Always"><SafeMarkdown Text="@Question.Options[option]" Inline /></span>
                         @if (graded is not null && Question.IsMultipleChoice)
                         {
                             var right = graded.RightOptions.Contains(option);
@@ -133,7 +133,7 @@
         @if (RightOptions.Count > 1)
         {
             <p><strong>Richtige Antworten:</strong></p>
-            <ul class="quiz-right-list">
+            <ul class="quiz-right-list" @attributes="AiMark.Always">
                 @foreach (var right in RightOptions)
                 {
                     <li><SafeMarkdown Text="@right" Inline /></li>
@@ -143,10 +143,10 @@
         else
         {
             @* The marked option shows it, the focus jumps past it. *@
-            <p class="visually-hidden"><strong>Richtige Antwort:</strong> <SafeMarkdown Text="@RightOption" Inline /></p>
+            <p class="visually-hidden" @attributes="AiMark.Always"><strong>Richtige Antwort:</strong> <SafeMarkdown Text="@RightOption" Inline /></p>
         }
         @* Below the h2 above, so a heading in the text starts at h3. *@
-        <div class="quiz-explanation">
+        <div class="quiz-explanation" @attributes="AiMark.Always">
             <p class="visually-hidden"><strong>Erklärung:</strong></p>
             <SafeMarkdown Text="@graded.Explanation" HeadingOffset="2" />
         </div>
