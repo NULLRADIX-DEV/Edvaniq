@@ -23,7 +23,7 @@ using Microsoft.Extensions.Options;
 
 namespace Edvaniq.EventFlowTests;
 
-// #201: after UserDeleted no service keeps a row of the user, and other users keep all of theirs.
+// #201: what happens around UserDeleted, DeletionCascadeFlowTests has the deletion itself.
 [Collection(FlowCollection.Name)]
 public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
 {
@@ -39,38 +39,6 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     private readonly IHost ai = SimulatedAi();
-
-    [Fact(Timeout = 240_000)]
-    public async Task DeletedUser_HasNoRowLeftInAnyService_OthersKeepTheirs()
-    {
-        var alice = $"alice-{Guid.NewGuid():N}";
-        var bob = $"bob-{Guid.NewGuid():N}";
-        await LearnAsync(alice);
-        await LearnAsync(bob);
-        await QuietAsync(alice, bob);
-        var ofBob = Rows(bob);
-        Assert.All(ofBob, service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Bob to keep."));
-        Assert.All(Rows(alice), service => Assert.True(service.Value > 0, $"{service.Key} has nothing of Alice to delete."));
-
-        // #573: what the services export about Alice is all of hers and nothing of Bob's.
-        Assert.All(Exports(alice), export =>
-        {
-            Assert.Equal(Rows(alice)[export.Key], export.Value.Rows.Values.Sum());
-            Assert.Equal([alice], export.Value.Owners);
-            Assert.DoesNotContain(bob, export.Value.Json + export.Value.Html, StringComparison.Ordinal);
-        });
-
-        await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
-
-        await WaitForAsync(() => Task.FromResult(Rows(alice).Values.All(count => count == 0)), "A service kept rows of the deleted user.");
-        Assert.Equal(ofBob, Rows(bob));
-
-        await PublishAsync(new UserDeleted(alice), Guid.NewGuid());
-        await PublishAsync(new UserDeleted(bob[..^1]), Guid.NewGuid());
-        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        Assert.All(Rows(alice).Values, count => Assert.Equal(0, count));
-        Assert.Equal(ofBob, Rows(bob));
-    }
 
     // #546: after a restore of every database the same list goes to each service.
     [Fact(Timeout = 240_000)]
@@ -373,16 +341,6 @@ public sealed class UserDeletionFlowTests(FlowServices services) : IDisposable
             return true;
         }
     }
-
-    private Dictionary<string, UserExport> Exports(string user) => new()
-    {
-        ["planning"] = UserExport.Of(services.Planning.Services, user),
-        ["content"] = UserExport.Of(services.Content.Services, user),
-        ["knowledge"] = UserExport.Of(services.Knowledge.Services, user),
-        ["assessment"] = UserExport.Of(services.Assessment.Services, user),
-        ["learningengine"] = UserExport.Of(services.LearningEngine.Services, user),
-        ["flashcards"] = UserExport.Of(services.Flashcards.Services, user),
-    };
 
     private static int OwnedRows(DbContext db, string user) =>
         db.Model.GetEntityTypes()
