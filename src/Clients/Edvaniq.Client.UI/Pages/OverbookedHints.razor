@@ -1,0 +1,59 @@
+@using System.Globalization
+
+@* #515: why a goal doesn't fit in before its exam, and what the user can do. One hint for each goal. *@
+<div role="status">
+    @foreach (var goal in Goals)
+    {
+        if (goal.Overbooked is { } overbooked)
+        {
+            var examTooClose = overbooked.Cause == OverbookingCause.ExamTooClose;
+            <Notice @key="goal.Id" Kind="NoticeKind.Info" class="plan-hint plan-overbooked"
+                    Title="@string.Format(CultureInfo.InvariantCulture, examTooClose ? FeedbackTexts.Overbooked.ExamCloseTitle : FeedbackTexts.Overbooked.BudgetTitle, goal.Name)">
+                <p>@(examTooClose ? FeedbackTexts.Overbooked.ExamCloseHint : FeedbackTexts.Overbooked.BudgetHint)</p>
+                @if (overbooked.TopicIds.Count > 0)
+                {
+                    <p>@FeedbackTexts.Overbooked.WithoutTime</p>
+                    <ul>
+                        @foreach (var id in Named(overbooked.TopicIds))
+                        {
+                            <li @key="id">@NameOf(id)</li>
+                        }
+                        @if (overbooked.TopicIds.Count > MostNamed)
+                        {
+                            <li>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Overbooked.MoreTopics, overbooked.TopicIds.Count - ShortList)</li>
+                        }
+                    </ul>
+                }
+                <div class="overbooked-ways">
+                    @if (examTooClose)
+                    {
+                        <CheckExamLink Goal="goal" Look="button-secondary" />
+                    }
+                    else
+                    {
+                        <a class="button-secondary" href="einstellungen">@FeedbackTexts.Overbooked.MoreTime</a>
+                        <CheckExamLink Goal="goal" />
+                    }
+                </div>
+            </Notice>
+        }
+    }
+</div>
+
+@code {
+    // A single one left out is named instead of counted
+    private const int ShortList = 3;
+    private const int MostNamed = ShortList + 1;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanGoal> Goals { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<Guid, string> NameOf { get; set; } = default!;
+
+    // What the hints leave over, no topic is named twice
+    public static IReadOnlyList<Guid> Without(IReadOnlyList<PlanGoal> goals, IReadOnlyList<Guid> topicIds) =>
+        [.. topicIds.Except(goals.SelectMany(goal => goal.Overbooked?.TopicIds ?? []))];
+
+    private static IEnumerable<Guid> Named(IReadOnlyList<Guid> topicIds) => topicIds.Count > MostNamed ? topicIds.Take(ShortList) : topicIds;
+}

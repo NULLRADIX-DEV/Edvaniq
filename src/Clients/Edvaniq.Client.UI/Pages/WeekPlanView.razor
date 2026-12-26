@@ -81,6 +81,8 @@ else if (state == ViewState.Shown && IsEmpty)
     </ol>
 }
 
+<OverbookedHints Goals="@(state == ViewState.Shown ? plan!.Goals : [])" NameOf="NameOf" />
+
 @if (state == ViewState.Shown)
 {
     @if (!plan!.MasteryAvailable)
@@ -90,12 +92,12 @@ else if (state == ViewState.Shown && IsEmpty)
         </Notice>
     }
 
-    @if (plan.ShortenedTopicIds.Count > 0)
+    @if (Shortened.Count > 0)
     {
         <Notice Kind="NoticeKind.Info" class="plan-hint plan-shortened">
             <p>@FeedbackTexts.Plan.Shortened</p>
             <ul>
-                @foreach (var id in plan.ShortenedTopicIds)
+                @foreach (var id in Shortened)
                 {
                     <li @key="id">@NameOf(id)</li>
                 }
@@ -139,6 +141,8 @@ else if (state == ViewState.Shown && IsEmpty)
     }
 
     private WeekPlan? plan;
+
+    private IReadOnlyList<Guid> Shortened => OverbookedHints.Without(plan!.Goals, plan.ShortenedTopicIds);
 
     // Days the user folded up or opened, without that only the next day with blocks is open.
     private readonly Dictionary<DateOnly, bool> chosen = [];

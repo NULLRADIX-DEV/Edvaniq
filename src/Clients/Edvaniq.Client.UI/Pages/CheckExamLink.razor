@@ -1,0 +1,9 @@
+<a class="@Look" href="@GoalEdit.PathOf(Goal.Id)" aria-label="@($"{FeedbackTexts.Overbooked.CheckExam}: {Goal.Name}")">@FeedbackTexts.Overbooked.CheckExam</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public PlanGoal Goal { get; set; } = default!;
+
+    [Parameter]
+    public string? Look { get; set; }
+}

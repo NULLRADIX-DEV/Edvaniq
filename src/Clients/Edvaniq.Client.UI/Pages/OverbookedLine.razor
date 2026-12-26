@@ -1,0 +1,38 @@
+@using System.Globalization
+
+@* #515: one line on Home, the plan tells the rest *@
+<div role="status">
+    @if (Overbooked is [var goal])
+    {
+        <p class="overbooked-line">
+            <span>@TextOf(goal)</span>
+            @if (goal.Overbooked!.Cause == OverbookingCause.ExamTooClose)
+            {
+                <CheckExamLink Goal="goal" />
+            }
+            else
+            {
+                <a href="einstellungen">@FeedbackTexts.Overbooked.MoreTime</a>
+            }
+        </p>
+    }
+    else if (Overbooked.Count > 1)
+    {
+        <p class="overbooked-line">
+            <span>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Overbooked.Several, Overbooked.Count)</span>
+            <a href="plan">@FeedbackTexts.Overbooked.SeePlan</a>
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanGoal> Goals { get; set; } = [];
+
+    private List<PlanGoal> Overbooked => [.. Goals.Where(goal => goal.Overbooked is not null)];
+
+    private static string TextOf(PlanGoal goal) => string.Format(
+        CultureInfo.InvariantCulture,
+        goal.Overbooked!.Cause == OverbookingCause.ExamTooClose ? FeedbackTexts.Overbooked.ExamClose : FeedbackTexts.Overbooked.Budget,
+        goal.Name);
+}
