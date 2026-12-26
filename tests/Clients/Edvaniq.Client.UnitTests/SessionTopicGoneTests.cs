@@ -240,15 +240,19 @@ public sealed class SessionTopicGoneTests : BunitContext
         Assert.Equal(FeedbackTexts.Runner.BonusAbortHint, view.Find(".session-result-body").TextContent);
     }
 
-    [Fact]
-    public void Home_ShowsTheHint_AndCleansTheAddress()
+    [Theory]
+    [InlineData(SessionEndedNote.Path, "thema", FeedbackTexts.Runner.TopicGoneHint)]
+    [InlineData(SessionEndedNote.GoalDeletedPath, "ziel-geloescht", FeedbackTexts.Runner.GoalDeletedHint)]
+    [InlineData(SessionEndedNote.GoalCompletedPath, "ziel-beendet", FeedbackTexts.Runner.GoalCompletedHint)]
+    public void Home_ShowsTheHint_AndCleansTheAddress(string path, string reason, string hint)
     {
-        Navigation.NavigateTo(SessionEndedNote.Path);
+        Navigation.NavigateTo(path);
+        Assert.EndsWith($"={reason}", Navigation.Uri, StringComparison.Ordinal);
 
-        var note = Render<SessionEndedNote>(parameters => parameters.Add(p => p.Reason, "thema"));
+        var note = Render<SessionEndedNote>(parameters => parameters.Add(p => p.Reason, reason));
 
-        Assert.Contains(FeedbackTexts.Runner.TopicGone, note.Find("[role=status]").TextContent, StringComparison.Ordinal);
-        Assert.Contains(FeedbackTexts.Runner.TopicGoneHint, note.Find("[role=status]").TextContent, StringComparison.Ordinal);
+        Assert.Contains(FeedbackTexts.Runner.EndedFromOutside, note.Find("[role=status]").TextContent, StringComparison.Ordinal);
+        Assert.Contains(hint, note.Find("[role=status]").TextContent, StringComparison.Ordinal);
         Assert.Equal(Navigation.BaseUri, Navigation.Uri);
 
         note.Render(parameters => parameters.Add(p => p.Reason, null));

@@ -94,7 +94,8 @@ internal sealed record SessionBody(
     string? Outcome = null,
     bool Existing = false,
     bool Bonus = false,
-    bool? TopicRemoved = null)
+    bool? TopicRemoved = null,
+    bool? GoalCompleted = null)
 {
     // A session without steps, or standing on a step it doesn't have, can't be run.
     public SessionInfo? ToSession() =>
@@ -114,7 +115,8 @@ internal sealed record SessionBody(
                     _ => null,
                 },
                 Bonus,
-                TopicRemoved ?? false)
+                TopicRemoved ?? false,
+                GoalCompleted ?? false)
             : null;
 }
 
