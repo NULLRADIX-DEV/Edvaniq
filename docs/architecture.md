@@ -736,6 +736,8 @@ In der Endphase, dem letzten Fünftel der Tage vor der Prüfung und mindestens z
 
 Reicht die Lernzeit nicht für einen vollen Block je Thema, behalten Schwächen ihren Platz. Danach kommen Themen mit Unterthemen und dann die übrigen, jeweils die mit dem größten Gewicht zuerst. Wer keinen Platz mehr findet, bekommt keine Lernzeit, wird aber weiter wiederholt.
 
+Ein kleines neues Thema fällt nicht aus dem Plan, nur weil sein Anteil auf null gerundet würde. Es bekommt 5 Minuten, und die gibt das Thema mit der meisten Lernzeit ab. Passen vor der Endphase nicht alle neuen Themen in den Plan, kommen die mit dem größten Gewicht zuerst. Der Rest bleibt draußen, weil die Endphase nichts Neues mehr einführt.
+
 ## Prioritätsregel
 
 Was an einem Tag zuerst drankommt, legt eine einzige Regel in der Domain von Planning fest (`PriorityRule`). Sie bekommt je Lernziel die Blöcke, die heute infrage kommen, und seinen Anteil am Budget. Daraus wählt sie aus, bis der Tag voll ist. So entsteht der Plan für heute (#462).
