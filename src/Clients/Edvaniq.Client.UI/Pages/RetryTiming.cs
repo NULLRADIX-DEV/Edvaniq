@@ -24,6 +24,9 @@ public sealed record RetryTiming(TimeSpan Interval, TimeSpan SlowInterval, TimeS
     // #1220: how long a deletion waits to learn whether own cards are affected
     public TimeSpan OwnCardsWithin { get; init; } = TimeSpan.FromSeconds(5);
 
+    // #552: how long the page waits for the short test, a later answer offers nothing anymore
+    public TimeSpan OfferWait { get; init; } = TimeSpan.FromSeconds(2);
+
     public TimeSpan Wait(TimeSpan waited) => waited < SlowAfter ? Interval : SlowInterval;
 
     // doubles after each failed poll, up to the cap
