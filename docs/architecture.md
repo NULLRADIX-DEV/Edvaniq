@@ -744,7 +744,7 @@ Bei den Wiederholungen wechseln sich die eingeführten Themen ab. Ein Thema im Z
 | B, 60 % | im Aufbau | 2, 5 und 7 | 15 |
 | C, 90 % | sicher | 3 | 5 |
 
-Hat ein sicheres Thema in der Endphase keine Lernzeit mehr, kommt es dort wieder in jeder Runde dran. So fehlt es kurz vor der Prüfung nicht so leicht.
+Hat ein sicheres Thema in der Endphase keine Lernzeit mehr, kommt es dort wieder in jeder Runde dran. So fehlt es kurz vor der Prüfung nicht so leicht. Auch mit voller Mastery wird es weiter wiederholt, solange ein anderes Thema noch etwas zu lernen hat. Lernzeit bekommt es dann nicht.
 
 Ein kleines neues Thema fällt nicht aus dem Plan, nur weil sein Anteil auf null gerundet würde. Es bekommt 5 Minuten, und die gibt das Thema mit der meisten Lernzeit ab. Passen vor der Endphase nicht alle neuen Themen in den Plan, kommen die mit dem größten Gewicht zuerst. Der Rest bleibt draußen, weil die Endphase nichts Neues mehr einführt.
 

@@ -52,7 +52,7 @@ public class StrengthTests
         for (var run = 0; run < 1000; run++)
         {
             var random = new Random(464 + run);
-            var topics = RandomTopics(random, random.Next(0, 7), withNew: false);
+            var topics = RandomTopics(random, random.Next(1, 7), withNew: false);
 
             Assert.True(Minutes(Plan(topics, 5 * random.Next(2, 19), daysToExam: null), Id(1), BlockKind.Review) > 0, $"run {run}: no review");
         }
@@ -84,6 +84,12 @@ public class StrengthTests
         {
             var random = new Random(46400 + run);
             var topics = RandomTopics(random, random.Next(1, 12));
+            if (topics.Skip(1).All(topic => topic.IsNew))
+            {
+                // at 100 % it would bring the day its first review
+                topics[0] = topics[0] with { Mastery = Math.Min(topics[0].Mastery, 99) };
+            }
+
             int? days = random.Next(3) == 0 ? null : random.Next(1, 40);
             var minutes = random.Next(1, 90);
 
@@ -93,6 +99,66 @@ public class StrengthTests
 
         static IEnumerable<(DateOnly, Block)> Learn(StudyPlan plan) =>
             plan.Days.SelectMany(day => day.Blocks.Where(block => block.Kind == BlockKind.Learn).Select(block => (day.StudyDay, block)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(10)]
+    public void FullMastery_KeepsTheReviews_WithoutLearnTime(int? daysToExam)
+    {
+        List<TopicToPlan> topics = [new(Id(1), 1, 100) { IsSecure = true }, new(Id(2), 1, 30, IsWeakness: true), new(Id(3), 1, 60)];
+
+        var plan = Plan(topics, 30, daysToExam);
+
+        Assert.Equal(0, Minutes(plan, Id(1), BlockKind.Learn));
+        Assert.InRange(Minutes(plan, Id(1), BlockKind.Review), 1, Minutes(plan, Id(3), BlockKind.Review));
+        Assert.Empty(plan.Shortened);
+    }
+
+    // the only introduced topic is done, the new one still has to come before the exam
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(10)]
+    public void FullMastery_LeavesTheLearnTimeToANewTopic(int daysToExam)
+    {
+        List<TopicToPlan> topics = [new(Id(1), 1, 100) { IsSecure = true }, new(Id(2), 1, 50, IsNew: true)];
+
+        var plan = Plan(topics, 30, daysToExam);
+
+        Assert.Equal(daysToExam, plan.Days.Count);
+        Assert.All(plan.Days, day => Assert.Equal(30, day.Blocks.Sum(block => block.Minutes)));
+        Assert.Equal(25 * daysToExam, Minutes(plan, Id(2), BlockKind.Learn));
+    }
+
+    [Fact]
+    public void FullMastery_BesideNewTopics_LeavesNoDayShort()
+    {
+        for (var run = 0; run < 1000; run++)
+        {
+            var random = new Random(4641 + run);
+            List<TopicToPlan> topics =
+            [
+                new(Id(1), 1, 100) { IsSecure = true },
+                .. Enumerable.Range(2, random.Next(1, 6)).Select(i => new TopicToPlan(Id(i), random.Next(1, 6), random.Next(100), IsNew: true, Rank: i)),
+            ];
+            var minutes = Enumerable.Range(0, random.Next(1, 20)).Select(_ => random.Next(4) == 0 ? random.Next(1, 6) : random.Next(1, 90)).ToList();
+
+            var plan = StudyPlanner.Plan(topics, day => minutes[day.DayNumber - Today.DayNumber], Today, Today.AddDays(minutes.Count));
+
+            Assert.True(minutes.SequenceEqual(plan.Days.Select(day => day.Blocks.Sum(block => block.Minutes))), $"run {run}: a day is short");
+        }
+    }
+
+    [Fact]
+    public void FullMasteryEverywhere_LeavesThePlanEmpty()
+    {
+        var standings = new Dictionary<Guid, TopicStanding> { [Id(1)] = new(100, TopicState.Secure), [Id(2)] = new(100, TopicState.Secure) };
+
+        var week = TodayPlanner.Week([.. standings.Keys], standings, DailyBudget.Uniform(30), Now);
+
+        Assert.All(week.Days, day => Assert.Empty(day.Blocks));
+        Assert.Equal(TodayPlanEmpty.AllMastered, week.Empty);
     }
 
     [Fact]
@@ -118,7 +184,7 @@ public class StrengthTests
     // topic 1 is the strength
     private static List<TopicToPlan> RandomTopics(Random random, int others, bool withNew = true) =>
     [
-        new(Id(1), random.Next(1, 6), random.Next(80, 100)) { IsSecure = true },
+        new(Id(1), random.Next(1, 6), random.Next(4) == 0 ? 100 : random.Next(80, 100)) { IsSecure = true },
         .. Enumerable.Range(2, others).Select(i =>
         {
             var (mastery, isNew) = (random.Next(80), withNew && random.Next(4) == 0);

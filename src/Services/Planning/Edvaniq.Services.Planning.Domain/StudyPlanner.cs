@@ -38,9 +38,10 @@ public static class StudyPlanner
         ArgumentNullException.ThrowIfNull(minutesOn);
         Validate(topics);
 
+        // a strength at 100 % has nothing left to learn but still gets reviews
         var weighted = topics
+            .Where(topic => topic.Weight > 0 || (topic.IsSecure && topic.Size > 0))
             .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday, topic.IsSecure))
-            .Where(topic => topic.Weight > 0)
             .OrderByDescending(topic => topic.Weight)
             .ThenBy(topic => topic.Rank)
             .ThenBy(topic => topic.TopicId)
@@ -63,23 +64,25 @@ public static class StudyPlanner
             }
         }
 
-        if (weighted.Count == 0 || days.Count == 0)
+        if (weighted.All(topic => topic.Weight == 0) || days.Count == 0)
         {
             return StudyPlan.Empty;
         }
 
         var finalPhase = examDay is null ? 0 : FinalPhaseDays(days.Count);
         // a topic introduced today doesn't change the rest of the day
-        var anyIntroduced = weighted.Any(topic => !topic.IsNew && !(topic.IntroducedToday && days[0] == today));
-        if (!anyIntroduced && finalPhase == days.Count)
-        {
-            // with nothing to repeat yet, new topics right before the exam beat an empty plan
-            finalPhase = 0;
-        }
+        bool Introduced(Weighted topic) => !topic.IsNew && !(topic.IntroducedToday && days[0] == today);
+        var anyIntroduced = weighted.Any(Introduced);
 
         // Day 0 has learn time whenever it has no review, so from day 1 on something is introduced.
         var hasReview = days.Select((_, i) => anyIntroduced || i > 0).ToList();
         var learnMinutes = dayMinutes.Select((minutes, i) => minutes - (hasReview[i] ? ReviewMinutes(minutes) : 0)).ToList();
+
+        if (!weighted.Any(topic => topic.Weight > 0 && Introduced(topic)) && learnMinutes.Take(days.Count - finalPhase).Sum(minutes => (long)minutes) == 0)
+        {
+            // with nothing else to learn, new topics right before the exam beat an empty plan
+            finalPhase = 0;
+        }
 
         // without a review to take them, the minutes beside the steps go to the first topic
         var leftOnDayZero = hasReview[0] ? 0 : learnMinutes[0] % Step;
@@ -115,7 +118,7 @@ public static class StudyPlanner
     private static bool[] Shorten(List<Weighted> topics, long learnMinutes, bool newCanLearn)
     {
         var shortened = new bool[topics.Count];
-        var candidates = Enumerable.Range(0, topics.Count).Where(i => newCanLearn || !topics[i].IsNew).ToList();
+        var candidates = Enumerable.Range(0, topics.Count).Where(i => topics[i].Weight > 0 && (newCanLearn || !topics[i].IsNew)).ToList();
         var room = Math.Max(1, learnMinutes / MinLearnMinutesPerTopic);
         if (candidates.Count <= room)
         {
