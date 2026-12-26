@@ -53,6 +53,7 @@ public static class InfrastructureExtensions
         builder.Services.AddSingleton<AiAnswers>();
         builder.Services.AddScoped<IAiSwitch, AiSwitches>();
         builder.Services.AddScoped<IAiBudget, AiBudgets>();
+        builder.Services.AddScoped<IAiProviderStatus, AiProviderStatus>();
         builder.Services.AddModeration(builder.Configuration, required: false);
         builder.Services.AddPageQuota();
 
@@ -108,6 +109,7 @@ public static class InfrastructureExtensions
         builder.Services.AddHostedService<StuckAnalysisSweep>();
         builder.Services.AddSingleton<AiUsageRollup>();
         builder.Services.AddHostedService(services => services.GetRequiredService<AiUsageRollup>());
+        builder.Services.AddHostedService<AiProviderWatch>();
 
         return builder;
     }

@@ -20,8 +20,9 @@ public interface ICards
     // Gives all of them the topic, they keep their history. Zero if there are none.
     Task<AssignedCards> AssignWithoutTopicAsync(TopicState topic, CancellationToken cancellationToken);
 
-    // The cards CountDueAsync counts, no topics means all of them.
-    Task<IReadOnlyList<DueCard>> FindDueAsync(DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    // The cards CountDueAsync counts, minus those of the goals to leave out. No topics means all of them.
+    Task<IReadOnlyList<DueCard>> FindDueAsync(
+        DateOnly studyDay, IReadOnlyCollection<Guid> topicIds, IReadOnlyCollection<Guid> withoutGoals, CancellationToken cancellationToken);
 
     // In the order of the ids, without cards that are no longer due.
     Task<IReadOnlyList<Card>> LoadDueAsync(DateOnly studyDay, IReadOnlyList<Guid> ids, CancellationToken cancellationToken);

@@ -251,19 +251,81 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest), (most.StatusCode, tooMany.StatusCode));
     }
 
-    // Planning asks this itself, a question back would go in circles.
     [Theory]
     [InlineData("?minutes=5")]
     [InlineData("?limit=5")]
     [InlineData("?minutes=5&limit=5")]
-    public async Task MinutesOrLimit_NeverAskPlanning(string query)
+    public async Task MinutesOrLimit_NeverAskForTheBudget_AndWithATopicNotForTheGoalsEither(string query)
     {
         var topic = Topic();
         await StoreAsync(topic, Overdue(topic, 1), NewCard(topic));
 
-        Assert.Equal(2, (await TodayAsync(query)).Cards.Count);
-
+        Assert.Equal(2, (await TodayAsync($"{query}&topicId={topic.TopicId}")).Cards.Count);
         Assert.DoesNotContain(service.Planning.Requests, request => request.User == _alice);
+
+        Assert.Equal(2, (await TodayAsync(query)).Cards.Count);
+        Assert.Equal(["/learning-goals/completed"], service.Planning.Requests.Where(request => request.User == _alice).Select(request => request.Path));
+    }
+
+    // #449
+    [Theory]
+    [InlineData("")]
+    [InlineData("?limit=2")]
+    [InlineData("?minutes=1")]
+    public async Task CardsOfACompletedGoal_AreLeftOut_AndTakeNoRoom(string query)
+    {
+        var (over, running) = (Topic(), Topic());
+        service.Planning.SetBudget(_alice, _ => 1);
+        service.Planning.SetCompleted(_alice, over.LearningGoalId);
+        var (older, younger) = (Overdue(running, 2), Overdue(running, 1));
+        await StoreAsync(over, running, Overdue(over, 9), Overdue(over, 8), NewCard(over), older, younger, NewCard(running, 1));
+
+        var today = await TodayAsync(query);
+
+        Assert.Equal([older.Id, younger.Id], today.Cards.Select(card => card.Id));
+        Assert.Equal((1, false), (today.RemainingDue, today.NewCardLimitReached));
+    }
+
+    [Fact]
+    public async Task NewCardsOfACompletedGoal_DoNotUseUpTheDailyLimit()
+    {
+        var (over, running) = (Topic(), Topic());
+        service.Planning.SetCompleted(_alice, over.LearningGoalId);
+        var fresh = NewCard(running, DailyCards.NewCardsPerDay);
+        await StoreAsync([over, running, fresh, .. Enumerable.Range(0, DailyCards.NewCardsPerDay).Select(minute => NewCard(over, minute))]);
+
+        var today = await TodayAsync();
+
+        Assert.Equal([fresh.Id], today.Cards.Select(card => card.Id));
+        Assert.Equal((0, false), (today.RemainingDue, today.NewCardLimitReached));
+    }
+
+    [Fact]
+    public async Task TopicOfACompletedGoal_CanStillBeLearned()
+    {
+        var over = Topic();
+        service.Planning.SetCompleted(_alice, over.LearningGoalId);
+        var card = Overdue(over, 3);
+        await StoreAsync(over, card);
+
+        Assert.Equal([card.Id], (await TodayAsync($"?topicId={over.TopicId}")).Cards.Select(shown => shown.Id));
+        Assert.Empty((await TodayAsync()).Cards);
+    }
+
+    [Fact]
+    public async Task ReopenedGoal_BringsItsCardsBack_WithTheirHistory()
+    {
+        var topic = Topic();
+        var card = Overdue(topic, 4);
+        await StoreAsync(topic, card);
+        var before = Assert.Single((await TodayAsync()).Cards);
+        service.Planning.SetCompleted(_alice, topic.LearningGoalId);
+        Assert.Empty((await TodayAsync()).Cards);
+
+        service.Planning.SetCompleted(_alice);
+
+        Assert.Equal(before, Assert.Single((await TodayAsync()).Cards));
+        Assert.Equal((card.Id, card.DueOn, 2), (before.Id, before.DueOn, before.NextReviewNumber));
     }
 
     [Fact]
@@ -355,6 +417,20 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
         Assert.Equal([older.Id, younger.Id], today.Cards.Select(card => card.Id));
         Assert.False(today.MasteryAvailable);
         Assert.Equal(logged + 1, Warnings("LearningEngine could not be asked"));
+    }
+
+    [Fact]
+    public async Task WithoutPlanning_CardsOfACompletedGoalComeToo()
+    {
+        var topic = Topic();
+        service.Planning.SetCompleted(_alice, topic.LearningGoalId);
+        service.Planning.Down(_alice, HttpStatusCode.InternalServerError);
+        await StoreAsync(topic, Overdue(topic, 1));
+        var logged = Warnings("Planning could not be asked for the completed goals");
+
+        Assert.Single((await TodayAsync()).Cards);
+
+        Assert.Equal(logged + 1, Warnings("Planning could not be asked for the completed goals"));
     }
 
     [Fact]
@@ -453,5 +529,5 @@ public sealed class TodayTests(ReviewFactory service) : IClassFixture<ReviewFact
 
     private sealed record TodayBody(IReadOnlyList<CardBody> Cards, int RemainingDue, bool NewCardLimitReached, bool MasteryAvailable);
 
-    private sealed record CardBody(Guid Id, Guid TopicId, DateOnly? DueOn);
+    private sealed record CardBody(Guid Id, Guid TopicId, DateOnly? DueOn, int NextReviewNumber);
 }
