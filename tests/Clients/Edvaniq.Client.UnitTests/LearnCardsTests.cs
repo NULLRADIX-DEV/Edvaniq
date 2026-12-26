@@ -1,6 +1,7 @@
 using Bunit;
 
 using Edvaniq.Client.Core;
+using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
 
 using Microsoft.AspNetCore.Components;
@@ -50,6 +51,7 @@ public sealed class LearnCardsTests : BunitContext
 
         Assert.Equal("Karten lernen", page.Find("h1").TextContent);
         Assert.Equal("Noch 2 Karten", page.Find(".card-left").TextContent);
+        Assert.Equal(FeedbackTexts.LearnCards.Ready, page.Find(".cards-status").TextContent.Trim());
         Assert.Contains(FirstFront, page.Markup);
         foreach (var hidden in new[] { FirstBack, FirstExplanation, "Photosynthese", "Nochmal", SecondFront })
         {

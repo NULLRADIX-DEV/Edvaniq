@@ -49,6 +49,18 @@ public sealed class QuizTests : BunitContext
         Assert.Empty(page.FindAll(".quiz-mark"));
     }
 
+    [Fact]
+    public void TheQuestion_IsAnnounced_UnlessItTakesTheFocus()
+    {
+        var page = RenderPage(new FakeQuiz().Ask(Question).Answer(Graded(option: 0, answer: 1)));
+        Assert.Equal(FeedbackTexts.Quiz.Ready, page.Find(".quiz-status").TextContent.Trim());
+
+        Answer(page, 0);
+        page.Find(".quiz-actions button").Click();
+
+        Assert.Empty(page.Find(".quiz-status").TextContent.Trim());
+    }
+
     // #571: a pause, or a screen reader runs the option into its mark
     [Fact]
     public void AMark_IsSetApartFromItsOption()

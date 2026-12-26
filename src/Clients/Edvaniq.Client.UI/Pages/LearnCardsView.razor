@@ -20,6 +20,10 @@
         {
             <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem" />
         }
+        else if (view == View.Round && !focusRound)
+        {
+            <span class="visually-hidden">@FeedbackTexts.LearnCards.Ready</span>
+        }
     </div>
 
     @switch (view)

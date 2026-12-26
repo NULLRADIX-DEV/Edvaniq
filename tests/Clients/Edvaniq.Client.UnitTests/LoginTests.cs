@@ -83,7 +83,7 @@ public sealed class LoginTests : BunitContext
     // A live region would read the hint a second time.
     private void AssertMissing(IRenderedComponent<LoginForm> form)
     {
-        Assert.Equal(FeedbackTexts.Login.Missing, form.Find("#login-missing").TextContent);
+        Assert.Equal($"Fehler: {FeedbackTexts.Login.Missing}", form.Find("#login-missing").TextContent);
         Assert.Null(form.Find("#login-missing").Closest("[role=alert], [role=status]"));
         var marked = form.FindAll("input[aria-invalid=true]");
         Assert.NotEmpty(marked);
@@ -109,8 +109,8 @@ public sealed class LoginTests : BunitContext
     {
         var form = RenderForm(new FakeWebSession());
 
-        Assert.Equal("E-Mail oder Name", form.Find("label[for=login-name]").TextContent);
-        Assert.Equal("Passwort", form.Find("label[for=login-password]").TextContent);
+        Assert.Equal("E-Mail oder Name (Pflichtfeld)", form.Find("label[for=login-name]").TextContent);
+        Assert.Equal("Passwort (Pflichtfeld)", form.Find("label[for=login-password]").TextContent);
         Assert.Equal("username", form.Find("#login-name").GetAttribute("autocomplete"));
         Assert.Equal("password", form.Find("#login-password").GetAttribute("type"));
         Assert.Equal("current-password", form.Find("#login-password").GetAttribute("autocomplete"));
@@ -154,7 +154,7 @@ public sealed class LoginTests : BunitContext
         SignIn(form);
 
         Assert.Equal(
-            "E-Mail, Name oder Passwort stimmen nicht. Prüf alles und versuch es noch einmal.",
+            "Fehler: E-Mail, Name oder Passwort stimmen nicht. Prüf alles und versuch es noch einmal.",
             form.Find("[role=alert] p").TextContent);
         Assert.Equal("ben", form.Find("#login-name").GetAttribute("value"));
         Assert.Equal("", form.Find("#login-password").GetAttribute("value"));
@@ -172,7 +172,7 @@ public sealed class LoginTests : BunitContext
 
         SignIn(form);
 
-        Assert.Equal(FeedbackTexts.Login.TooManyAttempts, form.Find("[role=alert] p").TextContent);
+        Assert.Equal($"Fehler: {FeedbackTexts.Login.TooManyAttempts}", form.Find("[role=alert] p").TextContent);
         Assert.DoesNotMatch("[0-9]", form.Find("[role=alert]").TextContent);
     }
 
@@ -184,7 +184,7 @@ public sealed class LoginTests : BunitContext
 
         SignIn(form);
 
-        Assert.Equal("Gerade zu viele Anmeldungen von hier.", form.Find("[role=alert] p").TextContent);
+        Assert.Equal("Fehler: Gerade zu viele Anmeldungen von hier.", form.Find("[role=alert] p").TextContent);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class LoginTests : BunitContext
 
         SignIn(form, name);
 
-        Assert.Equal(FeedbackTexts.Login.Locked, form.Find("[role=alert] p").TextContent);
+        Assert.Equal($"Fehler: {FeedbackTexts.Login.Locked}", form.Find("[role=alert] p").TextContent);
         Assert.NotEqual(FeedbackTexts.Login.TooManyAttempts, FeedbackTexts.Login.Locked);
         Assert.DoesNotMatch("[0-9]", form.Find("[role=alert]").TextContent);
         Assert.DoesNotContain(name, form.Find("[role=alert]").TextContent);

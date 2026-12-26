@@ -602,6 +602,9 @@ public static class FeedbackTexts
 
         public const string Loading = "Karten werden geladen …";
 
+        // Only for a screen reader
+        public const string Ready = "Deine Karten sind da.";
+
         public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
 
         public const string OneLeft = "Noch 1 Karte";
@@ -696,6 +699,9 @@ public static class FeedbackTexts
     public static class Quiz
     {
         public const string Loading = "Wird geladen …";
+
+        // Only for a screen reader
+        public const string Ready = "Die Frage ist da.";
 
         public const string NoQuestions = "Zu diesem Thema gibt es noch keine Fragen.";
 

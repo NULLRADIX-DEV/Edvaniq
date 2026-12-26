@@ -1,6 +1,6 @@
 # Barrierefreiheit vor dem Pilot: Bestandsaufnahme zu M5
 
-Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist, welche Mängel in allen Kernansichten noch offen sind und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
+Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist, welcher Mangel noch offen ist und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
 
 Stand: 26.12.2026, mit dem Pull Request, der diese Datei angelegt hat. Geprüft wurde mit Chromium gegen einen Web-Host mit festen Antworten. Ein echter Screenreader lief dabei nicht.
 
@@ -33,18 +33,7 @@ Auf „Dein Start“ behält der Knopf den Fokus, wenn der nächste Schritt dran
 
 ## Mängel
 
-Hier steht nur, was noch offen ist. Behoben wird es mit dem Issue in der Überschrift, die übrigen Mängel behalten dabei ihre Nummer. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
-
-### Screenreader und Statusmeldungen ([#571](https://github.com/NULLRADIX-DEV/Edvaniq/issues/571))
-
-| Nr. | Schwere | Ansicht | So zeigt er sich |
-|---|---|---|---|
-| 6 | mittel | Lernsession, neues Thema | Auf „Schritt 1 von 3: Neues Thema“ folgt direkt „Schritt 2 von 3: Checkfragen“. Dass das zwei verschiedene Zählungen sind, ist nicht zu hören. |
-| 9 | niedrig | Quiz und Karten lernen | Nach „Wird geladen …“ sagt nichts, dass die Frage oder Karte da ist. Bei der Zusammenfassung geschieht das. |
-| 11 | niedrig | Anmeldung | Leer abschicken. Der Meldung fehlt das Wort „Fehler“, und die Felder sind nicht als Pflichtfeld beschriftet wie in den anderen Formularen. |
-| 13 | niedrig | Einstellungen, Lernzeit | Die Knöpfe „5 weniger“ und „5 mehr“ nennen ihr Feld nicht. |
-
-Dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleich heißen, steht schon im [Protokoll zu M4](accessibility-audit-m4.md#offen).
+Die vierzehn Mängel aus dieser Prüfung sind behoben. Offen ist noch, dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleich heißen, das steht im [Protokoll zu M4](accessibility-audit-m4.md#offen).
 
 ## Prüfung mit NVDA
 
