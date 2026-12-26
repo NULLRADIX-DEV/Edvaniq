@@ -8,7 +8,7 @@ Löscht jemand ein Dokument, ein Lernziel oder sein Konto, liegen die Daten dazu
 |---|---|---|---|
 | Identity | nichts | nichts | Konto, offene Links und Mails |
 | Planning | erledigte Blöcke weggefallener Themen, eine laufende Session darauf endet | Lernziel, Blöcke, Sessions mit ihrer Wiederholung, Verweise auf Themen | alles, auch das Tagesbudget |
-| Content | Datei, Seiten, Abschnitte, KI-Antworten, Zusammenfassungen und die Fragenpools, die nur darauf beruhen, bei einem Lerntext auch sein Eintrag im Themengerüst (`Lesson`) | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
+| Content | Datei, Seiten, Abschnitte, KI-Antworten, Zusammenfassungen und Kartenaufträge, die es nutzen, und die Fragenpools, die nur darauf beruhen, bei einem Lerntext auch sein Eintrag im Themengerüst (`Lesson`) | alle Dokumente des Lernziels wie links, Themengerüste, Demo-Eintrag | alles |
 | Knowledge | Abschnitte, Kernbegriffe und Themen nach der [Regel unten](#themen-und-lernstand) | alle Themen, auch selbst angelegte | alles |
 | Assessment | Fragen des Dokuments mit ihren Versuchen, Quizze weggefallener Themen | alle Fragen, Versuche und Quizze | alles |
 | Flashcards | erzeugte Karten und Karten aus falschen Antworten zum Dokument mit ihrem Verlauf, [eigene Karten](#eigene-karten) nur auf Wunsch | erzeugte Karten, eigene nur auf Wunsch | alles, auch eigene Karten |
@@ -57,7 +57,7 @@ Ein Lernziel gehört Planning, seine Daten liegen aber vor allem bei Content und
    Die Abfrage ist `GET /internal/deleted-learning-goals?since=<UTC>`. Sie nennt je Merker `id`, `userId`, `deletedAt`, `deleteOwnCards` und mit `confirmed`, ob der fragende Service die Löschung schon bestätigt hat. Unbestätigte Lernziele stehen immer darin, egal wie alt sie sind. `deletedAt` entsteht kurz vor dem Speichern, ein Merker kann also erst sichtbar werden, wenn schon ein späterer Zeitpunkt abgefragt ist. Deshalb geht jede Abfrage 5 Minuten hinter die letzte zurück, und ein Merker, der doppelt ankommt, ändert nichts.
 
    Gelöscht ist nur, was in der Antwort steht. Ein Lernziel, das nie existiert hat, fehlt darin genauso wie eines, das es noch gibt, und irgendwann fehlt auch ein gelöschtes wieder. Die Abfragen nach einem einzelnen Lernziel antworten in beiden Fällen, nie angelegt und gelöscht, mit 404. Content und Knowledge löschen deshalb nie, weil ein Lernziel fehlt oder 404 kommt.
-3. Content löscht die Dokumente des Lernziels auf demselben Weg wie ein einzelnes und schickt für jedes `DocumentDeleted` mit der Wahl zu eigenen Karten. Danach gehen Themengerüste und Demo-Eintrag.
+3. Content löscht die Dokumente des Lernziels auf demselben Weg wie ein einzelnes und schickt für jedes `DocumentDeleted` mit der Wahl zu eigenen Karten. Danach gehen Kartenaufträge, Themengerüste und Demo-Eintrag.
 4. Knowledge löscht alle Themen des Lernziels und schickt ein `TopicsChanged` mit leeren Listen und allen Themen in `deletedTopics`. Es fragt selbst bei Planning, statt auf Content zu warten, weil ein Lernziel auch Themen ohne Dokument haben kann.
 5. Planning, Assessment, Flashcards und LearningEngine räumen auf, sobald diese Ereignisse ankommen.
 
