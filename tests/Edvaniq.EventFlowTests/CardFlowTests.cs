@@ -44,38 +44,39 @@ public sealed class CardFlowTests(FlowServices services)
     {
         var topic = await IntroducedTopicAsync();
         var card = await AddCardAsync(topic);
-        using var planning = Client(services.Planning.CreateClient());
-        using var flashcards = Client(services.Flashcards.CreateClient());
-        var plan = await planning.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
-        var block = plan.GetProperty("blocks").EnumerateArray().First(entry => entry.GetProperty("topicId").GetGuid() == topic).GetProperty("id").GetGuid();
-        using var started = await planning.PostAsJsonAsync("/sessions", new { blockId = block }, Cancel);
-        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
-        var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
-        var sessionId = session.GetProperty("id").GetGuid();
-        Assert.True(session.GetProperty("review").GetProperty("cards").GetProperty("limit").GetInt32() > 0);
-        foreach (var (number, rating) in new[] { (1, "again"), (2, "again"), (3, "good") })
-        {
-            using var reviewed = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number, rating, responseTimeMs = 3000, sessionId }, Cancel);
-            Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
-        }
+        var session = await StartReviewAsync(topic);
+        await RateAsync(card, 1, "again", session);
+        await RateAsync(card, 2, "again", session);
+        await RateAsync(card, 3, "good", session);
+        await AbortAsync(session);
 
-        using var aborted = await planning.PostAsync($"/sessions/{sessionId}/abort", null, Cancel);
-        Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
-
-        JsonElement result = default;
-        await WaitForAsync(
-            async () =>
-            {
-                result = await planning.GetFromJsonAsync<JsonElement>($"/sessions/{sessionId}/result", Cancel);
-                var complete = result.GetProperty("complete").GetBoolean();
-                Assert.False(complete && Records() < 3, "Complete before all three reviews arrived.");
-                return complete;
-            },
-            "The result never got complete.");
+        var result = await CompleteResultAsync(session, reviews: 3);
 
         Assert.Equal((1, 0), (result.GetProperty("cards").GetInt32(), result.GetProperty("answered").GetInt32()));
-        var after = result.GetProperty("topics")[0].GetProperty("after");
-        Assert.Equal(await StandingAsync(topic), (after.GetProperty("mastery").GetInt32(), after.GetProperty("state").GetString()!));
+        Assert.Equal(await StandingAsync(topic), After(result));
+    }
+
+    // A new text starts the card over and deleting it takes its ratings along, the records stay
+    [Theory]
+    [InlineData(false, 2, 2)]
+    [InlineData(true, 1, 0)]
+    public async Task CardResetDuringOrAfterItsSession_StillGivesACompleteResult(bool deleted, int cardsBefore, int cardsAfter)
+    {
+        var topic = await IntroducedTopicAsync();
+        var (during, after) = (await AddCardAsync(topic), await AddCardAsync(topic));
+        var session = await StartReviewAsync(topic);
+        await RateAsync(during, 1, "again", session);
+        await RateAsync(after, 1, "good", session);
+        await ResetAsync(during, deleted);
+        await AbortAsync(session);
+        await WaitForAsync(() => Task.FromResult(Records() == 2), "The reviews never reached LearningEngine.");
+
+        var first = await CompleteResultAsync(session, reviews: 2);
+        await ResetAsync(after, deleted);
+        var second = await CompleteResultAsync(session, reviews: 2);
+
+        Assert.Equal((cardsBefore, cardsAfter), (first.GetProperty("cards").GetInt32(), second.GetProperty("cards").GetInt32()));
+        Assert.Equal(2, Records());
     }
 
     [Fact]
@@ -149,10 +150,67 @@ public sealed class CardFlowTests(FlowServices services)
     private List<Guid> Topics() =>
         services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Where(topic => topic.OwnerId == _alice).Select(topic => topic.Id).ToList());
 
+    private async Task<Guid> StartReviewAsync(Guid topic)
+    {
+        using var planning = Client(services.Planning.CreateClient());
+        var plan = await planning.GetFromJsonAsync<JsonElement>("/plan/today", Cancel);
+        var block = plan.GetProperty("blocks").EnumerateArray().First(entry => entry.GetProperty("topicId").GetGuid() == topic).GetProperty("id").GetGuid();
+        using var started = await planning.PostAsJsonAsync("/sessions", new { blockId = block }, Cancel);
+        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+        var session = await started.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+        Assert.True(session.GetProperty("review").GetProperty("cards").GetProperty("limit").GetInt32() > 0);
+        return session.GetProperty("id").GetGuid();
+    }
+
+    private async Task RateAsync(Guid card, int number, string rating, Guid sessionId)
+    {
+        using var flashcards = Client(services.Flashcards.CreateClient());
+        using var reviewed = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number, rating, responseTimeMs = 3000, sessionId }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+    }
+
+    private async Task ResetAsync(Guid card, bool deleted)
+    {
+        using var flashcards = Client(services.Flashcards.CreateClient());
+        using var response = deleted
+            ? await flashcards.DeleteAsync($"/cards/{card}", Cancel)
+            : await flashcards.PutAsJsonAsync($"/cards/{card}", new { front = $"Neue Frage {card}", back = "Antwort" }, Cancel);
+        Assert.True(response.IsSuccessStatusCode);
+    }
+
+    private async Task AbortAsync(Guid session)
+    {
+        using var planning = Client(services.Planning.CreateClient());
+        using var aborted = await planning.PostAsync($"/sessions/{session}/abort", null, Cancel);
+        Assert.Equal(HttpStatusCode.OK, aborted.StatusCode);
+    }
+
+    private async Task<JsonElement> CompleteResultAsync(Guid session, int reviews)
+    {
+        using var planning = Client(services.Planning.CreateClient());
+        JsonElement result = default;
+        await WaitForAsync(
+            async () =>
+            {
+                result = await planning.GetFromJsonAsync<JsonElement>($"/sessions/{session}/result", Cancel);
+                var complete = result.GetProperty("complete").GetBoolean();
+                Assert.False(complete && Records() < reviews, "Complete before all reviews arrived.");
+                return complete;
+            },
+            "The result never got complete.");
+        return result;
+    }
+
+    private static (int Mastery, string State) After(JsonElement result)
+    {
+        var after = result.GetProperty("topics")[0].GetProperty("after");
+        return (after.GetProperty("mastery").GetInt32(), after.GetProperty("state").GetString()!);
+    }
+
     private async Task<Guid> AddCardAsync(Guid topicId)
     {
         using var flashcards = Client(services.Flashcards.CreateClient());
-        using var created = await flashcards.PostAsJsonAsync("/cards", new { topicId, front = "Frage", back = "Antwort" }, Cancel);
+        using var created = await flashcards.PostAsJsonAsync("/cards", new { topicId, front = $"Frage {Guid.NewGuid()}", back = "Antwort" }, Cancel);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         return (await created.Content.ReadFromJsonAsync<JsonElement>(Cancel)).GetProperty("cards")[0].GetProperty("id").GetGuid();
     }
