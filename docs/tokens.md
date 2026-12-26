@@ -227,7 +227,7 @@ Ein Konto legt man mit E-Mail-Adresse, Passwort, Einladungscode, einem Spitzname
 
 Auch Anmeldung, Bestätigung der Adresse und Zurücksetzen des Passworts begrenzt der Web-Host je Client-Adresse, jede für sich. Eine Schule teilt sich oft eine Adresse, deshalb kommt eine Klasse mit 30 Leuten auf jedem dieser Wege gleichzeitig durch, ein Test prüft das mit den ausgelieferten Werten. Sie stehen im Abschnitt `Login` der `appsettings.json` des Web-Hosts und lassen sich ohne Neubau über die Umgebung ändern, etwa mit `Login__PerClientPerMinute`.
 
-Identity prüft zuerst alles, was der Nutzer eingegeben hat, und löst erst danach den Code ein, ein Tippfehler kostet also keinen Code. Das Pseudonym hat 3 bis 24 Zeichen aus Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich und mindestens einen Buchstaben, ein `@` geht nicht. Es muss nicht eindeutig sein und kommt in kein Token. Das Geburtsjahr muss 8 bis 100 Jahre zurückliegen. Code und neues Konto werden in einer Transaktion gespeichert, von zwei Registrierungen mit demselben Code zur selben Zeit bekommt nur eine das Konto.
+Identity prüft zuerst alles, was der Nutzer eingegeben hat, und löst erst danach den Code ein, ein Tippfehler kostet also keinen Code. Das Pseudonym hat 3 bis 24 Zeichen aus Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich und mindestens einen Buchstaben, ein `@` geht nicht. Es muss nicht eindeutig sein und kommt in kein Token. Das Geburtsjahr muss 10 bis 100 Jahre zurückliegen ([Freigabe Minderjähriger](#freigabe-minderjähriger)). Code und neues Konto werden in einer Transaktion gespeichert, von zwei Registrierungen mit demselben Code zur selben Zeit bekommt nur eine das Konto.
 
 Die Antwort ist `202` mit `{"mailDelayed": false}`, gleich, ob es die Adresse schon gibt oder nicht. Das Passwort wird in jedem Fall gehasht, bevor Identity nach der Adresse sucht, der teuerste Schritt kostet also für jede Adresse gleich viel. Gibt es ein bestätigtes Konto mit der Adresse, verbraucht die Registrierung den Code trotzdem und schickt an die Adresse eine Mail, dass sie schon ein Konto hat, im Rahmen der Grenze je Konto ([System-Mails](#system-mails)). So verrät weder die Antwort noch ein zweiter Versuch mit demselben Code, wer registriert ist. Ein noch unbestätigtes Konto mit der Adresse ersetzt die neue Registrierung, sonst könnte jemand eine fremde Adresse belegen. `mailDelayed` ist `true`, wenn Mails gerade länger warten als sonst (siehe System-Mails). Ein neues Konto ist unbestätigt und kann sich erst nach der Bestätigung seiner Adresse anmelden.
 
@@ -243,7 +243,7 @@ Wer laut Geburtsjahr minderjährig sein könnte, also das Geburtsjahr liegt weni
 
 Einen neuen Link fordert man mit `POST /api/identity/accounts/confirmations/resend` und `{"email": "…"}` an. Die Antwort ist immer `202` mit `{"mailDelayed": …, "notice": "…"}` wie beim [Zurücksetzen des Passworts](#passwort-zurücksetzen), ob es die Adresse gibt, ob sie schon bestätigt ist oder ob zu oft gefragt wurde, bleibt offen. Ein neuer Link macht ältere ungültig. Es gelten die Grenzen aus [System-Mails](#system-mails), und solange die vorige Mail noch nicht verschickt ist, kommt keine neue dazu. Viele Anfragen gleichzeitig zählen wie nacheinander.
 
-Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Abgelaufene Links, auch die zum Zurücksetzen des Passworts, verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
+Ein Konto, dessen Adresse nicht binnen 7 Tagen bestätigt ist, löscht Identity samt seinen Mails und Links. Es hat sich nie angemeldet, andere Services haben also nichts davon. Sein Einladungscode bleibt verbraucht, denn Identity speichert nicht, wer welchen Code eingelöst hat. Für einen neuen Versuch braucht es einen neuen Code. Abgelaufene Links, auch die zum Zurücksetzen des Passworts, verschwinden eine Woche nach ihrem Ablauf, bis dahin antworten sie mit `token_expired`.
 
 Ohne Mail-Dienst oder wenn eine Mail nicht ankommt, bestätigt der Betreiber eine Adresse von Hand, mit derselben Altersregel:
 
@@ -254,6 +254,8 @@ dotnet Edvaniq.Services.Identity.Api.dll account confirm <email>
 Der Befehl schreibt `confirmed` oder, wenn es kein unbestätigtes Konto mit der Adresse gibt, `no account`, sonst nichts.
 
 ## Freigabe Minderjähriger
+
+Registrieren kann sich, wer in diesem Jahr mindestens 10 wird. Wer jünger ist, bekommt `birth_year_invalid` mit einem Satz, der das Mindestalter nennt. Das gilt nur bei der Registrierung, bestehende Konten bleiben.
 
 Wer laut Geburtsjahr minderjährig sein könnte, braucht die schriftliche Einwilligung der Eltern. Die Regel nimmt nur das Geburtsjahr und entscheidet im Zweifel für minderjährig: Volljährig ist ein Konto erst, wenn das Geburtsjahr mindestens 19 Jahre zurückliegt. Ein volljähriges Konto ist nach der Bestätigung sofort aktiv, ein minderjähriges wartet. Bei der Anmeldung bekommt es `awaiting_approval` mit einem Hinweis, wie es weitergeht.
 

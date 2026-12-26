@@ -147,9 +147,14 @@ public sealed class Registration(
                 $"Dein Spitzname braucht {AccountProfile.PseudonymMinLength} bis {AccountProfile.PseudonymMaxLength} Zeichen: Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- oder Unterstrich. Nimm nicht deinen echten Namen.");
         }
 
-        return request.BirthYear is { } year && AccountProfile.IsPlausibleBirthYear(year, currentYear)
-            ? null
-            : Refuse(BirthYearInvalid, "Dieses Geburtsjahr kann nicht stimmen.");
+        return request.BirthYear switch
+        {
+            { } year when AccountProfile.IsPlausibleBirthYear(year, currentYear) => null,
+            { } year when AccountProfile.IsTooYoung(year, currentYear) => Refuse(
+                BirthYearInvalid,
+                $"Edvaniq ist erst ab {AccountProfile.MinAge} Jahren. Mit diesem Geburtsjahr kannst du noch kein Konto anlegen."),
+            _ => Refuse(BirthYearInvalid, "Dieses Geburtsjahr kann nicht stimmen."),
+        };
     }
 
     private static RegistrationResult Refuse(string code, string detail) => new(code, detail, false);
