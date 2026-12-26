@@ -291,7 +291,7 @@ public sealed class SessionStartsTests
         var topics = new FakeTopics(hidden);
         var doneBlocks = new NoDoneBlocks();
         var plans = new TodayPlans(
-            new FakeGoals(), topics, new FakeMastery(), new FakePools(), new PlanWorld(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new FakeUser(), time);
+            new FakeGoals(), topics, new FakeMastery(), new FakePools(), new PlanWorld(), new FakeBudgets(), doneBlocks, new NoStartedBlocks(), new PlanWorld(), new FakeUser(), time);
         var changes = new SessionChanges(sessions, doneBlocks, outbox, time, NullLogger<SessionChanges>.Instance);
         var starts = new SessionStarts(sessions, changes, topics, plans, new PlanWorld().Reviews(), new FakeGoals(), new FakeUser(), time, NullLogger<SessionStarts>.Instance);
         var cancellationToken = TestContext.Current.CancellationToken;

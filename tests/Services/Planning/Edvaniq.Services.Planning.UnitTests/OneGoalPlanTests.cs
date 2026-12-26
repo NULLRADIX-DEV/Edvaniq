@@ -12,12 +12,12 @@ public class OneGoalPlanTests
     [Theory]
     [InlineData("mixed", """
         Mon R2:5/d876de L2:15/a9b506 L3:15/3abdae L1:10/81e7b3
-        Tue R3:5 L2:15 L2:10
-        Wed R1:5 L3:5
-        Thu R5:10 L2:15 L3:15 L2:15 L2:5
+        Tue R1:5 L2:15 L2:10
+        Wed R5:5 L3:5
+        Thu R3:10 L2:15 L3:15 L2:15 L2:5
         Fri R2:7 L2:15 L3:5
-        Sat R3:10 L2:15 L3:15 L1:5 L2:15 L2:15 L3:5 L2:10
-        Sun R1:3
+        Sat R1:10 L2:15 L3:15 L1:5 L2:15 L2:15 L3:5 L2:10
+        Sun R3:3
         short
         notReady 4
         next d876de
@@ -25,11 +25,11 @@ public class OneGoalPlanTests
     [InlineData("allNew", """
         Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
         Tue R3:5 L2:15 L1:10
-        Wed R2:5 L2:5
-        Thu R5:10 L2:15 L3:15 L1:15 L2:5
-        Fri R4:7 L2:15 L5:5
-        Sat R1:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
-        Sun R2:3
+        Wed R5:5 L2:5
+        Thu R4:10 L2:15 L3:15 L1:15 L2:5
+        Fri R2:7 L2:15 L5:5
+        Sat R3:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
+        Sun R1:3
         short
         notReady
         next ce33bf
@@ -49,35 +49,35 @@ public class OneGoalPlanTests
     [InlineData("masteryDown", """
         Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
         Tue R3:5 L2:15 L1:10
-        Wed R2:5 L2:5
-        Thu R5:10 L2:15 L3:15 L1:15 L2:5
-        Fri R4:7 L2:15 L5:5
-        Sat R1:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
-        Sun R2:3
+        Wed R5:5 L2:5
+        Thu R4:10 L2:15 L3:15 L1:15 L2:5
+        Fri R2:7 L2:15 L5:5
+        Sat R3:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
+        Sun R1:3
         short
         notReady
         next ce33bf
         """)]
     [InlineData("poolsDown", """
         Mon R2:5/d876de L2:15/a9b506 L4:15/1e75f7 L3:10/3abdae
-        Tue R4:5 L1:10 L2:15
-        Wed R3:5 L3:5
-        Thu R1:10 L2:15 L4:15 L3:15 L2:5
-        Fri R5:7 L2:15 L2:5
-        Sat R2:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
-        Sun R4:3
+        Tue R1:5 L1:10 L2:15
+        Wed R5:5 L3:5
+        Thu R4:10 L2:15 L4:15 L3:15 L2:5
+        Fri R2:7 L2:15 L2:5
+        Sat R3:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sun R1:3
         short
         notReady
         next d876de
         """)]
     [InlineData("oneDone", """
         Mon xL2:15/a9b506 R2:5/d876de L4:15/1e75f7 L3:10/3abdae
-        Tue R4:5 L1:10 L2:15
-        Wed R3:5 L3:5
-        Thu R1:10 L2:15 L4:15 L3:15 L2:5
-        Fri R5:7 L2:15 L2:5
-        Sat R2:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
-        Sun R4:3
+        Tue R1:5 L1:10 L2:15
+        Wed R5:5 L3:5
+        Thu R4:10 L2:15 L4:15 L3:15 L2:5
+        Fri R2:7 L2:15 L2:5
+        Sat R3:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sun R1:3
         short
         notReady
         next d876de

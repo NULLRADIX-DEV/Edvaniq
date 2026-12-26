@@ -66,13 +66,14 @@ public class StrengthTests
             var random = new Random(4640 + run);
             var topics = RandomTopics(random, random.Next(0, 8));
             var (days, minutes) = (random.Next(1, 40), 5 * random.Next(2, 19));
+            var finalPhase = StudyPlanner.FinalPhaseDays(days);
 
             Assert.True(
-                InFinalPhase(Plan(topics, minutes, days)) || !InFinalPhase(Plan(topics, minutes, days, strengths: false)),
-                $"run {run}: gone from the final phase");
+                InTheLast(Math.Max(finalPhase, topics.Count), Plan(topics, minutes, days)) || !InTheLast(finalPhase, Plan(topics, minutes, days, strengths: false)),
+                $"run {run}: gone before the exam");
 
-            bool InFinalPhase(StudyPlan plan) =>
-                plan.Days.TakeLast(StudyPlanner.FinalPhaseDays(days)).Any(day => day.Blocks.Any(block => block.TopicId == Id(1)));
+            // one round of all topics counts too, its turn may come right before a short final phase
+            static bool InTheLast(int last, StudyPlan plan) => plan.Days.TakeLast(last).Any(day => day.Blocks.Any(block => block.TopicId == Id(1)));
         }
     }
 

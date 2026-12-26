@@ -18,6 +18,9 @@ public static class StudyPlanner
 
     public const int MinFinalPhaseDays = 2;
 
+    // a new topic comes to its first review sooner, but never pushes the others out for good
+    public const int FirstReviewHeadStartDays = 4;
+
     // A learning goal without an exam is planned for this many study days from today, see #371.
     public const int RollingDays = 7;
 
@@ -41,7 +44,7 @@ public static class StudyPlanner
         // a strength at 100 % has nothing left to learn but still gets reviews
         var weighted = topics
             .Where(topic => topic.Weight > 0 || (topic.IsSecure && topic.Size > 0))
-            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday, topic.IsSecure))
+            .Select(topic => new Weighted(topic.TopicId, topic.Weight, topic.IsNew, topic.IsWeakness, topic.IsFoundation, topic.Rank, topic.Mastery, topic.IntroducedToday, topic.IsSecure, topic.Past, topic.HasTodaysReview))
             .OrderByDescending(topic => topic.Weight)
             .ThenBy(topic => topic.Rank)
             .ThenBy(topic => topic.TopicId)
@@ -250,7 +253,7 @@ public static class StudyPlanner
         long[] final)
     {
         var introduced = topics.Select(topic => !topic.IsNew).ToArray();
-        var reviews = new int[topics.Count];
+        var pasts = topics.Select(topic => topic.Past).ToArray();
         var open = before.ToArray();
         var plan = new List<DayPlan>();
         IReadOnlyList<Block> candidates = [];
@@ -265,9 +268,14 @@ public static class StudyPlanner
             var blocks = new List<Block>();
             if (hasReview[d])
             {
-                // in the final phase a strength without learn time takes its turn like the others
-                var next = NextReview(introduced, reviews, i => topics[i].IsSecure && (d < firstFinal || final[i] > 0));
-                reviews[next]++;
+                var next = days[d] == today ? topics.FindIndex(topic => topic.HasTodaysReview && !topic.IsNew) : -1;
+                if (next < 0)
+                {
+                    // in the final phase a strength without learn time waits like the others
+                    next = NextReview(introduced, pasts, days[d], i => topics[i].IsSecure && (d < firstFinal || final[i] > 0));
+                }
+
+                pasts[next] = pasts[next] with { LastReview = days[d] };
                 blocks.Add(new Block(topics[next].TopicId, dayMinutes[d] - learnMinutes[d], BlockKind.Review));
             }
 
@@ -283,7 +291,7 @@ public static class StudyPlanner
                     var beside = Math.Min(loose, block.Minutes % Step);
                     loose -= beside;
                     open[i] = Math.Max(0, open[i] - (block.Minutes - beside));
-                    introduced[i] = true;
+                    Introduce(i, today);
                 }
 
                 if (blocks.Count > 0)
@@ -317,7 +325,7 @@ public static class StudyPlanner
             }
 
             // Introduced once its first learn block is done, so it can come up for review from the next day on.
-            learned.ForEach(i => introduced[i] = true);
+            learned.ForEach(i => Introduce(i, days[d]));
 
             if (blocks.Count > 0)
             {
@@ -326,6 +334,15 @@ public static class StudyPlanner
         }
 
         return new StudyPlan(plan) { Candidates = candidates };
+
+        void Introduce(int i, DateOnly day)
+        {
+            if (!introduced[i])
+            {
+                introduced[i] = true;
+                pasts[i] = pasts[i] with { FirstLearned = day };
+            }
+        }
     }
 
     // a block for every topic with open time, then more by weight until the day could be full
@@ -400,14 +417,22 @@ public static class StudyPlanner
     private static IEnumerable<int> InMaterialOrder(List<Weighted> topics) =>
         Enumerable.Range(0, topics.Count).OrderBy(i => topics[i].Rank).ThenBy(i => topics[i].TopicId);
 
-    // fewest review blocks first, a strength's count twice and it wins a tie, then the heavier topic
-    private static int NextReview(bool[] introduced, int[] reviews, Func<int, bool> countsTwice) =>
+    // the longest wait first, a strength loses a tie, then the heavier topic
+    private static int NextReview(bool[] introduced, TopicPast[] pasts, DateOnly day, Func<int, bool> isStrength) =>
         Enumerable.Range(0, introduced.Length)
             .Where(i => introduced[i])
-            .OrderBy(i => (reviews[i] + 1) * (countsTwice(i) ? 2 : 1))
-            .ThenBy(i => countsTwice(i) ? 0 : 1)
+            .OrderByDescending(i => Waited(pasts[i], day, isStrength(i)))
+            .ThenBy(i => isStrength(i) ? 1 : 0)
             .ThenBy(i => i)
             .First();
+
+    // a topic without any session comes first, nobody knows how long it waited
+    private static int Waited(TopicPast past, DateOnly day, bool isStrength) => past switch
+    {
+        { LastReview: { } last } => (day.DayNumber - last.DayNumber) * (isStrength ? 1 : 2),
+        { FirstLearned: { } first } => day.DayNumber - first.DayNumber + FirstReviewHeadStartDays,
+        _ => int.MaxValue,
+    };
 
     // The topic with the largest open share open/quota, the earlier one on a tie. -1 when nothing is open.
     private static int MostOpen(long[] open, long[] quotas)
@@ -429,5 +454,5 @@ public static class StudyPlanner
         return best;
     }
 
-    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank, int Mastery, bool IntroducedToday, bool IsSecure);
+    private sealed record Weighted(Guid TopicId, long Weight, bool IsNew, bool IsWeakness, bool IsFoundation, int Rank, int Mastery, bool IntroducedToday, bool IsSecure, TopicPast Past, bool HasTodaysReview);
 }

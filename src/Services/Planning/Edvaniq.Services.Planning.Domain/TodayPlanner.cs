@@ -96,6 +96,8 @@ public static class TodayPlanner
                 Size = goal.Sizes?.GetValueOrDefault(id, DefaultSize) ?? DefaultSize,
                 Rank = rank,
                 IntroducedToday = goal.IntroducedToday?.Contains(id) == true,
+                Past = goal.Pasts?.GetValueOrDefault(id) ?? TopicPast.None,
+                HasTodaysReview = goal.TodaysReview == id,
             })
             .Where(topic => readyTopics?.Contains(topic.TopicId) != false)];
 
