@@ -178,7 +178,6 @@ public sealed class MaterialDeletionTests : BunitContext
         // Only the late answer brings this topic, and both lists show up together.
         page.WaitForAssertion(() => Assert.Contains("Pflanzen", page.Find(".topic-list").TextContent), Wait);
         Assert.Equal(["Mitschrift"], Titles(page));
-        Assert.Contains("„Mitschrift“", page.Find(".material-status").TextContent);
     }
 
     // The analysis was started again just before, its answer comes after the deletion.

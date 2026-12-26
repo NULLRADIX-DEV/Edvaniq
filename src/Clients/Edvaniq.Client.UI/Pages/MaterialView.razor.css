@@ -1,5 +1,82 @@
 .material-section {
-    margin-top: 3rem;
+    margin-top: var(--space-8);
+}
+
+/* The main step with the quiet ones next to it. */
+.material-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) min(1.125rem, 4vw);
+}
+
+.material-bar a {
+    display: inline-flex;
+    align-items: center;
+}
+
+.material-draft {
+    margin: var(--space-2) 0 0;
+    color: var(--color-ink-muted);
+}
+
+.material-add {
+    margin-top: var(--space-6);
+    padding-bottom: var(--space-6);
+    border-bottom: 1px solid var(--color-line);
+}
+
+.material-add + .material-bar {
+    margin-top: var(--space-4);
+}
+
+/* Two halves of one switch. */
+.add-kind {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-1);
+    border: 0;
+    border-radius: calc(var(--radius) + var(--space-1));
+    background: var(--color-surface);
+}
+
+.add-kind-choice {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: min(7rem, 35vw);
+    min-height: 2.75rem;
+    padding: 0 var(--space-4);
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--color-ink-muted);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s, color 0.3s;
+}
+
+.add-kind-choice input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.add-kind-choice:has(input:checked) {
+    border-color: var(--color-ink-muted);
+    background: var(--color-picked);
+    color: var(--color-ink);
+}
+
+.add-kind-choice:has(input:focus-visible) {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
 }
 
 /* The name of a goal can be one long word. */
@@ -23,6 +100,11 @@
     color: var(--color-ink-muted);
 }
 
+p.paste-optional {
+    margin: var(--space-1) 0 0;
+    font-size: 0.9375rem;
+}
+
 .paste-field input,
 .paste-field textarea {
     display: block;
@@ -37,7 +119,7 @@
 }
 
 .paste-field textarea {
-    min-height: 10rem;
+    min-height: 9rem;
     resize: vertical;
 }
 
@@ -65,10 +147,13 @@
     font-weight: 600;
 }
 
-.material-directory {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
+.material-confirm {
+    margin: var(--space-6) 0;
+}
+
+.material-list-title {
+    margin: 0;
+    font-size: 1.0625rem;
 }
 
 /* Review the topics or go on, as easy to hit as each other. On a phone they wrap. */

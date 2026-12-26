@@ -26,6 +26,7 @@ public sealed class SessionExpiryPageTests(WebShell shell)
             await browser.RouteAsync("**/api/content/documents", route =>
                 ended && route.Request.Method == "POST" ? route.ContinueAsync() : route.FallbackAsync());
         });
+        await Material.OpenFormAsync(page.Page);
         await Material.ConfirmAsync(page.Page);
         await page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true }).FillAsync("Die Lichtreaktion läuft in den Thylakoiden ab.");
 
@@ -44,7 +45,7 @@ public sealed class SessionExpiryPageTests(WebShell shell)
         await Assertions.Expect(page.Page).ToHaveURLAsync(shell.Address + "/themen");
         await Assertions.Expect(page.Page.GetByLabel("Text", new PageGetByLabelOptions { Exact = true }))
             .ToHaveValueAsync("Die Lichtreaktion läuft in den Thylakoiden ab.");
-        await Assertions.Expect(page.Page.Locator(".paste-form [role=alert]")).ToContainTextAsync("Dein Text von vorhin ist noch da.");
+        await Assertions.Expect(page.Page.Locator(".paste-status[role=alert]")).ToContainTextAsync("Dein Text von vorhin ist noch da.");
         await Assertions.Expect(notice).ToBeEmptyAsync();
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with the text back at {width} px");
     }

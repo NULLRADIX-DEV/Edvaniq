@@ -1,5 +1,20 @@
 .deletion-section {
-    margin-top: 3rem;
+    margin-top: 0;
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink-muted);
+}
+
+.deletion-section h2 {
+    margin: 0 0 var(--space-2);
+    font-family: var(--font-body);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: normal;
+}
+
+.deletion-section p {
+    margin: 0;
 }
 
 .deletion-link {

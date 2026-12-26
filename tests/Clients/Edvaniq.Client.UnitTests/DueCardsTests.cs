@@ -30,10 +30,10 @@ public sealed class DueCardsTests : BunitContext
 
     // A27
     [Theory]
-    [InlineData(1, 0, "Heute kannst du 1 Karte lernen.", null)]
-    [InlineData(3, 0, "Heute kannst du 3 Karten lernen.", null)]
-    [InlineData(1, 1, "Heute kannst du 1 Karte lernen.", "Insgesamt sind 2 fällig, der Rest bleibt für später.")]
-    [InlineData(12, 28, "Heute kannst du 12 Karten lernen.", "Insgesamt sind 40 fällig, der Rest bleibt für später.")]
+    [InlineData(1, 0, "1 Karte für heute", null)]
+    [InlineData(3, 0, "3 Karten für heute", null)]
+    [InlineData(1, 1, "1 von 2 für heute", null)]
+    [InlineData(12, 28, "12 von 40 für heute", null)]
     public void DueCards_AreCounted_AndLeadIntoLearning(int today, int remaining, string count, string? hint)
     {
         cards.Today(remaining, Due(today));
@@ -96,7 +96,7 @@ public sealed class DueCardsTests : BunitContext
 
         gate.SetResult();
 
-        page.WaitForAssertion(() => AssertSays(page, "Heute kannst du 2 Karten lernen.", null, "Karten lernen", "karten/lernen"), Wait);
+        page.WaitForAssertion(() => AssertSays(page, "2 Karten für heute", null, "Karten lernen", "karten/lernen"), Wait);
         Assert.Equal("", Status(page));
         Assert.DoesNotContain(FeedbackTexts.LearnCards.Loading, page.Markup);
     }
@@ -109,16 +109,16 @@ public sealed class DueCardsTests : BunitContext
         cards.Today(new CallOutcome<TodaysCards>(result, TraceId: TraceId)).Today(new CallOutcome<TodaysCards>(result)).Today(0, Due(3));
         var page = Render<DueCards>();
 
-        Assert.Contains("Deine Karten ließen sich gerade nicht laden.", Status(page));
+        Assert.Contains("Nicht geladen.", Status(page));
         Assert.Contains(TraceId, Status(page));
         Assert.Empty(page.FindAll("a"));
 
         page.Find("button").Click();
-        Assert.Equal("Deine Karten ließen sich gerade nicht laden.", Status(page));
+        Assert.Equal("Nicht geladen.", Status(page));
         Assert.Equal(FeedbackTexts.Connection.Retry, page.Find("button").TextContent);
 
         page.Find("button").Click();
-        AssertSays(page, "Heute kannst du 3 Karten lernen.", null, "Karten lernen", "karten/lernen");
+        AssertSays(page, "3 Karten für heute", null, "Karten lernen", "karten/lernen");
         Assert.Equal("", Status(page));
         Assert.Empty(page.FindAll("button"));
     }
@@ -160,11 +160,11 @@ public sealed class DueCardsTests : BunitContext
         signal.Return();
 
         page.WaitForAssertion(() => Assert.Equal(2, cards.Listed.Count), Wait);
-        Assert.Equal("Heute kannst du 3 Karten lernen.", page.Find(".due-cards-count").TextContent);
+        Assert.Equal("3 Karten für heute", page.Find(".due-cards-count").TextContent);
         Assert.DoesNotContain(FeedbackTexts.LearnCards.Loading, page.Markup);
 
         gate.SetResult();
-        page.WaitForAssertion(() => Assert.Equal("Heute kannst du 1 Karte lernen.", page.Find(".due-cards-count").TextContent), Wait);
+        page.WaitForAssertion(() => Assert.Equal("1 Karte für heute", page.Find(".due-cards-count").TextContent), Wait);
     }
 
     [Theory]
@@ -179,7 +179,7 @@ public sealed class DueCardsTests : BunitContext
         signal.Return();
 
         page.WaitForAssertion(() => Assert.Equal(2, cards.Listed.Count), Wait);
-        AssertSays(page, "Heute kannst du 3 Karten lernen.", null, "Karten lernen", "karten/lernen");
+        AssertSays(page, "3 Karten für heute", null, "Karten lernen", "karten/lernen");
         Assert.Equal("", Status(page));
     }
 

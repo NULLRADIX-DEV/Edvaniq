@@ -21,7 +21,13 @@
                 @if (view == View.Failed && !loading)
                 {
                     <p>@FeedbackTexts.DueCards.LoadFailed</p>
-                    <RequestId Value="@trace" />
+                    @if (trace is not null)
+                    {
+                        <details>
+                            <summary>@FeedbackTexts.DueCards.Details</summary>
+                            <RequestId Value="@trace" />
+                        </details>
+                    }
                 }
             </div>
 
@@ -53,6 +59,7 @@
 
     private string Title => view switch
     {
+        View.Round when due > today => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.DueCards.SomeOfThem, today, due),
         View.Round when today == 1 => FeedbackTexts.DueCards.One,
         View.Round => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.DueCards.Several, today),
         View.Enough => FeedbackTexts.LearnCards.Enough,
@@ -62,7 +69,6 @@
 
     private string? Hint => view switch
     {
-        View.Round when due > today => string.Format(CultureInfo.InvariantCulture, FeedbackTexts.DueCards.MoreDue, due),
         View.Enough => FeedbackTexts.DueCards.EnoughHint,
         View.NoCards => FeedbackTexts.DueCards.NoCardsHint,
         _ => null,

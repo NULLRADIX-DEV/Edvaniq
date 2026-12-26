@@ -47,20 +47,27 @@
                    Error="@ErrorOf(Fields.Name)" Immediate="true" autocomplete="off" />
         @if (IsExam)
         {
-            <SelectField @ref="examTypeField" Id="goal-exam-type" Label="@FeedbackTexts.Goal.ExamTypeLabel" Required="true"
-                         Options="ExamTypes" Value="@entry.ExamType"
-                         ValueChanged="value => Set(Fields.ExamType, entry with { ExamType = value })" Error="@ErrorOf(Fields.ExamType)" />
-            <TextField @ref="examDateField" Id="goal-exam-date" Label="@FeedbackTexts.Goal.ExamDateLabel"
-                       Hint="@FeedbackTexts.Goal.ExamDateHint" Value="@entry.ExamDate"
-                       ValueChanged="value => Set(Fields.ExamDate, entry with { ExamDate = value })" Error="@ErrorOf(Fields.ExamDate)"
-                       type="date" />
+            <div class="goal-edit-exam">
+                <SelectField @ref="examTypeField" Id="goal-exam-type" Label="@FeedbackTexts.Goal.ExamTypeLabel" Required="true"
+                             Options="ExamTypes" Value="@entry.ExamType"
+                             ValueChanged="value => Set(Fields.ExamType, entry with { ExamType = value })" Error="@ErrorOf(Fields.ExamType)" />
+                <TextField @ref="examDateField" Id="goal-exam-date" Label="@FeedbackTexts.Goal.ExamDateLabel"
+                           Hint="@FeedbackTexts.Goal.ExamDateHint" Value="@entry.ExamDate"
+                           ValueChanged="value => Set(Fields.ExamDate, entry with { ExamDate = value })" Error="@ErrorOf(Fields.ExamDate)"
+                           type="date" />
+            </div>
         }
         <TextField @ref="goalField" Id="goal-goal" Label="@FeedbackTexts.Goal.GoalLabel" Hint="@FeedbackTexts.Goal.GoalHint"
                    Value="@entry.Goal" ValueChanged="value => Set(Fields.Goal, entry with { Goal = value })" Error="@ErrorOf(Fields.Goal)"
                    AlsoDescribedBy="goal-goal-note" Immediate="true" autocomplete="off" />
         <FieldNote Id="goal-goal-note" Text="@FeedbackTexts.PersonalData.Note" />
 
-        <div role="group" aria-label="@FeedbackTexts.Goal.LevelStep" aria-describedby="goal-level-note">
+        <button type="button" class="disclosure goal-edit-level" aria-expanded="@(LevelOpen ? "true" : "false")" aria-controls="goal-level-panel"
+                @onclick="() => levelOpen = !LevelOpen">
+            <span class="disclosure-mark" aria-hidden="true"></span>@FeedbackTexts.Goal.LevelStep
+            <span class="goal-edit-now">@LevelText</span>
+        </button>
+        <div id="goal-level-panel" class="goal-edit-panel" role="group" aria-label="@FeedbackTexts.Goal.LevelStep" aria-describedby="goal-level-note" hidden="@(!LevelOpen)">
             <SelectField @ref="levelField" Id="goal-level" Label="@FeedbackTexts.Goal.LevelLabel" Hint="@FeedbackTexts.Goal.LevelHint"
                          Options="Levels" Value="@entry.Level" ValueChanged="value => Set(Fields.Level, entry with { Level = value })"
                          Error="@ErrorOf(Fields.Level)" />
@@ -117,8 +124,7 @@
 
     <section class="goal-edit-topics" aria-labelledby="goal-topics-heading">
         <h2 id="goal-topics-heading">@FeedbackTexts.Goal.TopicsLabel</h2>
-        <p>@FeedbackTexts.GoalEdit.TopicsHint</p>
-        <a href="@TopicDirectory.LinkToGoal(Id)">@FeedbackTexts.GoalEdit.ToTopics</a>
+        <p>@FeedbackTexts.GoalEdit.TopicsHint <a href="@TopicDirectory.LinkToGoal(Id)">@FeedbackTexts.GoalEdit.ToTopics</a></p>
     </section>
 }
 
@@ -137,6 +143,7 @@
     private bool retrying;
     private bool saving;
     private bool reloadFailed;
+    private bool levelOpen;
 
     private string kind = "";
     private Entry entry = new();
@@ -161,6 +168,15 @@
 
     [Parameter, EditorRequired]
     public Guid Id { get; set; }
+
+    // Rarely changed, so it stays folded up. A message in there opens it.
+    private bool LevelOpen => levelOpen || errors.ContainsKey(Fields.Level) || errors.ContainsKey(Fields.OutputLanguage);
+
+    private string LevelText => string.Join(", ", new[]
+    {
+        entry.Level is { Length: > 0 } level ? FeedbackTexts.Goal.Levels.GetValueOrDefault(level, level) : FeedbackTexts.Goal.NoAnswer,
+        FeedbackTexts.Goal.OutputLanguages.GetValueOrDefault(entry.OutputLanguage, entry.OutputLanguage),
+    });
 
     private bool IsExam => kind == LearningGoalValues.ExamPreparation;
 

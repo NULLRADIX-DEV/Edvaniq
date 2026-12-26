@@ -120,7 +120,7 @@ public sealed class StartPageTests : BunitContext
 
         AssertHome(page);
         Assert.Equal(FeedbackTexts.Plan.WeekLink, page.Find("a[href=plan]").TextContent);
-        Assert.Equal("Themenverzeichnis", page.Find("a[href='themen/verzeichnis']").TextContent);
+        Assert.Empty(page.FindAll("a[href='themen/verzeichnis']"));
     }
 
     private static void AssertHome(IRenderedComponent<Home> page)

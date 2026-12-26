@@ -31,8 +31,50 @@ public sealed class TopicsPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".topic-list")).ToContainTextAsync("Photosynthese", new LocatorAssertionsToContainTextOptions { Timeout = 30_000 });
         await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("sind da");
         await Assertions.Expect(text).ToHaveValueAsync("");
+
+        // Sent, the form folds up and its button has the focus.
+        await Assertions.Expect(text).ToBeHiddenAsync();
+        await Assertions.Expect(page.Page.Locator("#material-add-toggle")).ToBeFocusedAsync();
         await AssertNoSidewaysScrollAsync(page.Page);
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen with topics at {WebShell.PhoneWidth} px");
+    }
+
+    // Folding the form up and looking at the other kind both leave a typed text alone, only by keyboard.
+    [Theory]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task AddingMaterial_FoldsUp_AndKeepsTheText_ByKeyboard(int width)
+    {
+        await using var page = await shell.OpenSignedInAsync("/themen", width, prepare: browser =>
+            Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]));
+        var keys = page.Page.Keyboard;
+        var toggle = page.Page.Locator("#material-add-toggle");
+        var text = page.Page.Locator("#paste-text");
+        await Assertions.Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+        await Assertions.Expect(text).ToBeHiddenAsync();
+
+        await toggle.PressAsync("Enter");
+        await Assertions.Expect(toggle).ToBeFocusedAsync();
+        await text.FocusAsync();
+        await keys.TypeAsync("Halb getippt");
+        await page.Page.GetByRole(AriaRole.Radio, new PageGetByRoleOptions { Name = "Text einfügen" }).FocusAsync();
+        await keys.PressAsync("ArrowRight");
+        await Assertions.Expect(page.Page.Locator("#upload-file")).ToBeVisibleAsync();
+        await Assertions.Expect(text).ToBeHiddenAsync();
+        foreach (var target in await page.Page.Locator(".material-bar > *, .add-kind-choice, .material-list-title button").AllAsync())
+        {
+            await AssertLargeEnoughAsync(target);
+        }
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen adding a file at {width} px");
+        await keys.PressAsync("ArrowLeft");
+        await toggle.PressAsync("Enter");
+        await Assertions.Expect(page.Page.Locator(".material-draft")).ToHaveTextAsync("Dein angefangener Text ist noch da.");
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"/themen folded up at {width} px");
+
+        await toggle.PressAsync("Enter");
+        await Assertions.Expect(text).ToHaveValueAsync("Halb getippt");
     }
 
     // #278: without the tick nothing goes up and the field says why, with it the text carries the version.
@@ -190,7 +232,7 @@ public sealed class TopicsPageTests(WebShell shell)
         await text.FillAsync("Die Photosynthese wandelt Lichtenergie in chemische Energie um.");
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Themen erkennen" }).ClickAsync();
 
-        var alert = page.Page.Locator("form [role=alert]");
+        var alert = page.Page.Locator(".paste-status[role=alert]");
         await Assertions.Expect(alert.Locator("p")).ToHaveTextAsync(sentence);
         await Assertions.Expect(page.Page.Locator(".request-id")).ToHaveCountAsync(0);
         await Assertions.Expect(text).ToHaveValueAsync("Die Photosynthese wandelt Lichtenergie in chemische Energie um.");
@@ -212,6 +254,7 @@ public sealed class TopicsPageTests(WebShell shell)
             }));
         });
 
+        await page.Page.GetByRole(AriaRole.Radio, new PageGetByRoleOptions { Name = "Datei hochladen" }).CheckAsync();
         await Assertions.Expect(page.Page.Locator("#upload-quota")).ToHaveTextAsync("Heute sind noch 42 von 200 Seiten frei.");
         await Assertions.Expect(page.Page.Locator("#upload-file")).ToHaveAccessibleDescriptionAsync(new Regex("^Heute sind noch 42 von 200 Seiten frei\\."));
         await AssertNoSidewaysScrollAsync(page.Page);

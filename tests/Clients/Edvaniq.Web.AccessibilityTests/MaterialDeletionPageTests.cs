@@ -14,6 +14,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
     {
         var content = new Content();
         await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
         var keys = page.Page.Keyboard;
         var first = DeleteButton(page.Page, "Skript Biologie");
         await first.FocusAsync();
@@ -50,7 +51,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
         await keys.PressAsync("Enter");
 
         await Assertions.Expect(page.Page.Locator(".material-list")).ToHaveCountAsync(0);
-        await Assertions.Expect(page.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.GetByRole(AriaRole.Radio, new PageGetByRoleOptions { Name = "Text einfügen" })).ToBeFocusedAsync();
         await CheckAsync(page.Page, "nothing left");
         Assert.Equal([Material.DocumentId, Other], content.Deleted);
     }
@@ -61,6 +62,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
     {
         var content = new Content { OwnCards = 3 };
         await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
         var keys = page.Page.Keyboard;
         await DeleteButton(page.Page, "Skript Biologie").PressAsync("Enter");
 
@@ -90,6 +92,7 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
     {
         var content = new Content { Failing = true };
         await using var page = await shell.OpenSignedInAsync("/themen", Narrow, prepare: content.AnswerAsync);
+        await Material.OpenListAsync(page.Page);
         await DeleteButton(page.Page, "Skript Biologie").PressAsync("Enter");
         await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Endgültig löschen" }).PressAsync("Enter");
 

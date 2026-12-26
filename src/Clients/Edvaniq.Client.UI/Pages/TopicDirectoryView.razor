@@ -60,11 +60,45 @@
 
 @if (state == ViewState.Shown && loader is not null)
 {
+    <section class="directory-add" aria-labelledby="topic-add-toggle">
+        <div class="directory-bar">
+            <button id="topic-add-toggle" type="button" class="@(topics.Count > 0 || hidden.Count > 0 ? "button unfold" : "button-secondary unfold")"
+                    aria-expanded="@(showAdd ? "true" : "false")" aria-controls="topic-add" @onclick="() => showAdd = !showAdd">
+                <span class="unfold-mark" aria-hidden="true"></span>@FeedbackTexts.TopicEditing.AddHeading
+            </button>
+            @if (AssessedGoal is { } assessed && topics.Count > 0)
+            {
+                <SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" />
+            }
+        </div>
+        <div id="topic-add" class="directory-add-panel" hidden="@(!showAdd)">
+            @if (goals.Count == 0)
+            {
+                <p>@FeedbackTexts.TopicEditing.NoGoal</p>
+                <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
+            }
+            else
+            {
+                <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
+                    <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
+                               Value="@newName" ValueChanged="value => newName = value" Error="@addError"
+                               AlsoDescribedBy="topic-add-note" autocomplete="off" />
+                    <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
+                    @if (goals.Count > 1)
+                    {
+                        <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
+                                     Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
+                    }
+                    @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
+                    <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
+                </form>
+            }
+        </div>
+    </section>
+
     @if (topics.Count > 0 || hidden.Count > 0)
     {
-        <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.TopicDirectory.AiHintTitle" class="directory-ai-hint">
-            <p>@FeedbackTexts.TopicDirectory.AiHint</p>
-        </Notice>
+        <p class="directory-ai-hint"><strong>@FeedbackTexts.TopicDirectory.AiHintTitle:</strong> @FeedbackTexts.TopicDirectory.AiHint</p>
     }
 
     @if (OutlineGoal is { } outlineGoal)
@@ -215,36 +249,6 @@
             </div>
         </section>
     }
-
-    @if (AssessedGoal is { } assessed && topics.Count > 0)
-    {
-        <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" FromDirectory="true" /></p>
-    }
-
-    <section class="directory-add" aria-labelledby="topic-add-heading">
-        <h2 id="topic-add-heading">@FeedbackTexts.TopicEditing.AddHeading</h2>
-        @if (goals.Count == 0)
-        {
-            <p>@FeedbackTexts.TopicEditing.NoGoal</p>
-            <p><a href="lernziele/neu">@FeedbackTexts.TopicEditing.NoGoalLink</a></p>
-        }
-        else
-        {
-            <form class="directory-add-form" @onsubmit="AddTopicAsync" novalidate>
-                <TextField @ref="addField" Id="topic-add-name" Label="@FeedbackTexts.TopicEditing.NameLabel" Required="true" Immediate="true"
-                           Value="@newName" ValueChanged="value => newName = value" Error="@addError"
-                           AlsoDescribedBy="topic-add-note" autocomplete="off" />
-                <FieldNote Id="topic-add-note" Text="@FeedbackTexts.PersonalData.Note" />
-                @if (goals.Count > 1)
-                {
-                    <SelectField @ref="goalField" Id="topic-add-goal" Label="@FeedbackTexts.TopicEditing.GoalLabel" Required="true"
-                                 Options="GoalOptions" Value="@newGoal" ValueChanged="value => newGoal = value" Error="@goalError" />
-                }
-                @* Stays enabled while it saves: a disabled button would lose the keyboard focus. *@
-                <button type="submit" class="button">@FeedbackTexts.TopicEditing.Add</button>
-            </form>
-        }
-    </section>
 }
 
 @code {
@@ -289,6 +293,10 @@
     private string? addError;
     private string? goalError;
     private bool adding;
+    private bool showAdd;
+
+    // The address asks for the form, once.
+    private bool toAdd;
     private TextField? addField;
     private SelectField? goalField;
 
@@ -349,9 +357,14 @@
     [Parameter]
     public string? Goal { get; set; }
 
+    // Opens the form for a new topic.
+    [Parameter]
+    public bool Add { get; set; }
+
     protected override Task OnInitializedAsync()
     {
         target = Target;
+        toAdd = Add;
         return LoadAsync(quiet: false);
     }
 
@@ -526,9 +539,18 @@
         GoToTarget();
     }
 
-    // The address loses the topic, or the way back would jump there again. Unknown goals go too.
+    // The address loses topic and form, or the way back would jump there again.
     private void GoToTarget()
     {
+        if (toAdd)
+        {
+            toAdd = false;
+            showAdd = true;
+            focusNext = Focus.AddName;
+            Navigation.NavigateTo(goalId is { } mine ? TopicDirectory.LinkToGoal(mine) : TopicDirectory.Path, replace: true);
+            return;
+        }
+
         if (target is not { } id)
         {
             if (goalId is null && !string.IsNullOrEmpty(Goal) && !life.IsCancellationRequested)
@@ -576,6 +598,7 @@
             {
                 case { Result: CallResult.Ok, Value.Topic: { } topic }:
                     newName = "";
+                    showAdd = false;
                     editMessage = TopicEditTexts.With(FeedbackTexts.TopicEditing.Added, topic.Name);
                     await LoadAsync(quiet: true);
                     FocusTopic(topic.Id);

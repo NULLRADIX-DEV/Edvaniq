@@ -96,7 +96,7 @@ public sealed class SessionActivityPageTests(WebShell shell)
 
         await page.Page.Clock.FastForwardAsync(NextSignalMs);
         await page.Page.EvaluateAsync("() => Blazor.navigateTo('themen')");
-        await Assertions.Expect(page.Page.Locator("#paste-text")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator("#material-add-toggle")).ToBeVisibleAsync();
         Assert.True(await page.Page.EvaluateAsync<bool>("() => window.stillTheSamePage === true"));
         Assert.Equal(0, await ListenersAsync(page.Page));
         await page.Page.Keyboard.PressAsync("Tab");

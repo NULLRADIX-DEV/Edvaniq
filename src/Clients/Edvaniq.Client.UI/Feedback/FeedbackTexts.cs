@@ -838,6 +838,16 @@ public static class FeedbackTexts
 
         public const string ToUpload = "Datei hochladen";
 
+        public const string Add = "Material hinzufügen";
+
+        // The way into the directory, where topics can be changed.
+        public const string EditTopics = "Themen bearbeiten";
+
+        public const string KindLabel = "Was möchtest du hinzufügen?";
+
+        // The form is folded up and still holds something.
+        public const string DraftKept = "Dein angefangener Text ist noch da.";
+
         public const string WithoutGoal = "Ohne Lernziel";
 
         public const string KeepWaiting = "Weiter warten";
@@ -861,15 +871,15 @@ public static class FeedbackTexts
 
         public const string Ready = "Die Themen aus „{0}“ sind da.";
 
-        // The review after an analysis (#295). The path names the navigation as it is labelled in the shell.
+        // The review after an analysis (#295).
         public const string Review =
-            "Prüf kurz, ob die Themen passen: Im Themenverzeichnis kannst du sie umbenennen, ausblenden oder ergänzen. Du kannst das auch überspringen und gleich üben.";
+            "Prüf kurz, ob sie passen. Du kannst sie umbenennen, ausblenden und ergänzen oder gleich üben.";
 
         public const string ReviewLink = "Themen prüfen";
 
         public const string ReviewSkip = "Überspringen";
 
-        public const string ReviewSkipped = "Die Themen prüfen kannst du jederzeit später unter „Themen“ im „Themenverzeichnis“.";
+        public const string ReviewSkipped = "Prüfen kannst du sie jederzeit später über „Themen bearbeiten“.";
 
         public static string WithTitle(string text, string title) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, text, title);
@@ -880,6 +890,8 @@ public static class FeedbackTexts
     public static class MaterialList
     {
         public const string Heading = "Dein Material";
+
+        public static string HeadingWith(int count) => $"{Heading} ({count})";
 
         public static string KindOf(DocumentSource source, string? format) => (source, format) switch
         {
@@ -1032,6 +1044,8 @@ public static class FeedbackTexts
 
         public const string FaqHeading = "Häufige Fragen";
 
+        public const string FaqClose = "Schließen";
+
         public const string FaqAi = "Stimmt alles, was die KI schreibt?";
 
         public const string FaqAiReport = "Stimmt eine Frage oder eine Zusammenfassung nicht, kannst du sie melden.";
@@ -1052,8 +1066,6 @@ public static class FeedbackTexts
         public const string FaqContactAnswer = "Die Kontaktdaten stehen im Impressum.";
 
         public const string FaqContactLink = "Zum Impressum";
-
-        public const string AccessHeading = "Zugang";
 
         public const string Invite = "Edvaniq ist in einer Testphase. Für ein neues Konto brauchst du einen Einladungscode.";
 
@@ -1258,11 +1270,12 @@ public static class FeedbackTexts
     {
         public const string Heading = "Fällige Karten";
 
-        public const string One = "Heute kannst du 1 Karte lernen.";
+        public const string One = "1 Karte für heute";
 
-        public const string Several = "Heute kannst du {0} Karten lernen.";
+        public const string Several = "{0} Karten für heute";
 
-        public const string MoreDue = "Insgesamt sind {0} fällig, der Rest bleibt für später.";
+        // {0} is today's round, {1} everything that is due.
+        public const string SomeOfThem = "{0} von {1} für heute";
 
         public const string EnoughHint = "Die übrigen Karten bleiben fällig und kommen wieder.";
 
@@ -1272,7 +1285,10 @@ public static class FeedbackTexts
 
         public const string ToCards = "Karten ansehen";
 
-        public const string LoadFailed = "Deine Karten ließen sich gerade nicht laden.";
+        // Below the heading, there is one line for it.
+        public const string LoadFailed = "Nicht geladen.";
+
+        public const string Details = "Details";
     }
 
     // The weaknesses on Home (#454).
@@ -1282,7 +1298,7 @@ public static class FeedbackTexts
 
         public const string Intro = "Bei diesen Themen bringt dir Üben gerade am meisten.";
 
-        public const string NotYet = "Hier siehst du später, welche Themen noch Übung brauchen. Beantworte dafür ein paar Fragen.";
+        public const string NotYet = "Nach ein paar Fragen siehst du hier, was noch Übung braucht.";
 
         public const string None = "Gerade hast du keine Schwächen. Gut gemacht!";
 
@@ -1411,6 +1427,11 @@ public static class FeedbackTexts
 
         // Followed by the names of the topics.
         public const string NotReady = "Zu diesen Themen entstehen die Fragen noch. Sie kommen in den Plan, sobald die Fragen da sind:";
+
+        // {0} is how many blocks today has.
+        public const string AllBlocks = "Alle {0} Blöcke zeigen";
+
+        public const string FewerBlocks = "Weniger Blöcke zeigen";
 
         // The link from Home to the page with the whole week.
         public const string WeekLink = "Ganzen Plan ansehen";

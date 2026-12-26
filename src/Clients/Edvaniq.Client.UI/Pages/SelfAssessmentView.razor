@@ -88,10 +88,9 @@
     else
     {
         <p>@FeedbackTexts.SelfAssessment.Intro</p>
-        <p>@FeedbackTexts.SelfAssessment.Voluntary</p>
-        <p><a class="assessment-skip" href="@Next">@SkipText</a></p>
+        <p class="assessment-voluntary">@FeedbackTexts.SelfAssessment.Voluntary <a class="assessment-skip" href="@Next">@SkipText</a></p>
 
-        <h2>@FeedbackTexts.SelfAssessment.ScaleHeading</h2>
+        <h2 class="visually-hidden">@FeedbackTexts.SelfAssessment.ScaleHeading</h2>
         <ol class="assessment-scale">
             @foreach (var level in FeedbackTexts.SelfAssessment.Levels)
             {

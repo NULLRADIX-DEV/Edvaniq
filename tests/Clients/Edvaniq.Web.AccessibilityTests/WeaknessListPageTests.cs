@@ -21,7 +21,7 @@ public sealed class WeaknessListPageTests(WebShell shell)
     {
         await using var page = await OpenHomeAsync(WebShell.PhoneWidth, Weak);
         var links = page.Page.Locator(".weakness-link");
-        await Assertions.Expect(links).ToHaveCountAsync(3);
+        await Assertions.Expect(links).ToHaveCountAsync(1);
         await Assertions.Expect(links.First).ToHaveAccessibleDescriptionAsync("30 %, Schwäche");
         var list = await page.Page.Locator(".weaknesses").BoundingBoxAsync();
         var button = await page.Page.Locator(".learn-now-button").BoundingBoxAsync();
@@ -47,12 +47,12 @@ public sealed class WeaknessListPageTests(WebShell shell)
     public async Task LargeText_StaysInside_At320()
     {
         await using var page = await OpenHomeAsync(320, Weak);
-        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToHaveCountAsync(1);
         await page.Page.EvaluateAsync("() => { document.documentElement.style.fontSize = '200%'; }");
 
         await AssertInsideAsync(page.Page);
         await page.Page.Locator(".weakness-more").PressAsync("Enter");
-        await Assertions.Expect(page.Page.Locator(".weakness-link").Nth(3)).ToBeFocusedAsync();
+        await Assertions.Expect(page.Page.Locator(".weakness-link").Nth(1)).ToBeFocusedAsync();
         await AssertInsideAsync(page.Page);
     }
 
@@ -78,7 +78,7 @@ public sealed class WeaknessListPageTests(WebShell shell)
         await AssertCleanAsync(page.Page, "the topic open");
 
         await page.Page.GoBackAsync();
-        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToHaveCountAsync(1);
         await page.Page.GoForwardAsync();
         await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Photosynthese", Exact = true }))
             .ToHaveAttributeAsync("aria-expanded", "false");
@@ -87,7 +87,7 @@ public sealed class WeaknessListPageTests(WebShell shell)
 
     [Theory]
     [InlineData("secure", "Gerade hast du keine Schwächen. Gut gemacht!")]
-    [InlineData("new", "Hier siehst du später, welche Themen noch Übung brauchen. Beantworte dafür ein paar Fragen.")]
+    [InlineData("new", "Nach ein paar Fragen siehst du hier, was noch Übung braucht.")]
     public async Task WithoutWeaknesses_HasNoViolations(string state, string says)
     {
         await using var page = await OpenHomeAsync(WebShell.PhoneWidth, [Standing(Material.TopicId, 85, state)]);

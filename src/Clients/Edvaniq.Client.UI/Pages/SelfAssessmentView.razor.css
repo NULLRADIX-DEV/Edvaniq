@@ -3,10 +3,37 @@
     overflow-wrap: anywhere;
 }
 
-.assessment-scale {
-    margin: 0 0 var(--space-4);
+.assessment-goal,
+.assessment-voluntary {
     color: var(--color-ink-muted);
-    padding-left: var(--space-6);
+}
+
+/* The five steps in a line, each with its number. */
+.assessment-scale {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-6) 0;
+    padding: var(--space-3) 0;
+    border-block: 1px solid var(--color-line);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+    list-style: none;
+    counter-reset: step;
+}
+
+.assessment-scale li {
+    counter-increment: step;
+}
+
+.assessment-scale li::before {
+    content: counter(step) " ";
+    color: var(--color-ink);
+    font-weight: 600;
+}
+
+.assessment-part h2 {
+    margin-bottom: var(--space-2);
 }
 
 .assessment-locked-rating {
@@ -21,6 +48,7 @@
 }
 
 .assessment-way {
+    margin-top: var(--space-6);
     display: flex;
     flex-wrap: wrap;
     align-items: center;

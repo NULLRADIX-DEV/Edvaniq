@@ -1,7 +1,193 @@
+.start-intro {
+    max-width: 34rem;
+    font-size: 1.1875rem;
+}
+
+/* The numbers stand in the line of the text, the way a table of contents does it. */
+.start-steps {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-6);
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+}
+
+.start-steps li {
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+    counter-increment: step;
+}
+
+.start-steps li::before {
+    content: counter(step);
+    color: var(--color-ink-muted);
+    font-family: var(--font-display);
+}
+
 .start-access {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-3);
+}
+
+.start-note {
+    max-width: 34rem;
+    margin: 0 0 var(--space-2);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+}
+
+.start-more {
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-ink-muted);
+    font-weight: 400;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+}
+
+.start-more:hover {
+    background: none;
+    color: var(--color-ink);
+}
+
+/* A sheet from the side, on a phone from below */
+.start-faq {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(34rem, 100vw);
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: var(--space-8);
+    overflow-y: auto;
+    border: 0;
+    border-left: 1px solid var(--color-line);
+    background: var(--color-surface);
+    color: var(--color-ink);
+}
+
+.start-faq::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.start-faq-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-4);
+}
+
+.start-faq-head h2 {
+    margin: 0;
+}
+
+/* The heading gives way first on a laptop. */
+@media (min-width: 50rem) {
+    .start h1 {
+        font-size: clamp(2.5rem, min(1.5rem + 3.4vw, 6.5vh), 4.25rem);
+    }
+}
+
+@media (min-width: 50rem) and (max-height: 50rem) {
+    .start-intro {
+        margin-bottom: var(--space-3);
+        font-size: 1.125rem;
+        line-height: 1.4;
+    }
+
+    .start-steps {
+        gap: var(--space-1);
+        margin-bottom: var(--space-4);
+        font-size: 1rem;
+    }
+
+    .start-access {
+        margin-bottom: var(--space-3);
+    }
+
+    .start-note {
+        margin-bottom: var(--space-1);
+        font-size: 0.875rem;
+        line-height: 1.45;
+    }
+}
+
+@media (max-width: 49.99rem) {
+    .start-faq {
+        inset: auto 0 0;
+        width: 100vw;
+        height: auto;
+        max-height: 85vh;
+        padding: var(--space-6) var(--page-gap);
+        border-top: 1px solid var(--color-line);
+        border-left: 0;
+        border-radius: 1.25rem 1.25rem 0 0;
+    }
+
+    .start h1 {
+        margin-bottom: var(--space-2);
+        font-size: min(2rem, 9vw);
+    }
+
+    .start-intro {
+        margin-bottom: var(--space-3);
+        font-size: 1rem;
+    }
+
+    .start-steps {
+        gap: var(--space-1);
+        margin-bottom: var(--space-3);
+        font-size: 0.9375rem;
+        line-height: 1.4;
+    }
+
+    .start-access {
+        gap: var(--space-2);
+        margin-bottom: var(--space-2);
+    }
+
+    .start-note {
+        margin-bottom: var(--space-1);
+        font-size: 0.8125rem;
+        line-height: 1.4;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .start-faq {
+        transition: transform 0.45s var(--ease-out), overlay 0.45s allow-discrete, display 0.45s allow-discrete;
+        transform: translateX(100%);
+    }
+
+    .start-faq:popover-open {
+        transform: none;
+    }
+
+    @starting-style {
+        .start-faq:popover-open {
+            transform: translateX(100%);
+        }
+    }
+
+    @media (max-width: 49.99rem) {
+        .start-faq {
+            transform: translateY(100%);
+        }
+
+        @starting-style {
+            .start-faq:popover-open {
+                transform: translateY(100%);
+            }
+        }
+    }
 }
 
 /* a flex item never gets narrower than its longest word on its own */

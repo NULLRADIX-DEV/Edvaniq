@@ -12,7 +12,7 @@
 
 @* Reloading or closing the page would throw away a text not sent yet, so the browser asks first. *@
 <NavigationLock ConfirmExternalNavigation="Unsent" />
-<TypingWatch ElementId="paste-text" OnFilledChanged="filled => typing = filled" />
+<TypingWatch ElementId="paste-text" OnFilledChanged="TypingChanged" />
 
 @* #532: one goal at a time, the address says which. Locked while something is on its way up. *@
 @if (FixedGoal is null && goals is { Count: > 1 })
@@ -74,7 +74,8 @@ else if (FixedGoal is null && goals is [var only])
                 <RetryProblem Limit="retryLimit" Failed="retryFailed" Problem="@retryTrace" />
             }
             break;
-        case ViewState.Ready:
+        @* Only while it is news, the topics below speak for themselves later. *@
+        case ViewState.Ready when fresh.Contains(latest!.Id):
             <Notice Kind="NoticeKind.Success" class="material-ready">
                 <p>@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.Ready, latest!.Title)</p>
                 @* The review never blocks: the topics below can be practised right away. *@
@@ -98,25 +99,12 @@ else if (FixedGoal is null && goals is [var only])
         <StateActions ActionText="@(retrying == latest!.Id ? FeedbackTexts.Retry.Starting : FeedbackTexts.Retry.Button)"
                       OnAction="() => RetryAnalysisAsync(latest)" />
         break;
-    case ViewState.Empty:
-        @* A jump within the page alone would leave the keyboard focus behind. *@
+    case ViewState.Ready when fresh.Contains(latest!.Id) && !reviewSkipped && topics.Count > 0:
         <div class="state-actions material-review">
-            <a id="material-to-paste" class="button" href="@Here("paste-text")" @onclick="() => FocusAsync(textField)" @onclick:preventDefault>@FeedbackTexts.Material.ToPaste</a>
-            <a class="button" href="@Here("upload-file")" @onclick="() => FocusAsync(fileField?.Element)" @onclick:preventDefault>@FeedbackTexts.Material.ToUpload</a>
+            <a class="button-secondary" href="@DirectoryHref">@FeedbackTexts.Material.ReviewLink</a>
+            <button type="button" class="button-quiet material-skip" @onclick="SkipReview">@FeedbackTexts.Material.ReviewSkip</button>
         </div>
         break;
-    case ViewState.Ready when !reviewSkipped && topics.Count > 0:
-        <div class="state-actions material-review">
-            <a class="button" href="@DirectoryHref">@FeedbackTexts.Material.ReviewLink</a>
-            <button type="button" class="button-secondary material-skip" @onclick="SkipReview">@FeedbackTexts.Material.ReviewSkip</button>
-        </div>
-        break;
-}
-
-@* #548: beside the review as soon as there are topics, also while the next text is analysed *@
-@if (goalId is { } assessed && topics.Count > 0 && State is not (ViewState.Loading or ViewState.SignedOut or ViewState.LoadFailed))
-{
-    <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" /></p>
 }
 
 <LiveRegion class="material-deleted">
@@ -126,6 +114,125 @@ else if (FixedGoal is null && goals is [var only])
     }
 </LiveRegion>
 
+@* Stays while signed out to keep a typed text, and waits until the goal is known. *@
+@if (answered && GoalsKnown)
+{
+    @* Without any material the form stands open, there is nothing to unfold. *@
+    @if (State != ViewState.Empty)
+    {
+        <div class="material-bar">
+            <button id="material-add-toggle" type="button" class="button unfold" aria-expanded="@(AddOpen ? "true" : "false")" aria-controls="material-add"
+                    @ref="addToggle" @onclick="() => addOpen = !AddOpen">
+                <span class="unfold-mark" aria-hidden="true"></span>@FeedbackTexts.Material.Add
+            </button>
+            @TopicLinks
+        </div>
+    }
+    @if (!AddOpen && Unsent)
+    {
+        <p class="material-draft">@FeedbackTexts.Material.DraftKept</p>
+    }
+
+    @* Only hidden, never taken away: a typed text and a chosen file have to survive. *@
+    <section id="material-add" class="material-add" aria-label="@FeedbackTexts.Material.Add" hidden="@(!AddOpen)">
+        <fieldset class="add-kind">
+            <legend class="visually-hidden">@FeedbackTexts.Material.KindLabel</legend>
+            <label class="add-kind-choice">
+                <input id="material-kind-text" type="radio" name="material-kind" checked="@(!asFile)" @onchange="() => asFile = false" />
+                <span>@FeedbackTexts.Material.ToPaste</span>
+            </label>
+            <label class="add-kind-choice">
+                <input id="material-kind-file" type="radio" name="material-kind" checked="@asFile" @onchange="() => asFile = true" />
+                <span>@FeedbackTexts.Material.ToUpload</span>
+            </label>
+        </fieldset>
+
+        <form id="paste-form" class="paste-form" aria-label="@FeedbackTexts.Material.ToPaste" @onsubmit="SubmitAsync" novalidate hidden="@asFile">
+            <div class="paste-field">
+                <label for="paste-text">Text</label>
+                <textarea id="paste-text" name="text" rows="6" required aria-invalid="@Invalid(textError)"
+                          aria-describedby="@(textError is null ? "paste-hint paste-privacy" : "paste-text-error paste-hint paste-privacy")" @bind="text" @ref="textField"></textarea>
+                <InputError Id="paste-text-error" Text="@textError" />
+                <p id="paste-hint" class="paste-optional">@FeedbackTexts.Material.PasteHint</p>
+                <p id="paste-privacy" class="paste-optional">@FeedbackTexts.Material.NoPersonalData</p>
+            </div>
+            <div class="paste-field">
+                <label for="paste-title">Titel <span class="paste-optional">(freiwillig)</span></label>
+                <input id="paste-title" name="title" type="text" autocomplete="off" @bind="title" @bind:event="oninput" @bind:after="KeepOpen"
+                       aria-invalid="@Invalid(titleError)" aria-describedby="@(titleError is null ? null : "paste-title-error")" @ref="titleField" />
+                <InputError Id="paste-title-error" Text="@titleError" />
+            </div>
+        </form>
+
+        <div class="paste-field upload-form" role="group" aria-label="@FeedbackTexts.Upload.Heading" hidden="@(!asFile)">
+            <label for="upload-file">@FeedbackTexts.Upload.Label</label>
+            @* A new key after an upload empties the browser's field. *@
+            <InputFile @key="uploadField" id="upload-file" accept="@string.Join(',', UploadExtensions)" aria-describedby="@UploadDescribedBy" aria-invalid="@Invalid(uploadError)"
+                       OnChange="FileChosen" @ref="fileField" />
+            <InputError Id="upload-error" Text="@uploadError" />
+            @* Read with the field, not announced on each reload. Without an answer from Content it is just missing. *@
+            @if (QuotaText is { } quotaText)
+            {
+                <p id="upload-quota" class="upload-quota">@quotaText</p>
+            }
+            <p id="upload-hint" class="paste-optional">@FeedbackTexts.Upload.Hint</p>
+            <p id="upload-privacy" class="paste-optional">@FeedbackTexts.Upload.NoPersonalData</p>
+        </div>
+
+        @* #278: one confirmation for texts and files alike, Content refuses either without it. *@
+        <div class="material-confirm">
+            <div class="confirm-field">
+                <input id="material-confirm" type="checkbox" @bind="confirmed" @bind:after="ConfirmChanged"
+                       aria-describedby="material-confirm-message" aria-invalid="@Invalid(confirmMessage)" @ref="confirmField" />
+                <label for="material-confirm">@MaterialConfirmationValues.Text</label>
+            </div>
+            @* No live region: the checkbox with the focus reads it out already. *@
+            <div id="material-confirm-message">
+                @if (confirmMessage is not null)
+                {
+                    <p class="confirm-message">@confirmMessage</p>
+                }
+            </div>
+        </div>
+
+        @* Always there, so a screen reader announces each hint. *@
+        <div class="paste-status" role="alert" hidden="@asFile">
+            @if (formMessages.Count > 0)
+            {
+                <Notice Kind="@(formLimited ? NoticeKind.Warning : formMessages is [FeedbackTexts.Session.TextBack] ? NoticeKind.Info : NoticeKind.Error)" class="material-form-message">
+                    @foreach (var message in formMessages)
+                    {
+                        <p>@message</p>
+                    }
+                    <RequestId Value="@formTrace" />
+                </Notice>
+            }
+        </div>
+        <div class="upload-status" role="alert" hidden="@(!asFile)">
+            @if (uploadMessages.Count > 0)
+            {
+                <Notice Kind="@(uploadLimited ? NoticeKind.Warning : NoticeKind.Error)" Title="@uploadMessages[0]" class="material-upload-message">
+                    @foreach (var message in uploadMessages.Skip(1))
+                    {
+                        <p>@message</p>
+                    }
+                    <RequestId Value="@uploadTrace" />
+                </Notice>
+            }
+        </div>
+
+        @* Both stay enabled while they send: a disabled button would lose the keyboard focus. *@
+        <button id="paste-send" type="submit" form="paste-form" class="button" hidden="@asFile">@(submitting ? "Wird gesendet …" : "Themen erkennen")</button>
+        <button id="upload-send" type="button" class="button" hidden="@(!asFile)" @onclick="UploadAsync">
+            @(uploading ? FeedbackTexts.Upload.Sending : FeedbackTexts.Upload.Button)
+        </button>
+    </section>
+    @if (State == ViewState.Empty)
+    {
+        <div class="material-bar">@TopicLinks</div>
+    }
+}
+
 @* #285: every document with kind and status, only the newest one is announced above *@
 @if (answered && State is not ViewState.SignedOut)
 {
@@ -134,14 +241,25 @@ else if (FixedGoal is null && goals is [var only])
         <section class="material-section" aria-labelledby="topics-heading">
             <h2 id="topics-heading" tabindex="-1" @ref="topicsHeading">@FeedbackTexts.Progress.Heading</h2>
             <TopicRows Topics="topics" Drawn="true" />
-            <p><a class="material-directory" href="@DirectoryHref">@FeedbackTexts.TopicDirectory.Link</a></p>
+            @* #548: as soon as there are topics, also while the next text is analysed *@
+            @if (goalId is { } assessed && State is not (ViewState.Loading or ViewState.LoadFailed))
+            {
+                <p><SelfAssessmentLink GoalId="assessed" Topics="topics.Count" /></p>
+            }
         </section>
     }
     @if (documents.Count > 0)
     {
         <section class="material-section" aria-labelledby="material-list-heading">
-            <h2 id="material-list-heading">@FeedbackTexts.MaterialList.Heading</h2>
-            @DocumentList(documents)
+            <h2 class="material-list-title">
+                <button id="material-list-heading" type="button" class="disclosure" aria-expanded="@(ListOpen ? "true" : "false")" aria-controls="material-list"
+                        @onclick="() => listOpen = !ListOpen">
+                    <span class="disclosure-mark" aria-hidden="true"></span>@FeedbackTexts.MaterialList.HeadingWith(documents.Count)
+                </button>
+            </h2>
+            <div id="material-list" hidden="@(!ListOpen)">
+                @DocumentList(documents)
+            </div>
         </section>
     }
     @if (looseDocuments.Count > 0 || looseTopics.Count > 0)
@@ -158,98 +276,6 @@ else if (FixedGoal is null && goals is [var only])
             }
         </section>
     }
-}
-
-@* Stays while signed out to keep a typed text, and waits until the goal is known. *@
-@if (answered && GoalsKnown)
-{
-    @* One confirmation for texts and files alike (#278). Content wants it with each of them and refuses either without. *@
-    <div class="material-section material-confirm">
-        <div class="confirm-field">
-            <input id="material-confirm" type="checkbox" @bind="confirmed" @bind:after="ConfirmChanged"
-                   aria-describedby="material-confirm-message" aria-invalid="@Invalid(confirmMessage)" @ref="confirmField" />
-            <label for="material-confirm">@MaterialConfirmationValues.Text</label>
-        </div>
-        @* No live region: the checkbox with the focus reads it out already. *@
-        <div id="material-confirm-message">
-            @if (confirmMessage is not null)
-            {
-                <p class="confirm-message">@confirmMessage</p>
-            }
-        </div>
-    </div>
-
-    <section class="material-section" aria-labelledby="paste-heading">
-        <h2 id="paste-heading">@(latest is null ? "Ersten Text einfügen" : "Weiteren Text einfügen")</h2>
-        <p>@FeedbackTexts.Material.PasteHint</p>
-        <form class="paste-form" @onsubmit="SubmitAsync" novalidate>
-            <div class="paste-field">
-                <label for="paste-title">Titel <span class="paste-optional">(freiwillig)</span></label>
-                <input id="paste-title" name="title" type="text" autocomplete="off" @bind="title" @bind:event="oninput"
-                       aria-invalid="@Invalid(titleError)" aria-describedby="@(titleError is null ? null : "paste-title-error")" @ref="titleField" />
-                <InputError Id="paste-title-error" Text="@titleError" />
-            </div>
-            <div class="paste-field">
-                <label for="paste-text">Text</label>
-                <textarea id="paste-text" name="text" rows="8" required aria-invalid="@Invalid(textError)"
-                          aria-describedby="@(textError is null ? "paste-privacy" : "paste-text-error paste-privacy")" @bind="text" @ref="textField"></textarea>
-                <InputError Id="paste-text-error" Text="@textError" />
-                <p id="paste-privacy" class="paste-optional">@FeedbackTexts.Material.NoPersonalData</p>
-            </div>
-
-            @* Always there, so a screen reader announces each hint. *@
-            <div role="alert">
-                @if (formMessages.Count > 0)
-                {
-                    <Notice Kind="@(formLimited ? NoticeKind.Warning : formMessages is [FeedbackTexts.Session.TextBack] ? NoticeKind.Info : NoticeKind.Error)" class="material-form-message">
-                        @foreach (var message in formMessages)
-                        {
-                            <p>@message</p>
-                        }
-                        <RequestId Value="@formTrace" />
-                    </Notice>
-                }
-            </div>
-
-            @* Stays enabled while it sends: a disabled button would lose the keyboard focus. *@
-            <button type="submit" class="button">@(submitting ? "Wird gesendet …" : "Themen erkennen")</button>
-        </form>
-    </section>
-
-    <section class="material-section" aria-labelledby="upload-heading">
-        <h2 id="upload-heading">@FeedbackTexts.Upload.Heading</h2>
-        <div class="paste-field">
-            <label for="upload-file">@FeedbackTexts.Upload.Label</label>
-            @* A new key after an upload empties the browser's field. *@
-            <InputFile @key="uploadField" id="upload-file" accept="@string.Join(',', UploadExtensions)" aria-describedby="@UploadDescribedBy" aria-invalid="@Invalid(uploadError)"
-                       OnChange="FileChosen" @ref="fileField" />
-            <InputError Id="upload-error" Text="@uploadError" />
-            @* Read with the field, not announced on each reload. Without an answer from Content it is just missing. *@
-            @if (QuotaText is { } quotaText)
-            {
-                <p id="upload-quota" class="upload-quota">@quotaText</p>
-            }
-            <p id="upload-hint" class="paste-optional">@FeedbackTexts.Upload.Hint</p>
-            <p id="upload-privacy" class="paste-optional">@FeedbackTexts.Upload.NoPersonalData</p>
-        </div>
-
-        <LiveRegion Urgent="true">
-            @if (uploadMessages.Count > 0)
-            {
-                <Notice Kind="@(uploadLimited ? NoticeKind.Warning : NoticeKind.Error)" Title="@uploadMessages[0]" class="material-upload-message">
-                    @foreach (var message in uploadMessages.Skip(1))
-                    {
-                        <p>@message</p>
-                    }
-                    <RequestId Value="@uploadTrace" />
-                </Notice>
-            }
-        </LiveRegion>
-
-        <button type="button" class="button" @onclick="UploadAsync">
-            @(uploading ? FeedbackTexts.Upload.Sending : FeedbackTexts.Upload.Button)
-        </button>
-    </section>
 }
 
 @code {
@@ -327,6 +353,17 @@ else if (FixedGoal is null && goals is [var only])
 
     // Stays checked after a send, the user confirmed for this visit.
     private bool confirmed;
+
+    // Null until the user or a sent text decides.
+    private bool? addOpen;
+    private bool? listOpen;
+    private bool asFile;
+    private bool focusAdd;
+    private ElementReference addToggle;
+
+    // Documents that got ready while this page was open.
+    private readonly HashSet<Guid> fresh = [];
+    private bool listed;
     private string? confirmMessage;
 
     // The review of the topics after an analysis (#295), skipped for this visit.
@@ -428,6 +465,12 @@ else if (FixedGoal is null && goals is [var only])
 
     private bool AnyRunning => allDocuments.Any(Running);
 
+    // Open while it is the only thing to do, else as the user left it.
+    private bool AddOpen => State == ViewState.Empty || (addOpen ?? FixedGoal is not null);
+
+    // A failed document shows its reason in the list, the newest one says it above.
+    private bool ListOpen => listOpen ?? documents.Any(document => document.Status == DocumentStatus.Failed && document.Id != latest?.Id);
+
     private bool GoalsKnown => goals is not null || FixedGoal is not null;
 
     private IReadOnlyList<ChoiceOption> GoalOptions => [.. (goals ?? []).Select(goal => new ChoiceOption(goal.Id.ToString(), goal.Name))];
@@ -451,6 +494,21 @@ else if (FixedGoal is null && goals is [var only])
 
     private bool Unsent => typing || !string.IsNullOrWhiteSpace(text) || !string.IsNullOrWhiteSpace(title);
 
+    private void TypingChanged(bool filled)
+    {
+        typing = filled;
+        KeepOpen();
+    }
+
+    // Something is in there now, so new material from elsewhere doesn't fold it up.
+    private void KeepOpen()
+    {
+        if (AddOpen)
+        {
+            addOpen = true;
+        }
+    }
+
     protected override Task OnInitializedAsync()
     {
         polling = Services.GetService<RetryTiming>() ?? RetryTiming.Default;
@@ -458,6 +516,7 @@ else if (FixedGoal is null && goals is [var only])
         {
             title = draft.Title;
             text = draft.Text;
+            addOpen = true;
             Show([FeedbackTexts.Session.TextBack]);
         }
 
@@ -575,6 +634,7 @@ else if (FixedGoal is null && goals is [var only])
     {
         pause = null;
         var running = allDocuments.Where(Running).Select(document => document.Id).ToHashSet();
+        var before = listed ? allDocuments.Select(document => document.Id).ToHashSet() : null;
         var goalCall = everything && FixedGoal is null ? Goals.ListAsync(cancellationToken) : null;
         var list = await Material.ListDocumentsAsync(cancellationToken);
         if (goalCall is not null && !TakeGoals(await goalCall))
@@ -596,6 +656,9 @@ else if (FixedGoal is null && goals is [var only])
         }
 
         var finished = running.Any(id => allDocuments.FirstOrDefault(document => document.Id == id) is not { } now || !Running(now));
+        fresh.UnionWith(allDocuments.Where(document => !Running(document) && (running.Contains(document.Id) || before?.Contains(document.Id) == false))
+            .Select(document => document.Id));
+        listed = true;
 
         if (everything || finished || topicsDue)
         {
@@ -786,6 +849,7 @@ else if (FixedGoal is null && goals is [var only])
             return;
         }
 
+        listOpen = ListOpen ? true : listOpen;
         retrying = failed.Id;
         retried = failed.Id;
         retryFailed = false;
@@ -844,6 +908,7 @@ else if (FixedGoal is null && goals is [var only])
         }
 
         StopCounting();
+        listOpen = ListOpen ? true : listOpen;
         deletion = document;
         deletionProblem = null;
         deletedTitle = null;
@@ -1045,7 +1110,7 @@ else if (FixedGoal is null && goals is [var only])
     // What is left where the deleted document stood, the page heading if nothing is.
     private string? FocusAfterDeletion =>
         documents.Count > 0 ? "material-list-heading"
-        : State == ViewState.Empty ? "material-to-paste"
+        : State == ViewState.Empty ? "material-kind-text"
         : null;
 
     // A new or changed document from Content, without asking for the whole list again.
@@ -1057,6 +1122,11 @@ else if (FixedGoal is null && goals is [var only])
         }
 
         pause = null;
+        if (!Running(document))
+        {
+            fresh.Add(document.Id);
+        }
+
         allDocuments = allDocuments.Any(known => known.Id == document.Id)
             ? [.. allDocuments.Select(known => known.Id == document.Id ? document : known)]
             : [document, .. allDocuments];
@@ -1097,6 +1167,7 @@ else if (FixedGoal is null && goals is [var only])
                 text = "";
                 typing = false;
                 loadFailed = false;
+                CloseAdd();
                 StartFollowing();
                 break;
             case CallResult.SignedOut:
@@ -1123,6 +1194,7 @@ else if (FixedGoal is null && goals is [var only])
     private void FileChosen(InputFileChangeEventArgs args)
     {
         chosen = args.File;
+        KeepOpen();
         uploadError = null;
         uploadMessages = [];
         uploadTrace = null;
@@ -1176,6 +1248,7 @@ else if (FixedGoal is null && goals is [var only])
                 chosen = null;
                 uploadField++;
                 loadFailed = false;
+                CloseAdd();
                 StartFollowing();
                 break;
             case CallResult.SignedOut:
@@ -1199,6 +1272,13 @@ else if (FixedGoal is null && goals is [var only])
                 ShowUpload([FeedbackTexts.Upload.NotThrough, FeedbackTexts.Connection.Advice], outcome.TraceId);
                 break;
         }
+    }
+
+    // It went up. The button keeps the focus, the state above says what happens now.
+    private void CloseAdd()
+    {
+        addOpen = false;
+        focusAdd = true;
     }
 
     // Says so at the checkbox when it isn't checked. Content's own word on it goes there too, the rest stays where it was.
@@ -1255,6 +1335,18 @@ else if (FixedGoal is null && goals is [var only])
         formRefused = false;
     }
 
+    private RenderFragment TopicLinks =>
+        @<text>
+            @if (FixedGoal is null)
+            {
+                <a class="button-quiet material-new-topic" href="@TopicDirectory.LinkToAdd(goalId)">@FeedbackTexts.TopicEditing.AddHeading</a>
+            }
+            @if (topics.Count > 0)
+            {
+                <a class="button-quiet material-directory" href="@DirectoryHref">@FeedbackTexts.Material.EditTopics</a>
+            }
+        </text>;
+
     private RenderFragment DocumentList(IReadOnlyList<DocumentInfo> list) =>
         @<ul class="material-list">
             @foreach (var document in list)
@@ -1308,19 +1400,20 @@ else if (FixedGoal is null && goals is [var only])
             await LostFocus.RescueAsync(JS, FocusAfterDeletion);
         }
 
-        if (!focusTopics)
+        if (!focusTopics && !focusAdd)
         {
             return;
         }
 
-        focusTopics = false;
+        var target = focusAdd ? addToggle : topicsHeading;
+        focusTopics = focusAdd = false;
         try
         {
-            await topicsHeading.FocusAsync();
+            await target.FocusAsync();
         }
         catch (Microsoft.JSInterop.JSException)
         {
-            // The heading went away between render and focus, nothing to do.
+            // It went away between render and focus, nothing to do.
         }
     }
 
