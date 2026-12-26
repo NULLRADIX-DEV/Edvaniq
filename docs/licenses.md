@@ -129,6 +129,7 @@ Diese Pakete kommen über ein gelistetes Paket dazu und haben keine erlaubte SPD
 | `actions/cache` | MIT | CI |
 | `actions/checkout` | MIT | CI und Deploy |
 | `actions/setup-dotnet` | MIT | CI |
+| `actions/upload-artifact` | MIT | Android-Bundle |
 
 ### Container-Images
 
