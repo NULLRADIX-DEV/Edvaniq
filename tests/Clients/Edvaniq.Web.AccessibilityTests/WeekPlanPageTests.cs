@@ -44,7 +44,7 @@ public sealed class WeekPlanPageTests(WebShell shell)
         string[] names = ["Lineare Suche", "Binäre Suche", "Bubblesort", "Sortieren durch Einfügen", "Mergesort"];
         var goal = Guid.NewGuid();
         var topics = names.Select((name, i) => new { id = Guid.NewGuid(), name, position = i, learningGoalId = goal, documentId = Material.TopicId, subtopics = Array.Empty<object>() }).ToArray();
-        var blocks = topics.Select(topic => new { topicId = topic.id, minutes = 15, kind = "learn", learningGoalId = goal }).ToArray();
+        var blocks = topics.Select(topic => new { topicId = topic.id, minutes = 15, kind = "learn", learningGoalId = goal, reason = new { kind = "continue" } }).ToArray();
         await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
         {
             await Material.AnswerWeekAsync(browser, new

@@ -103,9 +103,9 @@ internal static class Material
             ? []
             : new[]
             {
-                new { id = ReviewBlockId, topicId = TopicId, minutes = 10, kind = "review", done = done > 0, learningGoalId = ExamGoalId },
-                new { id = BlockId, topicId = LightReactionId, minutes = 20, kind = "learn", done = done > 1, learningGoalId = FreeGoalId },
-                new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2, learningGoalId = ExamGoalId },
+                new { id = ReviewBlockId, topicId = TopicId, minutes = 10, kind = "review", done = done > 0, learningGoalId = ExamGoalId, reason = done > 0 ? null : Reason("due") },
+                new { id = BlockId, topicId = LightReactionId, minutes = 20, kind = "learn", done = done > 1, learningGoalId = FreeGoalId, reason = done > 1 || !masteryAvailable ? null : Reason("new") },
+                new { id = LongWordBlockId, topicId = LongWordTopicId, minutes = 15, kind = "learn", done = done > 2, learningGoalId = ExamGoalId, reason = done > 2 || !masteryAvailable ? null : Reason("weakness") },
             },
         dailyGoal = emptyReason is not null ? "none" : done >= 3 ? "reached" : "open",
         nextBlockId = emptyReason is not null || done >= 3 ? (Guid?)null : new[] { ReviewBlockId, BlockId, LongWordBlockId }[done],
@@ -119,14 +119,22 @@ internal static class Material
         learningGoals = PlannedGoals(daysToExam),
     };
 
+    // Why Planning put a block there (#528), daysToExam only for exam
+    private static object? Reason(string kind, int? daysToExam = null) => new { kind, daysToExam };
+
     // an ordinary day of one goal, without cards it starts with a review
-    public static object Day(bool cardsAvailable = true)
+    public static object Day(bool cardsAvailable = true, bool severalGoals = false)
     {
-        var blocks = new[] { (Id: ReviewBlockId, Topic: TopicId), (Id: BlockId, Topic: LightReactionId), (Id: LongWordBlockId, Topic: TopicId) };
+        var blocks = new[]
+        {
+            (Id: ReviewBlockId, Topic: TopicId, Goal: ExamGoalId, Reason: Reason(cardsAvailable ? "weakness" : "due")),
+            (Id: BlockId, Topic: LightReactionId, Goal: severalGoals ? FreeGoalId : ExamGoalId, Reason: Reason("new")),
+            (Id: LongWordBlockId, Topic: TopicId, Goal: ExamGoalId, Reason: Reason("continue")),
+        };
         return new
         {
             studyDay = new DateOnly(2026, 11, 11),
-            blocks = blocks.Select(block => new { id = block.Id, topicId = block.Topic, minutes = 15, kind = !cardsAvailable && block.Id == ReviewBlockId ? "review" : "learn", done = false, learningGoalId = ExamGoalId }).ToArray(),
+            blocks = blocks.Select(block => new { id = block.Id, topicId = block.Topic, minutes = 15, kind = !cardsAvailable && block.Id == ReviewBlockId ? "review" : "learn", done = false, learningGoalId = block.Goal, reason = block.Reason }).ToArray(),
             dailyGoal = "open",
             nextBlockId = ReviewBlockId,
             masteryAvailable = true,
@@ -136,7 +144,11 @@ internal static class Material
             notReadyTopicIds = Array.Empty<Guid>(),
             examDate = new DateOnly(2027, 3, 1),
             daysToExam = 110,
-            learningGoals = new[] { new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110 } },
+            learningGoals = new object[]
+            {
+                new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110 },
+                new { id = FreeGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null },
+            }[..(severalGoals ? 2 : 1)],
         };
     }
 
@@ -174,10 +186,10 @@ internal static class Material
             ? []
             :
             [
-                new { topicId = TopicId, minutes = 10, kind = "review", learningGoalId = FreeGoalId },
-                new { topicId = longWord, minutes = 15, kind = "learn", learningGoalId = ExamGoalId },
+                new { topicId = TopicId, minutes = 10, kind = "review", learningGoalId = FreeGoalId, reason = Reason("due") },
+                new { topicId = longWord, minutes = 15, kind = "learn", learningGoalId = ExamGoalId, reason = Reason("exam", 3) },
             ];
-        object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn", learningGoalId = FreeGoalId }];
+        object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn", learningGoalId = ExamGoalId, reason = Reason("exam", 1) }];
         return new
         {
             learningGoals = PlannedGoals(null),

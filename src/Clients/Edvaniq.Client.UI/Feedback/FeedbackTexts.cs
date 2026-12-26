@@ -1531,6 +1531,27 @@ public static class FeedbackTexts
         // On a block whose session was finished today.
         public const string Done = "Erledigt";
 
+        // #529: why a block is in the plan, in place of Learn and Review. Only screen readers get the label.
+        public const string ReasonLabel = "Grund:";
+
+        public const string ReasonDue = "Wiederholung fällig";
+
+        public const string ReasonWeakness = "Braucht noch Übung";
+
+        public const string ReasonNew = "Neues Thema";
+
+        public const string ReasonContinue = "Angefangenes Thema";
+
+        // {0} is the days, two or more
+        public const string ReasonExamInDays = "Prüfung in {0} Tagen";
+
+        public const string ReasonExamTomorrow = "Prüfung morgen";
+
+        // On a block of a later day, counted from that day
+        public const string ReasonDaysBeforeExam = "{0} Tage vor der Prüfung";
+
+        public const string ReasonDayBeforeExam = "Am Tag vor der Prüfung";
+
         // #383: every block of today is done.
         public const string GoalReached = "Tagesziel geschafft!";
 

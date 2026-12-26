@@ -113,10 +113,7 @@
                         {
                             <span class="plan-done">@FeedbackTexts.Plan.Done</span>
                         }
-                        @if (KindOf(block.Kind) is { } kind)
-                        {
-                            <span class="plan-kind">@kind</span>
-                        }
+                        <BlockReasonTag Block="block" />
                         <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
                     </span>
                     @* #396: the whole row leads into the block's session while it is open *@
@@ -415,13 +412,6 @@
         block.Done ? ThreadStep.Done : block.Id is not null && block.Id == Next.BlockId ? ThreadStep.Next : ThreadStep.Open;
 
     private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
-
-    private static string? KindOf(BlockKind? kind) => kind switch
-    {
-        BlockKind.Learn => FeedbackTexts.Plan.Learn,
-        BlockKind.Review => FeedbackTexts.Plan.Review,
-        _ => null,
-    };
 
     // The number stays with its word when the line breaks
     private string Heading => state == ViewState.Shown && plan!.Blocks.Count > 0

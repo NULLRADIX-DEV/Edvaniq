@@ -60,10 +60,7 @@ else if (state == ViewState.Shown && IsEmpty)
                                 <span class="week-text">
                                     <span class="week-topic">@NameOf(block.TopicId)</span>
                                     <span class="week-details">
-                                        @if (KindOf(block.Kind) is { } kind)
-                                        {
-                                            <span class="week-kind">@kind</span>
-                                        }
+                                        <BlockReasonTag Block="block" Later="index > 0" />
                                         <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
                                         @if (plan.ShortenedTopicIds.Contains(block.TopicId))
                                         {
@@ -246,13 +243,6 @@ else if (state == ViewState.Shown && IsEmpty)
     }
 
     private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
-
-    private static string? KindOf(BlockKind? kind) => kind switch
-    {
-        BlockKind.Learn => FeedbackTexts.Plan.Learn,
-        BlockKind.Review => FeedbackTexts.Plan.Review,
-        _ => null,
-    };
 
     private static string MinutesOf(int minutes) =>
         $"{minutes} {(minutes == 1 ? FeedbackTexts.Plan.Minute : FeedbackTexts.Plan.Minutes)}";

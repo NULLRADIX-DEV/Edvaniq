@@ -81,14 +81,31 @@ internal sealed record PlanBody(
     };
 }
 
-internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null)
+internal sealed record BlockBody(Guid TopicId, int Minutes, string? Kind = null, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null,
+    ReasonBody? Reason = null)
 {
     public PlanBlock ToBlock() => new(TopicId, Minutes, Kind switch
     {
         "learn" => BlockKind.Learn,
         "review" => BlockKind.Review,
         _ => null,
-    }, Done, Id, LearningGoalId);
+    }, Done, Id, LearningGoalId)
+    {
+        Reason = Reason?.ToReason(),
+    };
+}
+
+internal sealed record ReasonBody(string? Kind = null, int? DaysToExam = null)
+{
+    public BlockReason? ToReason() => Kind switch
+    {
+        "due" => new BlockReason(BlockReasonKind.Due),
+        "weakness" => new BlockReason(BlockReasonKind.Weakness),
+        "new" => new BlockReason(BlockReasonKind.New),
+        "exam" when DaysToExam >= 1 => new BlockReason(BlockReasonKind.Exam, DaysToExam),
+        "continue" => new BlockReason(BlockReasonKind.Continue),
+        _ => null,
+    };
 }
 
 // Source-generated for the trimmed browser app. A plan without its day, blocks or mastery flag fails.

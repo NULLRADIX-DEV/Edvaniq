@@ -144,12 +144,37 @@ public sealed class HttpTodayPlanTests
         Assert.Equal<Guid?>([Guid.Parse(NotReady), null], outcome.Value!.Blocks.Select(block => block.Id));
     }
 
+    // #529: a reason nobody here knows, or an exam without its days, is none
+    [Theory]
+    [InlineData("""{"kind":"due","daysToExam":null}""", BlockReasonKind.Due, null)]
+    [InlineData("""{"kind":"weakness","daysToExam":null}""", BlockReasonKind.Weakness, null)]
+    [InlineData("""{"kind":"new"}""", BlockReasonKind.New, null)]
+    [InlineData("""{"kind":"continue","daysToExam":null}""", BlockReasonKind.Continue, null)]
+    [InlineData("""{"kind":"exam","daysToExam":3}""", BlockReasonKind.Exam, 3)]
+    [InlineData("""{"kind":"exam","daysToExam":null}""", null, null)]
+    [InlineData("""{"kind":"exam","daysToExam":0}""", null, null)]
+    [InlineData("""{"kind":"somethingNew","daysToExam":3}""", null, null)]
+    [InlineData("{}", null, null)]
+    [InlineData("null", null, null)]
+    public async Task Get_ReadsTheReason(string reason, BlockReasonKind? kind, int? days)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Learn}}","minutes":5,"kind":"learn","reason":{{reason}}}],"masteryAvailable":true}
+            """));
+
+        var outcome = await plans.GetAsync(TestContext.Current.CancellationToken);
+
+        var block = Assert.Single(outcome.Value!.Blocks);
+        Assert.Equal(kind is null ? null : new BlockReason(kind.Value, days), block.Reason);
+        Assert.Equal(BlockKind.Learn, block.Kind);
+    }
+
     // Planning may add kinds and fields later, the plan still comes through.
     [Fact]
     public async Task Get_UnknownKindAndMissingLists_StillGetThrough()
     {
         var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
-            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Learn}}","minutes":5,"kind":"exam","reason":"due"}],
+            {"studyDay":"2026-11-11","blocks":[{"topicId":"{{Learn}}","minutes":5,"kind":"exam","mood":"due"}],
              "masteryAvailable":true}
             """));
 

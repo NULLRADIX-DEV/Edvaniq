@@ -1,0 +1,63 @@
+using Microsoft.Playwright;
+
+namespace Edvaniq.Web.AccessibilityTests;
+
+// #529: why each block is in the plan, on Home and on the page with the week
+public sealed class BlockReasonPageTests(WebShell shell)
+{
+    private const int SmallestPhone = 320;
+
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Home_NamesTheReasonOfEachBlock(int width)
+    {
+        await using var page = await OpenHomeAsync(width);
+        await Assertions.Expect(page.Page.Locator(".block-reason")).ToHaveTextAsync(
+            ["Grund: Wiederholung fällig", "Grund: Neues Thema", "Grund: Braucht noch Übung"]);
+
+        await CheckAsync(page.Page, $"Home with reasons at {width} px");
+    }
+
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.PhoneWidth)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Week_CountsTheExamFromEachDay(int width)
+    {
+        await using var page = await OpenWeekAsync(width);
+        await page.Page.Locator(".week-day").Nth(2).GetByRole(AriaRole.Button).PressAsync("Enter");
+        await Assertions.Expect(page.Page.Locator(".block-reason:visible")).ToHaveTextAsync(
+            ["Grund: Wiederholung fällig", "Grund: Prüfung in 3 Tagen", "Grund: Am Tag vor der Prüfung"]);
+
+        await CheckAsync(page.Page, $"the week with reasons at {width} px");
+    }
+
+    // Both plans have a topic whose name is one long word
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LongNames_StayInside_WithLargeText(bool home)
+    {
+        await using var page = await (home ? OpenHomeAsync(SmallestPhone) : OpenWeekAsync(SmallestPhone));
+        await Assertions.Expect(page.Page.Locator("main")).ToContainTextAsync(Material.LongWord);
+
+        await page.Page.EvaluateAsync("() => { document.documentElement.style.fontSize = '200%'; }");
+
+        await Assertions.Expect(page.Page.Locator(".block-reason").First).ToBeVisibleAsync();
+        await ReflowTests.AssertFitsAsync(page.Page, $"{(home ? "Home" : "the week")} with reasons and large text");
+    }
+
+    private Task<ShellPage> OpenHomeAsync(int width) =>
+        shell.OpenSignedInAsync("/", width, prepare: browser => Material.AnswerPlanAsync(browser, Material.Plan()));
+
+    private Task<ShellPage> OpenWeekAsync(int width) =>
+        shell.OpenSignedInAsync("/plan", width, prepare: browser => Material.AnswerWeekAsync(browser, Material.Week()));
+
+    private static async Task CheckAsync(IPage page, string where)
+    {
+        await ReflowTests.AssertFitsAsync(page, where);
+        await AxeScan.AssertNoViolationsAsync(page, where);
+    }
+}
