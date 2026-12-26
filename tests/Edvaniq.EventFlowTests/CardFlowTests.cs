@@ -38,6 +38,33 @@ public sealed class CardFlowTests(FlowServices services)
         Assert.Equal(1, Records());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedOrDeletedCard_TakesItsReviewsOutOfTheMastery(bool deleted)
+    {
+        var topic = await IntroducedTopicAsync();
+        var before = await StandingAsync(topic);
+        var card = await ReviewNewCardAsync(topic, "again");
+        await WaitForAsync(async () => (await StandingAsync(topic)).Mastery < before.Mastery, "The review did not lower the mastery.");
+        using var flashcards = Client(services.Flashcards.CreateClient());
+
+        using var changed = deleted
+            ? await flashcards.DeleteAsync($"/cards/{card}", Cancel)
+            : await flashcards.PutAsJsonAsync($"/cards/{card}", new { front = "Neue Frage", back = "Antwort" }, Cancel);
+
+        Assert.True(changed.IsSuccessStatusCode);
+        await AssertOutOfTheMasteryAsync(topic, before, services.QueryFlashcards(db => Sent(db, typeof(CardFlagged))));
+        if (deleted)
+        {
+            return;
+        }
+
+        using var again = await flashcards.PostAsJsonAsync($"/cards/{card}/reviews", new { number = 2, rating = "good", responseTimeMs = 3000 }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        await WaitForAsync(async () => (await StandingAsync(topic)).Mastery > before.Mastery, "The review of the new text does not count.");
+    }
+
     [Fact]
     public async Task FlaggedCard_IsPaused_AndItsReviewLeavesTheMastery()
     {
@@ -81,7 +108,7 @@ public sealed class CardFlowTests(FlowServices services)
     // The answer stays stored, it only stops counting.
     private async Task AssertOutOfTheMasteryAsync(Guid topic, (int Mastery, string State) before, OutboxMessage flag)
     {
-        await WaitForAsync(async () => await StandingAsync(topic) == before, "The flagged item still counts.");
+        await WaitForAsync(async () => await StandingAsync(topic) == before, "The item still counts.");
         await SendAgainAsync(flag);
         Assert.Equal(before, await StandingAsync(topic));
         Assert.Equal(1, Records());

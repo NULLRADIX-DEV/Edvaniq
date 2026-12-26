@@ -82,6 +82,7 @@ Flashcards.CardReviewed.Version: int
 Flashcards.ItemFlagged.FlaggedAt: DateTime
 Flashcards.ItemFlagged.ItemId: Guid
 Flashcards.ItemFlagged.ReleasedAt: DateTime?
+Flashcards.ItemFlagged.ResetAt: DateTime?
 Flashcards.ItemFlagged.TopicId: Guid
 Flashcards.ItemFlagged.UserId: string
 Flashcards.Mode.MockExam: = 2

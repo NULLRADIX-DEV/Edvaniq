@@ -510,10 +510,10 @@ Eigene Karten schreibt der Nutzer auf `/karten/neu` (`NewCardView`), mit `?thema
 
 Alle Änderungen gelten nur für die eine Karte. Hat sie eine zweite Richtung, bleibt die, wie sie ist.
 
-- **Bearbeiten** (`PUT /cards/{id}` mit `front`, `back` und auf Wunsch `topicId`): Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Die Nummern der Bewertungen laufen weiter. Mit `explanation` ändert der Nutzer die Erklärung einer Karte, ein leerer Text entfernt sie, ohne das Feld bleibt sie. Der Verlauf fängt dadurch nicht neu an.
+- **Bearbeiten** (`PUT /cards/{id}` mit `front`, `back` und auf Wunsch `topicId`): Ändert sich Frage oder Antwort (`Card.ChangeText`), fängt der Verlauf neu an, auch nach einer kleinen Korrektur. Nur Leerzeichen am Rand zählen nicht als Änderung. Die Nummern der Bewertungen laufen weiter. Die alten Bewertungen zählen auch in der Mastery nicht mehr ([Neu begonnene Karten](spec/events.md#neu-begonnene-karten)). Mit `explanation` ändert der Nutzer die Erklärung einer Karte, ein leerer Text entfernt sie, ohne das Feld bleibt sie. Der Verlauf fängt dadurch nicht neu an.
 - **Neu zuordnen**: Mit einer anderen `topicId` wechselt die Karte das Thema und behält ihren Verlauf. So wird auch eine Karte wieder fällig, deren Thema verschwunden ist. Nur dann fragt Flashcards bei Knowledge nach. Ein ausgeblendetes Thema ergibt 409, ohne Antwort von Knowledge kommt 503. Ein fremdes oder unbekanntes Thema ergibt 404 mit `code` `topicNotFound`, eine unbekannte Karte 404 ohne `code`. In all diesen Fällen bleibt auch der Text, wie er war.
 - **Aussetzen** (`PUT /cards/{id}/suspended`) und **wieder aufnehmen** (`DELETE`): Eine ausgesetzte Karte ist nicht fällig und lässt sich nicht bewerten. Ihr Verlauf bleibt. Beide Aufrufe lassen sich wiederholen.
-- **Löschen** (`DELETE /cards/{id}`): Karte und Bewertungen sind weg. Der Lern-Nachweis in LearningEngine bleibt.
+- **Löschen** (`DELETE /cards/{id}`): Karte und Bewertungen sind weg. Die Lern-Nachweise in LearningEngine bleiben, zählen aber nicht mehr.
 
 Eine gemeldete Karte pausiert auch nach einer Änderung weiter.
 

@@ -89,10 +89,10 @@ public sealed class WeakAndSecureTests
             Answer(false, Monday.AddMinutes(4), item: reported), Answer(false, Monday.AddMinutes(5), item: reported),
         ];
         var now = Monday.AddMinutes(6);
-        var excluded = new HashSet<Guid> { reported };
+        var excluded = new Dictionary<Guid, DateTime> { [reported] = DateTime.MaxValue };
 
         var counted = TopicStates.Assess(records, null, now);
-        var without = TopicStates.Assess(records, null, now, excludedItemIds: excluded);
+        var without = TopicStates.Assess(records, null, now, excludedUntil: excluded);
 
         Assert.Equal(TopicState.Weakness, counted.State);
         Assert.Equal(TopicStates.Assess(records[..4], null, now), without);
@@ -104,7 +104,7 @@ public sealed class WeakAndSecureTests
     public void OnlyExcludedItems_LeaveTheTopicNew()
     {
         var reported = Guid.NewGuid();
-        var standing = TopicStates.Assess([Answer(false, Monday, item: reported)], null, Monday, excludedItemIds: new HashSet<Guid> { reported });
+        var standing = TopicStates.Assess([Answer(false, Monday, item: reported)], null, Monday, excludedUntil: new Dictionary<Guid, DateTime> { [reported] = DateTime.MaxValue });
 
         Assert.Equal(new TopicStanding(50, TopicState.New), standing);
     }
@@ -119,7 +119,7 @@ public sealed class WeakAndSecureTests
         var now = Monday.AddDays(30);
 
         Assert.Null(TopicStates.Decayed(records, null, now));
-        Assert.Equal(TopicStates.Decayed(secure, null, now), TopicStates.Decayed(records, null, now, excludedItemIds: new HashSet<Guid> { reported }));
+        Assert.Equal(TopicStates.Decayed(secure, null, now), TopicStates.Decayed(records, null, now, excludedUntil: new Dictionary<Guid, DateTime> { [reported] = DateTime.MaxValue }));
         Assert.NotNull(TopicStates.Decayed(secure, null, now));
     }
 
