@@ -135,7 +135,7 @@ public sealed class PrivacyTests : BunitContext
     [InlineData("Wer es zu oft falsch versucht, muss bis zu 15 Minuten warten.")]
     [InlineData("Wer in kurzer Zeit zu viele Anfragen schickt, wird für eine Weile gesperrt, beim nächsten Mal länger. Die IP-Adresse steht dann in der Regel bis zu fünf Wochen im Protokoll der Sperren.")]
     [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan und speichert, welche Blöcke du erledigt hast.")]
-    [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast, löscht Edvaniq nach 30 Tagen.")]
+    [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast und wie lange du dafür gebraucht hast, löscht Edvaniq nach 30 Tagen.")]
     [InlineData("Schätzt du ein Thema selbst von 1 bis 5 ein, speichert Edvaniq auch das und berechnet daraus den Startwert deines Lernstands.")]
     [InlineData("Bestätigst du deine E-Mail-Adresse nicht, löscht Edvaniq das Konto nach etwa 7 Tagen.")]
     [InlineData("Damit nichts davon versehentlich wieder entsteht, merkt sich Edvaniq noch etwa 30 Tage, dass es das Konto gab, aber ohne Namen, E-Mail-Adresse und Inhalte.")]
