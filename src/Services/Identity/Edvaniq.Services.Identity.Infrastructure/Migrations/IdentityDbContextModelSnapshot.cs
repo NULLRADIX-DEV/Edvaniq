@@ -275,6 +275,10 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
                     b.Property<string>("UserHash")
                         .IsRequired()
                         .HasMaxLength(64)

@@ -28,7 +28,29 @@ public sealed class AccountDeletionTests
         Assert.Equal(AccountDeletionOutcome.Deleted, result.Outcome);
         Assert.Empty(accounts.All);
         Assert.Equal([new UserDeleted(account.Id.ToString("D"))], outbox.Events);
-        Assert.Equal([account.Id], operations.Started);
+        Assert.Equal([(account.Id, DeletionTrigger.User)], operations.Started);
+    }
+
+    [Fact]
+    public async Task ByAddress_IsTheOperators()
+    {
+        var account = AddUser();
+
+        Assert.True(await deletion.DeleteAsync("anna@example.org", TestContext.Current.CancellationToken));
+
+        Assert.Equal([(account.Id, DeletionTrigger.Operator)], operations.Started);
+    }
+
+    [Theory]
+    [InlineData(DeletionTrigger.Operator)]
+    [InlineData(DeletionTrigger.Retention)]
+    public async Task ById_KeepsItsTrigger(DeletionTrigger trigger)
+    {
+        var account = AddUser();
+
+        Assert.True(await deletion.DeleteAsync(account.Id, trigger, TestContext.Current.CancellationToken));
+
+        Assert.Equal([(account.Id, trigger)], operations.Started);
     }
 
     [Fact]
@@ -124,9 +146,9 @@ public sealed class AccountDeletionTests
 
     private sealed class Operations : IDeletionOperations
     {
-        public List<Guid> Started { get; } = [];
+        public List<(Guid Account, DeletionTrigger Trigger)> Started { get; } = [];
 
-        public void Start(Guid accountId) => Started.Add(accountId);
+        public void Start(Guid accountId, DeletionTrigger trigger) => Started.Add((accountId, trigger));
 
         public IReadOnlyList<DeletionOperation> List() => [];
     }

@@ -43,7 +43,8 @@ public sealed class UnusedAccountTests(IdentityDatabase database) : IClassFixtur
 
         Assert.Null(await FindAsync(identity, minor.Id));
         Assert.Equal(1, await EventsAsync(identity, minor.Id));
-        Assert.True(await QueryAsync(identity, db => db.DeletionOperations.AnyAsync(item => item.UserId == minor.Id.ToString("D"), Cancel)));
+        var deletion = await QueryAsync(identity, db => db.DeletionOperations.SingleAsync(item => item.UserId == minor.Id.ToString("D"), Cancel));
+        Assert.Equal(DeletionTrigger.Retention, deletion.Trigger);
         var lines = string.Join('\n', identity.Logs.Entries.Select(entry => entry.Text));
         Assert.Contains("accounts without approval or login are deleted", lines, StringComparison.Ordinal);
         Assert.DoesNotContain(minor.Email!, lines, StringComparison.OrdinalIgnoreCase);
