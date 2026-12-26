@@ -73,6 +73,45 @@ public sealed partial class CorrectionTests(IdentityDatabase database) : IClassF
         Assert.Equal(ChangeSubject, Assert.Single(Sent(identity), mail => mail.To == email).Subject);
     }
 
+    // Nobody can confirm the change before the old address heard of it.
+    [Fact]
+    public async Task LinkWaits_UntilTheNoticeIsOut()
+    {
+        var time = new TestTime();
+        await using var identity = NewIdentity(time);
+        var account = await AddAsync(identity);
+        var email = NewEmail();
+        await CorrectAsync(identity, "email", account.Email!, email);
+        var sender = identity.Services.GetRequiredService<RecordingMailSender>();
+        sender.Outage = true;
+        await SendAsync(identity);
+
+        sender.Outage = false;
+        await SendAsync(identity);
+        Assert.DoesNotContain(Sent(identity), mail => mail.To == email || mail.To == account.Email);
+
+        time.Advance(OutgoingMail.RetryDelays[0]);
+        await SendAsync(identity);
+        Assert.Equal(
+            [account.Email, email], Sent(identity).Select(mail => mail.To).Where(to => to == email || to == account.Email));
+    }
+
+    // The old mailbox is gone, the change must work all the same.
+    [Fact]
+    public async Task RefusedNotice_DoesNotHoldTheLinkBack()
+    {
+        await using var identity = NewIdentity();
+        var account = await AddAsync(identity);
+        var email = NewEmail();
+        identity.Services.GetRequiredService<RecordingMailSender>().Refuses = account.Email;
+        await CorrectAsync(identity, "email", account.Email!, email);
+
+        using var response = await ConfirmAsync(identity, await LinkAsync(identity, email));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(identity.Logs.Containing(account.Email!, email));
+    }
+
     // A link to a new password lies in the old mailbox, it must not open the account anymore.
     [Fact]
     public async Task ResetLinkOfTheOldAddress_IsVoid_OnceTheNewOneCounts()

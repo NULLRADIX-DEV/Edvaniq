@@ -77,7 +77,7 @@ public sealed class Registration(
 
             await accounts.LockByEmailAsync(email, cancellationToken);
             var existing = await accounts.FindByEmailAsync(email, cancellationToken);
-            if (existing is { Status: not AccountStatus.Unconfirmed })
+            if (existing is { HoldsEmail: true })
             {
                 // Limited per account (#267), repeated registering floods no inbox
                 await mails.TryAsync(existing, MailKind.AlreadyRegistered, cancellationToken);

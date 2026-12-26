@@ -1,5 +1,7 @@
 using System.Security.Claims;
 
+using Edvaniq.Services.Identity.Application;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -41,6 +43,7 @@ internal static class UserTokenCheck
                     ValidateLifetime = true,
                     NameClaimType = "sub",
                 };
+                options.Events.OnTokenValidated = RejectSuspendedAsync;
             });
 
         builder.Services.AddAuthorizationBuilder()
@@ -50,6 +53,19 @@ internal static class UserTokenCheck
                 .RequireAssertion(context => AccountOf(context.User) is not null));
 
         return builder;
+    }
+
+    // Here a suspension counts at once, the other services take the token until it runs out.
+    private static async Task RejectSuspendedAsync(TokenValidatedContext context)
+    {
+        if (context.Principal is { } user && AccountOf(user) is { } id)
+        {
+            var accounts = context.HttpContext.RequestServices.GetRequiredService<IAccounts>();
+            if (await accounts.FindByIdAsync(id, context.HttpContext.RequestAborted) is { SuspendedAt: not null })
+            {
+                context.Fail("The account is suspended.");
+            }
+        }
     }
 
     // The account of a user's token. A client's own token names the client as subject (RFC 9068), so it has none, and a

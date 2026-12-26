@@ -57,7 +57,8 @@ public sealed partial class AccountSweep(
         var now = time.GetUtcNow().UtcDateTime;
 
         var accounts = db.Accounts
-            .Where(account => account.Kind == AccountKind.User && account.Status == AccountStatus.Unconfirmed && account.CreatedAt <= now - UnconfirmedFor)
+            .Where(account => account.Kind == AccountKind.User && account.Status == AccountStatus.Unconfirmed
+                && account.SuspendedAt == null && account.CreatedAt <= now - UnconfirmedFor)
             .ExecuteDelete();
         if (accounts > 0)
         {
@@ -72,9 +73,9 @@ public sealed partial class AccountSweep(
             LogLinks(logger, links);
         }
 
-        // A corrected address nobody confirmed goes with its link.
+        // A corrected address nobody confirmed goes with its link, a suspended account keeps it as a guard.
         var changes = db.Accounts
-            .Where(account => account.PendingEmail != null
+            .Where(account => account.PendingEmail != null && account.SuspendedAt == null
                 && !db.AccountTokens.Any(token => token.AccountId == account.Id
                     && token.Purpose == TokenPurpose.EmailChange && token.UsedAt == null && token.ExpiresAt > now)
                 && !db.OutgoingMails.Any(mail => mail.AccountId == account.Id && mail.Kind == MailKind.EmailChange && mail.SentAt == null))

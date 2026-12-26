@@ -189,27 +189,6 @@ public sealed class PasswordChangeTests
         Assert.Equal([(account.Id, TokenPurpose.PasswordReset)], tokens.Revoked);
     }
 
-    private sealed class RevokingTokens : IAccountTokens
-    {
-        public List<(Guid, TokenPurpose)> Revoked { get; } = [];
-
-        public void Add(AccountToken token) => throw new NotSupportedException();
-
-        public Task<AccountToken?> FindByHashAsync(string hash, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Guid?> TryUseAsync(string hash, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<AccountToken>> SinceAsync(Guid accountId, TokenPurpose purpose, DateTime since, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task RevokeAsync(Guid accountId, TokenPurpose purpose, DateTime now, CancellationToken cancellationToken)
-        {
-            Revoked.Add((accountId, purpose));
-            return Task.CompletedTask;
-        }
-    }
-
     private sealed class CountingAttempts : ILoginAttempts
     {
         public List<string?> Failures { get; } = [];
