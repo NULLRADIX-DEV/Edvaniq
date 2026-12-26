@@ -19,6 +19,9 @@ public interface ILearningGoals
 
     // Conflict while the exam isn't over, a new date set elsewhere for instance.
     Task<CallOutcome<LearningGoalInfo>> CompleteAsync(Guid id, CancellationToken cancellationToken = default);
+
+    // Ok as well when it is already gone. Without a choice the cards the user wrote stay.
+    Task<CallOutcome<bool>> DeleteAsync(Guid id, bool? deleteOwnCards = null, CancellationToken cancellationToken = default);
 }
 
 // The values as Planning takes them. ExamDate as yyyy-MM-dd.

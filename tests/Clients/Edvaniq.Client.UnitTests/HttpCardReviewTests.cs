@@ -84,6 +84,20 @@ public sealed class HttpCardReviewTests
         Assert.Equal(CallResult.Failed, (await CallAsync(cards => cards.ReviewAsync(new CardReview(Card, 1, CardRating.Good, 0)), HttpStatusCode.OK, body)).Result);
     }
 
+    // #459: only what is left of the review's cards
+    [Fact]
+    public async Task ForReview_NamesLimitTopicsAndSessions()
+    {
+        var requests = new List<string>();
+        Guid other = Guid.NewGuid(), session = Guid.NewGuid();
+
+        var outcome = await CallAsync(
+            cards => cards.ListForReviewAsync(new ReviewCards(6, [Topic, other], [session])), HttpStatusCode.OK, """{"cards":[],"remainingDue":3}""", requests);
+
+        Assert.Equal([$"GET /api/flashcards/cards/today?topicId={Topic}&topicId={other}&limit=6&sessionId={session} "], requests);
+        Assert.Equal((CallResult.Ok, 0), (outcome.Result, outcome.Value!.Cards.Count));
+    }
+
     private static string Problem(HttpStatusCode status) => $$"""{"status":{{(int)status}},"code":"reviewExpired","traceId":"{{TraceId}}"}""";
 
     private static async Task<CallOutcome<T>> CallAsync<T>(

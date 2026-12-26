@@ -209,9 +209,6 @@ namespace Edvaniq.Services.LearningEngine.Infrastructure.Migrations
                     b.Property<int?>("Rating")
                         .HasColumnType("int");
 
-                    b.Property<int>("ResponseTimeMs")
-                        .HasColumnType("int");
-
                     b.Property<Guid?>("SessionId")
                         .HasColumnType("char(36)");
 

@@ -341,7 +341,7 @@ public sealed class ItemFlaggedTests(ServiceFactory service) : IClassFixture<Ser
         KnownTopic.Create(owner, topicId, learningGoalId ?? Guid.NewGuid(), hidden: false);
 
     private static LearningRecord Record(string owner, Guid topicId, DateTime answeredAt, bool correct, Guid? itemId = null) =>
-        LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, 2, 4200, null, Mode.Practice, answeredAt);
+        LearningRecord.Create(Guid.NewGuid(), owner, topicId, itemId ?? Guid.NewGuid(), null, correct, 2, null, Mode.Practice, answeredAt);
 
     private static AnswerRecorded Answer(string user, Guid topic, Guid item, bool correct, int difficulty) =>
         new(AnswerRecorded.CurrentVersion, user, topic, item, null, Guid.NewGuid(), correct, difficulty, 4200, null,

@@ -64,11 +64,14 @@ public sealed class SessionResumeTests : BunitContext
         var sessions = Running(step: 1)
             .Answer("advance", CallOutcome<SessionInfo>.Failed(TraceId))
             .Answer("advance", CallOutcome<SessionInfo>.Failed(TraceId));
+        var again = new TaskCompletionSource();
+        (sessions.Gate, sessions.FreeCalls) = (again, 2);
         var view = RenderRunner(sessions);
         GoOn(view);
 
         Assert.Contains(FeedbackTexts.Runner.StepFailed, Status(view), StringComparison.Ordinal);
         Assert.Contains(FeedbackTexts.Connection.StillAsking, Status(view), StringComparison.Ordinal);
+        again.SetResult();
 
         view.WaitForAssertion(() => Assert.Equal("Schritt 2 von 3: Quiz", view.Find("#runner-heading").TextContent), Wait);
         Assert.Equal([StartCall, "advance 2", "advance 2", "advance 2"], sessions.Calls);
@@ -152,9 +155,12 @@ public sealed class SessionResumeTests : BunitContext
     public void StartFailed_AsksAgainByItself()
     {
         var sessions = Running(step: 1).Answer("start", CallOutcome<SessionInfo>.Failed(TraceId));
+        var again = new TaskCompletionSource();
+        (sessions.Gate, sessions.FreeCalls) = (again, 1);
         var view = RenderRunner(sessions);
 
         Assert.Contains(FeedbackTexts.Connection.StillAsking, Status(view), StringComparison.Ordinal);
+        again.SetResult();
 
         view.WaitForAssertion(() => Assert.Equal("Schritt 1 von 3: Neues Thema", view.Find("#runner-heading").TextContent), Wait);
         Assert.Equal([StartCall, StartCall], sessions.Calls);

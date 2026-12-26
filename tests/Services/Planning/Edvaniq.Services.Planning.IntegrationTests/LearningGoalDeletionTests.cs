@@ -77,6 +77,37 @@ public sealed class LearningGoalDeletionTests(ServiceFactory service) : IClassFi
         Assert.All(today.Blocks.Concat(week.Days.SelectMany(day => day.Blocks)), block => Assert.Equal(kept, block.LearningGoalId));
     }
 
+    // #522: before the exam, after it and once the goal is completed
+    [Theory]
+    [InlineData("active")]
+    [InlineData("needsDecision")]
+    [InlineData("completed")]
+    public async Task Goal_CanBeDeleted_InEveryStatus(string status)
+    {
+        var (alice, client) = NewUser("alice");
+        var exam = SharedKernel.StudyDay.Of(DateTime.UtcNow).AddDays(status == "active" ? 5 : -1);
+        var goal = LearningGoal.Create(
+            Guid.NewGuid(),
+            alice,
+            new LearningGoalFields(LearningGoalKind.ExamPreparation, "Mathe", null, exam, null, LearningGoalFields.DefaultOutputLanguage, null),
+            DateTime.UtcNow);
+        Save(db => db.LearningGoals.Add(goal));
+        if (status == "completed")
+        {
+            using var completed = await client.PutAsync($"/learning-goals/{goal.Id}/completed", null, Cancel);
+            Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        }
+
+        using var before = JsonDocument.Parse(await client.GetStringAsync($"/learning-goals/{goal.Id}", Cancel));
+        Assert.Equal(status, before.RootElement.GetProperty("status").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, await DeleteAsync(client, goal.Id));
+
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(client, $"/learning-goals/{goal.Id}"));
+        Assert.Empty((await client.GetFromJsonAsync<List<Goal>>("/learning-goals", Cancel))!);
+        Assert.Equal(goal.Id, Assert.Single(MarkersOf(alice)).LearningGoalId);
+    }
+
     [Fact]
     public async Task LastGoal_LeavesAnEmptyPlanWithItsReason()
     {

@@ -168,7 +168,7 @@ Im Code: `Answer`, die Kennung heißt `answerId`, gemeldet wird sie mit `AnswerR
 
 ### Lern-Nachweis
 
-Der unveränderliche Eintrag, den eine Antwort hinterlässt, mit Nutzer, Thema, Item, Session, richtig oder falsch, Schwierigkeit, Antwortzeit, optional Confidence, Quelle (etwa Einstufung), Zeitpunkt und einem Schlüssel, der doppeltes Zählen verhindert. Aus den Lern-Nachweisen berechnet die LearningEngine die Mastery, wobei Antwortzeit und Confidence nur mitgespeichert und nicht verrechnet werden.
+Der unveränderliche Eintrag, den eine Antwort hinterlässt, mit Nutzer, Thema, Item, Session, richtig oder falsch, Schwierigkeit, optional Confidence, Quelle (etwa Einstufung), Zeitpunkt und einem Schlüssel, der doppeltes Zählen verhindert. Aus den Lern-Nachweisen berechnet die LearningEngine die Mastery, wobei die Confidence nur mitgespeichert und nicht verrechnet wird. Die Antwortzeit gehört nicht dazu.
 
 Im Code: `LearningRecord`
 

@@ -1,0 +1,20 @@
+@* #459: what the review of a session has to do without *@
+<Notice Kind="NoticeKind.Info" Title="@Title" class="review-missing">
+    <p>@(Review.QuestionsMissing ? FeedbackTexts.Review.MissingHint : FeedbackTexts.Review.CardsMissingHint)</p>
+    @ChildContent
+</Notice>
+
+@code {
+    [Parameter, EditorRequired]
+    public SessionReview Review { get; set; } = default!;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string Title => Review switch
+    {
+        { CardsMissing: true, QuestionsMissing: true } => FeedbackTexts.Review.BothMissing,
+        { CardsMissing: true } => FeedbackTexts.Review.CardsMissing,
+        _ => FeedbackTexts.Review.QuestionsMissing,
+    };
+}

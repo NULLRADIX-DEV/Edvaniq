@@ -67,6 +67,6 @@ public sealed class PlacementAnswersTests
 
     private static LearningRecord Record(int number, int day, bool correct, int? difficulty, Guid? session = null, Mode source = Mode.Practice) =>
         LearningRecord.Create(
-            new Guid(number, 0, 0, new byte[8]), Alice, Topic, new Guid(number, 1, 0, new byte[8]), session, correct, difficulty, 3000, null,
+            new Guid(number, 0, 0, new byte[8]), Alice, Topic, new Guid(number, 1, 0, new byte[8]), session, correct, difficulty, null,
             source, Start.AddDays(day));
 }

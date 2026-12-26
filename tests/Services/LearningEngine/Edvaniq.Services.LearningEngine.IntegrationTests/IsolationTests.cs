@@ -68,7 +68,7 @@ public sealed class IsolationTests(ServiceFactory service) : IClassFixture<Servi
         var db = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
         db.KnownTopics.Add(KnownTopic.Create(owner, topic, Guid.NewGuid(), hidden: false));
         db.LearningRecords.AddRange(Enumerable.Range(0, 2).Select(index => LearningRecord.Create(
-            Guid.NewGuid(), owner, topic, Guid.NewGuid(), null, true, 2, 4200, null, Mode.Practice, Seed.Now.AddMinutes(index))));
+            Guid.NewGuid(), owner, topic, Guid.NewGuid(), null, true, 2, null, Mode.Practice, Seed.Now.AddMinutes(index))));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return new OwnedResource(topic, $"/mastery/{topic}", topic.ToString());
     }

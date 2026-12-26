@@ -2,10 +2,7 @@ using Edvaniq.BuildingBlocks.Contracts;
 
 namespace Edvaniq.Services.Assessment.Contracts;
 
-// A user answered a question: the learning record (docs/spec/events.md#lern-nachweis). CardReviewed of Flashcards
-// carries the same fields. LearningEngine keeps one record per AnswerId, however often the event arrives. UserId is the
-// OwnerId of the answer, AnsweredAt is UTC and set by the server. ResponseTimeMs and Confidence are stored, never
-// weighed. Version is CurrentVersion of the sender; it only grows when an optional field is added.
+// One answered question, its fields are explained in docs/spec/events.md#lern-nachweis
 public sealed record AnswerRecorded(
     int Version,
     string UserId,

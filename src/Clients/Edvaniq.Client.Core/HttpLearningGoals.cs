@@ -49,7 +49,23 @@ public sealed class HttpLearningGoals(HttpClient http) : ILearningGoals
     public Task<CallOutcome<LearningGoalInfo>> CompleteAsync(Guid id, CancellationToken cancellationToken = default) =>
         OneAsync(() => http.PutAsync($"{Path}/{id}/completed", null, cancellationToken), cancellationToken);
 
-    // Every call about one goal is answered with that goal.
+    public Task<CallOutcome<bool>> DeleteAsync(Guid id, bool? deleteOwnCards = null, CancellationToken cancellationToken = default) =>
+        HostCall.GuardAsync(
+            async () =>
+            {
+                var choice = deleteOwnCards is { } own ? $"?deleteOwnCards={(own ? "true" : "false")}" : "";
+                using var response = await http.DeleteAsync($"{Path}/{id}{choice}", cancellationToken);
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.NoContent or HttpStatusCode.NotFound => CallOutcome<bool>.Ok(true),
+                    HttpStatusCode.Unauthorized => CallOutcome<bool>.SignedOut,
+                    HttpStatusCode.TooManyRequests => await LimitAnswer.ReadAsync<bool>(response, cancellationToken),
+                    _ => CallOutcome<bool>.Failed(await ProblemTrace.ReadAsync(response, cancellationToken)),
+                };
+            },
+            cancellationToken);
+
+    // Every other call about one goal is answered with that goal.
     private static Task<CallOutcome<LearningGoalInfo>> OneAsync(Func<Task<HttpResponseMessage>> call, CancellationToken cancellationToken) =>
         HostCall.GuardAsync(
             async () =>

@@ -7,6 +7,10 @@
 
 @* Names are text from the user, Razor writes them as text. *@
 <div class="goal-list-status" role="status">
+    @if (Deleted && state != ViewState.Loading)
+    {
+        <Notice Kind="NoticeKind.Success" class="goal-deleted"><p>@FeedbackTexts.GoalDeletion.Deleted</p></Notice>
+    }
     @switch (state)
     {
         case ViewState.Loading:
@@ -70,6 +74,10 @@
     // #280: came here by skipping the material in the assistant
     [Parameter]
     public bool MaterialLater { get; set; }
+
+    // #522: came here by deleting a goal
+    [Parameter]
+    public bool Deleted { get; set; }
 
     private readonly CancellationTokenSource life = new();
     private ViewState state = ViewState.Loading;

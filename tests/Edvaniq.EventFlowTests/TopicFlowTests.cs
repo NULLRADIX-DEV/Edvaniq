@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
+using Edvaniq.BuildingBlocks.Contracts;
 using Edvaniq.BuildingBlocks.Messaging;
+using Edvaniq.Services.Assessment.Contracts;
 using Edvaniq.Services.Content.Contracts;
 using Edvaniq.Services.Knowledge.Contracts;
 using Edvaniq.Testing;
@@ -137,6 +139,50 @@ public sealed class TopicFlowTests(FlowServices services)
         Assert.Equal(HttpStatusCode.NotFound, await AddCardAsync(NewUser("bob"), topic));
         var card = services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Single(entry => entry.TopicId == topic));
         Assert.Equal(alice, card.OwnerId);
+    }
+
+    // #455: Home and the topic list read these answers of LearningEngine and Knowledge
+    [Fact]
+    public async Task HiddenWeakness_LeavesEveryList_AndComesBackUnchanged()
+    {
+        var alice = NewUser("alice");
+        var goal = Guid.NewGuid();
+        await AnalyseAsync(alice, goal, ["Zelle", "Genetik"]);
+        var topics = await WaitForTopicsAsync(alice, 2);
+        var (weak, other) = (topics[0], topics[1]);
+        await WaitForAsync(() => services.QueryLearningEngine(db => db.KnownTopics.IgnoreQueryFilters().Count(topic => topic.OwnerId == alice)) == 2,
+            "LearningEngine did not take the topics over.");
+        await services.Broker.EnsureStreamAsync(
+            new StreamSpec(EventRoute.StreamOf("assessment"), EventRoute.SubjectsOf("assessment")), TestContext.Current.CancellationToken);
+        await PublishAsync(EventRoute.For(typeof(AnswerRecorded)).Subject, new AnswerRecorded(
+            AnswerRecorded.CurrentVersion, alice, weak, Guid.NewGuid(), null, Guid.NewGuid(), false, 2, 4000, null, Mode.Practice, DateTime.UtcNow));
+        await FlowSteps.WaitForAsync(async () => (await WeaknessesAsync(alice)).SequenceEqual([weak]), "The wrong answer made no weakness.");
+        using var learningEngine = FlowSteps.Client(services.LearningEngine.CreateClient(), TestTokens.Create(alice));
+        using var knowledge = FlowSteps.Client(services.Knowledge.CreateClient(), TestTokens.Create(alice));
+        var before = await FlowSteps.StandingsAsync(learningEngine, goal, TestContext.Current.CancellationToken);
+        Assert.Equal(topics.Order(), before.Keys.Order());
+
+        using var hidden = await knowledge.PutAsync($"/topics/{weak}/hidden", null, TestContext.Current.CancellationToken);
+        Assert.True(hidden.IsSuccessStatusCode);
+
+        await FlowSteps.WaitForAsync(async () => (await WeaknessesAsync(alice)).Count == 0, "The hidden topic is still a weakness.");
+        Assert.Equal([other], (await FlowSteps.StandingsAsync(learningEngine, goal, TestContext.Current.CancellationToken)).Keys);
+        var listed = await knowledge.GetStringAsync("/topics", TestContext.Current.CancellationToken);
+        Assert.Contains($"{other}", listed, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{weak}", listed, StringComparison.Ordinal);
+
+        using var shown = await knowledge.DeleteAsync($"/topics/{weak}/hidden", TestContext.Current.CancellationToken);
+        Assert.True(shown.IsSuccessStatusCode);
+
+        await FlowSteps.WaitForAsync(async () => (await WeaknessesAsync(alice)).SequenceEqual([weak]), "The topic shown again is no weakness.");
+        Assert.Equal(before, await FlowSteps.StandingsAsync(learningEngine, goal, TestContext.Current.CancellationToken));
+    }
+
+    private async Task<List<Guid>> WeaknessesAsync(string user)
+    {
+        using var client = FlowSteps.Client(services.LearningEngine.CreateClient(), TestTokens.Create(user));
+        var lists = await client.GetFromJsonAsync<JsonElement>("/mastery/weak-and-secure", TestContext.Current.CancellationToken);
+        return [.. lists.GetProperty("weaknesses").EnumerateArray().Select(topic => topic.GetProperty("topicId").GetGuid())];
     }
 
     private async Task<HttpStatusCode> AddCardAsync(string user, Guid topicId)

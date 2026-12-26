@@ -144,6 +144,10 @@ namespace Edvaniq.Services.Identity.Infrastructure.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("varchar(256)");
 
+                    b.Property<string>("PendingEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)");
+
                     b.Property<string>("PrivacyVersion")
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");

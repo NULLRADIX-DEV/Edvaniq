@@ -266,6 +266,43 @@ public sealed class HttpSessionsTests
         Assert.Equal(expected, outcome.Value!.TopicRemoved);
     }
 
+    // #459: what the review holds, and what gave Planning no answer
+    [Fact]
+    public async Task Review_IsRead_AndAskedForAgain()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        var body = WithReview(
+            $$"""{"cards":{"limit":4,"topicIds":["{{Topic}}"],"sessionIds":["{{Session}}"]},"questionIds":["{{Block}}"],"refresh":[{"topicId":"{{Topic}}","count":2}],"missing":["decayed"]}""");
+
+        var outcome = await Sessions(requests, Answer(HttpStatusCode.OK, body)).RenewReviewAsync(Guid.Parse(Session), TestContext.Current.CancellationToken);
+
+        var (request, sent) = Assert.Single(requests);
+        Assert.Equal((HttpMethod.Post, new Uri($"https://edvaniq.test/api/planning/sessions/{Session}/review")), (request.Method, request.RequestUri));
+        Assert.Null(sent);
+        var review = outcome.Value!.Review!;
+        Assert.True(review.IsSameAs(new SessionReview(
+            new ReviewCards(4, [Guid.Parse(Topic)], []), [Guid.Parse(Block)], [new ReviewRefresh(Guid.Parse(Topic), 2)], CardsMissing: false, QuestionsMissing: true)));
+        Assert.Equal([Guid.Parse(Session)], review.Cards!.SessionIds);
+    }
+
+    [Theory]
+    [InlineData("""["cards"]""", true, false)]
+    [InlineData("""["mistakes"]""", false, true)]
+    [InlineData("""["cards","decayed"]""", true, true)]
+    [InlineData("null", false, false)]
+    public async Task Review_NamesWhatIsMissing(string missing, bool cards, bool questions)
+    {
+        var body = WithReview($$"""{"cards":null,"questionIds":[],"refresh":[],"missing":{{missing}}}""");
+
+        var review = (await Sessions([], Answer(HttpStatusCode.OK, body)).GetAsync(Guid.Parse(Session), TestContext.Current.CancellationToken)).Value!.Review!;
+
+        Assert.Equal((cards, questions, cards || questions), (review.CardsMissing, review.QuestionsMissing, review.IsIncomplete));
+        Assert.Null(review.Cards);
+        Assert.False(review.HasQuestions);
+    }
+
+    private static string WithReview(string review) => string.Concat("{\"review\":", review, ",", Body().Trim().AsSpan(1));
+
     [Fact]
     public async Task NoConnection_Fails()
     {

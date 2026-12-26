@@ -39,7 +39,7 @@ Eine Karte kann ihr Thema wechseln und deshalb Antworten unter zwei Themen haben
 
 Erzeugte Karten gehen mit ihrem Dokument oder Thema, ebenso Karten, die der Nutzer aus einer falschen Antwort gespeichert hat. Das gilt auch, wenn er ihren Text geändert hat. Eigene Karten hat jemand von Hand geschrieben, deshalb fragt die App vor dem Löschen eines Dokuments oder Lernziels, ob sie auch weg sollen. Voreingestellt ist „behalten“.
 
-Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben.
+Damit die App vorher weiß, ob sie fragen muss, nennt Knowledge auf Anfrage die Themen, die mit einem Dokument wegfielen, nach derselben Regel wie beim Löschen. Bei einem Lernziel sind das alle seine Themen. Flashcards nennt die Zahl der eigenen Karten zu diesen Themen, und der Client führt beides zusammen. Gibt es keine, entfällt die Frage. Antwortet einer der beiden Services nicht, entfällt sie ebenfalls, und die Karten bleiben. Beim Lernziel sagt die Warnung das auch.
 
 Die Wahl reist mit der Löschung mit. Bei einem Dokument steht sie im optionalen Feld `deleteOwnCards` von `DocumentDeleted`, bei einem Lernziel im Merker von Planning. Beide Wege führen zu Knowledge, das als einziger Service sicher weiß, welche Themen wirklich wegfallen. Knowledge schreibt sie zu jedem Thema in `deletedTopics`, und dort liest Flashcards sie.
 
