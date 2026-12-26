@@ -110,6 +110,24 @@ public sealed class CardRequestTests(CardRequestFactory service) : IClassFixture
         Assert.Equal(2, ChargesOf(topic));
     }
 
+    // #1386: a single backslash in JSON breaks the formula, the log only counts it
+    [Fact]
+    public async Task CardWithADamagedFormula_IsLeftOut_AndTheLogOnlyCountsIt()
+    {
+        var alice = NewUser();
+        var (topic, document, _) = await TopicAsync(alice, usesTestDouble: false);
+        using var client = ClientFor(alice);
+        await RequestAsync(client, topic);
+
+        await WriteAsync(new ScriptedCards(
+            """{"cards":[{"front":"Was ist $\\frac{4}{2}$?","back":"2","section":1},{"front":"Kaputte Karte","back":"$\frac{6}{2}$","section":1}]}"""));
+
+        Assert.Equal([@"Was ist $\frac{4}{2}$?"], await FrontsAsync(topic));
+        Assert.Contains(service.Logs.Entries, entry =>
+            entry.Message == $"The AI answer with the {AiAttempt.Cards} of document {document} has 1 texts with a damaged formula");
+        Assert.Empty(service.Logs.Containing("Kaputte Karte", "{6}{2}"));
+    }
+
     // Two workers on one round: only one of them saves, and with it sends
     [Fact]
     public async Task TwoWorkersOnOneRound_SendItOnce()
