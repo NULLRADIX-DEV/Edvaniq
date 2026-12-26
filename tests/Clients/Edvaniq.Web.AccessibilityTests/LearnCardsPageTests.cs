@@ -98,6 +98,25 @@ public sealed class LearnCardsPageTests(WebShell shell)
         await CheckAsync(page, "nothing due");
     }
 
+    // Question, answer and rating stand together above the bar at the bottom
+    [Theory]
+    [InlineData(375, 812)]
+    [InlineData(1280, 720)]
+    public async Task TurnedCard_ShowsTheRating_WithoutScrolling(int width, int height)
+    {
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: browser => AnswerCardsAsync(browser));
+        var page = open.Page;
+        await page.SetViewportSizeAsync(width, height);
+        await page.Locator(".card-reveal").ClickAsync();
+        await Assertions.Expect(page.Locator(".card-back")).ToBeFocusedAsync();
+
+        await Assertions.Expect(page.Locator(".card-question")).ToBeInViewportAsync(new() { Ratio = 1 });
+        await Assertions.Expect(page.Locator(".card-rating")).ToBeInViewportAsync(new() { Ratio = 1 });
+        var covered = await page.Locator(".card-rate").Last.EvaluateAsync<bool>(
+            "rate => { const box = rate.getBoundingClientRect(); return !rate.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 2)); }");
+        Assert.False(covered, "The bar covers the rating.");
+    }
+
     [Fact]
     public async Task TopicWithoutCards_LeadsToPractice()
     {

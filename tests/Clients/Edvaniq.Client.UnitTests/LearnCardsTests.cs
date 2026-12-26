@@ -74,7 +74,24 @@ public sealed class LearnCardsTests : BunitContext
 
         page.Find(".card-reveal").Click();
 
-        Assert.Contains("Quelle", page.Find(".card-back").TextContent);
+        Assert.Contains("Quelle", page.Find(".card-origin").TextContent);
+    }
+
+    // The line grows with each card that is through, one rated "again" isn't
+    [Fact]
+    public void Track_FollowsTheCardsLeft()
+    {
+        cards.Today(0, First, Second);
+        var page = Open();
+        Assert.Equal(("0", "2"), Track(page));
+
+        page.Find(".card-reveal").Click();
+        page.Find("[data-rating=Good]").Click();
+
+        Assert.Equal(("1", "2"), Track(page));
+
+        static (string?, string?) Track(IRenderedComponent<LearnCards> page) =>
+            (page.Find(".card-track").GetAttribute("value"), page.Find(".card-track").GetAttribute("max"));
     }
 
     [Fact]

@@ -5,23 +5,39 @@
 }
 
 .card-left {
-    margin: 0 0 var(--space-4);
+    margin: 0;
     color: var(--color-ink-muted);
+    font-variant-numeric: tabular-nums;
 }
 
-/* The question is the headline, the word for it stays small. */
-.learn-card h2 {
-    margin: 0 0 var(--space-2);
-    color: var(--color-ink-muted);
-    font-family: var(--font-body);
-    font-size: 0.9375rem;
-    letter-spacing: normal;
+.card-track {
+    display: block;
+    width: 100%;
+    height: 2px;
+    margin: var(--space-3) 0 var(--space-8);
+    border: 0;
+    background: var(--color-line);
+    appearance: none;
+}
+
+.card-track::-webkit-progress-bar {
+    background: var(--color-line);
+}
+
+.card-track::-webkit-progress-value {
+    background: var(--color-ink);
+    transition: inline-size 0.9s var(--ease-out);
+}
+
+.card-track::-moz-progress-bar {
+    background: var(--color-ink);
 }
 
 .card-removed h2 {
     margin-top: 0;
 }
 
+/* The question is the headline. */
 .card-question {
     font-family: var(--font-display);
     font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem);
@@ -34,18 +50,64 @@
     margin: 0;
 }
 
+/* The answer goes on where the question ends. */
 .card-back {
+    position: relative;
     margin-top: var(--space-6);
-    padding: var(--space-4) 1.25rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    background: var(--color-surface);
+    padding-top: var(--space-6);
+    animation: card-answer 0.6s var(--ease-out) backwards;
 }
 
-.card-topic {
-    margin: var(--space-3) 0 0;
+.card-back::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3rem;
+    height: 2px;
+    background: var(--color-ink);
+    transform-origin: left;
+    animation: card-line 0.6s var(--ease-out) backwards;
+}
+
+@keyframes card-answer {
+    from {
+        opacity: 0;
+        transform: translateY(0.75rem);
+    }
+}
+
+@keyframes card-line {
+    from {
+        transform: scaleX(0);
+    }
+}
+
+.card-back ::deep .card-answer {
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+.card-back ::deep .card-answer p {
+    margin: 0;
+}
+
+.card-back ::deep .card-part {
+    margin: var(--space-4) 0 var(--space-1);
     color: var(--color-ink-muted);
+    font-family: var(--font-body);
     font-size: 0.9375rem;
+    font-weight: 400;
+    letter-spacing: normal;
+}
+
+.card-back ::deep .card-part:first-child {
+    margin-top: 0;
+}
+
+/* The explanation helps, the answer counts. */
+.card-back ::deep .card-part ~ .card-part ~ * {
+    font-size: 1.0625rem;
 }
 
 .card-reveal,
@@ -60,29 +122,63 @@
 }
 
 .card-rating p {
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-2);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
 }
 
 .card-ratings {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.625rem;
+    gap: var(--space-2);
 }
 
-@container rating (min-width: 26rem) {
+@container rating (min-width: 19rem) {
     .card-ratings {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 
+/* One to four dots, more of them the better it went. The color only says it again. */
 .card-rate {
-    min-height: 3.5rem;
-    padding: var(--space-2) var(--space-3);
+    --tone: var(--color-field-clay);
+    --dots: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 4rem;
+    padding: var(--space-2) var(--space-1);
     background: var(--color-surface);
     color: var(--color-ink);
-    border: 1px solid var(--color-ink-muted);
+    border: 1px solid transparent;
+    font-size: 0.9375rem;
     font-weight: 600;
     transition: transform 0.35s var(--ease-spring), background-color 0.25s, border-color 0.25s;
+}
+
+.card-rate[data-rating="Hard"] {
+    --tone: var(--color-field-ocher);
+    --dots: 2;
+}
+
+.card-rate[data-rating="Good"] {
+    --tone: var(--color-field-sage);
+    --dots: 3;
+}
+
+.card-rate[data-rating="Easy"] {
+    --tone: var(--color-field-sky);
+    --dots: 4;
+}
+
+.card-rate-mark {
+    --dot: 0.5rem;
+    --step: 0.75rem;
+    width: calc(var(--dots) * var(--step));
+    height: var(--dot);
+    background: radial-gradient(circle closest-side, var(--tone) 92%, transparent) 0 0 / var(--step) var(--dot) repeat-x;
 }
 
 .card-rate:hover {
@@ -94,15 +190,85 @@
     transform: scale(0.965);
 }
 
+/* What nobody has to read to go on. */
 .card-note {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0 var(--space-3);
     margin-top: var(--space-6);
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
 }
 
+.card-origin {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+}
+
+.card-topic {
+    margin: 0;
+}
+
+.card-origin ::deep .card-part {
+    margin: 0;
+    font: inherit;
+    letter-spacing: normal;
+}
+
+.card-origin ::deep .source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+    margin: 0;
+}
+
+.card-origin ::deep .source-title {
+    font-weight: 500;
+}
+
+.card-origin ::deep .source-toggle {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    font-weight: 400;
+    text-decoration: underline 1px;
+    text-underline-offset: 0.25em;
+}
+
+.card-origin ::deep .source-toggle:hover {
+    color: var(--color-ink);
+}
+
+.card-origin ::deep .source-panel {
+    flex-basis: 100%;
+}
+
+/* On a phone question, answer and rating share one screen. */
 @media (max-width: 49.99rem) {
+    .card-track {
+        margin-bottom: var(--space-4);
+    }
+
+    .card-question {
+        font-size: 1.625rem;
+    }
+
+    .card-back,
+    .card-rating {
+        margin-top: var(--space-4);
+    }
+
+    .card-back {
+        padding-top: var(--space-4);
+    }
+
     .card-reveal,
     .card-next {
         width: 100%;

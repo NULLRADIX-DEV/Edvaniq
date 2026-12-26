@@ -1,0 +1,60 @@
+@implements IDisposable
+
+@* Where a card comes from, nothing for one without a source. *@
+@if (Card.Source is { } source)
+{
+    @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Sources.Heading</text>)
+    <SourceView Lookup="Documents" DocumentId="source.DocumentId" SectionId="source.SectionId" PageFrom="@place?.PageFrom" PageTo="@place?.PageTo" />
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private CardSource? asked;
+    private DocumentSectionInfo? place;
+
+    [Parameter, EditorRequired]
+    public CardInfo Card { get; set; } = default!;
+
+    [Parameter]
+    public int Level { get; set; } = 4;
+
+    [Parameter, EditorRequired]
+    public DocumentLookup Documents { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public SectionLookup Sections { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Card.Source == asked)
+        {
+            return;
+        }
+
+        asked = Card.Source;
+        place = null;
+        if (asked is not { } source)
+        {
+            return;
+        }
+
+        try
+        {
+            // Only adds the page, the source opens without it too
+            var outcome = await Sections.ListAsync(source.DocumentId, life.Token);
+            if (asked == source)
+            {
+                place = outcome.Value?.FirstOrDefault(section => section.SectionId == source.SectionId);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}
