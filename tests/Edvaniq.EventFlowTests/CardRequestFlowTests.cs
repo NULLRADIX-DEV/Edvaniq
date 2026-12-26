@@ -26,7 +26,7 @@ public sealed class CardRequestFlowTests(FlowServices services) : IDisposable
         var token = TestTokens.Create(alice);
         var topics = await steps.TopicsWithQuestionsAsync(token, alice);
         await WaitForAsync(() => topics.All(topic => FrontsOf(topic).Count > 0), "Flashcards did not take the first cards over.");
-        var topic = topics[0];
+        var topic = topics.First(HasMaterial);
         var first = FrontsOf(topic);
         var questions = steps.QuestionTopics(alice).Count;
         using var content = FlowSteps.Client(services.Content.CreateClient(), token);
@@ -47,8 +47,12 @@ public sealed class CardRequestFlowTests(FlowServices services) : IDisposable
 
         Assert.Equal(expected, FrontsOf(topic).Distinct().Count());
         Assert.Equal(questions, steps.QuestionTopics(alice).Count);
-        Assert.All(topics.Skip(1), other => Assert.NotEmpty(FrontsOf(other)));
+        Assert.All(topics.Where(id => id != topic), other => Assert.NotEmpty(FrontsOf(other)));
     }
+
+    // A topic that only holds subtopics has no sections of its own
+    private bool HasMaterial(Guid topic) =>
+        services.QueryKnowledge(db => db.TopicSections.IgnoreQueryFilters().Any(section => section.TopicId == topic));
 
     private List<string> FrontsOf(Guid topic) =>
         services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Where(card => card.OwnerId == alice && card.TopicId == topic).Select(card => card.Front).ToList());
