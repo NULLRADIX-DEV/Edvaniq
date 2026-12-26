@@ -105,6 +105,12 @@ public static class DayBlocks
         return own.Any(block => block.Kind == BlockKind.Review) ? new HashSet<Guid>() : own.Select(block => block.TopicId).ToHashSet();
     }
 
+    // null while today's review is still open
+    public static Guid? TodaysReview(Guid learningGoalId, DateOnly today, IEnumerable<DoneBlock> done, IEnumerable<StartedBlock> started) =>
+        done.Where(block => block.LearningGoalId == learningGoalId && block.StudyDay == today).Select(block => block.Block)
+            .Concat(started.Where(block => block.LearningGoalId == learningGoalId).Select(block => block.Block))
+            .FirstOrDefault(block => block.Kind == BlockKind.Review)?.TopicId;
+
     // reviews of all goals come before the first learn block
     public static int PlaceOf(Block block) => block.Kind == BlockKind.Review ? 0 : 1;
 

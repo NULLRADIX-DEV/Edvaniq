@@ -3,6 +3,7 @@ using System.Text;
 
 using Edvaniq.BuildingBlocks.AI;
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.Services.Content.Application;
 using Edvaniq.Services.Content.Domain;
 using Edvaniq.Services.Content.Infrastructure.Ai;
 
@@ -50,7 +51,15 @@ public sealed class AiAnswers(IServiceScopeFactory scopes, AiUsageLog usage, Tim
         string? usable = null;
         var answer = await chat.AskAsync(
             messages,
-            text => read(text) is { } value ? Keep(value, text) : null,
+            text =>
+            {
+                if (FormulaText.DamagedIn(text) is > 0 and var damaged)
+                {
+                    ContentLog.DamagedFormulas(logger, purpose, document.Id, damaged);
+                }
+
+                return read(text) is { } value ? Keep(value, text) : null;
+            },
             request,
             time,
             cancellationToken);

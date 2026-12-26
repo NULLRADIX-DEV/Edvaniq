@@ -21,7 +21,7 @@ public sealed class SessionStarts(
 {
     public async Task<SessionStart> StartAsync(Guid blockId, CancellationToken cancellationToken)
     {
-        var start = await TwiceAtMostAsync(() => TryStartAsync(blockId, cancellationToken));
+        var start = await TwiceAtMostAsync(() => TryStartAsync(blockId, cancellationToken), cancellationToken);
         switch (start.Result)
         {
             case SessionStartResult.Started:
@@ -46,7 +46,7 @@ public sealed class SessionStarts(
     // (nextStep "bonusReview"). Like a block, a user with an active session gets that one back.
     public async Task<SessionStart> StartBonusAsync(CancellationToken cancellationToken)
     {
-        var start = await TwiceAtMostAsync(() => TryStartBonusAsync(cancellationToken));
+        var start = await TwiceAtMostAsync(() => TryStartBonusAsync(cancellationToken), cancellationToken);
         switch (start.Result)
         {
             case SessionStartResult.Started:
@@ -67,9 +67,16 @@ public sealed class SessionStarts(
     }
 
     // Null: lost against a session that has ended since, one more try is free
-    private static async Task<SessionStart> TwiceAtMostAsync(Func<Task<SessionStart?>> start) =>
-        await start() ?? await start()
+    private async Task<SessionStart> TwiceAtMostAsync(Func<Task<SessionStart?>> start, CancellationToken cancellationToken)
+    {
+        var result = await start() ?? await start()
             ?? throw new InvalidOperationException("A session start lost twice against an active session that is gone.");
+
+        // another start can change the plan while this one reads it
+        return result.Session is null && await RunningAsync(cancellationToken) is { } active
+            ? new SessionStart(SessionStartResult.Existing, active)
+            : result;
+    }
 
     // #402: a start can cross the removal of its topic, such a session ends here and blocks nothing
     private async Task<Session?> RunningAsync(CancellationToken cancellationToken)

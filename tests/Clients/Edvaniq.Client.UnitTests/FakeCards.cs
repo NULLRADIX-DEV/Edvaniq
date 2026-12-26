@@ -244,10 +244,17 @@ internal sealed class FakeCards : ICards
         return Task.FromResult(changes.Dequeue());
     }
 
-    public Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default)
+    public TaskCompletionSource? DeleteGate { get; set; }
+
+    public async Task<CallOutcome<bool>> DeleteAsync(Guid cardId, CancellationToken cancellationToken = default)
     {
         Deleted.Add(cardId);
-        return Task.FromResult(new CallOutcome<bool>(deletions.Count > 0 ? deletions.Dequeue() : CallResult.Ok));
+        if (DeleteGate is not null)
+        {
+            await DeleteGate.Task;
+        }
+
+        return new CallOutcome<bool>(deletions.Count > 0 ? deletions.Dequeue() : CallResult.Ok);
     }
 
     public Task<CallOutcome<bool>> FlagAsync(Guid cardId, ReportReason? reason, CancellationToken cancellationToken = default)

@@ -9,7 +9,7 @@ public sealed class FormulaPageTests(WebShell shell)
 
     private const string Font = "stix-two-math.woff2";
 
-    private const string Summary = """
+    internal const string Summary = """
         Die Hälfte ist $\frac{1}{2}$, das kostet 5 $ und 10 $. Kaputt: $\frac{1}$.
 
         $$x_{1,2} = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
@@ -117,19 +117,24 @@ public sealed class FormulaPageTests(WebShell shell)
         shell.OpenSignedInAsync($"/themen/{Material.TopicId}/zusammenfassung", width, prepare: async browser =>
         {
             watch.On(browser);
-            await Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]);
-            await browser.RouteAsync("**/api/content/topics/*/summaries/standard", route => PlainText.FulfillAsync(route, new
-            {
-                topicId = Material.TopicId,
-                length = "standard",
-                status = "ready",
-                text = text.ReplaceLineEndings("\n"),
-                failureCode = (string?)null,
-                aiGenerated = true,
-                createdAt = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc),
-                sources = Array.Empty<object>(),
-            }));
+            await AnswerSummaryAsync(browser, text);
         }, reloading: watch.Reset);
+
+    internal static async Task AnswerSummaryAsync(IPage browser, string text)
+    {
+        await Material.AnswerAsync(browser, documents: [new[] { Material.Document("Ready") }], topics: [Material.Topics]);
+        await browser.RouteAsync("**/api/content/topics/*/summaries/standard", route => PlainText.FulfillAsync(route, new
+        {
+            topicId = Material.TopicId,
+            length = "standard",
+            status = "ready",
+            text = text.ReplaceLineEndings("\n"),
+            failureCode = (string?)null,
+            aiGenerated = true,
+            createdAt = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc),
+            sources = Array.Empty<object>(),
+        }));
+    }
 
     private Task<ShellPage> OpenQuizAsync(PlainText.Watch watch, (string Text, string[] Options)[] questions)
     {

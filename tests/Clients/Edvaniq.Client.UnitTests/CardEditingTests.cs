@@ -251,6 +251,35 @@ public sealed class CardEditingTests : BunitContext
     }
 
     [Fact]
+    public void Escape_ClosesTheQuestion_AndKeepsTheCard()
+    {
+        var page = OpenCard(Card);
+        page.Find(".card-delete-open").Click();
+
+        page.Find(".card-delete-heading").KeyDown("Escape");
+
+        Assert.Empty(page.FindAll(".card-delete"));
+        Assert.Equal(ReferenceId(page.Find(".card-delete-open")), Focused());
+        Assert.Empty(cards.Deleted);
+    }
+
+    [Fact]
+    public async Task Escape_DoesNothing_WhileTheCardIsDeleted()
+    {
+        cards.DeleteGate = new TaskCompletionSource();
+        var page = OpenCard(Card, new TopicCardCount(Topic, 0, 0, 0));
+        await page.Find(".card-delete-open").ClickAsync();
+        var deleting = page.Find(".card-delete-yes").ClickAsync();
+
+        await page.Find(".card-delete-yes").KeyDownAsync("Escape");
+
+        Assert.Equal("Wird gelöscht …", page.Find(".card-delete-yes").TextContent);
+        cards.DeleteGate.SetResult();
+        await deleting;
+        Assert.Equal("Karte gelöscht.", page.Find(".card-gone").TextContent);
+    }
+
+    [Fact]
     public void DeletingOneDirection_KeepsTheOther()
     {
         var card = Card with { PairId = Guid.NewGuid() };

@@ -160,7 +160,9 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicSource, FlashcardsInfra.KnowledgeTopicSource>()
                     .ConfigurePrimaryHttpMessageHandler(() => Knowledge.Server.CreateHandler());
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IAnswerSource, FlashcardsInfra.AssessmentAnswerSource>()
-                    .ConfigurePrimaryHttpMessageHandler(() => assessmentHost.Server.CreateHandler());
+                    .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
+                services.AddHttpClient<Edvaniq.Services.Flashcards.Application.ITopicMastery, FlashcardsInfra.LearningEngineMastery>()
+                    .ConfigurePrimaryHttpMessageHandler(() => learningEngine!.Server.CreateHandler());
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IExamDates, FlashcardsInfra.PlanningExamDates>()
                     .ConfigurePrimaryHttpMessageHandler(() => Planning.Server.CreateHandler());
                 services.AddHttpClient<Edvaniq.Services.Flashcards.Application.IDailyMinutes, FlashcardsInfra.PlanningDailyMinutes>()
@@ -172,6 +174,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
             {
                 ["services:knowledge-api:http:0"] = "http://knowledge-api",
                 ["services:assessment-api:http:0"] = "http://assessment-api",
+                ["services:learningengine-api:http:0"] = "http://learningengine-api",
                 ["services:planning-api:http:0"] = "http://planning-api",
             });
 
