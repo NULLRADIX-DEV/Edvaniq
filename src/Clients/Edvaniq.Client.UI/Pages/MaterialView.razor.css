@@ -80,7 +80,8 @@
 }
 
 /* The name of a goal can be one long word. */
-.material-goal {
+.material-goal,
+.material-demo {
     color: var(--color-ink-muted);
     overflow-wrap: anywhere;
 }

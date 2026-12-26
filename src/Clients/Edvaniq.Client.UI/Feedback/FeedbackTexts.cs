@@ -2240,6 +2240,37 @@ public static class FeedbackTexts
         public const string Or = "Oder leg dein Lernziel Schritt für Schritt an.";
     }
 
+    // #557: the demo learning goal, author and license as in docs/licenses.md
+    public static class Demo
+    {
+        public const string Question = "Erst mal umsehen?";
+
+        public const string Intro = "Das Demo-Lernziel zeigt dir Edvaniq mit fertigem Material zu Suchen und Sortieren.";
+
+        public const string GoalName = "Demo: Suchen und Sortieren";
+
+        public const string Create = "Demo-Lernziel anlegen";
+
+        public const string Creating = "Wird angelegt …";
+
+        public const string Open = "Zum Demo-Lernziel";
+
+        public const string Source = "Material: Edvaniq-Team, Lizenz CC0 1.0 (gemeinfrei).";
+
+        public const string Failed = "Das Demo-Lernziel ließ sich gerade nicht anlegen.";
+
+        public const string TryAgain = "Das Demo-Lernziel ließ sich gerade nicht anlegen. Versuch es gleich noch einmal.";
+
+        public const string Mark = "Das ist ein Demo-Lernziel.";
+
+        public const string EditLink = "Bearbeiten oder löschen";
+
+        // No AI and no long wait here
+        public const string AnalyzingHint = "Die Themen erscheinen hier von selbst.";
+
+        public const string Kind = "Demo-Text";
+    }
+
     // #562: a topic outline for a goal without material
     public static class Outline
     {

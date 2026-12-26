@@ -23,6 +23,7 @@ public sealed class QuickStartTests : BunitContext
         drafts.Claim("ben");
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<ITopicOutlines>(outlines);
+        Services.AddSingleton<IDemo>(new FakeDemo());
         Services.AddSingleton<ITopicEntries>(new FakeTopicEntries());
         Services.AddSingleton<ILearningMaterial>(new FakeLearningMaterial());
         Services.AddSingleton(drafts);
