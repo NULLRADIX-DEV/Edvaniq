@@ -17,12 +17,14 @@ public sealed class HelpOfferPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".material-status")).ToContainTextAsync("abgelehnt");
 
         var links = offer.GetByRole(AriaRole.Link);
-        await Assertions.Expect(links).ToHaveCountAsync(3);
+        await Assertions.Expect(links).ToHaveCountAsync(4);
         await links.First.FocusAsync();
         await page.Page.Keyboard.PressAsync("Tab");
         await Assertions.Expect(links.Nth(1)).ToBeFocusedAsync();
         await page.Page.Keyboard.PressAsync("Tab");
         await Assertions.Expect(links.Nth(2)).ToBeFocusedAsync();
+        await page.Page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(links.Nth(3)).ToBeFocusedAsync();
 
         var overflow = await page.Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(overflow <= 0, $"The page scrolls {overflow} px sideways.");

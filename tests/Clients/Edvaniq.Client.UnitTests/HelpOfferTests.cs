@@ -50,10 +50,11 @@ public sealed class HelpOfferTests : BunitContext
             [
                 "Anrufen: 116 111, montags bis samstags von 14 bis 20 Uhr",
                 "Schreiben: jederzeit per Mail über nummergegenkummer.de (öffnet eine neue Seite)",
+                "Tag und Nacht: TelefonSeelsorge, 0800 1110111",
             ],
             offer.FindAll("li").Select(line => line.TextContent));
         Assert.Equal(
-            ["tel:116111", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/", "tel:112"],
+            ["tel:116111", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/", "tel:08001110111", "tel:112"],
             offer.FindAll("a").Select(link => link.GetAttribute("href")));
         var page = offer.Find("a[target]");
         Assert.Equal(("_blank", "noopener noreferrer"), (page.GetAttribute("target"), page.GetAttribute("rel")));

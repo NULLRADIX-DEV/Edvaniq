@@ -936,6 +936,7 @@ public static class FeedbackTexts
         [
             new("Anrufen: ", "116 111", "tel:116111", ", montags bis samstags von 14 bis 20 Uhr"),
             new("Schreiben: jederzeit per Mail über ", "nummergegenkummer.de (öffnet eine neue Seite)", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/"),
+            new("Tag und Nacht: TelefonSeelsorge, ", "0800 1110111", "tel:08001110111"),
         ];
     }
 
