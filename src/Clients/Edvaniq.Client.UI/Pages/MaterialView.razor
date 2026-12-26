@@ -24,6 +24,13 @@ else if (FixedGoal is null && goals is [var only])
 {
     <p class="material-goal">@FeedbackTexts.Material.GoalLabel: @only.Name</p>
 }
+@if (goalId is { } demoGoal && documents.Any(document => DocumentOrigins.IsDemo(document.Origin)))
+{
+    <p class="material-demo">
+        @FeedbackTexts.Demo.Mark @FeedbackTexts.Demo.Source
+        <a href="@GoalEdit.PathOf(demoGoal)">@FeedbackTexts.Demo.EditLink</a>
+    </p>
+}
 
 @* The state of the newest text lives in one live region, so a screen reader announces each step. Buttons stay outside,
    they keep the focus. Titles, topics and messages are text from the user or the analysis, Razor writes them as text. *@
@@ -57,7 +64,7 @@ else if (FixedGoal is null && goals is [var only])
             break;
         case ViewState.Analyzing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Material.WithTitle(FeedbackTexts.Material.Analyzing, latest!.Title)" class="material-analyzing">
-                <p>@FeedbackTexts.Material.AnalyzingHint</p>
+                <p>@(DocumentOrigins.IsDemo(latest.Origin) ? FeedbackTexts.Demo.AnalyzingHint : FeedbackTexts.Material.AnalyzingHint)</p>
             </Notice>
             break;
         case ViewState.AnalysisSlow:
@@ -1354,7 +1361,7 @@ else if (FixedGoal is null && goals is [var only])
                 <li @key="document.Id" class="material-item">
                     <p class="material-item-title">@document.Title</p>
                     <p class="material-item-meta">
-                        <span class="material-item-kind">@FeedbackTexts.MaterialList.KindOf(document.Source, document.Format)</span>
+                        <span class="material-item-kind">@(DocumentOrigins.IsDemo(document.Origin) ? FeedbackTexts.Demo.Kind : FeedbackTexts.MaterialList.KindOf(document.Source, document.Format))</span>
                         <span class="material-item-status material-item-@document.Status.ToString().ToLowerInvariant()">
                             <StatusSymbol Kind="@SymbolOf(document.Status)" />@FeedbackTexts.MaterialList.StatusOf(document.Status)
                         </span>

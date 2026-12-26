@@ -335,8 +335,9 @@ public sealed class SelfAssessmentTests : BunitContext
         Assert.Contains(FeedbackTexts.SelfAssessment.Analyzing, page.Find(".assessment-status").TextContent);
         Choose(page, Genetics, 4);
 
-        Documents(DocumentStatus.Ready);
+        // Topics first, a document is ready only once they are there
         Know(EvolutionTopic, CellTopic, GeneticsTopic);
+        Documents(DocumentStatus.Ready);
 
         page.WaitForAssertion(() => Assert.DoesNotContain(FeedbackTexts.SelfAssessment.Analyzing, page.Find(".assessment-status").TextContent));
         Assert.Equal(["Zellkern Unterthema von Zelle", "Genetik", "Zelle", "Evolution"], page.FindAll("fieldset legend").Select(Text));

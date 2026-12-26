@@ -37,8 +37,18 @@ public sealed class AccountService(IAccounts accounts, TimeProvider time)
         {
             AccountStatus.Unconfirmed => new LoginResult(account, LoginRefusal.Unconfirmed),
             AccountStatus.AwaitingApproval => new LoginResult(account, LoginRefusal.AwaitingApproval),
+            _ when !await MarkUsedAsync(account, cancellationToken) => new LoginResult(null, LoginRefusal.InvalidCredentials),
             _ => new LoginResult(account, null),
         };
+    }
+
+    // At most one write a day, a team account never goes unused
+    private async Task<bool> MarkUsedAsync(Account account, CancellationToken cancellationToken)
+    {
+        var today = AccountRetention.DayOf(time.GetUtcNow().UtcDateTime);
+        return account.Kind == AccountKind.Team
+            || account.UnusedSince == today
+            || await accounts.MarkUsedAsync(account.Id, today, cancellationToken);
     }
 
     // Creates the account or gives an existing one a new password, and marks it for tests or not. Throws

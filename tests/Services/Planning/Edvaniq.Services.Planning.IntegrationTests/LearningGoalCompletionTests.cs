@@ -214,26 +214,6 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
         Assert.Equal([goal], (await GetAsync<Plan>(client, "/plan/today")).Blocks.Select(block => block.LearningGoalId).Distinct());
     }
 
-    // Breaking it off is #523
-    [Fact]
-    public async Task ARunningSession_GoesOn_WhenItsGoalIsCompleted()
-    {
-        var (user, token) = NewUser();
-        var goal = AddGoal(user, "Mathe", Today.AddDays(5));
-        AddTopic(user, token, goal);
-        using var client = ClientFor(token);
-        var block = (await GetAsync<Plan>(client, "/plan/today")).Blocks[0];
-        using var started = await client.PostAsJsonAsync("/sessions", new { blockId = block.Id }, Cancel);
-        var session = (await started.Content.ReadFromJsonAsync<Session>(Cancel))!;
-        MoveExam(goal, Today.AddDays(-1));
-
-        await CompleteAsync(client, goal);
-        var active = await GetAsync<Session>(client, "/sessions/active");
-        using var finished = await client.PostAsync($"/sessions/{session.Id}/complete", null, Cancel);
-
-        Assert.Equal((session.Id, HttpStatusCode.OK), (active.Id, finished.StatusCode));
-    }
-
     private static async Task<Goal> CompleteAsync(HttpClient client, Guid goal)
     {
         using var response = await client.PutAsync($"/learning-goals/{goal}/completed", null, Cancel);
@@ -311,6 +291,4 @@ public sealed class LearningGoalCompletionTests(ServiceFactory service) : IClass
     private sealed record PlannedBlock(Guid Id, int Minutes, Guid LearningGoalId);
 
     private sealed record PlannedGoal(Guid Id);
-
-    private sealed record Session(Guid Id);
 }

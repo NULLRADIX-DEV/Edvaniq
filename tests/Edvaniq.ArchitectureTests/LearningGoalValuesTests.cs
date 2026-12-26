@@ -48,6 +48,7 @@ public class LearningGoalValuesTests
         Assert.Equal(FeedbackTexts.Goal.NameTooLong, ErrorOf(nameof(LearningGoalFields.Name), name: new string('a', LearningGoalFields.NameMaxLength + 1)));
         Assert.Equal(FeedbackTexts.Goal.ExamTypeMissing, ErrorOf(nameof(LearningGoalFields.ExamType), examType: null));
         Assert.Equal(FeedbackTexts.Goal.GoalTooLong, ErrorOf(nameof(LearningGoalFields.Goal), goal: new string('a', LearningGoalFields.GoalMaxLength + 1)));
+        Assert.Equal(FeedbackTexts.ExamOver.DatePast, ErrorOf(nameof(LearningGoalFields.ExamDate), examDate: "2026-11-11"));
     }
 
     private static string ErrorOf(
@@ -55,9 +56,10 @@ public class LearningGoalValuesTests
         string? kind = nameof(LearningGoalKind.ExamPreparation),
         string? name = "Bio",
         string? examType = nameof(ExamType.Klausur),
-        string? goal = null)
+        string? goal = null,
+        string? examDate = null)
     {
-        Assert.Null(LearningGoalFields.Parse(kind, name, examType, null, null, null, goal, Now, out var errors));
+        Assert.Null(LearningGoalFields.Parse(kind, name, examType, examDate, null, null, goal, Now, out var errors));
         return Assert.Single(errors[field]);
     }
 }

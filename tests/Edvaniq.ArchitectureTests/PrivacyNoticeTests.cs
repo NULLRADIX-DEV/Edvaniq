@@ -3,6 +3,7 @@ using System.Reflection;
 using Edvaniq.BuildingBlocks.Messaging;
 using Edvaniq.Services.Assessment.Domain;
 using Edvaniq.Services.Content.Infrastructure;
+using Edvaniq.Services.Identity.Domain;
 using Edvaniq.Services.Identity.Infrastructure;
 
 namespace Edvaniq.ArchitectureTests;
@@ -30,6 +31,15 @@ public class PrivacyNoticeTests
     [Fact]
     public void UnconfirmedAccount_GoesWithTheSweep() =>
         Assert.Contains($"löscht Edvaniq das Konto nach etwa {AccountSweep.UnconfirmedFor.TotalDays} Tagen.", Notice);
+
+    [Fact]
+    public void UnusedAccount_GoesWithTheSweep()
+    {
+        Assert.Contains($"sie kommt nicht innerhalb von {AccountRetention.ApprovalDays} Tagen, löscht Edvaniq das Konto.", Notice);
+        Assert.Contains($"Meldest du dich {AccountRetention.UnusedMonths} Monate lang nicht an, löscht Edvaniq dein Konto.", Notice);
+        Assert.Contains($"Mindestens {AccountRetention.NoticeDays} Tage vorher bekommst du eine Mail.", Notice);
+        Assert.Contains($"ein ungenutztes frühestens nach {AccountRetention.UnreachableMonths} Monaten.", Notice);
+    }
 
     [Fact]
     public void DeletedAccount_IsRememberedAsLongAsItsMarkers()

@@ -17,6 +17,10 @@ internal sealed class FakeLearningGoals : ILearningGoals
 
     public List<(Guid Id, EditedLearningGoal Goal)> Changed { get; } = [];
 
+    public Queue<CallOutcome<LearningGoalInfo>> Completions { get; } = new();
+
+    public List<Guid> Completed { get; } = [];
+
     // Set, a change waits for it.
     public TaskCompletionSource? HoldChange { get; set; }
 
@@ -81,6 +85,17 @@ internal sealed class FakeLearningGoals : ILearningGoals
         }
 
         return Next(Changes, CallOutcome<LearningGoalInfo>.Failed());
+    }
+
+    public async Task<CallOutcome<LearningGoalInfo>> CompleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        Completed.Add(id);
+        if (HoldChange is { } hold)
+        {
+            await hold.Task;
+        }
+
+        return Next(Completions, CallOutcome<LearningGoalInfo>.Failed());
     }
 
     // A deleted goal leaves the list, unless the test queued another answer.

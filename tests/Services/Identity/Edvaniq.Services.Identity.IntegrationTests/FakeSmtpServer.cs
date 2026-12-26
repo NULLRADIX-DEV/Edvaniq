@@ -29,6 +29,9 @@ public sealed class FakeSmtpServer : IAsyncDisposable
     // Turns the login down, like a wrong app password
     public bool RefuseLogin { get; init; }
 
+    // Knows no mailbox at all
+    public bool RefuseRecipient { get; init; }
+
     public ConcurrentQueue<string> Commands { get; } = new();
 
     public ConcurrentQueue<string> Mails { get; } = new();
@@ -89,6 +92,9 @@ public sealed class FakeSmtpServer : IAsyncDisposable
                     break;
                 case "MAIL" when RefuseLogin:
                     await writer.WriteLineAsync("530 5.7.0 login first");
+                    break;
+                case "RCPT" when RefuseRecipient:
+                    await writer.WriteLineAsync("550 5.1.1 no such user here");
                     break;
                 case "DATA":
                     await writer.WriteLineAsync("354 go");

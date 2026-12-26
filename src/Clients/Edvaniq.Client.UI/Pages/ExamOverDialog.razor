@@ -1,0 +1,454 @@
+@using System.Globalization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject ILearningGoals Goals
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@* #521: asks once per login about each goal whose exam is over. Escape means deciding later. *@
+<RefreshOnReturn OnReturn="LookAsync" />
+
+<dialog class="exam-over" aria-labelledby="exam-over-heading" aria-busy="@(busy ? "true" : "false")" @ref="dialog"
+        @onclose="ClosedAsync" @oncancel:preventDefault="busy">
+    @if (current is { } goal)
+    {
+        <h2 id="exam-over-heading" tabindex="-1" @ref="heading">
+            @string.Format(CultureInfo.InvariantCulture, FeedbackTexts.ExamOver.Heading, goal.Name)
+        </h2>
+        @if (view == View.Choice)
+        {
+            <p>@FeedbackTexts.ExamOver.Question</p>
+            <p class="exam-over-kept">@FeedbackTexts.ExamOver.Kept</p>
+        }
+        <div class="exam-over-status" role="status">
+            @if (busy)
+            {
+                <p>@FeedbackTexts.ExamOver.Saving</p>
+            }
+            else if (view == View.Extended)
+            {
+                <p>@FeedbackTexts.ExamOver.Extended</p>
+            }
+            else if (failed)
+            {
+                <ConnectionProblem Title="@FeedbackTexts.ExamOver.Failed" Problem="@problem" />
+            }
+            else if (changed)
+            {
+                <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.GoalEdit.Changed"><p>@FeedbackTexts.ExamOver.ChangedHint</p></Notice>
+            }
+        </div>
+        @switch (view)
+        {
+            case View.Choice:
+                <div class="exam-over-actions">
+                    <button type="button" class="button exam-over-complete" @onclick="CompleteAsync">@FeedbackTexts.ExamOver.Complete</button>
+                    <button type="button" class="button-secondary exam-over-new-date" @onclick="() => Turn(View.Date)">@FeedbackTexts.ExamOver.NewDate</button>
+                    <button type="button" class="button-quiet exam-over-later" @onclick="Later">@FeedbackTexts.ExamOver.Later</button>
+                </div>
+                break;
+            case View.Date:
+                <form @onsubmit="SaveDateAsync" novalidate>
+                    <TextField @ref="dateField" Id="exam-over-date" Label="@FeedbackTexts.ExamOver.DateLabel" type="date" Required="true"
+                               Value="@date" ValueChanged="SetDate" Error="@dateError" />
+                    <div class="exam-over-actions">
+                        <button type="submit" class="button exam-over-save">@FeedbackTexts.ExamOver.Save</button>
+                        <button type="button" class="button-secondary exam-over-back" @onclick="() => Turn(View.Choice)">@FeedbackTexts.ExamOver.Back</button>
+                    </div>
+                </form>
+                break;
+            case View.Extended:
+                <div class="exam-over-actions">
+                    <button type="button" class="button exam-over-go-on" @onclick="Next">@FeedbackTexts.ExamOver.GoOn</button>
+                </div>
+                break;
+        }
+    }
+</dialog>
+
+@code {
+    public const string Module = "./_content/Edvaniq.Client.UI/modal-dialog.js";
+
+    private const string DateFormat = "yyyy-MM-dd";
+
+    private static readonly object Mark = new();
+
+    private readonly CancellationTokenSource life = new();
+    private readonly HashSet<Guid> asked = [];
+    private IReadOnlyList<LearningGoalInfo> goals = [];
+    private LearningGoalInfo? current;
+    private View view;
+    private Focus focus;
+    private string? date;
+    private string? dateError;
+    private bool failed;
+    private bool changed;
+    private CallProblem? problem;
+    private bool looking;
+    private bool busy;
+    private bool open;
+    private bool moving;
+    private bool disposed;
+    private ElementReference dialog;
+    private ElementReference heading;
+    private TextField? dateField;
+    private IJSObjectReference? module;
+
+    // The plan is out of date after it.
+    [Parameter]
+    public EventCallback OnDecided { get; set; }
+
+    protected override Task OnInitializedAsync() => LookAsync();
+
+    // Home works without the question. A failed look stays quiet, the next visit asks again.
+    private async Task LookAsync()
+    {
+        if (looking || current is not null)
+        {
+            return;
+        }
+
+        looking = true;
+        try
+        {
+            if (await Goals.ListAsync(life.Token) is { Result: CallResult.Ok, Value: { } listed })
+            {
+                goals = listed;
+                Next();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Home is gone
+        }
+        finally
+        {
+            looking = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (moving || disposed)
+        {
+            return;
+        }
+
+        if (open != current is not null)
+        {
+            moving = true;
+            try
+            {
+                await (open ? CloseAsync() : OpenAsync());
+            }
+            finally
+            {
+                moving = false;
+            }
+
+            if (current is null)
+            {
+                StateHasChanged();
+            }
+        }
+
+        if (open && focus != Focus.Stay)
+        {
+            var next = focus;
+            focus = Focus.Stay;
+            try
+            {
+                await (next == Focus.Date && dateField is not null ? dateField.FocusAsync() : heading.FocusAsync());
+            }
+            catch (JSException)
+            {
+                // The element went away between render and focus, nothing to do.
+            }
+        }
+    }
+
+    // Refused while the user is busy with something else, then the next visit or return asks.
+    private async Task OpenAsync()
+    {
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", Module);
+            open = await module.InvokeAsync<bool>("open", dialog);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        {
+            open = false;
+        }
+
+        if (!open)
+        {
+            current = null;
+        }
+        else if (current is { } goal)
+        {
+            Remember(goal.Id);
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        open = false;
+        try
+        {
+            await module!.InvokeVoidAsync("close", dialog);
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException)
+        {
+            return;
+        }
+
+        await LostFocus.RescueAsync(JS);
+    }
+
+    // Only Escape gets here with the dialog open. While it saves the dialog comes back.
+    private async Task ClosedAsync()
+    {
+        if (!open)
+        {
+            return;
+        }
+
+        open = false;
+        focus = Focus.Heading;
+        if (!busy)
+        {
+            Next();
+        }
+
+        if (current is null)
+        {
+            await LostFocus.RescueAsync(JS);
+        }
+    }
+
+    private void Later()
+    {
+        if (!busy)
+        {
+            Next();
+        }
+    }
+
+    private void Next()
+    {
+        current = goals.FirstOrDefault(goal => goal.Status == LearningGoalValues.NeedsDecision && !WasAsked(goal.Id));
+        date = null;
+        Show(View.Choice);
+        if (open && current is { } goal)
+        {
+            Remember(goal.Id);
+        }
+    }
+
+    private void Turn(View next)
+    {
+        if (!busy)
+        {
+            Show(next);
+        }
+    }
+
+    private void Show(View next)
+    {
+        view = next;
+        focus = next == View.Date ? Focus.Date : Focus.Heading;
+        dateError = null;
+        failed = false;
+        changed = false;
+    }
+
+    private void SetDate(string value)
+    {
+        date = value;
+        dateError = null;
+    }
+
+    private Task CompleteAsync() => RunAsync(async goal =>
+    {
+        var outcome = await Goals.CompleteAsync(goal.Id, life.Token);
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+            case CallResult.Conflict:
+                // The answer can still say completed when a new date came at the same time, only the list knows.
+                return await SettleAsync(goal, outcome.Result == CallResult.Ok);
+            case CallResult.NotFound:
+                return Drop(goal);
+            default:
+                return Fail(goal, outcome.Result, outcome.Problem);
+        }
+    });
+
+    private Task SaveDateAsync()
+    {
+        if (!busy && current is { } goal && DateErrorOf(goal) is { } error)
+        {
+            dateError = error;
+            focus = Focus.Date;
+            return Task.CompletedTask;
+        }
+
+        return RunAsync(ExtendAsync);
+    }
+
+    private async Task<bool> ExtendAsync(LearningGoalInfo goal)
+    {
+        var edited = new EditedLearningGoal(goal.Name, goal.ExamType, date, goal.Level, goal.OutputLanguage, goal.Goal, goal.ChangedAt);
+        var outcome = await Goals.ChangeAsync(goal.Id, edited, life.Token);
+        switch (outcome.Result)
+        {
+            case CallResult.Ok:
+            case CallResult.NotFound:
+                return Drop(goal);
+            case CallResult.Conflict:
+                return await SettleAsync(goal, done: false);
+            case CallResult.Rejected when outcome.FieldErrors?.GetValueOrDefault(LearningGoalValues.Fields.ExamDate) is { } error:
+                dateError = error;
+                focus = Focus.Date;
+                return false;
+            default:
+                return Fail(goal, outcome.Result, outcome.Problem);
+        }
+    }
+
+    // No date up to the old one can be right. Planning checks the rest, it knows the study day.
+    private string? DateErrorOf(LearningGoalInfo goal) =>
+        !DateOnly.TryParseExact(date, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var picked) ? FeedbackTexts.ExamOver.DateMissing
+        : picked <= goal.ExamDate ? FeedbackTexts.ExamOver.DatePast
+        : null;
+
+    // Goes by the goal as it is now, whatever the call before it said.
+    private async Task<bool> SettleAsync(LearningGoalInfo goal, bool done)
+    {
+        var listed = await Goals.ListAsync(life.Token);
+        if (listed is not { Result: CallResult.Ok, Value: { } fresh })
+        {
+            return done ? Drop(goal) : Fail(goal, listed.Result, listed.Problem);
+        }
+
+        goals = fresh;
+        var now = fresh.FirstOrDefault(entry => entry.Id == goal.Id);
+        if (now?.Status == LearningGoalValues.Active)
+        {
+            current = now;
+            Show(View.Extended);
+            return true;
+        }
+
+        if (now is null || view == View.Choice)
+        {
+            return Drop(goal);
+        }
+
+        current = now;
+        changed = true;
+        return false;
+    }
+
+    private bool Drop(LearningGoalInfo goal)
+    {
+        goals = [.. goals.Where(entry => entry.Id != goal.Id)];
+        Next();
+        return true;
+    }
+
+    // Without a login the shell shows the way, the question makes room and comes back after it.
+    private bool Fail(LearningGoalInfo goal, CallResult result, CallProblem? reason)
+    {
+        if (result == CallResult.SignedOut)
+        {
+            asked.Remove(goal.Id);
+            Services.GetService<Drafts>()?.Drop(KeyOf(goal.Id));
+            current = null;
+            return false;
+        }
+
+        problem = reason;
+        failed = true;
+        return false;
+    }
+
+    // True from the step means the plan changed.
+    private async Task RunAsync(Func<LearningGoalInfo, Task<bool>> step)
+    {
+        if (busy || current is not { } goal)
+        {
+            return;
+        }
+
+        busy = true;
+        failed = false;
+        changed = false;
+        dateError = null;
+        bool decided;
+        try
+        {
+            decided = await step(goal);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (decided)
+        {
+            StateHasChanged();
+            await OnDecided.InvokeAsync();
+        }
+    }
+
+    // Drafts belong to one account and end with it, just like this.
+    private bool WasAsked(Guid goal) => asked.Contains(goal) || Services.GetService<Drafts>()?.Find<object>(KeyOf(goal)) is not null;
+
+    private void Remember(Guid goal)
+    {
+        asked.Add(goal);
+        Services.GetService<Drafts>()?.Keep(KeyOf(goal), Mark);
+    }
+
+    private static string KeyOf(Guid goal) => $"exam-over:{goal}";
+
+    private enum View
+    {
+        Choice,
+        Date,
+        Extended,
+    }
+
+    private enum Focus
+    {
+        Stay,
+        Heading,
+        Date,
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await life.CancelAsync();
+        life.Dispose();
+        try
+        {
+            if (module is not null)
+            {
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is gone, and the dialog with it.
+        }
+
+        GC.SuppressFinalize(this);
+    }
+}

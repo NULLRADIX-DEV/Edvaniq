@@ -43,7 +43,7 @@ public sealed class Suspensions(IAccounts accounts, IAccountTokens tokens, TimeP
             return new SuspensionResult(SuspensionOutcome.AddressWaits, account.Id);
         }
 
-        if (!account.Unsuspend())
+        if (!account.Unsuspend(time.GetUtcNow().UtcDateTime))
         {
             return new SuspensionResult(SuspensionOutcome.Unchanged, account.Id);
         }

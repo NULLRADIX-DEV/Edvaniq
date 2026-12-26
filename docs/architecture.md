@@ -423,7 +423,9 @@ Aus allen anderen Gerüsten wird erst mit `PUT /outlines/{id}/confirmation { top
 
 Wer nur ein Thema nennt, muss nichts bestätigen (#564). Mit `direct: true` braucht `POST /outlines` keine Wochen, und der Worker übernimmt die Themen selbst, im selben Speichern wie das fertige Gerüst. Er fragt mit einem eigenen Prompt nach höchstens 3 Hauptthemen mit je höchstens 3 Unterthemen, so passen alle Lerntexte in das Kontingent eines Tages. Kann das Thema ganz Verschiedenes meinen, antwortet die KI statt mit Themen mit 2 bis 4 Bereichen. Das Gerüst hat dann den Status `unclear` und die Bereiche in `areas`, bestätigen lässt es sich nicht. Die App schickt den gewählten Bereich als `subject` und das zuerst eingegebene Thema als `goal`. Mit einem `goal` fragt die KI nicht noch einmal zurück. Die Rückfrage kostet eine Generierung wie jedes Gerüst, Moderation, Pause und Budget gelten genauso. Hat das Lernziel schon Lerntexte, bleibt es bei einem Vorschlag.
 
-In der App steht das Feld „Was willst du lernen?“ über dem ersten Schritt von „Neues Lernziel“ (`QuickStart`). Es legt ein Lernziel der Art Freies Lernen auf Deutsch an und führt auf die Seite des Themengerüsts. Dort stehen Rückfrage, Fehler und der Stand je Lerntext, auch nach einem Neuladen.
+In der App steht das Feld „Was willst du lernen?“ über dem ersten Schritt von „Neues Lernziel“ (`QuickStart`). Es legt ein Lernziel der Art Freies Lernen auf Deutsch an und führt auf die Seite des Themengerüsts. Dort stehen Rückfrage, Fehler und der Stand je Lerntext, auch nach einem Neuladen. Wer die Schritte des Assistenten geht und Freies Lernen wählt, findet den Weg zum Themengerüst im Material-Schritt. Sobald ein Lerntext fertig ist und der Tagesplan einen offenen Block für das Lernziel hat, führt „Jetzt lernen“ von der Seite direkt in die Session.
+
+Der Assistent merkt sich nicht gespeicherte Eingaben auch beim Wechsel auf eine andere Seite der App, nur im Speicher und nur für dasselbe Konto.
 
 Beim Bestätigen legt Content je Hauptthema ein Dokument mit `origin` `synthetic` an, den späteren Lerntext (`Lesson`), und schickt im selben Speichern je Dokument genau ein `DocumentAnalyzed`. Darin hat jedes Unterthema schon die ID seines Abschnitts, ein Hauptthema ohne Unterthemen einen eigenen. So stehen die Themen sofort im Wissensbaum, den Text schreibt der Worker danach (#563). Bis dahin sind die Abschnitte leer: Es gibt noch keine Fragen, keine Quelle und keine Zusammenfassung dazu. Was der Nutzer inzwischen in Knowledge umbenennt oder ausblendet, bleibt so. Zwei Namen, die Knowledge für gleich hält, etwa „C#“ und „C++“, werden dort ein Thema mit den Texten beider. Im Wissensbaum steht dann ein Thema weniger, als der Nutzer bestätigt hat.
 
@@ -703,9 +705,15 @@ Ist die Prüfung vorbei, muss der Nutzer entscheiden: das Lernziel beenden oder 
 | `needsDecision` | Der Lerntag der Prüfung ist vorbei, und der Nutzer hat noch nicht entschieden. |
 | `completed` | Der Nutzer hat das Lernziel nach der Prüfung beendet. |
 
-`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben, und eine laufende Session geht normal zu Ende.
+`PUT /learning-goals/{id}/completed` beendet ein Lernziel. Das geht erst nach dem Prüfungstermin, vorher und ohne Termin antwortet Planning mit 409. Ein zweiter Aufruf ändert nichts. Ein beendetes Lernziel taucht im Plan nicht mehr auf. Themen, Material, Karten und Mastery bleiben.
+
+Eine laufende Session des Lernziels gilt mit dem Beenden als abgebrochen, im selben Speichern, und `SessionCompleted` geht noch hinaus. Was der Nutzer beantwortet hat, zählt also. Fortsetzen lässt sie sich nicht mehr, auch nicht, wenn das Lernziel danach einen neuen Termin bekommt. `GET /sessions/{id}` nennt den Grund in `goalCompleted`, solange das Lernziel beendet ist. Die App führt dann auf Home und sagt, warum die Session vorbei ist. Dasselbe macht sie, wenn das Lernziel gelöscht wurde.
 
 Weiter geht es mit `PUT /learning-goals/{id}` und einem Termin ab heute, auch bei einem schon beendeten Lernziel. Ohne Termin geht es ebenso. Planning merkt sich nämlich nicht nur, dass ein Lernziel beendet ist, sondern für welchen Termin (`CompletedExamDate`). Jeder andere Termin öffnet es wieder, und ist auch der vorbei, muss der Nutzer neu entscheiden.
+
+Gefragt wird auf Home. `ExamOverDialog` zeigt je Lernziel mit `needsDecision` einen Dialog: beenden, neuer Termin oder später entscheiden. Jedes Lernziel kommt nur einmal dran, bis sich der Nutzer neu anmeldet oder die Seite neu lädt. Das merkt sich nur der laufende Client, im Browser speichert er dafür nichts. Tippt der Nutzer gerade, steht der Fokus auf einem Link oder Knopf oder ist das Menü offen, bleibt der Dialog zu und kommt beim nächsten Besuch von Home.
+
+Nach dem Beenden lädt der Client die Liste neu und richtet sich nach ihr. Hat ein anderes Gerät im selben Moment einen neuen Termin gesetzt, kann die Antwort nämlich noch `completed` nennen, obwohl das Lernziel weiterläuft.
 
 ### Lernziel löschen
 

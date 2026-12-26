@@ -32,6 +32,8 @@ public sealed class ExportCommandTests(IdentityDatabase database) : IClassFixtur
         Assert.Equal("privacy-1", account.GetProperty("privacyVersion").GetString());
         Assert.NotEqual(default, account.GetProperty("createdAt").GetDateTime());
         Assert.NotEqual(default, account.GetProperty("consentedAt").GetDateTime());
+        Assert.Equal("2026-05-04", account.GetProperty("unusedSince").GetString());
+        Assert.NotEqual(default, account.GetProperty("deletionNoticeAt").GetDateTime());
         Assert.Single(export.Tables.GetProperty("outgoingMail").EnumerateArray());
         string[] hidden = [PasswordHash, token.Hash, "passwordHash", bob.Email!, bob.Id.ToString("D")];
         Assert.All(hidden, value => Assert.DoesNotContain(value, export.Json + export.Html, StringComparison.OrdinalIgnoreCase));
@@ -84,6 +86,8 @@ public sealed class ExportCommandTests(IdentityDatabase database) : IClassFixtur
         account.Consent("terms-1", "privacy-1", now);
         account.RequestEmail("new-" + account.Email);
         account.Suspend(now);
+        account.Confirm(new DateTime(2026, 5, 4, 12, 0, 0, DateTimeKind.Utc));
+        account.DeletionNoticeSent(now);
         var (token, _) = AccountToken.Create(account, TokenPurpose.Confirmation, now);
         using var scope = identity.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();

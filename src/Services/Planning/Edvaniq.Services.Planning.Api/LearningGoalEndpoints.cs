@@ -96,23 +96,14 @@ internal static class LearningGoalEndpoints
         });
 
         // Ends a goal after its exam (#520), a new exam date opens it again
-        goals.MapPut("/{id:guid}/completed", async (Guid id, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
-        {
-            if (await goals.FindForChangeAsync(id, cancellationToken) is not { } goal)
+        goals.MapPut("/{id:guid}/completed", async (
+            Guid id, ILearningGoalCompletion completion, ILearningGoals goals, TimeProvider time, CancellationToken cancellationToken) =>
+            await completion.CompleteAsync(id, cancellationToken) switch
             {
-                return Results.NotFound();
-            }
-
-            var now = NowOf(time);
-            if (!goal.Complete(now))
-            {
-                return Results.Problem(title: ExamNotOver, statusCode: StatusCodes.Status409Conflict);
-            }
-
-            return await goals.TrySaveAsync(cancellationToken)
-                ? Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), now))
-                : Results.NotFound();
-        });
+                (null, _) => Results.NotFound(),
+                (_, false) => Results.Problem(title: ExamNotOver, statusCode: StatusCodes.Status409Conflict),
+                ({ } goal, true) => Results.Ok(LearningGoalResponse.From(goal, await goals.DefaultIdAsync(cancellationToken), NowOf(time))),
+            });
 
         // Repeating it is no error. Without deleteOwnCards the cards the user wrote stay.
         goals.MapDelete("/{id:guid}", async (

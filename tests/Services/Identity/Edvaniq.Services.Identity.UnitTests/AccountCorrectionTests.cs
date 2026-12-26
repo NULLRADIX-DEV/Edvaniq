@@ -18,7 +18,7 @@ public sealed class AccountCorrectionTests
     {
         var account = Confirmed(Adult);
 
-        account.CorrectBirthYear(Minor, Now);
+        account.CorrectBirthYear(Minor, Time);
 
         Assert.Equal((AccountStatus.AwaitingApproval, (int?)Minor), (account.Status, account.BirthYear));
         Assert.True(account.Approve(Time));
@@ -29,7 +29,7 @@ public sealed class AccountCorrectionTests
     {
         var account = Confirmed(Minor);
 
-        account.CorrectBirthYear(Adult, Now);
+        account.CorrectBirthYear(Adult, Time);
 
         Assert.Equal(AccountStatus.Active, account.Status);
     }
@@ -40,7 +40,7 @@ public sealed class AccountCorrectionTests
         var account = Confirmed(Minor);
         account.Approve(Time);
 
-        account.CorrectBirthYear(Minor + 1, Now);
+        account.CorrectBirthYear(Minor + 1, Time);
 
         Assert.Equal((AccountStatus.Active, (DateTime?)Time), (account.Status, account.ApprovedAt));
     }
@@ -52,7 +52,7 @@ public sealed class AccountCorrectionTests
     {
         var account = New(Adult);
 
-        account.CorrectBirthYear(birthYear, Now);
+        account.CorrectBirthYear(birthYear, Time);
 
         Assert.Equal(AccountStatus.Unconfirmed, account.Status);
     }

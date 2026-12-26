@@ -63,7 +63,8 @@ public sealed class AccountCorrection(
 
     public async Task<CorrectionResult> CorrectBirthYearAsync(string? login, int birthYear, CancellationToken cancellationToken)
     {
-        var currentYear = time.GetUtcNow().Year;
+        var now = time.GetUtcNow().UtcDateTime;
+        var currentYear = now.Year;
         if (!AccountProfile.IsPlausibleBirthYear(birthYear, currentYear))
         {
             return new CorrectionResult(
@@ -75,7 +76,13 @@ public sealed class AccountCorrection(
             return new CorrectionResult(CorrectionOutcome.NoAccount);
         }
 
-        account.CorrectBirthYear(birthYear, currentYear);
+        var wasActive = account.Status == AccountStatus.Active;
+        account.CorrectBirthYear(birthYear, now);
+        if (wasActive && account.Status == AccountStatus.AwaitingApproval)
+        {
+            mails.DeletionNotice(account, MailKind.ApprovalRevoked);
+        }
+
         await accounts.SaveAsync(cancellationToken);
         return new CorrectionResult(
             account.Status == AccountStatus.AwaitingApproval ? CorrectionOutcome.AwaitsApproval : CorrectionOutcome.Corrected, account.Id);

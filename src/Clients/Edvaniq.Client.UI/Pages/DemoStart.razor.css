@@ -1,0 +1,14 @@
+.demo-start {
+    margin-bottom: var(--space-6);
+    overflow-wrap: anywhere;
+}
+
+.demo-open {
+    min-height: 2.75rem;
+}
+
+.demo-source {
+    margin: var(--space-2) 0 0;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+}

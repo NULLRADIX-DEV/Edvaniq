@@ -59,6 +59,33 @@ public class PriorityRuleTests
         Assert.Equal([first, second], Topics(picked));
     }
 
+    // same mastery and same exam: the goal's id, then the place in the material
+    [Theory]
+    [InlineData(TopicState.Weakness)]
+    [InlineData(TopicState.New)]
+    [InlineData(TopicState.Building)]
+    public void FullTie_GoesByGoalThenByMaterial(TopicState state)
+    {
+        var (first, second, third, fourth) = (Id(24), Id(23), Id(22), Id(21));
+        var standings = new[] { first, second, third, fourth }.ToDictionary(topic => topic, _ => new TopicStanding(40, state));
+        var goals = new[] { Goal(2, 10, 30, Learn(third), Learn(fourth)), Goal(1, 10, 30, Learn(first), Learn(second)) };
+
+        Assert.Equal([first, second, third, fourth], Topics(PriorityRule.Pick(goals, standings, 60, Today)));
+        Assert.Equal([first, second, third], Topics(PriorityRule.Pick([.. goals.Reverse()], standings, 45, Today)));
+    }
+
+    // 130 minutes for a day of 40, each goal could fill it alone
+    [Fact]
+    public void OverbookedDay_KeepsTheFrontOfTheOrder()
+    {
+        var picked = Pick(
+            40,
+            Goal(1, 5, 65, Learn(Building), Learn(Secure), Learn(Fresh), Learn(Weak), Review(Weak)),
+            Goal(2, 9, 65, Learn(Secure), Learn(Building), Learn(Fresh), Learn(Weak), Review(Building)));
+
+        Assert.Equal([new(Id(1), Review(Weak)), new(Id(2), Review(Building)), new(Id(1), Learn(Weak)), new(Id(2), Learn(Weak))], picked);
+    }
+
     // the examples of docs/architecture.md
     [Fact]
     public void Weaknesses_GoByMasteryAndExamTogether()
