@@ -135,7 +135,7 @@ public sealed class SourceTests : BunitContext
     [Fact]
     public async Task Synthetic_IsLabeledWithoutMaterial_AndShowsItsText()
     {
-        const string Own = "# Kern\n\nDer **Kern** steuert.";
+        const string Own = "# Kern\n\nDer **Kern** steuert.\n\n## Aufbau";
         sources.Answer(new SectionSource(Pdf, Section, "Erklärtext", SourceFormats.Text, false, Text: $"Davor.\n\n{Own}", Start: 8, Length: Own.Length, Position: 1));
         var page = RenderQuiz(Question(Pdf), Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
 
@@ -146,10 +146,25 @@ public sealed class SourceTests : BunitContext
         await page.Find(".source-toggle").ClickAsync(new());
 
         var text = page.Find(".source-learning-text");
-        Assert.Equal("Der Kern steuert.", text.TextContent.Trim());
+        Assert.Equal("Der Kern steuert.", text.QuerySelector("p")!.TextContent);
+        Assert.Equal("Aufbau", text.QuerySelector("h4")!.TextContent);
         Assert.Equal("Kern", text.QuerySelector("strong")!.TextContent);
         Assert.Equal("true", text.GetAttribute("data-ai-generated"));
         Assert.Empty(page.FindAll(".source-window, a.source-open"));
+    }
+
+    // The page of a summary has its sources one level higher than a question
+    [Fact]
+    public async Task Synthetic_BelowASummary_KeepsTheHeadingOrder()
+    {
+        const string Own = "# Kern\n\n## Aufbau\n\nText.";
+        sources.Answer(new SectionSource(Pdf, Section, "Erklärtext", SourceFormats.Text, false, Text: Own, Start: 0, Length: Own.Length, Position: 1));
+        var page = RenderSummary([new SummarySource(Pdf, "Erklärtext", null, null, DocumentOrigins.Synthetic, Section)], Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
+
+        await page.WaitForElement(".source-toggle").ClickAsync(new());
+
+        Assert.Equal("H2", page.Find(".summary-sources-heading").TagName);
+        Assert.Equal("Aufbau", page.Find(".source-learning-text h3").TextContent);
     }
 
     // Without a section there is nothing to open

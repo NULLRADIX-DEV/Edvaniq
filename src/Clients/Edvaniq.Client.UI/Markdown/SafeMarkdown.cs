@@ -44,6 +44,10 @@ public sealed class SafeMarkdown : ComponentBase
     [Parameter]
     public int HeadingOffset { get; set; }
 
+    // The level of the text's highest heading, for text that may start at any level
+    [Parameter]
+    public int? TopHeading { get; set; }
+
     public static MarkdownDocument Parse(string text) => Markdig.Markdown.Parse(text, Pipeline);
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
@@ -72,8 +76,13 @@ public sealed class SafeMarkdown : ComponentBase
             return;
         }
 
-        builder.AddContent(5, Render(document, text, Inline, HeadingOffset));
+        builder.AddContent(5, Render(document, text, Inline, OffsetFor(document)));
     }
+
+    private int OffsetFor(MarkdownDocument document) =>
+        TopHeading is { } top && document.Descendants<HeadingBlock>().Select(heading => heading.Level).DefaultIfEmpty().Min() is > 0 and var highest
+            ? top - highest
+            : HeadingOffset;
 
     // The allowlist: every node type that becomes an element is named here, all others show as their source text. The
     // document needs precise source locations for that, as Parse gives them.

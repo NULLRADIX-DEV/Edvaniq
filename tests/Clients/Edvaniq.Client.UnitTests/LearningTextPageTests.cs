@@ -67,6 +67,18 @@ public sealed class LearningTextPageTests : BunitContext
         Assert.Equal(0, outlines.Looks);
     }
 
+    // The names of the subtopics are h2
+    [Fact]
+    public void HeadingsOfAText_StandBelowTheNameOfItsSubtopic()
+    {
+        sources.Answer(Source(CoreSection, "Kern", "## Aufbau\n\nMehr."));
+        sources.Answer(Source(MembraneSection, "Membran", "# Schutz\n\nMehr."));
+
+        var page = Open(Cell.Id);
+
+        Assert.Equal(["H1", "H2", "H3", "H2", "H3"], page.FindAll("h1, h2, h3, h4").Select(heading => heading.TagName));
+    }
+
     [Fact]
     public void Subtopic_ShowsOnlyItsOwnText()
     {
@@ -113,7 +125,7 @@ public sealed class LearningTextPageTests : BunitContext
 
         Assert.Empty(page.FindAll("img"));
         Assert.Contains("<img src=x onerror=alert(1)>", page.Find(".lesson-text").TextContent);
-        Assert.Equal("Aufbau", page.Find(".lesson-text h3").TextContent);
+        Assert.Equal("Aufbau", page.Find(".lesson-text h2").TextContent);
     }
 
     [Theory]

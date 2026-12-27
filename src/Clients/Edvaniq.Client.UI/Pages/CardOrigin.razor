@@ -4,7 +4,7 @@
 @if (Card.Source is { } source)
 {
     @CardParts.Heading(Level, "card-part", @<text>@FeedbackTexts.Sources.Heading</text>)
-    <SourceView Lookup="Documents" DocumentId="source.DocumentId" SectionId="source.SectionId" PageFrom="@place?.PageFrom" PageTo="@place?.PageTo" />
+    <SourceView Lookup="Documents" DocumentId="source.DocumentId" SectionId="source.SectionId" PageFrom="@place?.PageFrom" PageTo="@place?.PageTo" Level="Level" />
 }
 
 @code {

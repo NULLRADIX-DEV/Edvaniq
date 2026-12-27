@@ -98,7 +98,7 @@ else if (state == ViewState.TopicGone || (state == ViewState.Shown && Empty))
             {
                 @if (text.Body is { } body)
                 {
-                    <div class="lesson-text" @attributes="AiMark.Always"><SafeMarkdown Text="@body" HeadingOffset="@(part.Name is null ? 1 : 2)" /></div>
+                    <div class="lesson-text" @attributes="AiMark.Always"><SafeMarkdown Text="@body" TopHeading="@(part.Name is null ? 2 : 3)" /></div>
                     <div class="lesson-note">
                         <AiNote WithoutMaterial="true" />
                     </div>
