@@ -221,6 +221,7 @@ public class TopicsChangedHandlerTests
         await HandleAsync(store, Changed(First.AddSeconds(1), [kept]), cleanup);
 
         Assert.Equal([ofKept, ofOtherGoal, ofBob], cleanup.DoneBlocks);
+        Assert.Equal([("alice", Goal, gone)], cleanup.Unplanned);
         Assert.Empty(cleanup.Outbox.Events);
     }
 
@@ -351,6 +352,14 @@ public class TopicsChangedHandlerTests
         public FakeOutbox Outbox { get; } = new();
 
         public int Calls { get; private set; }
+
+        public List<(string Owner, Guid Goal, Guid Topic)> Unplanned { get; } = [];
+
+        public Task RemovePlannedBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+        {
+            Unplanned.AddRange(topicIds.Select(topic => (ownerId, learningGoalId, topic)));
+            return Task.CompletedTask;
+        }
 
         public Task<int> RemoveDoneBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
         {

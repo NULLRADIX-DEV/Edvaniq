@@ -11,6 +11,6 @@ public sealed record StudyPlan(IReadOnlyList<DayPlan> Days)
     // null when the time is enough or there is no exam
     public Overbooked? Overbooked { get; init; }
 
-    // what today could have, in the order of the material, Days has what fits
+    // what the first day not fixed could have, in the order of the material, Days has what fits
     public IReadOnlyList<Block> Candidates { get; init; } = [];
 }

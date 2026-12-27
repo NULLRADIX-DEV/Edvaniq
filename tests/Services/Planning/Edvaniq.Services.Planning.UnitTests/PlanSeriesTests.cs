@@ -9,15 +9,20 @@ public class PlanSeriesTests
 
     private static readonly DateTime Start = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
 
-    private readonly PlanWorld world = new() { Default = DailyBudget.Uniform(Minutes) };
+    private PlanWorld world = new() { Default = DailyBudget.Uniform(Minutes) };
 
     [Theory]
-    [InlineData("")]
-    [InlineData("0")]
-    [InlineData("2 3 4 8")]
-    [InlineData("5 6 9 10 11 14")]
-    public async Task TwoGoals_WithMissedDays_KeepOrderAndBudget_UntilTheLastExam(string missed)
+    [InlineData("", false)]
+    [InlineData("0", false)]
+    [InlineData("2 3 4 8", false)]
+    [InlineData("5 6 9 10 11 14", false)]
+    [InlineData("", true)]
+    [InlineData("0", true)]
+    [InlineData("2 3 4 8", true)]
+    [InlineData("5 6 9 10 11 14", true)]
+    public async Task TwoGoals_WithMissedDays_KeepOrderAndBudget_UntilTheLastExam(string missed, bool forgets)
     {
+        world = new() { Default = DailyBudget.Uniform(Minutes), Forgets = forgets };
         var skipped = missed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet();
         var near = world.AddGoal("Mathe", DayOf(10));
         var far = world.AddGoal("Bio", DayOf(20));
@@ -46,9 +51,12 @@ public class PlanSeriesTests
     }
 
     // no exam, so no last day and no final phase
-    [Fact]
-    public async Task WithoutExam_TheWeekMovesOn_AndNewTopicsStillCome()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithoutExam_TheWeekMovesOn_AndNewTopicsStillCome(bool forgets)
     {
+        world = new() { Default = DailyBudget.Uniform(Minutes), Forgets = forgets };
         var goal = world.AddGoal("Frei");
         for (var topic = 0; topic < 4; topic++)
         {
@@ -64,7 +72,7 @@ public class PlanSeriesTests
 
             Assert.Equal(Enumerable.Range(day, StudyPlanner.RollingDays).Select(DayOf), week.Days.Select(entry => entry.StudyDay));
             Assert.All(week.Days, entry => Assert.Equal(Minutes, entry.Blocks.Sum(block => block.Block.Minutes)));
-            Assert.True(added is null || blocks.Any(block => block.Block.TopicId == added), "The new topic waits.");
+            Assert.True(added is null || week.Days.Take(forgets ? 1 : 3).Any(entry => entry.Blocks.Any(block => block.Block.TopicId == added)), "The new topic waits.");
             await AssertNothingToCatchUpAsync(blocks);
             EndDay(day is 3 or 11 or 12 or 13 ? [] : blocks);
         }
@@ -85,6 +93,12 @@ public class PlanSeriesTests
     // against someone without any past, only the topic of a review may differ
     private async Task AssertNothingToCatchUpAsync(IReadOnlyList<DayBlock> blocks)
     {
+        // a kept day stays anyway
+        if (!world.Forgets)
+        {
+            return;
+        }
+
         var (done, pasts) = (world.Done.ToList(), world.Pasts.ToList());
         world.Done.Clear();
         world.Pasts.Clear();

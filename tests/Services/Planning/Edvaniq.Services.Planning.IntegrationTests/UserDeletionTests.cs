@@ -137,6 +137,9 @@ public sealed class UserDeletionTests(ServiceFactory service) : IClassFixture<Se
         var session = Session.Start(Guid.NewGuid(), user, goal, today, new DayBlock(Guid.NewGuid(), goal, block, Done: false), DateTime.UtcNow);
         session.Attach(Review.Create(session.Id, user, 10, new ReviewContent(1, [block.TopicId], [Guid.NewGuid()], [new(block.TopicId, 2)]), ReviewSources.None));
         db.Sessions.Add(session);
+        var planned = new KeptBlock(Guid.NewGuid(), goal, block, BlockReasonKind.New);
+        db.PlannedBlocks.Add(PlannedBlock.Create(user, today, planned, 0));
+        db.PlanMemories.Add(PlanMemory.Create(user, new KeptPlan(0, [new KeptGoal(goal, today)], [new KeptDay(today, 15, [planned])])));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 

@@ -284,7 +284,7 @@ Der Planer verteilt die Themen eines Nutzers auf Lerntage und füllt jeden Tag m
 
 ### Lernplan
 
-Die zeitliche Verteilung der Themen auf die Lerntage, für alle aktiven Lernziele eines Nutzers. Ein regelbasierter Planer ohne KI erstellt ihn und berechnet den Rest neu, wenn sich Mastery, Vorgaben oder Material ändern.
+Die zeitliche Verteilung der Themen auf die Lerntage, für alle aktiven Lernziele eines Nutzers. Ein regelbasierter Planer ohne KI erstellt ihn und berechnet den Rest neu, wenn sich Mastery, Vorgaben oder Material ändern. Heute und morgen bleiben dabei stehen.
 
 Im Code: `StudyPlan`
 

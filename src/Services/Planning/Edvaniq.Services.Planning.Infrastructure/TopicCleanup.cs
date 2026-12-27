@@ -21,6 +21,17 @@ internal sealed class TopicCleanup(PlanningDbContext db) : ITopicCleanup
         return blocks.Count;
     }
 
+    public async Task RemovePlannedBlocksAsync(
+        string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
+    {
+        var memory = await db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .FirstOrDefaultAsync(item => item.OwnerId == ownerId, cancellationToken);
+        memory?.Touch();
+        db.PlannedBlocks.RemoveRange(await db.PlannedBlocks.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(block => block.OwnerId == ownerId && block.LearningGoalId == learningGoalId && topicIds.Contains(block.TopicId))
+            .ToListAsync(cancellationToken));
+    }
+
     public Task<Session?> ActiveSessionAsync(string ownerId, CancellationToken cancellationToken) =>
         db.Sessions.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .FirstOrDefaultAsync(session => session.OwnerId == ownerId && session.EndedAt == null, cancellationToken);

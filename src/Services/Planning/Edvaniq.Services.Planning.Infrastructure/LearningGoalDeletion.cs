@@ -56,9 +56,18 @@ internal sealed class LearningGoalDeletion(PlanningDbContext db, GoalChanges cha
 
         await MoveDefaultIdAsync(owner, deleted, cancellationToken);
 
+        // a plan worked out in the same moment loses against this change
+        var memory = await db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .FirstOrDefaultAsync(item => item.OwnerId == owner, cancellationToken);
+        memory?.Forget(id);
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await db.TopicsSnapshots.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(item => item.OwnerId == owner && item.LearningGoalId == id)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        await db.PlannedBlocks.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .Where(item => item.OwnerId == owner && item.LearningGoalId == id)
             .ExecuteDeleteAsync(cancellationToken);
 

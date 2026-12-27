@@ -7,6 +7,7 @@ using Edvaniq.Services.Planning.Domain;
 using Edvaniq.Services.Planning.Infrastructure;
 using Edvaniq.Testing;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
@@ -60,7 +61,7 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
     }
 
     [Fact]
-    public async Task BonusOnTheTopicOfTodaysOpenReview_ChangesOnlyTheTopic()
+    public async Task BonusOnTheTopicOfTodaysOpenReview_LeavesTheReview()
     {
         AddTopics();
         Add(Review(user, heavy, Today.AddDays(-2)), session => session.Complete(session.StartedAt.AddMinutes(5)));
@@ -74,10 +75,8 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
             session => session.Complete(start.AddMinutes(5)));
         var after = await PlanAsync();
 
-        Assert.Equal(heavy, ReviewOf(after).TopicId);
-        Assert.Equal("open", before.DailyGoal);
-        Assert.Equal(before.DailyGoal, after.DailyGoal);
-        Assert.Equal(before.Blocks.Select(block => (block.Kind, block.Minutes, block.Done)), after.Blocks.Select(block => (block.Kind, block.Minutes, block.Done)));
+        Assert.Equal(before.Blocks, after.Blocks);
+        Assert.Equal(("open", "open"), (before.DailyGoal, after.DailyGoal));
     }
 
     // 03:50 to 04:10 in Berlin belongs to the day that ended
@@ -121,6 +120,28 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
         Assert.Equal(light, await ReviewTopicAsync());
     }
 
+    // step 1 is the unit, broken off in it the topic was never learned
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task IntroductionBrokenOff_StartsTheWait_OnlyPastTheUnit(int step, bool counts)
+    {
+        AddTopics();
+        Add(Review(user, light, Today.AddDays(-3)), session => session.Complete(session.StartedAt.AddMinutes(5)));
+
+        var block = new DayBlock(Guid.NewGuid(), LearningGoal.DefaultIdFor(user), new Block(heavy, 15), Done: false);
+        var broken = Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(-1), block, Noon(Today.AddDays(-1)), topicIsNew: true);
+        for (var next = 1; next <= step; next++)
+        {
+            broken.Advance(next, broken.StartedAt.AddMinutes(next));
+        }
+
+        Assert.Equal(step, broken.CurrentStep);
+        Add(broken, session => session.Abort(session.StartedAt.AddMinutes(5)));
+
+        Assert.Equal(counts ? light : heavy, await ReviewTopicAsync());
+    }
+
     // #1384: the review shown stays when its topic is learned first
     [Theory]
     [InlineData(0)]
@@ -135,6 +156,7 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
         Add(
             Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(day), block, Noon(Today.AddDays(day)).AddHours(-1)),
             session => session.Abort(session.StartedAt.AddMinutes(5)));
+        Forget();
 
         Assert.Equal(before, ReviewOf(await PlanAsync()));
     }
@@ -184,7 +206,16 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
 
     private static PlannedBlock ReviewOf(Plan plan) => plan.Blocks.Single(block => block.Kind == "review");
 
-    private async Task<Guid> ReviewTopicAsync() => ReviewOf(await PlanAsync()).TopicId;
+    // of a day worked out for the first time
+    private async Task<Guid> ReviewTopicAsync()
+    {
+        Forget();
+        return ReviewOf(await PlanAsync()).TopicId;
+    }
+
+    private void Forget() => Execute(db =>
+        db.PlannedBlocks.IgnoreQueryFilters().Where(block => block.OwnerId == user).ExecuteDelete()
+        + db.PlanMemories.IgnoreQueryFilters().Where(memory => memory.OwnerId == user).ExecuteDelete());
 
     private async Task<Plan> PlanAsync()
     {

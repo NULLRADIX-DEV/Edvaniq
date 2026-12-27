@@ -12,7 +12,9 @@ internal sealed class TopicPasts(PlanningDbContext db) : ITopicPasts
     public async Task<IReadOnlyDictionary<Guid, TopicPast>> OfAllTopicsAsync(CancellationToken cancellationToken)
     {
         var days = await db.Sessions.AsNoTracking()
-            .Where(session => (session.Kind == BlockKind.Learn && session.TopicIsNew)
+            .Where(session => (session.Kind == BlockKind.Learn && session.TopicIsNew
+                    && (session.Outcome == SessionOutcome.Completed
+                        || (session.Outcome == SessionOutcome.Aborted && session.CurrentStep > SessionSteps.IntroductionStep)))
                 || (session.Kind == BlockKind.Review && session.Outcome == SessionOutcome.Completed))
             .GroupBy(session => new { session.TopicId, session.Kind })
             .Select(sessions => new

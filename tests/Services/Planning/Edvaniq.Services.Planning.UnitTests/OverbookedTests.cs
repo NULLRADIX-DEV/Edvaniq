@@ -119,7 +119,7 @@ public class OverbookedTests
 
         var week = Week([first, second], StudyPlanner.Step);
 
-        Assert.Equal(0, week.Today.Single(goal => goal.Day.LearningGoalId == second.LearningGoalId).Day.Minutes);
+        Assert.Equal(0, week.Candidates.Single(goal => goal.Day.LearningGoalId == second.LearningGoalId).Day.Minutes);
         var hint = week.Overbooked[second.LearningGoalId];
         Assert.Equal(OverbookedCause.Budget, hint.Cause);
         Assert.Equal([Id(2), Id(3)], hint.TopicIds);

@@ -128,8 +128,9 @@ public sealed class SecondDayFlowTests(FlowServices services) : IDisposable
         var after = await PlanWithIdsAsync(planning, Cancel);
         Assert.True(after.Blocks.Single(entry => entry.Id == block.Id).Done);
         var pasts = new Dictionary<Guid, PlanningDomain.TopicPast> { [topic] = new(after.StudyDay, after.StudyDay.AddDays(-1)) };
-        var replan = await steps.ReplanAsync(planning, user, goal, before, after, topic, standingsBefore, standingsAfter, Cancel, pasts);
-        Assert.True(replan.Follows(after), "The plan of the second day doesn't follow the new mastery.");
+        Assert.Equal(before.Blocks.Where(entry => entry.Id != block.Id), after.Blocks.Where(entry => !entry.Done));
+        var replan = await steps.ReplanAsync(planning, user, goal, after, topic, standingsBefore, standingsAfter, Cancel, pasts);
+        Assert.True(replan.Follows(await WeekAsync(planning, Cancel)), "The days after tomorrow don't follow the new mastery.");
         Assert.True(replan.LearnWithNew <= replan.LearnWithOld, "The topic got more time after a review that raised its mastery.");
     }
 

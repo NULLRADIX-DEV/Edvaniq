@@ -286,7 +286,7 @@ public class DayByRuleTests
         {
             var planned = goals.Select(goal => goal with { IntroducedToday = DayBlocks.IntroducedToday(goal.LearningGoalId, Today, done) }).ToList();
             var week = GoalsPlanner.Week(planned, Standings, DailyBudget.Uniform(minutes), Now);
-            return DayBlocks.Today(Alice, Today, week.Today, Standings, done, Started, minutes);
+            return DayBlocks.Today(Alice, Today, week.Candidates, Standings, done, Started, minutes);
         }
     }
 }

@@ -41,7 +41,7 @@ public class ShorteningTests
         var world = new PlanWorld { Default = DailyBudget.Uniform(15) };
         var goal = world.AddGoal("Bio", Day(DaysToExam));
         var inProgress = world.AddTopic(goal, 60, TopicState.Building, size: 4);
-        var newTopics = Enumerable.Range(0, 5).Select(_ => world.AddTopic(goal, 50, TopicState.New)).ToList();
+        var newTopics = Enumerable.Range(0, 7).Select(_ => world.AddTopic(goal, 50, TopicState.New)).ToList();
         var (shortened, reviewed, learned) = (new List<int>(), new List<int>(), new List<int>());
 
         for (var day = 0; day < DaysToExam; day++)

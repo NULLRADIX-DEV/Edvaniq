@@ -3,7 +3,7 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.UnitTests;
 
-// fixed values, today by the priority rule and the later days from before it
+// fixed values, today and tomorrow by the priority rule and the later days by share
 public class OneGoalPlanTests
 {
     private static readonly DateTime Now = new(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc);
@@ -12,11 +12,11 @@ public class OneGoalPlanTests
     [Theory]
     [InlineData("mixed", """
         Mon R2:5/d876de L2:15/a9b506 L3:15/3abdae L1:10/81e7b3
-        Tue R1:5 L2:15 L2:10
-        Wed R5:5 L3:5
-        Thu R3:10 L2:15 L3:15 L2:15 L2:5
+        Tue R1:5 L2:15 L3:10
+        Wed R5:5 L2:5
+        Thu R3:10 L3:15 L1:5 L2:15 L2:15
         Fri R2:7 L2:15 L3:5
-        Sat R1:10 L2:15 L3:15 L1:5 L2:15 L2:15 L3:5 L2:10
+        Sat R1:10 L2:15 L2:15 L3:15 L2:15 L2:15 L2:5
         Sun R3:3
         short
         notReady 4
@@ -26,9 +26,9 @@ public class OneGoalPlanTests
         Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
         Tue R3:5 L2:15 L1:10
         Wed R5:5 L2:5
-        Thu R4:10 L2:15 L3:15 L1:15 L2:5
-        Fri R2:7 L2:15 L5:5
-        Sat R3:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
+        Thu R4:10 L3:15 L5:15 L4:15 L1:5
+        Fri R2:7 L2:15 L2:5
+        Sat R3:10 L1:10 L2:15 L3:15 L2:15 L3:10 L2:15
         Sun R1:3
         short
         notReady
@@ -36,11 +36,11 @@ public class OneGoalPlanTests
         """)]
     [InlineData("short", """
         Mon R2:5/d876de L22:5/327056 L1:10/81e7b3 L2:15/a9b506 L3:10/3abdae
-        Tue R7:5 L7:15 L12:10
-        Wed R3:5 L8:5
-        Thu R12:10 L17:15 L13:10 L4:10 L5:10 L6:5
-        Fri R8:7 L9:10 L10:10
-        Sat R17:10 L8:15 L3:15 L2:15 L7:15 L12:10 L6:5 L2:5
+        Tue R7:5 L22:5 L2:15 L3:5
+        Wed R3:5 L2:5
+        Thu R12:10 L7:15 L3:10 L12:15 L8:10
+        Fri R8:7 L17:15 L13:5
+        Sat R17:10 L4:10 L5:10 L6:10 L9:10 L10:10 L8:10 L13:5 L7:10 L12:5
         Sun R13:3
         short 11,14,15,16,18,19,20,21,23,24
         notReady
@@ -50,9 +50,9 @@ public class OneGoalPlanTests
         Mon L5:15/ce33bf L4:15/1e75f7 L3:15/3abdae
         Tue R3:5 L2:15 L1:10
         Wed R5:5 L2:5
-        Thu R4:10 L2:15 L3:15 L1:15 L2:5
-        Fri R2:7 L2:15 L5:5
-        Sat R3:10 L4:15 L3:15 L2:15 L5:10 L3:10 L2:15
+        Thu R4:10 L3:15 L5:15 L4:15 L1:5
+        Fri R2:7 L2:15 L2:5
+        Sat R3:10 L1:10 L2:15 L3:15 L2:15 L3:10 L2:15
         Sun R1:3
         short
         notReady
@@ -60,11 +60,11 @@ public class OneGoalPlanTests
         """)]
     [InlineData("poolsDown", """
         Mon R2:5/d876de L2:15/a9b506 L4:15/1e75f7 L3:10/3abdae
-        Tue R1:5 L1:10 L2:15
-        Wed R5:5 L3:5
-        Thu R4:10 L2:15 L4:15 L3:15 L2:5
+        Tue R1:5 L2:15 L4:10
+        Wed R5:5 L2:5
+        Thu R4:10 L4:15 L3:15 L1:10 L2:10
         Fri R2:7 L2:15 L2:5
-        Sat R3:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sat R3:10 L2:15 L3:15 L2:15 L4:10 L2:15 L3:5 L2:5
         Sun R1:3
         short
         notReady
@@ -72,11 +72,11 @@ public class OneGoalPlanTests
         """)]
     [InlineData("oneDone", """
         Mon xL2:15/a9b506 R2:5/d876de L4:15/1e75f7 L3:10/3abdae
-        Tue R1:5 L1:10 L2:15
-        Wed R5:5 L3:5
-        Thu R4:10 L2:15 L4:15 L3:15 L2:5
+        Tue R1:5 L2:15 L4:10
+        Wed R5:5 L2:5
+        Thu R4:10 L4:15 L3:15 L1:10 L2:10
         Fri R2:7 L2:15 L2:5
-        Sat R3:10 L4:15 L2:15 L3:15 L2:15 L2:15 L4:5
+        Sat R3:10 L2:15 L3:15 L2:15 L2:15 L4:5 L3:5 L2:10
         Sun R1:3
         short
         notReady

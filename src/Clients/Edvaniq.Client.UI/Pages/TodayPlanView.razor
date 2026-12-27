@@ -3,8 +3,7 @@
 @inject ILearningGoals Goals
 @inject AnswerSync Sync
 
-@* The plan is worked out anew on every call, so Home asks on every visit and when the user comes back: after an answer
-   in another tab or on another device the order may have changed. *@
+@* another tab or device may have finished a block meanwhile *@
 <RefreshOnReturn OnReturn="LoadAsync" />
 <ThreadScene Shape="Path" />
 
