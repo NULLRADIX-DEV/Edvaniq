@@ -21,5 +21,9 @@ internal sealed class StartedBlocks(PlanningDbContext db) : IStartedBlocks
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlySet<Guid>> GoalsAsync(CancellationToken cancellationToken) =>
-        await db.Sessions.AsNoTracking().Select(session => session.LearningGoalId).Distinct().ToHashSetAsync(cancellationToken);
+        await db.Sessions.AsNoTracking()
+            .Where(session => db.KnownTopics.Any(topic => topic.TopicId == session.TopicId && topic.LearningGoalId == session.LearningGoalId))
+            .Select(session => session.LearningGoalId)
+            .Distinct()
+            .ToHashSetAsync(cancellationToken);
 }

@@ -901,11 +901,11 @@ Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch no
 
 Die Blöcke von heute und morgen speichert Planning, sobald es sie zum ersten Mal berechnet (`FixedDays`, #524). Ändern sich danach Mastery, Prüfungstermin oder Material, ändert sich nur der Plan ab übermorgen. Was der Nutzer heute und morgen schon lernt, rechnet der Planer dort mit ein. Ein Thema mit gesunkener Mastery bekommt ab übermorgen mehr Zeit, ein sicheres weniger.
 
-Fest sind die Blöcke eines Lernziels ab der ersten Session, spätestens am Lerntag nach der ersten Berechnung. Davor folgt der Plan jeder Änderung, denn am ersten Tag werden die Themen eines Dokuments nacheinander bereit. In diesen Fällen ändern sich auch heute und morgen:
+Fest sind die Blöcke eines Lernziels ab der ersten Session zu einem seiner Themen, spätestens am Lerntag nach der ersten Berechnung. Davor folgt der Plan jeder Änderung, denn am ersten Tag werden die Themen eines Dokuments nacheinander bereit. In diesen Fällen ändern sich auch heute und morgen:
 
 | Fall | Was passiert |
 |---|---|
-| Ein Lernziel hat zum ersten Mal Themen, die bereit sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
+| Ein Lernziel hat zum ersten Mal Themen, die bereit sind, oder wieder welche, nachdem alle bisherigen gelöscht sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
 | Die Prüfung rückt auf morgen oder übermorgen, und das Lernziel hat heute und morgen keinen Block. | Ebenso, einmal je Prüfungstermin. Sonst käme das Lernziel vor der Prüfung nicht mehr dran. |
 | Ein Block lässt sich nicht mehr lernen, etwa weil sein Thema gelöscht oder ausgeblendet oder sein Lernziel beendet ist oder die Prüfung an dem Tag stattfindet. | Er fällt weg, und andere Blöcke füllen die Zeit. |
 | Eine Wiederholung für morgen gehört zu einem neuen Thema, das der Nutzer heute doch nicht gelernt hat. | Sie fällt weg, und andere Blöcke füllen die Zeit. |
