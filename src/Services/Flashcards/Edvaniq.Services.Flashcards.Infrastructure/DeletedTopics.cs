@@ -36,7 +36,7 @@ internal sealed class DeletedTopics(FlashcardsDbContext db) : IDeletedTopics
             .Where(topic => topic.OwnerId == ownerId && topic.TopicId == topicId)
             .ToListAsync(cancellationToken));
         var cards = await db.Cards
-            .FromSql($"SELECT * FROM Cards WHERE OwnerId = {ownerId} AND TopicId = {topicId} FOR UPDATE")
+            .FromSql($"SELECT SQL_BUFFER_RESULT * FROM Cards WHERE OwnerId = {ownerId} AND TopicId = {topicId} FOR UPDATE")
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .ToListAsync(cancellationToken);
         db.Cards.RemoveRange(cards.Where(card => ownCards || card.Origin != CardOrigin.Own));
