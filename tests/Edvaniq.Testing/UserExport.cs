@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -13,8 +14,10 @@ public sealed class UserExport
 {
     private UserExport(Dictionary<string, byte[]> entries)
     {
-        Json = Encoding.UTF8.GetString(entries.Single(entry => entry.Key.EndsWith(".json", StringComparison.Ordinal)).Value);
+        Origin = JsonDocument.Parse(entries["herkunft.json"]).RootElement;
+        Json = Encoding.UTF8.GetString(entries[$"{Origin.GetProperty("service").GetString()}.json"]);
         Html = Encoding.UTF8.GetString(entries.Single(entry => entry.Key.EndsWith(".html", StringComparison.Ordinal)).Value);
+        Hashes = new(entries.Where(entry => entry.Key != "herkunft.json").ToDictionary(entry => entry.Key, entry => Convert.ToHexStringLower(SHA256.HashData(entry.Value))), StringComparer.Ordinal);
         Files = entries.Where(entry => entry.Key.StartsWith("files/", StringComparison.Ordinal)).ToDictionary();
         Root = JsonDocument.Parse(Json).RootElement;
         Tables = Root.GetProperty("tables");
@@ -26,6 +29,16 @@ public sealed class UserExport
 
     // By the path in the ZIP.
     public IReadOnlyDictionary<string, byte[]> Files { get; }
+
+    // What herkunft.json says about the other files.
+    public JsonElement Origin { get; }
+
+    public SortedDictionary<string, string> NamedHashes => new(
+        Origin.GetProperty("files").EnumerateArray().ToDictionary(file => file.GetProperty("name").GetString()!, file => file.GetProperty("sha256").GetString()!),
+        StringComparer.Ordinal);
+
+    // Of the files as they are in the ZIP.
+    public SortedDictionary<string, string> Hashes { get; }
 
     public JsonElement Root { get; }
 
