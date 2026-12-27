@@ -211,6 +211,37 @@ public class MissedDaysTests
         Assert.Equal(back.Days.Take(2).SelectMany(day => day.Blocks), after.Days.Take(2).SelectMany(day => day.Blocks));
     }
 
+    // looking at the plan is no learning
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(7)]
+    public async Task NeverLearnedTopic_StaysNew_AfterTheBreak(int missed)
+    {
+        var goal = world.AddGoal("Bio", Start.AddDays(30));
+        for (var topic = 0; topic < 4; topic++)
+        {
+            world.AddTopic(goal, 50, TopicState.New);
+        }
+
+        var learned = (await WeekAsync()).Today.Blocks.First(block => block.Block.Kind == BlockKind.Learn);
+        world.Finish(learned);
+        world.Standings![learned.Block.TopicId] = new(60, TopicState.Building);
+        for (var day = 0; day < missed; day++)
+        {
+            world.Now = world.Now.AddDays(1);
+            await WeekAsync();
+        }
+
+        world.Now = world.Now.AddDays(1);
+        var today = (await AssertPlannedLikeTheFirstTimeAsync()).Days[0];
+
+        Assert.Equal(learned.Block.TopicId, Assert.Single(today.Blocks, block => block.Block.Kind == BlockKind.Review).Block.TopicId);
+        var others = today.Blocks.Where(block => block.Block.TopicId != learned.Block.TopicId).ToList();
+        Assert.NotEmpty(others);
+        Assert.All(others, block => Assert.Equal(BlockReasonKind.New, today.Reasons[block.Id].Kind));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
