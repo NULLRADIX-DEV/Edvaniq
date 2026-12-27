@@ -189,6 +189,8 @@ services:
         required: true
       - path: identity-mail.env
         required: false
+      - path: identity-export.env
+        required: false
     networks: [inner, data, egress]
     environment:
       <<: *messaging-environment
