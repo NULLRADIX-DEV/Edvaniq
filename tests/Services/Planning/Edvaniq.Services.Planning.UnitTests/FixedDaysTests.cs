@@ -530,7 +530,7 @@ public class FixedDaysTests
         }
     }
 
-    // planned on an earlier day, so its blocks are fixed
+    // planned on an earlier day, its blocks are fixed
     private async Task<(Guid Goal, List<Guid> Topics)> SettledGoalAsync(int exam)
     {
         var goal = world.AddGoal("Bio", Start.AddDays(exam));

@@ -2,7 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Planning.Domain;
 
-// what the planner has to know about the plan it kept, next to the blocks (#524)
+// #524: what the planner has to know about the plan it kept, next to the blocks
 public sealed class PlanMemory : IOwnedByUser
 {
     private PlanMemory(string ownerId) => OwnerId = ownerId;

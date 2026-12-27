@@ -2,7 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Planning.Domain;
 
-// a block of a day planned for good (#524), open or done, only ids and no names
+// #524: a block of a day planned for good, open or done, only ids and no names
 public sealed class PlannedBlock : IOwnedByUser
 {
     private PlannedBlock(

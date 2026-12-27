@@ -1,6 +1,6 @@
 namespace Edvaniq.Services.Planning.Domain;
 
-// a day of one goal the planner leaves as it is (#524)
+// #524: a day of one goal the planner leaves as it is
 public sealed record FixedDay(DateOnly StudyDay, IReadOnlyList<Block> Done, IReadOnlyList<Block> Open)
 {
     public IEnumerable<Block> Blocks => Done.Concat(Open);
