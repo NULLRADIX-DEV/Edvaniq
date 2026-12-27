@@ -67,11 +67,16 @@
     private Dictionary<Guid, string> names = [];
     private IReadOnlyList<(TopicProgress Progress, string Name)> shown = [];
     private ElementReference[] links = [];
+    private bool taken;
     private bool all;
     private bool focusMore;
     private bool namesFailed;
     private bool retrying;
     private CallProblem? trace;
+
+    // The topics Home already has, good for the first list. Later ones ask again.
+    [Parameter]
+    public IReadOnlyList<TopicInfo>? Topics { get; set; }
 
     // The topics this list names, also the ones behind its button
     [Parameter]
@@ -82,11 +87,14 @@
 
     private async Task TakeAsync(IReadOnlyList<TopicProgress> topics)
     {
+        var known = taken ? null : Topics;
+        taken = true;
+
         // same order as LearningEngine's own list, the lowest mastery first
         weaknesses = [.. topics.Where(topic => topic.State == TopicState.Weakness).OrderBy(topic => topic.Mastery).ThenBy(topic => topic.TopicId)];
         if (weaknesses.Count > 0)
         {
-            await LoadNamesAsync();
+            await LoadNamesAsync(known);
             await TellAsync();
             return;
         }
@@ -102,12 +110,12 @@
 
     private Task TellAsync() => OnShown.InvokeAsync(view == View.List ? [.. shown.Select(topic => topic.Progress.TopicId)] : []);
 
-    private async Task LoadNamesAsync()
+    private async Task LoadNamesAsync(IReadOnlyList<TopicInfo>? known = null)
     {
         CallOutcome<IReadOnlyList<TopicInfo>> topics;
         try
         {
-            topics = await Material.ListTopicsAsync(life.Token);
+            topics = known is null ? await Material.ListTopicsAsync(life.Token) : CallOutcome<IReadOnlyList<TopicInfo>>.Ok(known);
         }
         catch (OperationCanceledException)
         {
