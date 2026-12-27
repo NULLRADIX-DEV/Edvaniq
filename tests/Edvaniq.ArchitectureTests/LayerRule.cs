@@ -29,12 +29,15 @@ internal static class LayerRule
             }
 
             var own = ServiceProject.Prefix + project.Service;
-            foreach (var reference in project.References.Where(reference => !layer.Allows(own, reference)))
+            foreach (var reference in project.References.Where(reference => !layer.Allows(own, reference) && !Signs(project, reference)))
             {
                 yield return $"{project.Name} ({project.Layer}) references {reference}";
             }
         }
     }
+
+    private static bool Signs(ServiceProject project, string reference) =>
+        project.Name == ProvenanceRule.Signer && reference == ProvenanceRule.Name;
 
     private sealed record Layer(string[] References, bool ForeignContracts = false)
     {

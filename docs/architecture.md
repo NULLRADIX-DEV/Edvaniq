@@ -44,7 +44,7 @@ Tutor, Gamification, Analytics und Notifications sind bisher nur Projekte ohne F
 | `.Domain` | Entities, Aggregates, Value Objects, Domain Events, Geschäftsregeln | BuildingBlocks.Domain, SharedKernel |
 | `.Application` | Use Cases (Commands/Queries + Handler), Ports (Interfaces), Integration-Event-Handler | eigene Domain + Contracts, BuildingBlocks.Application, fremde `.Contracts` |
 | `.Infrastructure` | EF Core DbContext/Migrationen, Repositories, Messaging, KI-Provider, externe APIs | Application, BuildingBlocks.Infrastructure/Messaging/AI |
-| `.Api` | Minimal-API-Endpoints, DI-Komposition, Startpunkt | Application, Infrastructure, BuildingBlocks.Web, ServiceDefaults |
+| `.Api` | Minimal-API-Endpoints, DI-Komposition, Startpunkt | Application, Infrastructure, BuildingBlocks.Web, ServiceDefaults, nur bei Identity auch Provenance |
 | `.Contracts` | Integration Events (öffentliche Schnittstelle zu anderen Services) | BuildingBlocks.Contracts |
 | `.Worker` | Hintergrundverarbeitung (nur Content, Notifications) | Application, Infrastructure, ServiceDefaults |
 
@@ -78,6 +78,7 @@ Weitere Regeln:
 - Clients kennen kein Backend-Projekt. `Client.Core` spricht nur mit dem Gateway, im Browser über den Web-Host. Die API-Clients entstehen per OpenAPI.
 - BuildingBlocks enthalten nur technische Bausteine, keine Fachbegriffe.
 - `Edvaniq.SharedKernel` enthält nur Fachregeln, die die Spezifikation ausdrücklich für alle Services gleich festlegt, heute nur den Lerntag. Er hängt an keinem Projekt und keinem Paket. Nur die Domain eines Service und ServiceDefaults referenzieren ihn.
+- `Edvaniq.Provenance` beschreibt, woran man einen echten Export erkennt, und prüft ihn. Auch dieses Projekt hängt an nichts. Es nutzen nur BuildingBlocks.Infrastructure (schreibt den Export), die Api von Identity (signiert ihn) und `Client.Core` (prüft ihn).
 - Paketversionen stehen nur in `Directory.Packages.props`.
 - Neue Services entstehen nur aus der Vorlage in `templates/service/`, nie von Hand ([Einen neuen Service anlegen](service-template.md)).
 - Jede Anfrage an einen Service braucht ein gültiges Token. Der Nutzer kommt nur aus dem Token (`sub`), nie aus der Anfrage ([Aufbau eines Service](service-internals.md#token-prüfung)).

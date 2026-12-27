@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Edvaniq.BuildingBlocks.Application\Edvaniq.BuildingBlocks.Application.csproj" />
     <ProjectReference Include="..\Edvaniq.BuildingBlocks.Messaging\Edvaniq.BuildingBlocks.Messaging.csproj" />
+    <ProjectReference Include="..\..\Provenance\Edvaniq.Provenance\Edvaniq.Provenance.csproj" />
   </ItemGroup>
 
   <ItemGroup>

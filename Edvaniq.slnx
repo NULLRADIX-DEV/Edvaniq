@@ -107,6 +107,9 @@
   <Folder Name="/src/SharedKernel/">
     <Project Path="src/SharedKernel/Edvaniq.SharedKernel/Edvaniq.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/src/Provenance/">
+    <Project Path="src/Provenance/Edvaniq.Provenance/Edvaniq.Provenance.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Edvaniq.ArchitectureTests/Edvaniq.ArchitectureTests.csproj" />
     <Project Path="tests/Edvaniq.EventFlowTests/Edvaniq.EventFlowTests.csproj" />
@@ -170,6 +173,9 @@
   <Folder Name="/tests/Services/Tutor/">
     <Project Path="tests/Services/Tutor/Edvaniq.Services.Tutor.IntegrationTests/Edvaniq.Services.Tutor.IntegrationTests.csproj" />
     <Project Path="tests/Services/Tutor/Edvaniq.Services.Tutor.UnitTests/Edvaniq.Services.Tutor.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Provenance/">
+    <Project Path="tests/Provenance/Edvaniq.Provenance.UnitTests/Edvaniq.Provenance.UnitTests.csproj" />
   </Folder>
   <Folder Name="/tests/SharedKernel/">
     <Project Path="tests/SharedKernel/Edvaniq.SharedKernel.UnitTests/Edvaniq.SharedKernel.UnitTests.csproj" />
