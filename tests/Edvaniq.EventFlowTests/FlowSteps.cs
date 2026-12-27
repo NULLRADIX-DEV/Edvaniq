@@ -149,7 +149,7 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
     }
 
     // An asked question, with the solution read from Assessment's database.
-    public async Task AnswerAttemptRightAsync(HttpClient assessment, Guid attemptId, CancellationToken cancellationToken)
+    public async Task AnswerAttemptRightAsync(HttpClient assessment, Guid attemptId, CancellationToken cancellationToken, string attempts = "/attempts")
     {
         var question = services.QueryAssessment(db =>
         {
@@ -159,7 +159,7 @@ public sealed class FlowSteps(FlowServices services) : IDisposable
         object answer = question.Type == QuestionType.MultipleChoice
             ? new { options = question.Answers, responseTimeMs = 5000 }
             : new { option = question.Answer, responseTimeMs = 5000 };
-        using var graded = await assessment.PostAsJsonAsync($"/attempts/{attemptId}/answer", answer, cancellationToken);
+        using var graded = await assessment.PostAsJsonAsync($"{attempts}/{attemptId}/answer", answer, cancellationToken);
         Assert.Equal(HttpStatusCode.OK, graded.StatusCode);
         Assert.True((await graded.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("correct").GetBoolean());
     }

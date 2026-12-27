@@ -3,15 +3,12 @@ using Edvaniq.BuildingBlocks.Messaging;
 
 using Microsoft.EntityFrameworkCore;
 
-using MySql.Data.MySqlClient;
-
 namespace Edvaniq.BuildingBlocks.Infrastructure.Deletions;
 
 // Knows deleted users only by their hash and compares it with the owners of all rows.
 internal sealed class UserDeletionReplay<TContext>(TContext db, IUserDeletion deletion) : IDeletionReplay
     where TContext : ServiceDbContext
 {
-    private const int DuplicateKey = 1062;
     private const int Tries = 5;
 
     public IReadOnlyList<DeletionEntry> Export() =>
@@ -58,13 +55,10 @@ internal sealed class UserDeletionReplay<TContext>(TContext db, IUserDeletion de
                 db.ChangeTracker.Clear();
                 return;
             }
-            catch (DbUpdateException exception) when (attempt < Tries && WasDeletedMeanwhile(exception))
+            catch (Exception exception) when (attempt < Tries && LostRace.Caused(exception))
             {
                 db.ChangeTracker.Clear();
             }
         }
     }
-
-    private static bool WasDeletedMeanwhile(DbUpdateException exception) =>
-        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey };
 }

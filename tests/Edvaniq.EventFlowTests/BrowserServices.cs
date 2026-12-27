@@ -43,6 +43,9 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
 
     private Func<WebApplicationFactory<web::Edvaniq.Web.Components.App>> newWeb = null!;
 
+    // Asked before every call the gateway passes on to Flashcards
+    public Func<bool>? FlashcardsIsDown { get; set; }
+
     public async ValueTask InitializeAsync()
     {
         var clientSecret = NewSecret();
@@ -98,6 +101,7 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
             ["knowledge"] = flow.Knowledge.Server.CreateHandler,
             ["assessment"] = flow.Assessment.Server.CreateHandler,
             ["learningengine"] = flow.LearningEngine.Server.CreateHandler,
+            ["flashcards"] = () => new NotStartedYet(() => FlashcardsIsDown?.Invoke() == true, flow.Flashcards.Server.CreateHandler()),
         };
         var gatewaySettings = targets.Keys.ToDictionary(
             cluster => $"ReverseProxy:Clusters:{cluster}:Destinations:{cluster}-api:Address", cluster => $"http://{cluster}-api.test");
@@ -276,6 +280,12 @@ public sealed partial class BrowserServices(FlowServices flow, MySqlTestServer m
     {
         public HttpMessageInvoker CreateClient(ForwarderHttpClientContext context) =>
             new(targets.TryGetValue(context.ClusterId, out var target) ? target() : new NoTarget());
+    }
+
+    private sealed class NotStartedYet(Func<bool> isDown, HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            isDown() ? throw new HttpRequestException("Connection refused.") : base.SendAsync(request, cancellationToken);
     }
 
     private sealed class NoTarget : HttpMessageHandler

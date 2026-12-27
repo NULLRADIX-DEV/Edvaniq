@@ -12,9 +12,12 @@ namespace Edvaniq.Services.Planning.Application;
 public sealed class SessionChanges(
     ISessions sessions, IDoneBlocks doneBlocks, IEventOutbox outbox, TimeProvider time, ILogger<SessionChanges> logger)
 {
-    // Two signals at once are normal (a heartbeat while the user moves on). The one stored second goes again on the
-    // session as stored, a few times at most.
-    private const int Attempts = 3;
+    // Two signals at once are normal, like a heartbeat while the user moves on. The second one goes again.
+    public const int Attempts = 5;
+
+    // Random, or the same signals would meet again.
+    public static readonly TimeSpan ShortestPause = TimeSpan.FromMilliseconds(10);
+    public static readonly TimeSpan LongestPause = TimeSpan.FromMilliseconds(60);
 
     // Null for a session that isn't there or isn't the user's. A session that ended already comes back as it is and
     // nothing is sent again.
@@ -104,10 +107,11 @@ public sealed class SessionChanges(
             if (attempt == Attempts)
             {
                 PlanningLog.ChangeGaveUp(logger, id, Attempts);
-                throw new InvalidOperationException($"Session {id} kept changing under {Attempts} attempts to store a signal.");
+                throw new SessionBusyException(id);
             }
 
             PlanningLog.ChangeConflict(logger, id, attempt);
+            await Task.Delay(ShortestPause + ((LongestPause - ShortestPause) * Random.Shared.NextDouble()), time, cancellationToken);
         }
     }
 

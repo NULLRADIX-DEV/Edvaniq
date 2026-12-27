@@ -32,7 +32,7 @@ internal sealed class GeneratedCards(FlashcardsDbContext db) : IGeneratedCards
             .AsNoTracking()
             .ToListAsync(cancellationToken)).Count > 0;
 
-    // The lock also finds cards saved a moment ago. The answers go with their cards.
+    // The lock also finds cards saved a moment ago, and the answers go with their cards
     public async Task RemoveDocumentAsync(string ownerId, Guid documentId, DateTime deletedAt, CancellationToken cancellationToken)
     {
         if (await IsDocumentDeletedAsync(ownerId, documentId, cancellationToken))
@@ -42,13 +42,13 @@ internal sealed class GeneratedCards(FlashcardsDbContext db) : IGeneratedCards
 
         db.DeletedDocuments.Add(DeletedDocument.Of(ownerId, documentId, deletedAt));
         db.Cards.RemoveRange(await db.Cards
-            .FromSql($"SELECT * FROM Cards WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
+            .FromSql($"SELECT SQL_BUFFER_RESULT * FROM Cards WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .ToListAsync(cancellationToken));
 
         // After the cards, their lock makes a decision at the same time come first
         db.ReportDecisions.RemoveRange(await db.ReportDecisions
-            .FromSql($"SELECT * FROM ReportDecisions WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
+            .FromSql($"SELECT SQL_BUFFER_RESULT * FROM ReportDecisions WHERE OwnerId = {ownerId} AND DocumentId = {documentId} FOR UPDATE")
             .IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .ToListAsync(cancellationToken));
     }

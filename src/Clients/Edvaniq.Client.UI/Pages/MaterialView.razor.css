@@ -30,9 +30,10 @@
     margin-top: var(--space-4);
 }
 
-/* Two halves of one switch. */
+/* Two halves of one switch, one above the other when large text needs the room. */
 .add-kind {
     display: flex;
+    flex-wrap: wrap;
     width: fit-content;
     max-width: 100%;
     margin: 0 0 var(--space-4);
@@ -45,6 +46,7 @@
 .add-kind-choice {
     position: relative;
     display: flex;
+    flex-grow: 1;
     align-items: center;
     justify-content: center;
     min-width: min(7rem, 35vw);
