@@ -23,6 +23,16 @@ public sealed class AiMarkingTests : BunitContext
         Assert.Single(Render<OpenSource>().FindAll("a[href=ki-kennzeichnung]"));
     }
 
+    // #1419: the texts are on a page now
+    [Fact]
+    public void Page_NamesLearningTexts()
+    {
+        var markup = Render<AiMarking>().Markup;
+
+        Assert.Contains("Zusammenfassungen und Lerntexte schreibt in Edvaniq eine KI", markup);
+        Assert.DoesNotContain("zeigt Edvaniq sie", markup);
+    }
+
     [Fact]
     public void Page_SaysThereIsNoWatermark()
     {

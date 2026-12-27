@@ -108,6 +108,28 @@ public sealed class TopicDirectoryTests : BunitContext
         Assert.Equal(marked, page.FindAll("[data-ai-generated]").Count);
     }
 
+    // #1419: only a topic with a text of the AI, its own or one of a subtopic, leads to it
+    [Theory]
+    [InlineData(DocumentOrigins.Synthetic, 1)]
+    [InlineData(DocumentOrigins.Material, 0)]
+    public void LearningText_HasALink_OnlyWhereTheAiWroteOne(string origin, int links)
+    {
+        var directory = Directory();
+        directory.Documents = CallOutcome<IReadOnlyList<DocumentInfo>>.Ok([PdfDocument, PastedDocument with { Origin = origin }]);
+        directory.TopicSections[Lichtreaktion] = [new(Pasted, Sections[4])];
+        directory.Topics = CallOutcome<IReadOnlyList<TopicInfo>>.Ok(
+            [new(Photosynthese, "Photosynthese", [new(Lichtreaktion, "Lichtreaktion", Pasted)], Pdf)]);
+        var page = RenderPage(directory);
+
+        Toggle(page, "Photosynthese").Click();
+        Toggle(page, "Lichtreaktion").Click();
+
+        foreach (var (id, name) in new[] { (Photosynthese, "Photosynthese"), (Lichtreaktion, "Lichtreaktion") })
+        {
+            Assert.Equal(links, Links(page, name).Count(link => link == ($"themen/{id}/lerntext", $"Lerntext lesen zu „{name}“")));
+        }
+    }
+
     // #346: an open topic leads to its summary.
     [Fact]
     public void OpenTopic_LeadsToItsSummary()

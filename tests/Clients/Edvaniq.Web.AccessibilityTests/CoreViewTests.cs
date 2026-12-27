@@ -57,6 +57,7 @@ public sealed class CoreViewTests(WebShell shell)
         }
         ),
         ["summary with formulas"] = (Summary, browser => FormulaPageTests.AnswerSummaryAsync(browser, FormulaPageTests.Summary), page => SeeAsync(page, ".summary-text math")),
+        ["learning text"] = (LearningTextPageTests.Path, browser => LearningTextPageTests.AnswerAsync(browser), page => SeeAsync(page, ".lesson-text pre")),
         ["cards with an open one"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, async page =>
         {
             await page.Locator(".card-front button").First.PressAsync("Enter");

@@ -471,6 +471,31 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // #1419: the text the AI wrote for a topic without material
+    public static class LearningText
+    {
+        public const string Link = "Lerntext lesen";
+
+        public const string Heading = "Lerntext";
+
+        // {0} is the topic.
+        public const string HeadingOf = "Lerntext zu „{0}“";
+
+        public const string Loading = "Lerntext wird geladen …";
+
+        public const string Ready = "Der Lerntext ist da.";
+
+        public const string NotReady = "Dieser Lerntext ist noch nicht fertig.";
+
+        public const string Failed = "Der Lerntext ließ sich nicht erstellen.";
+
+        public const string LoadFailed = "Der Lerntext ließ sich gerade nicht laden.";
+
+        public const string None = "Zu diesem Thema gibt es gerade keinen Lerntext.";
+
+        public const string NoneHint = "Lerntexte schreibt die KI nur, wenn du ohne eigenes Material lernst.";
+    }
+
     // Cards the AI writes for a topic on request
     public static class CardRequest
     {

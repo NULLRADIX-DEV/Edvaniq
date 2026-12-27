@@ -141,7 +141,7 @@ else
                     {
                         <li @key="source.DocumentId">
                             <SourceView Lookup="documents" DocumentId="source.DocumentId" SectionId="source.SectionId"
-                                        PageFrom="source.PageFrom" PageTo="source.PageTo" Quiet="source != Current.Sources[0]" />
+                                        PageFrom="source.PageFrom" PageTo="source.PageTo" Quiet="source != Current.Sources[0]" Level="@(Embedded ? 3 : 2)" />
                         </li>
                     }
                 </ul>

@@ -23,6 +23,8 @@ internal sealed class FakeSources : ISources
 
     public FakeSources Answer(SectionSource source) => Answer(source.SectionId, CallOutcome<SectionSource>.Ok(source));
 
+    public void Clear() => answers.Clear();
+
     public Task<CallOutcome<SectionSource>> SectionAsync(Guid sectionId, CancellationToken cancellationToken = default)
     {
         Asked.Add(sectionId);

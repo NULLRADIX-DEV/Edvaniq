@@ -11,10 +11,10 @@ Wer Server-Zugang hat, findet Benutzer, Verzeichnis und Port von Edvaniq im priv
 ## Einen Commit ausrollen
 
 1. Den Pull Request auf `main` mergen.
-2. Auf die CI warten. Nach dem Merge läuft „CI“ auf `main` noch einmal, etwa 5 Minuten, und erst ihr letzter Schritt lädt die Images hoch. Der Lauf für den Merge-Commit muss grün sein, in seiner Zusammenfassung steht dann „Pushed 10 images“.
+2. Auf die CI warten. Nach dem Merge läuft „CI“ auf `main` noch einmal, je nach Andrang 15 bis 50 Minuten, und erst ihr letzter Schritt lädt die Images hoch. Der Lauf für den Merge-Commit muss grün sein, in seiner Zusammenfassung steht dann „Pushed 10 of 10 images“.
 3. Actions → „Deploy“ → „Run workflow“. „environment“ bleibt `production`. „commit“ bleibt leer für den aktuellen Stand von `main`, für einen älteren Commit von `main` trägst du 7 bis 40 Zeichen seines Hashs ein. „rollback“ bleibt aus.
 
-Ein Lauf dauert 2 bis 3 Minuten. Es läuft immer nur ein Deploy, ein zweiter wartet auf den ersten.
+Ein Lauf dauert meist 3 bis 4 Minuten. Es läuft immer nur ein Deploy, ein zweiter wartet auf den ersten.
 
 Bringt der Commit einen neuen Service mit eigener Datenbank mit, muss diese Datenbank auf dem Server schon angelegt sein. Das erledigt vorher jemand mit Server-Zugang, sonst bricht der Deploy vor dem Umschalten ab.
 
@@ -85,6 +85,27 @@ Danach ist der kaputte Stand der „vorherige“. Ein zweiter Rollback ginge als
 Ein Rollback macht Migrationen nicht rückgängig. Dafür gibt es die Sicherung vor jedem Deploy, die jemand mit Server-Zugang einspielen kann.
 
 Angemeldete Nutzer bleiben bei Deploy, Rollback und Neustart angemeldet. Das Sitzungs-Cookie verschlüsselt der Web-Host mit Schlüsseln, die nicht im Image liegen, sondern in einem Verzeichnis der Betriebsumgebung, das `deploy/compose.yml` nach `/keys` einbindet. Jeder neue Container liest dort dieselben Schlüssel und erkennt die Cookies seines Vorgängers. Gesichert werden sie mit den übrigen Daten der App. Der CI-Job „Container images“ prüft, dass nur `db` seine Daten und `web` seine Schlüssel einbindet.
+
+## Hotfix
+
+Ein Hotfix behebt einen kritischen Fehler, der live ist und nicht auf den nächsten Deploy warten kann. Kam der Fehler erst mit dem letzten Deploy, hilft den Nutzern zuerst ein [Rollback](#rollback), und der Fix kann in Ruhe folgen.
+
+Auf `main` liegen meist schon Änderungen, die noch nicht live sind und mit einem Hotfix auch nicht live gehen sollen. Deshalb zweigt er vom laufenden Stand ab, und ausgerollt wird genau der Commit mit dem Fix.
+
+1. Den laufenden Commit aus der Zusammenfassung des letzten grünen Deploys oder Rollbacks nehmen und davon abzweigen: `git switch -c fix/<thema> <commit>`.
+2. Den Fehler beheben, mit einem Test, der ohne den Fix rot ist. Mehr kommt nicht in den Branch.
+3. Pull Request gegen `main`, mit CI und Review wie immer. Gibt es Konflikte, holst du `main` als allerletzten Schritt in den Branch und merkst dir den Commit davor.
+4. Mit „Create a merge commit“ mergen. Bei „Rebase and merge“ entstehen neue Commits, und der getestete Fix läge nicht auf `main`.
+5. Actions -> „CI“ -> „Run workflow“, Branch `main`, bei „commit“ den vollen Hash des Fixes eintragen, also den letzten Commit des Branches oder bei Konflikten den gemerkten. Andere Zwischenstände lehnt der Lauf ab, weil sie niemand als Ganzes geprüft hat. Der Lauf testet genau diesen Commit und lädt danach seine Images hoch. Ein Merge auf `main` verdrängt ihn nicht.
+6. Denselben Hash [ausrollen](#einen-commit-ausrollen).
+
+Fertig ist der Hotfix, wenn der Smoke-Test grün ist und der Fehler live nicht mehr auftritt. Der nächste Deploy von `main` enthält den Fix von selbst.
+
+Vom Pull Request bis zum grünen Smoke-Test vergehen 30 bis 40 Minuten, wenn sonst wenig läuft, bei vollen Runnern auch zwei Stunden. Halten andere Läufe die Runner besetzt, darf sie abbrechen, wer den Hotfix verantwortet. Sag den anderen vorher Bescheid, denn ein abgebrochener Lauf auf `main` hinterlässt keine Images.
+
+Ein Hotfix enthält keine Migration. Auf `main` können ältere Migrationen warten, die der Server noch nicht kennt. Er würde sie dann in einer anderen Reihenfolge ausführen als jede Datenbank in den Tests. Außerdem beschreibt EF Core das ganze Modell in einer Datei, die beim Merge mit `main` leicht kollidiert. Geht es nicht ohne Migration, rollst du `main` als Ganzes aus.
+
+Der Lauf aus Schritt 5 nimmt den Workflow von `main`, den Code aber vom Fix. Solange sich `.github/workflows/ci.yml` seit dem laufenden Stand nicht geändert hat, passt beides sicher zusammen, das zeigt `git diff <commit> origin/main -- .github/workflows/ci.yml`. Kritisch sind Änderungen, die gemeinsam mit `deploy/compose.yml` oder den Prüfskripten unter `deploy/` kamen, etwa ein neues Netz. Dann wird der Lauf rot und lädt nichts hoch. Auch hier bleibt nur, `main` als Ganzes auszurollen.
 
 ## Auf einen getaggten Stand zurück
 

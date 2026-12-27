@@ -71,6 +71,24 @@ public sealed class CardPartsTests : BunitContext
         Assert.Empty(sources.Asked);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task LearningTextOfTheAi_StandsBelowTheHeadingOfTheSource(int level)
+    {
+        const string Own = "# Kern\n\n## Aufbau\n\nText.";
+        sources.Answer(new SectionSource(Document, Section, "Kern", SourceFormats.Text, false, Text: Own, Start: 0, Length: Own.Length, Position: 1));
+        var origin = Render<CardOrigin>(parameters => parameters
+            .Add(view => view.Card, Card(CardOrigins.Generated) with { Source = Source })
+            .Add(view => view.Documents, Lookup(DocumentOrigins.Synthetic))
+            .Add(view => view.Sections, new SectionLookup(directory))
+            .Add(view => view.Level, level));
+
+        await origin.Find(".source-toggle").ClickAsync(new());
+
+        Assert.Equal([$"H{level}", $"H{level + 1}"], origin.FindAll("h1, h2, h3, h4, h5, h6").Select(heading => heading.TagName));
+    }
+
     [Fact]
     public void Answer_WithoutExplanationAndSource_LeavesThemOut()
     {
