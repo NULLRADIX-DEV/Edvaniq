@@ -10,6 +10,8 @@ namespace Edvaniq.Gateway;
 // throwing the token away.
 internal static class TokenProblems
 {
+    public const string NeedsToken = "This path needs a valid token.";
+
     private const string KeysUnavailable = "Edvaniq.Gateway.KeysUnavailable";
 
     public static IServiceCollection AddTokenProblems(this IServiceCollection services) =>
@@ -48,7 +50,7 @@ internal static class TokenProblems
                 context.Response.Headers.WWWAuthenticate = JwtBearerDefaults.AuthenticationScheme;
                 await Results.Problem(
                     statusCode: StatusCodes.Status401Unauthorized,
-                    detail: "This path needs a valid token.").ExecuteAsync(context.HttpContext);
+                    detail: NeedsToken).ExecuteAsync(context.HttpContext);
             },
             OnForbidden = context => Results.Problem(statusCode: StatusCodes.Status403Forbidden).ExecuteAsync(context.HttpContext),
         });

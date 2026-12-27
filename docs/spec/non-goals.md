@@ -231,14 +231,14 @@ Ein etabliertes Verfahren (FSRS oder SM-2) terminiert die Karten, mit Intervalle
 
 ### MVP19 Anpassung des Lernplans
 
-Der Planer rechnet den Restplan nach jeder Session, nächtlich und bei geänderten Vorgaben oder neuem Material neu. Heute und morgen bleiben fix, nach verpassten Tagen fragt die App „Plan neu berechnen?“, und jeder Block nennt seinen Grund (M3, M5).
+Der Planer rechnet den Restplan bei jedem Abruf neu, also auch nach jeder Session, bei geänderten Vorgaben und bei neuem Material. Heute und morgen bleiben fix, nach verpassten Tagen fragt die App „Plan neu berechnen?“, und jeder Block nennt seinen Grund (M3, M5).
 
 | Nicht im MVP | Wohin |
 |---|---|
 | Blöcke manuell verschieben | Nach dem MVP |
 | Pausen- und Urlaubsmodus | Nach dem MVP |
 | Anpassen an Lerntempo, Ermüdung oder eine schlechte Session | Nach dem MVP |
-| Eigener Worker-Prozess für die nächtliche Neuplanung, sie läuft als Hintergrunddienst in Planning | Nicht geplant |
+| Nächtliche Neuplanung, der Plan entsteht beim Abruf | Nicht geplant |
 
 ### MVP23 Tagesziele
 

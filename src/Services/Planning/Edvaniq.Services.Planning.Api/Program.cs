@@ -9,7 +9,11 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
+builder.AddWarmUp();
 builder.AddInfrastructure();
+
+// Without topics the plan asks no other service.
+builder.Services.AddWarmUpQuery<TodayPlans>((plans, cancellationToken) => plans.TodayWithCardsAsync(cancellationToken));
 
 // LearningEngine gives the mastery for the plan and a session's result, Assessment the ready question pools and a
 // block's answers, all asked with the caller's own token. Only these clients hand it on.

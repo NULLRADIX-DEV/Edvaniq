@@ -6,7 +6,7 @@ Jeder Service aus der Vorlage bringt von Anfang an dasselbe mit: die Prüfung de
 
 ```
 src/Services/<Name>/
-  Edvaniq.Services.<Name>.Api              Program.cs: AddServiceDefaults, AddTokenValidation, AddInfrastructure, UseProblems, MapDefaultEndpoints, GET /me, Befehl migrate
+  Edvaniq.Services.<Name>.Api              Program.cs: AddServiceDefaults, AddTokenValidation, AddWarmUp, AddInfrastructure, UseProblems, MapDefaultEndpoints, GET /me, Befehl migrate
                                            ExampleEndpoints.cs: Endpunkte des Beispiels
   Edvaniq.Services.<Name>.Application      IExampleItems.cs: was die Fachlogik vom Beispiel braucht
                                            ExampleItemCreatedHandler.cs: Beispiel für einen Handler
@@ -20,7 +20,7 @@ tests/Services/<Name>/
   Edvaniq.Services.<Name>.IntegrationTests ServiceFactory.cs (Prüfstand), TestDatabase.cs
                                            HealthTests.cs, TokenTests.cs, MigrationTests.cs, IsolationTests.cs, ProblemTests.cs,
                                            DatabaseUserTests.cs,
-                                           MessagingTests.cs, UserDeletionTests.cs
+                                           MessagingTests.cs, UserDeletionTests.cs, WarmUpTests.cs
 ```
 
 Alle sieben Projekte stehen danach in `Edvaniq.slnx`, die CI baut und testet sie also gleich mit. Die Ports in `launchSettings.json` wählt die Vorlage per Zufall, deshalb kann `Ports_AreUniqueAcrossProcesses` in `Edvaniq.ArchitectureTests` rot werden ([Wenn es nicht klappt](service-template.md#wenn-es-nicht-klappt)).
@@ -32,6 +32,7 @@ Ein Service meldet zwei Dinge. `/alive` sagt nur, dass der Prozess antwortet. `/
 | Lage | `/alive` | `/health` |
 |---|---|---|
 | DB erreichbar | 200 `Healthy` | 200 `Healthy` |
+| der Service wärmt sich nach dem Start noch auf | 200 `Healthy` | 503 `Unhealthy`, höchstens 20 s lang |
 | DB gestoppt oder nicht erreichbar | 200 `Healthy` | 503 `Unhealthy` nach etwa 2 s |
 | DB hängt (Container pausiert oder eingefroren) | 200 `Healthy` | 503 `Unhealthy` nach 2–4 s |
 | kein Connection String | 200 `Healthy` | 503 `Unhealthy` |
@@ -40,6 +41,20 @@ Ein Service meldet zwei Dinge. `/alive` sagt nur, dass der Prozess antwortet. `/
 Die Antwort von `/health` ist der Status. Nur ein Check mit dem Tag `details` hängt eine Zeile mit Namen und Beschreibung an, heute nur der Check `messaging` ([Wenn ein Ereignis dauerhaft scheitert](#wenn-ein-ereignis-dauerhaft-scheitert)). Fehlermeldungen und Exceptions anderer Checks stehen nie darin. Der Healthcheck in `deploy/compose.yml` gibt die Antwort aus, so behält Docker sie im Zustand des Containers.
 
 Außerhalb von Development antworten beide nur auf dem internen Port 8081 ([Deploy](deploy.md#health)).
+
+### Aufwärmen nach dem Start
+
+Die erste Anfrage nach einem Start dauert sonst mehrere Sekunden: .NET übersetzt den Code erst beim ersten Aufruf, EF Core baut sein Modell, und die Schlüssel für die Token-Prüfung fehlen noch. Fragt ein anderer Service mit kurzem Zeitlimit, bekommt er keine Antwort. `AddWarmUp` erledigt das einmal beim Start, erst danach meldet `/health` den Service als bereit. Es holt die Schlüssel von Identity und führt daneben die Prüfung auf gelöschte Nutzer und die angemeldeten Abfragen des Service aus.
+
+Eine eigene Abfrage meldet ein Service in `Program.cs` mit `AddWarmUpQuery` an, etwa wenn ein anderer Service nur kurz auf sie wartet:
+
+```csharp
+builder.Services.AddWarmUpQuery<ICards>((cards, cancellationToken) => cards.CountDueAsync(cancellationToken));
+```
+
+Sie darf nur die eigene Datenbank lesen. Sie läuft im Prozess für den festen Nutzer `warm-up`, den es als Konto nicht geben kann, und ohne Token, ein anderer Service würde sie also abweisen.
+
+Das Aufwärmen hält einen Service nie dauerhaft auf. Nach 20 Sekunden oder einem Fehler schreibt es eine Warnung `Warm-up incomplete …` ins Log, und der Service wird trotzdem bereit. Abfragen, die dann noch laufen, laufen im Hintergrund zu Ende. Wie lange sie gebraucht haben, steht in der Zeile `Warm-up queries done …`. Fehlt nur noch Identity, wartet er nach seinen Abfragen höchstens 5 Sekunden darauf. Danach ändert das Aufwärmen an `/health` nichts mehr. In den Tests ist es aus (`WarmUp:Enabled`), nur `WarmUpTests` schaltet es ein.
 
 Einen Ausfall der Datenbank stellst du bei laufendem AppHost mit Docker nach:
 
@@ -505,12 +520,13 @@ Flashcards hält jede Bewertung einer Karte als `Answer`, damit ein Client sie n
 
 Die Datenbank ist echt. `MySqlTestServer` aus `Edvaniq.Testing` startet je Testlauf über Testcontainers einen MySQL-Container mit `mysql:9.7`, wie im AppHost, und `TestDatabase.cs` meldet ihn einmal fürs Projekt an. Jede `ServiceFactory` legt darin ihre eigene Datenbank mit einem eigenen Benutzer an, der nur auf sie darf. So stören sich parallele Testklassen nicht, und der Service meldet sich wie auf dem Server an, nie als root. Docker muss deshalb laufen, lokal wie in der CI.
 
-Die Tests einer Klasse teilen sich eine Datenbank. Jeder Test erfindet seine Nutzer deshalb neu, etwa `alice-<guid>`. Die Vorlage bringt acht Testklassen mit:
+Die Tests einer Klasse teilen sich eine Datenbank. Jeder Test erfindet seine Nutzer deshalb neu, etwa `alice-<guid>`. Die Vorlage bringt neun Testklassen mit:
 
 - `TokenTests`: Abweisungen und der Nutzer nur aus dem Token
 - `MigrationTests`: Die Migrationen passen zum Modell, laufen auf einer frischen DB und ein zweites Mal ohne Änderung. Jede `OwnerId` wird Byte für Byte verglichen.
 - `IsolationTests`: Nutzer B kann die Einträge von A über keinen Endpunkt lesen, ändern oder löschen, auch dann nicht, wenn sich beide nur in der Groß-/Kleinschreibung der ID unterscheiden ([Isolationsprüfung](#isolationsprüfung)).
 - `HealthTests`: mit und ohne Datenbank, auch außerhalb von Development
+- `WarmUpTests`: Der Service wärmt sich auf, bevor er bereit ist, und keine Tabelle ändert sich dabei.
 - `ProblemTests`: Fehler kommen als Problem mit der Trace-ID
 - `DatabaseUserTests`: Der Benutzer einer Datenbank kann eine fremde weder lesen noch ändern noch auflisten und legt keine Datenbank an. Das `GRANT` stammt aus `ServiceDatabaseSql` im AppHost, die Tests kompilieren dieselbe Datei.
 - `MessagingTests`: Ein neues Item schreibt sein Event in die Outbox, der Dispatcher sendet es, und der Handler bekommt es einmal.
@@ -585,5 +601,6 @@ Genau das macht die CI bei jedem Lauf im Schritt „Check service template“ de
 - Ein gerade abgelaufenes Token gilt noch eine Weile, weil .NET 5 Minuten Uhrabweichung duldet (`ClockSkew`).
 - Wird ein Isolationstest rot, gibt es eine Entity ohne `IOwnedByUser`, einen DbContext, der nicht von `ServiceDbContext` erbt, oder eine Abfrage mit `IgnoreQueryFilters` ohne Not.
 - Stell DB-Prüfung und Migration nicht auf async um. `OpenAsync` von `MySql.Data` ignoriert Timeout und Abbruch, wenn die Datenbank die Verbindung annimmt und dann schweigt, und hängt ohne Ende. Deshalb nutzt die Prüfung das synchrone `Open()` und der Migrationsschritt das synchrone `Migrate()`. Das deckt der Test `Health_WithSilentDatabase_ReportsUnhealthyInTime` ab.
+- Sperrt eine Abfrage mehrere Zeilen (`FOR UPDATE`, `FOR SHARE`), schreib `SELECT SQL_BUFFER_RESULT`. Sonst kann ein Deadlock mitten im Lesen kommen, und `MySql.Data` wartet beim Schließen des Readers ohne Ende auf die übrigen Zeilen. Mit dem Puffer meldet MySQL ihn vor der ersten Zeile. Das prüft `LockingReadTests`.
 - Wirft `IEventOutbox.Add` oder `AddIntegrationEventHandler` „is no integration event of a service“, steht der Typ nicht im Namensraum `Edvaniq.Services.<Name>.Contracts`. Der Namensraum bestimmt Stream und Subject.
 - Ruft ein Handler `SaveChanges` auf, speichert er seine Änderung ohne den Eintrag in der Inbox. Kommt die Nachricht noch einmal, hat sie die Wirkung zweimal.

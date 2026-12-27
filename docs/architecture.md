@@ -109,6 +109,8 @@ Das Gateway prüft das Token nach demselben Vertrag wie die Services (`AddTokenV
 
 Kennt das Gateway einen Pfad nicht, antwortet es mit 404. Ist der Service nicht erreichbar, kommt 502. Bleibt er länger stumm, als `HttpRequest:ActivityTimeout` am Cluster erlaubt, kommt 504. Der Wert liegt unter den 10 Sekunden, die ein Aufrufer mit der Standard-Resilience je Versuch wartet, sonst gäbe der vorher auf. Antwortet der Service selbst mit 5xx, aber ohne Problem, etwa mit einer Fehlerseite oder leer, ersetzt das Gateway Body und Header durch ein eigenes Problem mit demselben Status. Ein Problem des Service kommt unverändert an. In allen Fällen steht im Body ein Problem nach RFC 9457 (`application/problem+json`), das den Grund nennt. Eine gescheiterte Anfrage wiederholt das Gateway nicht von selbst, weil ein `POST` sonst doppelt ankommen könnte. Ob das Gateway selbst läuft, sagt `GET /status` mit 204.
 
+Nur die Kennzahlen auf Home führt das Gateway selbst zusammen. `GET /statistics` fragt mit dem Token des Nutzers gleichzeitig Planning (`GET /active-time`) und LearningEngine (`GET /statistics`) und liefert beide Antworten unverändert als `activeTime` und `learning`. Scheitert ein Service oder braucht er länger als 2 Sekunden, ist sein Teil `null`, der Rest kommt trotzdem, und im Log steht, welcher Teil warum fehlt. Einen zweiten Versuch gibt es nicht. Lehnt ein Service das Token ab, antwortet das Gateway mit 401. Themen nennt die Antwort nur mit ihrer ID.
+
 ## Clients
 
 ```
@@ -177,7 +179,7 @@ dotnet test --project tests/Clients/Edvaniq.Web.AccessibilityTests
 
 Fehlt der Browser, bricht der Test mit genau diesem Befehl in der Meldung ab. In der CI lädt der Schritt „Install Chromium“ ihn vor den Tests. axe-core steht unter MPL-2.0 und läuft nur in diesen Tests, die Einzelfreigabe steht in [docs/licenses.md](licenses.md).
 
-Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, für den Meilenstein M5 geplant ist. Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
+Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, seine Schritte stehen im [Protokoll zu M5](accessibility-audit-m5.md#prüfung-mit-nvda). Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
 
 ## Nachverfolgung
 
@@ -896,6 +898,26 @@ Jeder Block trägt sein Lernziel in `learningGoalId`, und eine Session gehört z
 Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch noch am Prüfungstag, aber nicht mehr danach.
 
 `dueCards` im Tagesplan zählt die Karten, die eine Wiederholung heute nehmen kann, über alle Lernziele zusammen. Neue Karten zählen nur bei eingeführten Themen und höchstens so viele, wie heute noch erlaubt sind. Ab dem Prüfungstag zählen die Karten eines Lernziels nicht mehr, weil es keinen Block mehr bekommt, und ein beendetes Lernziel zählt nie. Die Zahl kann deshalb kleiner sein als die von `GET /cards/due`. Antwortet Flashcards nicht, ist sie `null` und `cardsAvailable` ist `false`, die Blöcke bleiben dieselben. Home sagt das beim ersten offenen Wiederholungsblock. Der Wochenplan fragt nicht nach Karten.
+
+## Grund eines Blocks
+
+Tagesplan und Wochenplan nennen an jedem offenen Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Eine Art, die er nicht kennt, behandelt er wie keinen Grund.
+
+| `reason.kind` | Stufe der Regel | Bedeutung |
+|---|---|---|
+| `due` | 1 | Wiederholung |
+| `weakness` | 2 | Das Thema ist eine Schwäche. |
+| `new` | 3 | Das Thema ist neu. |
+| `exam` | 4 | Die Prüfung ist so nah, dass das Lernziel mindestens doppelt zählt, also in höchstens 7 Tagen. |
+| `continue` | 4 | Das Thema ist eingeführt und hat noch eine Lücke, keine Prüfung ist nah. |
+
+Die Prüfung steht hinten, weil sie in der Regel nie eine Stufe überspringt. Eine Schwäche mit Prüfung morgen hat also den Grund `weakness`. Nur bei `exam` steht dabei `daysToExam`, sonst ist es `null`. Es zählt ab dem Lerntag des Blocks. Der Block von übermorgen nennt also zwei Tage weniger als der von heute.
+
+`reason` ist `null`, wo ein Grund falsch sein könnte. Ein erledigter Block hat keinen, denn sein Thema ist danach oft nicht mehr neu. Antwortet LearningEngine nicht, plant Planning jedes Thema wie ein neues, und Lernblöcke haben keinen Grund. Wiederholungen behalten `due`.
+
+Berechnet wird der Grund bei jeder Abfrage neu, er folgt also jeder Neuplanung. An späteren Tagen und bei weniger als 5 Minuten wählt nicht die Prioritätsregel aus. Dort beschreibt der Grund den heutigen Zustand des Themas, nicht die Reihenfolge.
+
+Wer die Prioritätsregel ändert, ändert damit auch den Grund, denn beide nutzen dieselbe Einstufung (`PriorityRule.StageOf`) und dasselbe Gewicht der Prüfung (`BudgetSplit.Weight`). `BlockReasonTests` plant dafür viele zufällige Tage. Der Test wird rot, wenn die Stufen in anderer Reihenfolge kommen oder ein offener Block keinen Grund hat. Dann gehören der Test und diese Tabelle angepasst.
 
 ## Wiederholung zusammenstellen
 

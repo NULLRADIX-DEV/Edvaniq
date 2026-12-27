@@ -4,7 +4,7 @@ namespace Edvaniq.Services.Planning.Domain;
 public static class PriorityRule
 {
     // the order here is the order of the day
-    private enum Stage
+    internal enum Stage
     {
         Due,
         Weakness,
@@ -63,7 +63,7 @@ public static class PriorityRule
             .ThenBy(entry => PlaceOf(entry.Block, entry.Goal.Day.Fresh))
             .Select(entry => new PickedBlock(entry.Goal.Day.LearningGoalId, entry.Block));
 
-    private static Stage StageOf(Block block, IReadOnlyDictionary<Guid, TopicStanding> standings) =>
+    internal static Stage StageOf(Block block, IReadOnlyDictionary<Guid, TopicStanding> standings) =>
         block.Kind == BlockKind.Review ? Stage.Due
         : TodayPlanner.IsNew(block.TopicId, standings) ? Stage.New
         : standings[block.TopicId].State == TopicState.Weakness ? Stage.Weakness

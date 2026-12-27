@@ -305,6 +305,27 @@ public sealed class GoalEditTests : BunitContext
         AssertFocused(nameField);
     }
 
+    // #569: the element that had the focus gets it back, the page only helps out
+    [Fact]
+    public void Staying_GivesTheFocusBack()
+    {
+        var module = JSInterop.SetupModule(LostFocus.Module);
+        var held = module.SetupModule("hold", _ => true);
+        held.Setup<bool>("restore").SetResult(true);
+        var page = Open(Csharp);
+        page.Find("#goal-name").Input("C# 2");
+        Navigation.NavigateTo("themen");
+        Navigation.NavigateTo("plan");
+        var focused = Focused.Count();
+
+        page.Find(".leave-question").KeyDown("Escape");
+
+        Assert.Empty(page.FindAll(".leave-question"));
+        Assert.Single(module.Invocations["hold"]);
+        Assert.Single(held.Invocations["restore"]);
+        Assert.Equal(focused, Focused.Count());
+    }
+
     [Fact]
     public async Task Discarding_GoesWhereTheUserWanted_AndKeepsNoDraft()
     {

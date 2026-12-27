@@ -82,6 +82,8 @@ public sealed class TodayPlans(
             new WeekDayBlocks(studyDay, DayBlocks.Today(owner, studyDay, week.Today, standings, done, started, budget.MinutesOn(studyDay))),
             .. week.Days.Skip(1).Select(day => new WeekDayBlocks(day.StudyDay, DayBlocks.Of(owner, day))),
         ];
+        var examDays = goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.ExamDay);
+        days = [.. days.Select(day => day with { Reasons = ReasonsOf(day, mastery, examDays) })];
 
         // the bonus is voluntary and stays possible on the exam day
         var forBonus = TopicsOf(goals.Where(goal => !(goal.ExamDay < studyDay)), ready);
@@ -94,6 +96,7 @@ public sealed class TodayPlans(
             NextBlockId: NextBlock.Of(
                 days[0].Blocks, started.Select(block => block.Id).ToHashSet(), started.FirstOrDefault(block => block.Running)?.Id)?.Id)
         {
+            Reasons = days[0].Reasons,
             Standings = standings,
             Goals = open,
             Minutes = week.Today.ToDictionary(goal => goal.Day.LearningGoalId, goal => goal.Day.Minutes),
@@ -128,6 +131,21 @@ public sealed class TodayPlans(
         ];
     }
 
+    private static Dictionary<Guid, BlockReason> ReasonsOf(
+        WeekDayBlocks day, IReadOnlyDictionary<Guid, TopicStanding>? mastery, Dictionary<Guid, DateOnly?> examDays)
+    {
+        var reasons = new Dictionary<Guid, BlockReason>();
+        foreach (var block in day.Blocks)
+        {
+            if (BlockReasons.Of(block, mastery, examDays.GetValueOrDefault(block.LearningGoalId), day.StudyDay) is { } reason)
+            {
+                reasons[block.Id] = reason;
+            }
+        }
+
+        return reasons;
+    }
+
     // the goal of each topic that can be practised
     private static Dictionary<Guid, Guid> TopicsOf(IEnumerable<GoalToPlan> goals, IReadOnlySet<Guid>? ready) =>
         goals
@@ -153,7 +171,11 @@ public sealed class TodayPlans(
 // Today: what TodayAsync answers. Days: the blocks with ids of every day of the week, Days[0] are Today.Blocks.
 public sealed record WeekPlanResult(TodayPlanResult Today, WeekPlan Plan, IReadOnlyList<WeekDayBlocks> Days);
 
-public sealed record WeekDayBlocks(DateOnly StudyDay, IReadOnlyList<DayBlock> Blocks);
+public sealed record WeekDayBlocks(DateOnly StudyDay, IReadOnlyList<DayBlock> Blocks)
+{
+    // by block id, a done block has none
+    public IReadOnlyDictionary<Guid, BlockReason> Reasons { get; init; } = new Dictionary<Guid, BlockReason>();
+}
 
 // Blocks has the done and started ones too, Plan is only the fresh part
 public sealed record TodayPlanResult(
@@ -165,6 +187,9 @@ public sealed record TodayPlanResult(
 {
     // #381: judged on Blocks, so on what the plan shows.
     public DailyGoalState DailyGoal => Domain.DailyGoal.Of(Blocks);
+
+    // as in WeekDayBlocks
+    public IReadOnlyDictionary<Guid, BlockReason> Reasons { get; init; } = new Dictionary<Guid, BlockReason>();
 
     public IReadOnlyDictionary<Guid, TopicStanding> Standings { get; init; } = new Dictionary<Guid, TopicStanding>();
 

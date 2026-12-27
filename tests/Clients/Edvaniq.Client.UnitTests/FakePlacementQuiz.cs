@@ -21,6 +21,9 @@ internal sealed class FakePlacementQuiz : IPlacementQuiz
     // While set, every look waits until the test opens it.
     public TaskCompletionSource? FindGate { get; set; }
 
+    // While set, the end waits until the test opens it.
+    public TaskCompletionSource? FinishGate { get; set; }
+
     public async Task<CallOutcome<PlacementQuiz>> FindAsync(Guid learningGoalId, CancellationToken cancellationToken = default)
     {
         Calls.Add("find");
@@ -46,10 +49,15 @@ internal sealed class FakePlacementQuiz : IPlacementQuiz
         return Task.FromResult(Answers.TryDequeue(out var answer) ? answer : CallOutcome<bool>.Ok(true));
     }
 
-    public Task<CallOutcome<PlacementQuiz>> FinishAsync(Guid learningGoalId, CancellationToken cancellationToken = default)
+    public async Task<CallOutcome<PlacementQuiz>> FinishAsync(Guid learningGoalId, CancellationToken cancellationToken = default)
     {
         Calls.Add("finish");
-        return Task.FromResult(Next(Finishes));
+        if (FinishGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        return Next(Finishes);
     }
 
     private static CallOutcome<PlacementQuiz> Next(Queue<CallOutcome<PlacementQuiz>> queue) => queue.Count switch
