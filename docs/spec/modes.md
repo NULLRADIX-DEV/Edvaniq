@@ -38,12 +38,18 @@ Die Einstufung stellt zu Beginn eines Lernziels das Vorwissen fest. Der Nutzer b
 | Feedback | Bis zum Ende gibt es kein Feedback und keine Lösung. Das Ergebnis liegt erst am Ende vor. |
 | Hinweise | Keine, der Kurztest läuft ohne Hilfe. |
 | XP | Keine, auch nicht mit Plus P1. Auch die Selbsteinschätzung bringt keine XP. |
-| Mastery-Wirkung | Die Einstufung wirkt nur auf den Startwert der Themen. Die Selbsteinschätzung legt ihn fest, der Kurztest korrigiert ihn für die getesteten Themen, und nicht getestete Themen behalten ihren Wert. Ohne Kurztest bleibt die Selbsteinschätzung maßgeblich, ohne Selbsteinschätzung gilt ein Standardwert. Ändern lässt sich die Selbsteinschätzung eines Themas nur bis zur ersten Antwort darin. Kurztest-Antworten zählen nicht in Trefferquote und Schwächenerkennung (Vorschlag). |
+| Mastery-Wirkung | Die Einstufung wirkt nur auf den Startwert der Themen. Die Selbsteinschätzung legt ihn fest, der Kurztest korrigiert ihn für die getesteten Themen, und nicht getestete Themen behalten ihren Wert. Ohne Kurztest bleibt die Selbsteinschätzung maßgeblich, ohne Selbsteinschätzung gilt ein Standardwert. Ändern lässt sich die Selbsteinschätzung eines Themas nur bis zur ersten Antwort darin. Alles Weitere steht unter [Kurztest in den Kennzahlen](#kurztest-in-den-kennzahlen). |
 | Tutor | Im MVP gibt es keinen Tutor. Mit Plus P5 bleibt er während des Kurztests gesperrt (Vorschlag). |
 | Zeitlimit | Keines. |
 | Fragenauswahl | Je Thema der oberen Ebene kommen ein bis zwei feste Fragen aus dem Fragenpool, nicht adaptiv und auch mit Plus P2 nicht. Bei Wiederaufnahme erscheinen dieselben Fragen, und gemeldete oder pausierte Fragen kommen nicht vor. Solange der Fragenpool eines Themas der oberen Ebene nicht bereit ist, gibt es den Kurztest nicht. |
 | Überspringen und Abbrechen | Der Kurztest lässt sich überspringen und abbrechen, ohne negative Folgen. Pro Lernziel lässt er sich nur einmal auslösen. |
 | Quelle im Lern-Nachweis | Einstufung, im Code `Placement`. |
+
+### Kurztest in den Kennzahlen
+
+Kurztest-Antworten zählen weder bei den beantworteten Fragen noch in der Trefferquote, und für sich allein machen sie kein Thema zur Schwäche oder sicher. Der Kurztest misst, was der Nutzer vor dem Lernen schon weiß. Ein oder zwei falsche Antworten dort sagen nichts darüber, wie gut er lernt. Ein Thema, zu dem es nur Kurztest-Antworten gibt, bleibt deshalb neu und steht weder bei den stärksten noch bei den schwächsten Themen.
+
+Den Startwert senkt ein schlechter Kurztest trotzdem, und von dort rechnet die Mastery ab der ersten Übungsantwort weiter. Ist diese Antwort falsch, kann ein Thema dadurch zur Schwäche werden, das ohne den Kurztest noch im Aufbau wäre. Das ist gewollt: Kurztest und Übung sagen dann dasselbe, und das Thema kommt früher wieder dran. Ist die erste Übungsantwort richtig, wird das Thema nie sofort zur Schwäche, auch nicht nach einem ganz falschen Kurztest.
 
 ## Prüfungsmodus (Plus P4)
 

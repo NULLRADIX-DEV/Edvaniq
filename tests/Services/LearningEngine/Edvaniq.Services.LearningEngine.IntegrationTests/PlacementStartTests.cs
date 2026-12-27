@@ -74,6 +74,45 @@ public sealed class PlacementStartTests(ServiceFactory service) : IClassFixture<
         Assert.Equal((51, "new"), await MasteryAsync(topic));
     }
 
+    // #554: wrong answers in the short test are no numbers on Home and no weakness
+    [Fact]
+    public async Task ShortTestAnswers_AreInNoStatisticAndNoWeakness()
+    {
+        var (unsure, sure) = (Guid.NewGuid(), Guid.NewGuid());
+        await KnowAsync(unsure, sure);
+        await RateAsync(5, sure);
+
+        await DeliverAsync(Answer(unsure, false), Answer(unsure, false), Answer(sure, false), Answer(sure, false));
+
+        Assert.Equal((0, null), await AnsweredAsync());
+        Assert.Empty(await TopicsAsync("/statistics", "strongest"));
+        Assert.Empty(await TopicsAsync("/statistics", "weakest"));
+        Assert.Empty(await TopicsAsync("/mastery/weak-and-secure", "weaknesses"));
+
+        await DeliverAsync(Answer(unsure, true) with { Source = Mode.Practice, AnsweredAt = TestAt.AddMinutes(5) });
+
+        Assert.Equal((1, 100), await AnsweredAsync());
+        Assert.Equal([unsure], await TopicsAsync("/statistics", "weakest"));
+        Assert.Empty(await TopicsAsync("/mastery/weak-and-secure", "weaknesses"));
+
+        // Wanted, see modes.md: a wrong practice answer on top of the low start
+        await DeliverAsync(Answer(sure, false) with { Source = Mode.Practice, AnsweredAt = TestAt.AddMinutes(5) });
+
+        Assert.Equal((2, 50), await AnsweredAsync());
+        Assert.Equal([sure, unsure], await TopicsAsync("/statistics", "weakest"));
+        Assert.Equal([sure], await TopicsAsync("/mastery/weak-and-secure", "weaknesses"));
+    }
+
+    private async Task<(int, int?)> AnsweredAsync()
+    {
+        var statistics = await JsonAsync("/statistics");
+        var accuracy = statistics.GetProperty("accuracyPercent");
+        return (statistics.GetProperty("answeredQuestions").GetInt32(), accuracy.ValueKind == JsonValueKind.Null ? null : accuracy.GetInt32());
+    }
+
+    private async Task<List<Guid>> TopicsAsync(string path, string list) =>
+        [.. (await JsonAsync(path)).GetProperty(list).EnumerateArray().Select(topic => topic.GetProperty("topicId").GetGuid())];
+
     private AnswerRecorded Answer(Guid topic, bool correct) =>
         new(AnswerRecorded.CurrentVersion, alice, topic, Guid.NewGuid(), null, Guid.NewGuid(), correct, 2, 7350, null, Mode.Placement, TestAt);
 

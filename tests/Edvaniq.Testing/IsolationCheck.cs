@@ -118,6 +118,11 @@ public sealed partial class IsolationCheck
         {
             throw new IsolationCheckException($"User B changed A's resource {owned.ReadPath}. Before: {before} After: {after}");
         }
+
+        foreach (var item in entries.Where(entry => entry.Kind == Kind.Item))
+        {
+            await CheckReachesOwnerAsync(factory, seed, item, cancellationToken);
+        }
     }
 
     // Routes for another service answer a user's token with 401, new ones are found by themselves
@@ -210,6 +215,24 @@ public sealed partial class IsolationCheck
             throw new IsolationCheckException(
                 $"{item.Key} answers B differently for A's resource than for a missing one. "
                 + $"A's: {(int)foreign.Status} {foreign.Comparable} Missing: {(int)missing.Status} {missing.Comparable}");
+        }
+    }
+
+    // A fresh A per route, one that deletes or ends the resource can't spoil the next
+    private static async Task CheckReachesOwnerAsync<TEntryPoint>(
+        WebApplicationFactory<TEntryPoint> factory, Func<string, Task<OwnedResource>> seed, Entry item, CancellationToken cancellationToken)
+        where TEntryPoint : class
+    {
+        var ownerId = $"alice-{Guid.NewGuid():N}";
+        using var owner = ClientFor(factory, ownerId);
+        var owned = await seed(ownerId);
+
+        var missing = await SendAsync(owner, item.Method, item.PathFor(Guid.NewGuid()), item.Body, cancellationToken);
+        var own = await SendAsync(owner, item.Method, item.PathFor(owned.Id), item.Body, cancellationToken);
+        if (own.Status == missing.Status && own.Comparable == missing.Comparable)
+        {
+            throw new InvalidOperationException(
+                $"{item.Key} answers A for the own resource like for a missing one ({(int)own.Status}), the check would pass for nothing.");
         }
     }
 
