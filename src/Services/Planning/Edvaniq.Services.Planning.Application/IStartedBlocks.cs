@@ -7,4 +7,7 @@ public interface IStartedBlocks
 {
     // of all learning goals together, newest session first, without bonus reviews
     Task<IReadOnlyList<StartedBlock>> OnAsync(DateOnly studyDay, CancellationToken cancellationToken);
+
+    // the goals with any session on a topic they still have
+    Task<IReadOnlySet<Guid>> GoalsAsync(CancellationToken cancellationToken);
 }

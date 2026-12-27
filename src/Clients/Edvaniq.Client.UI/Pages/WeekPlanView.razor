@@ -2,7 +2,7 @@
 @inject ILearningMaterial Material
 @inject ILearningGoals Goals
 
-@* The plan is worked out anew on every call, so the page asks again when the user comes back. *@
+@* the days after tomorrow follow every answer, also one from another tab *@
 <RefreshOnReturn OnReturn="LoadAsync" />
 
 <div class="week-status" role="status">
@@ -60,15 +60,14 @@ else if (state == ViewState.Shown && IsEmpty)
                                 <span class="week-text">
                                     <span class="week-topic">@NameOf(block.TopicId)</span>
                                     <span class="week-details">
-                                        @if (KindOf(block.Kind) is { } kind)
-                                        {
-                                            <span class="week-kind">@kind</span>
-                                        }
+                                        <span class="week-why">
+                                            <BlockReasonTag Block="block" Later="index > 0" />
+                                            @if (plan.ShortenedTopicIds.Contains(block.TopicId))
+                                            {
+                                                <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
+                                            }
+                                        </span>
                                         <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
-                                        @if (plan.ShortenedTopicIds.Contains(block.TopicId))
-                                        {
-                                            <span class="week-shortened">@FeedbackTexts.Week.ShortenedMark</span>
-                                        }
                                     </span>
                                 </span>
                                 <span class="week-minutes">@MinutesOf(block.Minutes)</span>
@@ -250,13 +249,6 @@ else if (state == ViewState.Shown && IsEmpty)
     }
 
     private string NameOf(Guid topicId) => names.GetValueOrDefault(topicId) ?? FeedbackTexts.Plan.UnnamedTopic;
-
-    private static string? KindOf(BlockKind? kind) => kind switch
-    {
-        BlockKind.Learn => FeedbackTexts.Plan.Learn,
-        BlockKind.Review => FeedbackTexts.Plan.Review,
-        _ => null,
-    };
 
     private static string MinutesOf(int minutes) =>
         $"{minutes} {(minutes == 1 ? FeedbackTexts.Plan.Minute : FeedbackTexts.Plan.Minutes)}";

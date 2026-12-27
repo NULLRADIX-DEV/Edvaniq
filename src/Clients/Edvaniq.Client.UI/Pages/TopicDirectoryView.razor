@@ -177,7 +177,8 @@
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
-                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" OnPointed="id => pointed = id" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)" Loader="loader" Life="life.Token">
+                    <TopicEntry @ref="entries[topic.Id]" TopicId="topic.Id" Name="@topic.Name" OnPointed="id => pointed = id" Standing="standings.GetValueOrDefault(topic.Id)" StartOpen="startOpen.Contains(topic.Id)"
+                                HasLearningText="FromAi(topic.DocumentId, topic.Subtopics)" Loader="loader" Life="life.Token">
                         <Tools>
                             <TopicTools TopicId="topic.Id" Name="@topic.Name" CanAddSubtopic="true"
                                         OnHide="() => HideAsync(topic.Id, topic.Name, topic.Subtopics.Count)"
@@ -191,7 +192,8 @@
                                     {
                                         <li @key="subtopic.Id">
                                             <TopicEntry @ref="entries[subtopic.Id]" TopicId="subtopic.Id" Name="@subtopic.Name" OnPointed="id => pointed = id" Level="3"
-                                                        Standing="standings.GetValueOrDefault(subtopic.Id)" StartOpen="startOpen.Contains(subtopic.Id)" Loader="loader" Life="life.Token">
+                                                        Standing="standings.GetValueOrDefault(subtopic.Id)" StartOpen="startOpen.Contains(subtopic.Id)"
+                                                        HasLearningText="FromAi(subtopic.DocumentId, [])" Loader="loader" Life="life.Token">
                                                 <Tools>
                                                     <TopicTools TopicId="subtopic.Id" Name="@subtopic.Name"
                                                                 OnHide="() => HideAsync(subtopic.Id, subtopic.Name, 0)"
@@ -224,7 +226,8 @@
                     @foreach (var entry in hidden)
                     {
                         <li @key="entry.Id">
-                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Hidden="true" Loader="loader" Life="life.Token">
+                            <TopicEntry @ref="entries[entry.Id]" TopicId="entry.Id" Name="@entry.Name" Level="3" Note="@entry.Note" Hidden="true"
+                                        HasLearningText="FromAi(null, entry.Subtopics)" Loader="loader" Life="life.Token">
                                 <Tools>
                                     <TopicTools TopicId="entry.Id" Name="@entry.Name" OnShow="() => ShowAsync(entry.Id, entry.Name)"
                                                 OnEdited="EditedAsync" OnReload="ReloadAsync" />
@@ -349,6 +352,9 @@
         && (HasLessons(goal.Id) || documents.All(document => document.LearningGoalId != goal.Id))
             ? goal.Id
             : null;
+
+    private bool FromAi(Guid? document, IReadOnlyList<SubtopicInfo> subtopics) =>
+        documents.Any(known => DocumentOrigins.IsSynthetic(known.Origin) && (known.Id == document || subtopics.Any(subtopic => subtopic.DocumentId == known.Id)));
 
     private bool HasLessons(Guid id) =>
         documents.Any(document => document.LearningGoalId == id && DocumentOrigins.IsSynthetic(document.Origin));

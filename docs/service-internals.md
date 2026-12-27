@@ -278,6 +278,8 @@ dotnet Edvaniq.Services.Flashcards.Api.dll export <konto-id> > flashcards.zip
 
 Die Konto-ID ist das `sub` der Tokens, Identity nennt sie mit `account id` ([Konto-ID nachschlagen](tokens.md#konto-id-nachschlagen)). Der Befehl startet keinen Webserver und hat keinen Weg über HTTP. Das ZIP enthält dieselben Daten zweimal, als `<service>.json` für Programme und als `<service>.html` zum Lesen. Content legt die hochgeladenen Dateien im Original unter `files/` dazu.
 
+Als letzte Datei liegt `herkunft.json` im ZIP. Sie nennt den Service, den Zeitpunkt, jede andere Datei mit ihrem SHA-256 und unter `aiGeneratedFields` alle Felder, in denen Text der KI steht, etwa `card.front`. Die Konto-ID steht dort nicht. Identity kann diese Datei [signieren](tokens.md#exporte-signieren).
+
 Das ZIP geht auf die Standardausgabe, alle Logs gehen auf die Fehlerausgabe. Dort stehen nur Anzahlen, keine Inhalte und keine Konto-ID. Hat ein Service nichts über das Konto, ist der Export leer und der Befehl endet trotzdem mit 0. Ist die ID keine GUID, endet er mit 2, bei einem anderen Fehler mit 1. Bricht er mittendrin ab, fehlt dem ZIP das Inhaltsverzeichnis, und kein Programm öffnet es. Prüfe deshalb immer den Exit-Code, bevor du die Datei weitergibst.
 
 Was exportiert wird, legt jeder Service in seinem `ExportPlan` fest, etwa `FlashcardsExport`:
@@ -601,5 +603,6 @@ Genau das macht die CI bei jedem Lauf im Schritt „Check service template“ de
 - Ein gerade abgelaufenes Token gilt noch eine Weile, weil .NET 5 Minuten Uhrabweichung duldet (`ClockSkew`).
 - Wird ein Isolationstest rot, gibt es eine Entity ohne `IOwnedByUser`, einen DbContext, der nicht von `ServiceDbContext` erbt, oder eine Abfrage mit `IgnoreQueryFilters` ohne Not.
 - Stell DB-Prüfung und Migration nicht auf async um. `OpenAsync` von `MySql.Data` ignoriert Timeout und Abbruch, wenn die Datenbank die Verbindung annimmt und dann schweigt, und hängt ohne Ende. Deshalb nutzt die Prüfung das synchrone `Open()` und der Migrationsschritt das synchrone `Migrate()`. Das deckt der Test `Health_WithSilentDatabase_ReportsUnhealthyInTime` ab.
+- Sperrt eine Abfrage mehrere Zeilen (`FOR UPDATE`, `FOR SHARE`), schreib `SELECT SQL_BUFFER_RESULT`. Sonst kann ein Deadlock mitten im Lesen kommen, und `MySql.Data` wartet beim Schließen des Readers ohne Ende auf die übrigen Zeilen. Mit dem Puffer meldet MySQL ihn vor der ersten Zeile. Das prüft `LockingReadTests`.
 - Wirft `IEventOutbox.Add` oder `AddIntegrationEventHandler` „is no integration event of a service“, steht der Typ nicht im Namensraum `Edvaniq.Services.<Name>.Contracts`. Der Namensraum bestimmt Stream und Subject.
 - Ruft ein Handler `SaveChanges` auf, speichert er seine Änderung ohne den Eintrag in der Inbox. Kommt die Nachricht noch einmal, hat sie die Wirkung zweimal.

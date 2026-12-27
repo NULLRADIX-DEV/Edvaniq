@@ -17,6 +17,8 @@ public sealed record TopicDetails(
     // A definition quotes its document, so it's the AI's only where the AI wrote that
     public bool IsFromAi(KeyTermInfo term) => term.DocumentId is { } document && AiDocuments.Contains(document);
 
+    public bool HasLearningText { get; init; }
+
     public static TopicDetails Failed(CallProblem? problem) => new(CallResult.Failed, [], [], problem);
 
     public static readonly TopicDetails SignedOut = new(CallResult.SignedOut, [], []);
@@ -85,9 +87,11 @@ public sealed class TopicDetailsLoader(ITopicDirectory directory, IReadOnlyList<
             }
         }
 
+        var fromAi = documents.Where(document => DocumentOrigins.IsSynthetic(document.Origin)).Select(document => document.Id).ToHashSet();
         return new TopicDetails(CallResult.Ok, terms.Value!, groups)
         {
-            AiDocuments = documents.Where(document => DocumentOrigins.IsSynthetic(document.Origin)).Select(document => document.Id).ToHashSet(),
+            AiDocuments = fromAi,
+            HasLearningText = topicSections.Value!.Any(section => fromAi.Contains(section.DocumentId)),
         };
     }
 

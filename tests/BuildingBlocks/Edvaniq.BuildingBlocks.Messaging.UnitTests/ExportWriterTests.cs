@@ -77,6 +77,19 @@ public class ExportWriterTests
         Assert.False(Json([new("Front", "Was?")]).TryGetProperty("aiGeneratedFields", out _));
     }
 
+    [Fact]
+    public void FieldsOfTheAi_AreCollectedOverAllRows()
+    {
+        using var writer = new JsonExportWriter(new MemoryStream(), Header);
+        writer.StartTable(Table);
+        writer.Row([new("Id", 1), new("Front", "Was?", AiGenerated: true)]);
+        writer.Row([new("Front", "Wer?", AiGenerated: true), new("Back", "Ich", AiGenerated: true)]);
+        writer.EndTable();
+        writer.Finish();
+
+        Assert.Equal(["card.back", "card.front"], writer.AiFields);
+    }
+
     private static ExportTable Table => new(typeof(Card), "Karteikarten");
 
     private static string Html(ExportValue[]? row, params ExportFile[] files)

@@ -14,6 +14,9 @@
         case ViewState.Loading:
             <Loading Text="@FeedbackTexts.Quiz.Loading" />
             break;
+        case ViewState.NotReady when AfterDone is not null:
+            <EmptyState Title="@FeedbackTexts.Report.NoFurtherQuestions" />
+            break;
         case ViewState.NotReady:
             <EmptyState Title="@FeedbackTexts.Quiz.NoQuestions" Hint="@FeedbackTexts.Quiz.NoQuestionsHint" />
             break;
@@ -41,6 +44,9 @@
 
 @switch (ActionState)
 {
+    case ViewState.NotReady when AfterDone is not null:
+        @AfterDone
+        break;
     case ViewState.NotReady:
         <StateActions ActionText="@FeedbackTexts.Quiz.AskAgain" OnAction="RetryAsync"
                       Href="themen" LinkText="@FeedbackTexts.Quiz.OtherTopic">
@@ -94,7 +100,7 @@
     [Parameter]
     public EventCallback<QuizTally> OnFinished { get; set; }
 
-    // The caller's way on below the tally.
+    // The caller's way on below the tally, also when there is no question to ask.
     [Parameter]
     public RenderFragment? AfterDone { get; set; }
 

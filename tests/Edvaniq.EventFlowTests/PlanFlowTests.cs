@@ -8,14 +8,13 @@ using PlanningDomain = Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.EventFlowTests;
 
-// #211: an answer changes today's plan. Assessment grades it and sends AnswerRecorded, LearningEngine stores the
-// learning record, and Planning, which works the plan out on every call with the mastery asked from LearningEngine,
-// shows the new state. Nothing is stored or cached on the way, so the only wait is the broker.
+// #211: an answer changes the plan, the only wait is the broker
 [Collection(FlowCollection.Name)]
 public sealed class PlanFlowTests(FlowServices services) : IDisposable
 {
     private readonly FlowSteps steps = new(services);
 
+    // today still follows the mastery, its blocks are fixed with the first session
     [Fact(Timeout = 180_000)]
     public async Task RightAnswer_MovesItsTopicBackInTodaysPlan()
     {
@@ -71,7 +70,7 @@ public sealed class PlanFlowTests(FlowServices services) : IDisposable
 
             delays.Add(watch.Elapsed);
 
-            // The plan is worked out from that same mastery on every call, so it contains the answer now too.
+            // the plan asks for that same mastery on every call
             Assert.True((await steps.PlanAsync(token, cancellationToken)).MasteryAvailable);
         }
 
@@ -83,12 +82,7 @@ public sealed class PlanFlowTests(FlowServices services) : IDisposable
         Assert.True(median < TimeSpan.FromSeconds(5), $"Median {median.TotalMilliseconds:F0} ms, Q4 allows 5000 ms.");
     }
 
-    // #378, A46, Q3: the demo session. A session on the first learn block, every quiz answer right, then finished in
-    // Planning. Once LearningEngine has the answers (they arrive late, through the broker) A's mastery has risen, the
-    // block is done, and today's plan follows the new mastery: A has less learn time today, or the planner's own rule
-    // gives A the same time with the old and the new mastery (then the plan confirms it). Each recomputation takes under
-    // 2 s. The known flake point ("Assessment did not take the questions of every topic over", Manager 1's notes) sits
-    // in TopicsWithQuestionsAsync, shared with the tests above.
+    // #378, A46, Q3: only the days after tomorrow follow the new mastery
     [Fact(Timeout = 180_000)]
     public async Task DemoSession_ReplansTheRest_InUnderTwoSeconds()
     {
@@ -101,6 +95,7 @@ public sealed class PlanFlowTests(FlowServices services) : IDisposable
         using var learningEngine = Client(services.LearningEngine.CreateClient(), token);
 
         var before = await PlanWithIdsAsync(planning, cancellationToken);
+        var weekBefore = await WeekAsync(planning, cancellationToken);
         var block = before.Blocks.First(entry => entry.Kind == "learn");
         var standingsBefore = await StandingsAsync(learningEngine, goal, cancellationToken);
 
@@ -131,13 +126,15 @@ public sealed class PlanFlowTests(FlowServices services) : IDisposable
         var measured = string.Join(", ", times.Select(time => $"{time.TotalMilliseconds:F0}"));
         Assert.True(times.Max() < TimeSpan.FromSeconds(2), $"Q3 allows 2000 ms per recomputation, measured {measured} ms.");
 
-        // AC1: the rest of today is what the planner makes of the new mastery, with the done block kept (#375). Whether A
-        // got less time or kept it, the planner's own rule decides: the same inputs with A at its old mastery show which.
-        var replan = await steps.ReplanAsync(planning, carol, goal, before, after, block.TopicId, standingsBefore, standingsAfter, cancellationToken);
+        Assert.Equal(before.Blocks.Where(entry => entry.Id != block.Id), after.Blocks.Where(entry => !entry.Done));
+        var week = await WeekAsync(planning, cancellationToken);
+        Assert.Equal(weekBefore[1], week[1]);
+
+        var replan = await steps.ReplanAsync(planning, carol, goal, after, block.TopicId, standingsBefore, standingsAfter, cancellationToken);
         var verdict = replan.LearnWithNew < replan.LearnWithOld ? "changed" : "confirmed";
         Assert.True(
-            replan.Follows(after),
-            $"Today's plan doesn't follow the new mastery ({verdict}: A {replan.LearnWithOld} → {replan.LearnWithNew} learn minutes in a fresh plan).");
+            replan.Follows(week),
+            $"The days after tomorrow don't follow the new mastery ({verdict}: A {replan.LearnWithOld} -> {replan.LearnWithNew} learn minutes).");
         Assert.True(replan.LearnWithNew <= replan.LearnWithOld, "A got more time after a session that raised its mastery.");
     }
 

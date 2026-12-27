@@ -48,6 +48,7 @@ public class BlockReasonTests
         var review = (await WeekAsync()).Today.Blocks.Single(block => block.Block.Kind == BlockKind.Review);
         world.Started.Add(new StartedBlock(review.Id, goal, review.Block));
         world.Standings = null;
+        world.Kept = KeptPlan.None;
 
         var today = (await WeekAsync()).Today;
 
@@ -71,6 +72,39 @@ public class BlockReasonTests
             var today = (await WeekAsync()).Today;
             return today.Blocks.Where(block => block.Block.Kind == BlockKind.Learn).Select(block => today.Reasons[block.Id].Kind).Distinct().Single();
         }
+    }
+
+    // the user would read something else than when the block was planned
+    [Fact]
+    public async Task AKeptBlock_KeepsItsReason_EvenDoneOrDuringAnOutage()
+    {
+        var goal = world.AddGoal("Bio");
+        var topic = world.AddTopic(goal, 20, TopicState.Weakness);
+        var first = await WeekAsync();
+        world.Now = world.Now.AddDays(1);
+        world.Standings![topic] = new(60, TopicState.Building);
+        var kept = await WeekAsync();
+        world.Finish(kept.Today.Blocks.First(block => block.Block.Kind == BlockKind.Learn));
+        var done = await WeekAsync();
+        world.Standings = null;
+        var outage = await WeekAsync();
+
+        Assert.Contains(first.Days[1].Reasons.Values, reason => reason.Kind == BlockReasonKind.Weakness);
+        Assert.All([kept, done, outage], week => Assert.Equal(first.Days[1].Reasons, week.Today.Reasons));
+        Assert.Contains(done.Today.Blocks, block => block.Done);
+    }
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(7, 7)]
+    [InlineData(8, null)]
+    [InlineData(0, null)]
+    [InlineData(null, null)]
+    public void AKeptExam_IsOnlyAReason_WhileItIsNear(int? examIn, int? daysToExam)
+    {
+        DateOnly? exam = examIn is { } days ? Today.AddDays(days) : null;
+
+        Assert.Equal(daysToExam is null ? null : new BlockReason(BlockReasonKind.Exam, daysToExam), BlockReasons.Of(BlockReasonKind.Exam, exam, Today));
     }
 
     // a gap of 30 beats one of 58 only when it counts twice

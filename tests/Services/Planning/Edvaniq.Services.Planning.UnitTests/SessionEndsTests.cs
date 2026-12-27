@@ -81,6 +81,9 @@ public sealed class SessionEndsTests
         public Task<int> RemoveDoneBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken) =>
             Task.FromResult(0);
 
+        public Task RemovePlannedBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, bool noneLeft, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
         public Task<Session?> ActiveSessionAsync(string ownerId, CancellationToken cancellationToken) =>
             Task.FromResult<Session?>(session.IsActive ? session : null);
 

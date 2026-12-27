@@ -471,6 +471,31 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // #1419: the text the AI wrote for a topic without material
+    public static class LearningText
+    {
+        public const string Link = "Lerntext lesen";
+
+        public const string Heading = "Lerntext";
+
+        // {0} is the topic.
+        public const string HeadingOf = "Lerntext zu „{0}“";
+
+        public const string Loading = "Lerntext wird geladen …";
+
+        public const string Ready = "Der Lerntext ist da.";
+
+        public const string NotReady = "Dieser Lerntext ist noch nicht fertig.";
+
+        public const string Failed = "Der Lerntext ließ sich nicht erstellen.";
+
+        public const string LoadFailed = "Der Lerntext ließ sich gerade nicht laden.";
+
+        public const string None = "Zu diesem Thema gibt es gerade keinen Lerntext.";
+
+        public const string NoneHint = "Lerntexte schreibt die KI nur, wenn du ohne eigenes Material lernst.";
+    }
+
     // Cards the AI writes for a topic on request
     public static class CardRequest
     {
@@ -1606,6 +1631,27 @@ public static class FeedbackTexts
 
         // On a block whose session was finished today.
         public const string Done = "Erledigt";
+
+        // #529: why a block is in the plan, in place of Learn and Review. Only screen readers get the label.
+        public const string ReasonLabel = "Grund:";
+
+        public const string ReasonDue = "Wiederholung fällig";
+
+        public const string ReasonWeakness = "Braucht noch Übung";
+
+        public const string ReasonNew = "Neues Thema";
+
+        public const string ReasonContinue = "Angefangenes Thema";
+
+        // {0} is the days, two or more
+        public const string ReasonExamInDays = "Prüfung in {0} Tagen";
+
+        public const string ReasonExamTomorrow = "Prüfung morgen";
+
+        // On a block of a later day, counted from that day
+        public const string ReasonDaysBeforeExam = "{0} Tage vor der Prüfung";
+
+        public const string ReasonDayBeforeExam = "Am Tag vor der Prüfung";
 
         // #383: every block of today is done.
         public const string GoalReached = "Tagesziel geschafft!";

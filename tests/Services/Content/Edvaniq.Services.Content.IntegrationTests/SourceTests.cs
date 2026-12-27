@@ -136,6 +136,43 @@ public sealed class SourceTests(ServiceFactory service) : IClassFixture<ServiceF
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, $"/sections/{sections[0].Id}/original"));
     }
 
+    // #1419: a learning text opens for its owner only, and not before it is written
+    [Fact]
+    public async Task LearningText_IsReadByItsOwnerOnly_OnceItIsWritten()
+    {
+        var alice = NewUser();
+        var outline = TopicOutline.Request(alice, Guid.NewGuid(), "Biologie", null, 4, false, DateTime.UtcNow);
+        var document = Document.Paste(alice, outline.LearningGoalId, "Zelle", "", DateTime.UtcNow, origin: DocumentOrigin.Synthetic);
+        var lesson = Lesson.For(outline, 0, new OutlineTopic("Zelle", ["Zellkern", "Membran"]), document);
+        await StoreAsync(db =>
+        {
+            db.TopicOutlines.Add(outline);
+            db.Documents.Add(document);
+            db.Lessons.Add(lesson);
+        });
+        using var owner = ClientFor(alice);
+        using var bob = ClientFor(NewUser());
+        var membrane = lesson.Sections()[1].SectionId;
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, $"/sections/{membrane}/original"));
+
+        await StoreAsync(db =>
+        {
+            db.Update(document);
+            db.Sections.AddRange(document.TakeLesson(lesson.Sections(), ["Der Kern steuert.", "Die Membran schützt."], DateTime.UtcNow));
+        });
+
+        var source = await owner.GetFromJsonAsync<JsonElement>($"/sections/{membrane}/original", Cancel);
+        Assert.Equal(
+            "# Membran\n\nDie Membran schützt.",
+            source.GetProperty("text").GetString()!.Substring(source.GetProperty("start").GetInt32(), source.GetProperty("length").GetInt32()));
+        Assert.True(source.GetProperty("aiGenerated").GetBoolean());
+        await IsolationCheck.LooksUnknownAsync(bob, "GET", id => $"/sections/{id}/original", membrane);
+
+        using var deleted = await owner.DeleteAsync($"/documents/{document.Id}", Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, $"/sections/{membrane}/original"));
+    }
+
     [Fact]
     public async Task OwnPdf_ComesBackInline_WithHeadersThatRunNothing()
     {

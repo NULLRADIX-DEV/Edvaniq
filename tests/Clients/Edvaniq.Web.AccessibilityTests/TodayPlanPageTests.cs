@@ -17,8 +17,9 @@ public sealed class TodayPlanPageTests(WebShell shell)
         var blocks = page.Page.Locator(".plan-block");
         await Assertions.Expect(blocks).ToHaveCountAsync(3);
         await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("Photosynthese");
-        await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("Wiederholen");
+        await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("Wiederholung fällig");
         await Assertions.Expect(blocks.Nth(0)).ToContainTextAsync("10 Minuten");
+        await Assertions.Expect(blocks.Nth(1).Locator(".block-kind")).ToHaveTextAsync("Lernen");
         await Assertions.Expect(blocks.Nth(2)).ToContainTextAsync(Material.LongWord);
         await Assertions.Expect(blocks.Nth(1).Locator(".block-goal")).ToHaveTextAsync("Lernziel: C# lernen");
         await Assertions.Expect(blocks.Nth(2).Locator(".block-goal")).ToHaveTextAsync($"Lernziel: Biologie-Klausur {Material.LongWord}");

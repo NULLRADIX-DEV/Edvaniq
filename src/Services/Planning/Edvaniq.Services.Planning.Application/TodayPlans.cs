@@ -14,9 +14,12 @@ public sealed class TodayPlans(
     IDoneBlocks doneBlocks,
     IStartedBlocks startedBlocks,
     ITopicPasts topicPasts,
+    IKeptPlans keptPlans,
     ICurrentUser currentUser,
     TimeProvider time)
 {
+    private const int Attempts = 3;
+
     public async Task<TodayPlanResult> TodayAsync(CancellationToken cancellationToken) =>
         (await WeekAsync(cancellationToken)).Today;
 
@@ -24,13 +27,29 @@ public sealed class TodayPlans(
     public async Task<TodayPlanResult> TodayWithCardsAsync(CancellationToken cancellationToken) =>
         (await WeekAsync(withCards: true, cancellationToken)).Today;
 
-    // The rolling week (#379). Today is exactly TodayAsync, the later days are the fresh plan with ids, nothing is done
-    // there yet.
+    // always seven days, WeekPlans cuts them for the list
     public Task<WeekPlanResult> WeekAsync(CancellationToken cancellationToken) => WeekAsync(withCards: false, cancellationToken);
 
     private async Task<WeekPlanResult> WeekAsync(bool withCards, CancellationToken cancellationToken)
     {
         var owner = currentUser.Id;
+        Answers? answers = null;
+        for (var attempt = 1; ; attempt++)
+        {
+            // read first, a goal or topic deleted from here on makes the save fail
+            var kept = await keptPlans.ReadAsync(owner, TodayPlanner.TodayOf(time.GetUtcNow().UtcDateTime), cancellationToken);
+            (var week, var next, answers) = await WorkOutAsync(owner, kept, withCards, answers, cancellationToken);
+            if (next is null || next.SaysTheSameAs(kept) || attempt == Attempts || await keptPlans.TryStoreAsync(owner, next, cancellationToken))
+            {
+                return week;
+            }
+        }
+    }
+
+    // Next is null when there is nothing to keep
+    private async Task<(WeekPlanResult Week, KeptPlan? Next, Answers? Answers)> WorkOutAsync(
+        string owner, KeptPlan kept, bool withCards, Answers? answers, CancellationToken cancellationToken)
+    {
         var stored = await learningGoals.ListAsync(cancellationToken);
         var topics = await knownTopics.ActiveAsync(owner, cancellationToken);
         var open = stored.Where(goal => !goal.IsCompleted).ToList();
@@ -38,19 +57,13 @@ public sealed class TodayPlans(
         // nothing but completed goals: they stay in as the reason for the empty plan
         var goals = GoalsOf(await learningGoals.DefaultIdAsync(cancellationToken), open.Count > 0 ? open : stored, stored, topics);
 
-        IReadOnlyDictionary<Guid, TopicStanding>? mastery = null;
-        IReadOnlySet<Guid>? ready = null;
-        DueCards? due = null;
         var anyTopic = goals.Any(goal => goal.TopicIds.Count > 0);
         if (anyTopic)
         {
-            // No shared cancellation: one failing never stops the other.
-            var masteryCall = OrNullAsync(() => masteries.OfAllTopicsAsync(cancellationToken), cancellationToken);
-            var poolsCall = OrNullAsync(() => questionPools.ReadyTopicsAsync(cancellationToken), cancellationToken);
-            var cardsCall = withCards ? OrNullAsync(() => cards.DueAsync(cancellationToken), cancellationToken) : Task.FromResult<DueCards?>(null);
-            await Task.WhenAll(masteryCall, poolsCall, cardsCall);
-            (mastery, ready, due) = (await masteryCall, await poolsCall, await cardsCall);
+            answers ??= await AskAsync(withCards, cancellationToken);
         }
+
+        var (mastery, ready, due) = (anyTopic ? answers : null) ?? new Answers(null, null, null);
 
         var now = time.GetUtcNow().UtcDateTime;
         var studyDay = TodayPlanner.TodayOf(now);
@@ -75,15 +88,28 @@ public sealed class TodayPlans(
 
         var budget = await budgets.ForUserAsync(owner, cancellationToken);
         var standings = mastery ?? new Dictionary<Guid, TopicStanding>();
-        var week = GoalsPlanner.Week(goals, standings, budget, now, ready);
+        var input = new PlanInput(
+            owner,
+            now,
+            goals,
+            mastery,
+            ready,
+            budget,
+            done,
+            started,
+            await startedBlocks.GoalsAsync(cancellationToken),
+            SourcesAnswered: !anyTopic || (mastery is not null && ready is not null));
+        var plan = FixedDays.Of(input, kept);
+        var week = plan.Week;
 
+        var examDays = goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.ExamDay);
         List<WeekDayBlocks> days =
         [
-            new WeekDayBlocks(studyDay, DayBlocks.Today(owner, studyDay, week.Today, standings, done, started, budget.MinutesOn(studyDay))),
-            .. week.Days.Skip(1).Select(day => new WeekDayBlocks(day.StudyDay, DayBlocks.Of(owner, day))),
+            FixedDay(plan.Kept.Days[0], plan.Today, examDays),
+            FixedDay(plan.Kept.Days[1], plan.Tomorrow, examDays),
+            .. week.Days.Skip(2).Select(day => new WeekDayBlocks(day.StudyDay, DayBlocks.Of(owner, day)))
+                .Select(day => day with { Reasons = ReasonsOf(day, mastery, examDays) }),
         ];
-        var examDays = goals.ToDictionary(goal => goal.LearningGoalId, goal => goal.ExamDay);
-        days = [.. days.Select(day => day with { Reasons = ReasonsOf(day, mastery, examDays) })];
 
         // the bonus is voluntary and stays possible on the exam day
         var forBonus = TopicsOf(goals.Where(goal => !(goal.ExamDay < studyDay)), ready);
@@ -99,7 +125,9 @@ public sealed class TodayPlans(
             Reasons = days[0].Reasons,
             Standings = standings,
             Goals = open,
-            Minutes = week.Today.ToDictionary(goal => goal.Day.LearningGoalId, goal => goal.Day.Minutes),
+            Minutes = goals.ToDictionary(
+                goal => goal.LearningGoalId,
+                goal => days[0].Blocks.Where(block => block.LearningGoalId == goal.LearningGoalId).Sum(block => block.Block.Minutes)),
             Overbooked = mastery is null ? new Dictionary<Guid, Overbooked>() : week.Overbooked,
             GoalOfTopic = topics.ToDictionary(topic => topic.TopicId, topic => topic.LearningGoalId),
             Cards = anyTopic ? due : DueCards.None,
@@ -107,7 +135,32 @@ public sealed class TodayPlans(
                 due ?? DueCards.None, goals.Where(goal => !(goal.ExamDay <= studyDay)).SelectMany(goal => goal.TopicIds), mastery).Count,
             Bonus = bonus is { } topic ? new BonusTopic(topic, forBonus[topic]) : null,
         };
-        return new WeekPlanResult(today, week.Plan, days);
+        var nothingYet = kept.Version == 0 && plan.Kept.Goals.Count == 0;
+        return (new WeekPlanResult(today, week.Plan, days), input.SourcesAnswered && !nothingYet ? plan.Kept : null, answers);
+    }
+
+    private async Task<Answers> AskAsync(bool withCards, CancellationToken cancellationToken)
+    {
+        // No shared cancellation: one failing never stops the other.
+        var masteryCall = OrNullAsync(() => masteries.OfAllTopicsAsync(cancellationToken), cancellationToken);
+        var poolsCall = OrNullAsync(() => questionPools.ReadyTopicsAsync(cancellationToken), cancellationToken);
+        var cardsCall = withCards ? OrNullAsync(() => cards.DueAsync(cancellationToken), cancellationToken) : Task.FromResult<DueCards?>(null);
+        await Task.WhenAll(masteryCall, poolsCall, cardsCall);
+        return new Answers(await masteryCall, await poolsCall, await cardsCall);
+    }
+
+    private static WeekDayBlocks FixedDay(KeptDay day, IReadOnlyList<DayBlock> blocks, Dictionary<Guid, DateOnly?> examDays)
+    {
+        var reasons = new Dictionary<Guid, BlockReason>();
+        foreach (var block in day.Blocks)
+        {
+            if (BlockReasons.Of(block.Reason, examDays.GetValueOrDefault(block.LearningGoalId), day.StudyDay) is { } reason)
+            {
+                reasons[block.Id] = reason;
+            }
+        }
+
+        return new WeekDayBlocks(day.StudyDay, blocks) { Reasons = reasons };
     }
 
     // the default goal is planned too while nobody has taken it over
@@ -166,6 +219,9 @@ public sealed class TodayPlans(
             return null;
         }
     }
+
+    // null from a service that is down
+    private sealed record Answers(IReadOnlyDictionary<Guid, TopicStanding>? Mastery, IReadOnlySet<Guid>? Ready, DueCards? Due);
 }
 
 // Today: what TodayAsync answers. Days: the blocks with ids of every day of the week, Days[0] are Today.Blocks.
@@ -173,7 +229,7 @@ public sealed record WeekPlanResult(TodayPlanResult Today, WeekPlan Plan, IReadO
 
 public sealed record WeekDayBlocks(DateOnly StudyDay, IReadOnlyList<DayBlock> Blocks)
 {
-    // by block id, a done block has none
+    // by block id, for today and tomorrow the one from when the block was planned
     public IReadOnlyDictionary<Guid, BlockReason> Reasons { get; init; } = new Dictionary<Guid, BlockReason>();
 }
 
@@ -196,7 +252,7 @@ public sealed record TodayPlanResult(
     // the goals the user created and hasn't completed, never a default goal nobody took over
     public IReadOnlyList<LearningGoal> Goals { get; init; } = [];
 
-    // each goal's share of today, done blocks included
+    // of each goal's blocks today, done ones included
     public IReadOnlyDictionary<Guid, int> Minutes { get; init; } = new Dictionary<Guid, int>();
 
     // empty while LearningEngine doesn't answer, every topic would look new

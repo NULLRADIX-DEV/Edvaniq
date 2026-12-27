@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -25,7 +26,12 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    public void Dispose() => steps.Dispose();
+    public void Dispose()
+    {
+        services.DueCardsAreDown = null;
+        browsers.FlashcardsIsDown = null;
+        steps.Dispose();
+    }
 
     [Fact]
     public async Task Walkthrough_Passes_AndTheAccountLeavesNoTrace()
@@ -40,6 +46,13 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         var user = await browsers.CreateTestDoubleAsync(account, password, Cancel);
         ProviderIsDown(new DateTime(2026, 12, 24, 18, 30, 0, DateTimeKind.Utc));
 
+        // two calls per plan, right after a deploy it has no number of due cards at first
+        const int Refused = 6;
+        var dueCalls = 0;
+        var flashcardsCalls = 0;
+        browsers.FlashcardsIsDown = () => Interlocked.Increment(ref flashcardsCalls) <= 2;
+        services.DueCardsAreDown = () => HasMistakeCard(user) && Interlocked.Increment(ref dueCalls) <= Refused;
+
         var (exitCode, output) = await RunAsync(account, password, async stop =>
         {
             var document = await PastedAsync(user, stop);
@@ -49,15 +62,19 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
 
         TestContext.Current.TestOutputHelper?.WriteLine(output);
         Assert.True(exitCode == 0, output);
-        Assert.Contains("Walkthrough step 13/13: result", output, StringComparison.Ordinal);
+        Assert.Contains("Walkthrough step 18/18: reviewed", output, StringComparison.Ordinal);
         Assert.Contains("Walkthrough passed", output, StringComparison.Ordinal);
+        var took = Regex.Match(output, @"Walkthrough took (\d+) s");
+        Assert.True(took.Success && int.Parse(took.Groups[1].Value, CultureInfo.InvariantCulture) <= 120, $"Too close to the limit of the script. {output}");
+        Assert.True(dueCalls > Refused, $"The walkthrough gave up on the due cards after {dueCalls} calls.");
 
         // #618: an outage of the real provider is told, the deploy stays
         Assert.Contains("::warning::KI-Anbieter nicht erreichbar seit 2026-12-24 18:30 UTC", output, StringComparison.Ordinal);
         Assert.Contains("Summary: KI-Anbieter nicht erreichbar seit 2026-12-24 18:30 UTC", output, StringComparison.Ordinal);
         Assert.DoesNotContain(password, output, StringComparison.Ordinal);
-        AddCard(user);
-        Assert.All(OwnedData.Of(services, user), service => Assert.NotEmpty(service.Value));
+        var left = OwnedData.Of(services, user);
+        Assert.All(left, service => Assert.NotEmpty(service.Value));
+        Assert.All(["Card: ", "Answer: "], table => Assert.Contains(left["flashcards"], row => row.StartsWith(table, StringComparison.Ordinal)));
 
         await browsers.DeleteAccountAsync(account, Cancel);
 
@@ -92,7 +109,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         var (exitCode, output) = await RunAsync(account, password, _ => Task.CompletedTask);
 
         Assert.True(exitCode != 0, output);
-        Assert.Contains("::error::Walkthrough failed at step 1/13 (login)", output, StringComparison.Ordinal);
+        Assert.Contains("::error::Walkthrough failed at step 1/18 (login)", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Walkthrough passed", output, StringComparison.Ordinal);
     }
 
@@ -159,7 +176,10 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
 
     private int RedeemedInvites() => browsers.QueryIdentity(db => db.InviteCodes.Count(invite => invite.RedeemedAt != null));
 
-    // No endpoint creates cards yet.
+    private bool HasMistakeCard(string user) =>
+        services.QueryFlashcards(db => db.Cards.IgnoreQueryFilters().Any(card => card.OwnerId == user && card.Origin == CardOrigin.Mistake));
+
+    // the generated ones may still be on their way
     private void AddCard(string user) =>
         services.QueryFlashcards(db =>
         {
@@ -246,7 +266,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
     }
 
     // Only a developer's machine may go without, the CI has to run the script.
-    private static async Task NeedsShellAsync()
+    internal static async Task NeedsShellAsync()
     {
         if (OperatingSystem.IsWindows() && !File.Exists(GitBash))
         {
@@ -266,7 +286,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
     private const string GitBash = @"C:\Program Files\Git\bin\bash.exe";
 
     // The one in System32 would start WSL.
-    private static ProcessStartInfo Bash(params string[] arguments) =>
+    internal static ProcessStartInfo Bash(params string[] arguments) =>
         new(OperatingSystem.IsWindows() ? GitBash : "bash", arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
 
     private static X509Certificate2 NewCertificate()
@@ -285,7 +305,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         return X509CertificateLoader.LoadPkcs12(signed.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable);
     }
 
-    private static string Root()
+    internal static string Root()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory.FullName, "Edvaniq.slnx")))

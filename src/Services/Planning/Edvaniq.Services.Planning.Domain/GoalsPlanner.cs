@@ -56,14 +56,20 @@ public static class GoalsPlanner
             .ToList();
 
         var reason = Reasons.FirstOrDefault(reason => weeks.Any(entry => entry.Week.EmptyDay == reason), TodayPlanEmpty.NoTopics);
+        var fixedDays = sorted.Select(goal => goal.Fixed.Count).DefaultIfEmpty().Max();
+        var pickDay = today.AddDays(fixedDays);
         List<GoalCandidates> candidates =
         [
             .. weeks.Select(entry => new GoalCandidates(
-                new GoalDay(entry.Goal.LearningGoalId, entry.Week.Candidates, ShareOf(entry.Goal, today)), entry.Goal.ExamDay)),
+                new GoalDay(entry.Goal.LearningGoalId, entry.Week.Candidates, ShareOf(entry.Goal, pickDay)), entry.Goal.ExamDay)),
         ];
         List<DayPlan> merged =
         [
-            new DayPlan(today, [.. TodayPick.Of(candidates, standings, budget.MinutesOn(today), today).Select(entry => entry.Block)]),
+            new DayPlan(
+                today,
+                fixedDays > 0
+                    ? [.. days[0].Goals.SelectMany(goal => goal.Fresh)]
+                    : [.. TodayPick.Of(candidates, standings, budget.MinutesOn(today), today).Select(entry => entry.Block)]),
             .. days.Skip(1).Select(day => new DayPlan(day.StudyDay, [.. day.Goals.SelectMany(goal => goal.Fresh).OrderBy(DayBlocks.PlaceOf)])),
         ];
         return new GoalsWeek(
@@ -93,10 +99,13 @@ public sealed record GoalToPlan(Guid LearningGoalId, DateOnly? ExamDay, IReadOnl
 
     // the topic of today's review once it is started or done
     public Guid? TodaysReview { get; init; }
+
+    // the first days from today on, planned already, as many for every goal
+    public IReadOnlyList<FixedDay> Fixed { get; init; } = [];
 }
 
-// Plan has the blocks of all goals together, Today what the rule may choose from
-public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, IReadOnlyList<GoalCandidates> Today, WeekPlan Plan)
+// Candidates is what the rule may choose from on the first day not fixed
+public sealed record GoalsWeek(IReadOnlyList<GoalsDay> Days, IReadOnlyList<GoalCandidates> Candidates, WeekPlan Plan)
 {
     // only the goals short of time
     public IReadOnlyDictionary<Guid, Overbooked> Overbooked { get; init; } = new Dictionary<Guid, Overbooked>();

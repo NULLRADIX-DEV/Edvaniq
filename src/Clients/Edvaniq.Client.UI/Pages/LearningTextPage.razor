@@ -1,0 +1,24 @@
+@page "/themen/{TopicId:guid}/lerntext"
+@attribute [Authorize]
+
+<PageTitle>Lerntext – Edvaniq</PageTitle>
+
+<ThreadScene Shape="new ThreadShape(ThreadKind.Reading)" />
+
+@* Only the browser asks for the text, as on the summary page. *@
+@if (RendererInfo.IsInteractive)
+{
+    <LearningTextView TopicId="TopicId" />
+}
+else
+{
+    <h1>@FeedbackTexts.LearningText.Heading</h1>
+    <PageLoading />
+}
+
+@code {
+    [Parameter]
+    public Guid TopicId { get; set; }
+
+    public static string PathOf(Guid topicId) => $"themen/{topicId:D}/lerntext";
+}

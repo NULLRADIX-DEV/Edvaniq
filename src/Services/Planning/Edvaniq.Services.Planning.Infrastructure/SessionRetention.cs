@@ -1,4 +1,5 @@
 using Edvaniq.BuildingBlocks.Infrastructure;
+using Edvaniq.Services.Planning.Domain;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,11 +8,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
-// Deletes ended sessions and done blocks after a year, the plan never looks back that far
+// Deletes ended sessions and done blocks after a year and the plan of past days after two weeks
 public sealed partial class SessionRetention(
     IServiceScopeFactory scopes, TimeProvider time, ILogger<SessionRetention> logger) : BackgroundService
 {
     public const int Months = 12;
+
+    public const int PlannedDays = 14;
 
     public const int DefaultBatchSize = 500;
 
@@ -20,7 +23,7 @@ public sealed partial class SessionRetention(
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
     // Sync on purpose, MySql.Data's OpenAsync can hang.
-    public (int Sessions, int Blocks) RunOnce(CancellationToken cancellationToken, int batchSize = DefaultBatchSize)
+    public (int Sessions, int Blocks, int Planned) RunOnce(CancellationToken cancellationToken, int batchSize = DefaultBatchSize)
     {
         var cutoff = time.GetUtcNow().UtcDateTime.AddMonths(-Months);
         var sessions = InBatches(
@@ -48,7 +51,41 @@ public sealed partial class SessionRetention(
                 return ids.Count == 0 ? 0 : done.Where(block => ids.Contains(block.Id)).ExecuteDelete();
             },
             cancellationToken);
-        return (sessions, blocks);
+        var firstDay = TodayPlanner.TodayOf(time.GetUtcNow().UtcDateTime).AddDays(-PlannedDays);
+        var planned = InBatches(
+            db =>
+            {
+                var old = db.PlannedBlocks.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]);
+                var ids = old.Where(block => block.StudyDay < firstDay)
+                    .OrderBy(block => block.StudyDay)
+                    .Select(block => block.Id)
+                    .Take(batchSize)
+                    .ToList();
+                return ids.Count == 0 ? 0 : old.Where(block => ids.Contains(block.Id)).ExecuteDelete();
+            },
+            cancellationToken);
+        InBatches(
+            db =>
+            {
+                var memories = db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                    .Where(memory => memory.OldestDay < firstDay)
+                    .OrderBy(memory => memory.OldestDay)
+                    .Take(batchSize)
+                    .ToList();
+                memories.ForEach(memory => memory.ForgetBefore(firstDay));
+                try
+                {
+                    db.SaveChanges();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // someone came back just now, the next batch reads again
+                }
+
+                return memories.Count;
+            },
+            cancellationToken);
+        return (sessions, blocks, planned);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,10 +97,10 @@ public sealed partial class SessionRetention(
             {
                 try
                 {
-                    var (sessions, blocks) = RunOnce(stoppingToken);
-                    if (sessions + blocks > 0)
+                    var (sessions, blocks, planned) = RunOnce(stoppingToken);
+                    if (sessions + blocks + planned > 0)
                     {
-                        LogDeleted(sessions, blocks);
+                        LogDeleted(sessions, blocks, planned);
                     }
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
@@ -97,9 +134,9 @@ public sealed partial class SessionRetention(
         return total;
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Sessions} old sessions and {Blocks} old done blocks")]
-    private partial void LogDeleted(int sessions, int blocks);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Sessions} old sessions, {Blocks} old done blocks and {Planned} old planned blocks")]
+    private partial void LogDeleted(int sessions, int blocks, int planned);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting old sessions and done blocks failed, trying again in an hour")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting old sessions, blocks and plans failed, trying again in an hour")]
     private partial void LogFailed(Exception exception);
 }

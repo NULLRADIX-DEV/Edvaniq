@@ -18,6 +18,9 @@ public static class SessionSteps
     // The quiz of a new topic or a review, the rest of their time goes to other steps
     public const int QuizQuestions = 5;
 
+    // where the unit stands among the steps of a new topic
+    public const int IntroductionStep = 1;
+
     // Assessment takes no more in one quiz
     public const int MaxQuizQuestions = 20;
 
