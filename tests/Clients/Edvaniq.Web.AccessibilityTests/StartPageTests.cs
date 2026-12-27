@@ -87,6 +87,24 @@ public sealed class StartPageTests(WebShell shell)
         await AssertOneScreenAsync(page.Page, height, "Home");
     }
 
+    // #529: reason and goal share the line below the topic
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public async Task Home_WithSeveralGoals_StillFitsOnOneScreen(int width, int height)
+    {
+        await using var page = await shell.OpenSignedInAsync("/", width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Day(severalGoals: true));
+            await DueCardsPageTests.AnswerWeaknessAsync(browser);
+        });
+        await Assertions.Expect(page.Page.Locator(".block-reason")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Page.Locator(".block-goal")).ToHaveCountAsync(3);
+        await Assertions.Expect(page.Page.Locator(".numbers-time")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Page.Locator(".weakness-link")).ToHaveCountAsync(1);
+
+        await AssertOneScreenAsync(page.Page, height, "Home with several goals");
+    }
+
     // #567: nothing learned yet, the hint takes more room than the study time
     [Theory]
     [MemberData(nameof(Screens))]

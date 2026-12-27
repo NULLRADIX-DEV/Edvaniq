@@ -46,7 +46,23 @@ public enum OverbookingCause
 }
 
 // Kind null when unknown, Done once its session ended today, Id starts a session
-public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null);
+public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null)
+{
+    // null when Planning gives none, or one this client doesn't know yet
+    public BlockReason? Reason { get; init; }
+}
+
+// DaysToExam counts from the day of the block, only for Exam
+public sealed record BlockReason(BlockReasonKind Kind, int? DaysToExam = null);
+
+public enum BlockReasonKind
+{
+    Due,
+    Weakness,
+    New,
+    Exam,
+    Continue,
+}
 
 // None on a day without blocks, and for a state this client doesn't know yet.
 public enum DailyGoal

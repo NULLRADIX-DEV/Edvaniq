@@ -1,0 +1,39 @@
+@using System.Globalization
+
+@* #529: why a block is in the plan, only its kind when nobody knows *@
+@if (Reason is { } reason)
+{
+    <span class="block-reason"><span class="visually-hidden">@($"{FeedbackTexts.Plan.ReasonLabel} ")</span>@reason</span>
+}
+else if (Kind is { } kind)
+{
+    <span class="block-kind">@kind</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public PlanBlock Block { get; set; } = null!;
+
+    // A block of a later day, its exam isn't tomorrow
+    [Parameter]
+    public bool Later { get; set; }
+
+    private string? Reason => Block.Reason switch
+    {
+        { Kind: BlockReasonKind.Due } => FeedbackTexts.Plan.ReasonDue,
+        { Kind: BlockReasonKind.Weakness } => FeedbackTexts.Plan.ReasonWeakness,
+        { Kind: BlockReasonKind.New } => FeedbackTexts.Plan.ReasonNew,
+        { Kind: BlockReasonKind.Continue } => FeedbackTexts.Plan.ReasonContinue,
+        { Kind: BlockReasonKind.Exam, DaysToExam: 1 } => Later ? FeedbackTexts.Plan.ReasonDayBeforeExam : FeedbackTexts.Plan.ReasonExamTomorrow,
+        { Kind: BlockReasonKind.Exam, DaysToExam: > 1 and var days } => string.Format(
+            CultureInfo.InvariantCulture, Later ? FeedbackTexts.Plan.ReasonDaysBeforeExam : FeedbackTexts.Plan.ReasonExamInDays, days),
+        _ => null,
+    };
+
+    private string? Kind => Block.Kind switch
+    {
+        BlockKind.Learn => FeedbackTexts.Plan.Learn,
+        BlockKind.Review => FeedbackTexts.Plan.Review,
+        _ => null,
+    };
+}

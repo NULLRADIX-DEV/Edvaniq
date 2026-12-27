@@ -935,7 +935,7 @@ Verpasste Blöcke wandern nicht auf einen anderen Tag. Sie entfallen, und ihre T
 
 ## Grund eines Blocks
 
-Tagesplan und Wochenplan nennen an jedem Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Eine Art, die er nicht kennt, behandelt er wie keinen Grund.
+Tagesplan und Wochenplan nennen an jedem Block in `reason`, warum er im Plan steht (`BlockReasons`, #528). Der Grund ist die Stufe, in die die [Prioritätsregel](#prioritätsregel) den Block einordnet. Der Server liefert Art und Werte, den Satz dazu schreibt der Client. Home und der Wochenplan zeigen ihn unter dem Namen des Themas (`BlockReasonTag`, #529). Ohne Grund steht dort „Lernen“ oder „Wiederholen“, ebenso bei einer Art, die der Client nicht kennt.
 
 | `reason.kind` | Stufe der Regel | Bedeutung |
 |---|---|---|
