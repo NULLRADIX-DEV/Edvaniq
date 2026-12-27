@@ -51,10 +51,24 @@ internal sealed class FakeTopicDirectory : ITopicDirectory
         return Task.FromResult(answer);
     }
 
-    public Task<CallOutcome<IReadOnlyList<TopicSectionInfo>>> TopicSectionsAsync(Guid topicId, CancellationToken cancellationToken = default)
+    // Lets calls overlap, the peak is how many ran at once
+    public TimeSpan? TopicSectionDelay { get; set; }
+
+    public int TopicSectionPeak { get; private set; }
+
+    private int sectionCalls;
+
+    public async Task<CallOutcome<IReadOnlyList<TopicSectionInfo>>> TopicSectionsAsync(Guid topicId, CancellationToken cancellationToken = default)
     {
         TopicSectionCalls.Add(topicId);
-        return Task.FromResult(CallOutcome<IReadOnlyList<TopicSectionInfo>>.Ok(TopicSections.GetValueOrDefault(topicId, [])));
+        TopicSectionPeak = Math.Max(TopicSectionPeak, ++sectionCalls);
+        if (TopicSectionDelay is { } delay)
+        {
+            await Task.Delay(delay, cancellationToken);
+        }
+
+        sectionCalls--;
+        return CallOutcome<IReadOnlyList<TopicSectionInfo>>.Ok(TopicSections.GetValueOrDefault(topicId, []));
     }
 
     public async Task<CallOutcome<IReadOnlyList<DocumentSectionInfo>>> DocumentSectionsAsync(Guid documentId, CancellationToken cancellationToken = default)

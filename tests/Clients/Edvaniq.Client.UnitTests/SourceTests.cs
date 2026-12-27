@@ -131,18 +131,50 @@ public sealed class SourceTests : BunitContext
         Assert.StartsWith(FeedbackTexts.Sources.Download, Squeeze(link.TextContent));
     }
 
-    // AK2: what comes from text the AI wrote itself says so, and has nothing to open.
+    // AK2, #1419: text the AI wrote itself opens in place, marked and without a file
     [Fact]
-    public void Synthetic_IsLabeledWithoutMaterial_AndHasNothingToOpen()
+    public async Task Synthetic_IsLabeledWithoutMaterial_AndShowsItsText()
     {
+        const string Own = "# Kern\n\nDer **Kern** steuert.\n\n## Aufbau";
+        sources.Answer(new SectionSource(Pdf, Section, "Erklärtext", SourceFormats.Text, false, Text: $"Davor.\n\n{Own}", Start: 8, Length: Own.Length, Position: 1));
         var page = RenderQuiz(Question(Pdf), Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
 
         page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Sources.AiWithoutMaterial, page.Find(".quiz-note .ai-label").TextContent));
         Answer(page);
 
         Assert.Equal("Erklärtext", page.Find(".source-title").TextContent);
-        Assert.Empty(page.FindAll(".source-toggle"));
-        Assert.Empty(page.FindAll("a.source-open"));
+        await page.Find(".source-toggle").ClickAsync(new());
+
+        var text = page.Find(".source-learning-text");
+        Assert.Equal("Der Kern steuert.", text.QuerySelector("p")!.TextContent);
+        Assert.Equal("Aufbau", text.QuerySelector("h4")!.TextContent);
+        Assert.Equal("Kern", text.QuerySelector("strong")!.TextContent);
+        Assert.Equal("true", text.GetAttribute("data-ai-generated"));
+        Assert.Empty(page.FindAll(".source-window, a.source-open"));
+    }
+
+    // The page of a summary has its sources one level higher than a question
+    [Fact]
+    public async Task Synthetic_BelowASummary_KeepsTheHeadingOrder()
+    {
+        const string Own = "# Kern\n\n## Aufbau\n\nText.";
+        sources.Answer(new SectionSource(Pdf, Section, "Erklärtext", SourceFormats.Text, false, Text: Own, Start: 0, Length: Own.Length, Position: 1));
+        var page = RenderSummary([new SummarySource(Pdf, "Erklärtext", null, null, DocumentOrigins.Synthetic, Section)], Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
+
+        await page.WaitForElement(".source-toggle").ClickAsync(new());
+
+        Assert.Equal("H2", page.Find(".summary-sources-heading").TagName);
+        Assert.Equal("Aufbau", page.Find(".source-learning-text h3").TextContent);
+    }
+
+    // Without a section there is nothing to open
+    [Fact]
+    public void Synthetic_WithoutASection_HasNoButton()
+    {
+        var page = RenderSummary([new SummarySource(Pdf, "Erklärtext", null, null, DocumentOrigins.Synthetic)], Documents(Doc(Pdf, "Erklärtext", origin: DocumentOrigins.Synthetic)));
+
+        page.WaitForAssertion(() => Assert.Equal("Erklärtext", page.Find(".source-title").TextContent));
+        Assert.Empty(page.FindAll(".source-toggle, a.source-open, .source-hint"));
     }
 
     // Demo material and an origin this app doesn't know yet are real material: a source to open, never "without material".

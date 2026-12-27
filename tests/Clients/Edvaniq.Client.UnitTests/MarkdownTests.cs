@@ -107,6 +107,19 @@ public sealed class MarkdownTests
         Assert.Equal(["Eins", "Zwei", "Sechs"], page.FindAll("h3, h4, h6").Select(heading => heading.TextContent));
     }
 
+    // #1419: no level is skipped below the heading of the page, wherever the text starts
+    [Theory]
+    [InlineData("# Eins\n\n## Zwei", new[] { "H3", "H4" })]
+    [InlineData("Text.\n\n## Eins\n\n### Zwei\n\n## Drei", new[] { "H3", "H4", "H3" })]
+    [InlineData("###### Eins", new[] { "H3" })]
+    [InlineData("Nur Text.", new string[0])]
+    public void TopHeading_IsTheLevelOfTheHighestOne(string text, string[] expected)
+    {
+        var page = Render(text, topHeading: 3);
+
+        Assert.Equal(expected, page.FindAll("h1, h2, h3, h4, h5, h6").Select(heading => heading.TagName));
+    }
+
     // AC2
     [Fact]
     public void Lists_NestAndKeepTheirStart()
@@ -229,14 +242,15 @@ public sealed class MarkdownTests
         Assert.Equal("", Render("", inline: true).Markup);
     }
 
-    private static IRenderedComponent<SafeMarkdown> Render(string text, bool inline = false, int headingOffset = 0)
+    private static IRenderedComponent<SafeMarkdown> Render(string text, bool inline = false, int headingOffset = 0, int? topHeading = null)
     {
         var context = new BunitContext();
         context.JSInterop.SetupModule(FormulaView.Module);
         return context.Render<SafeMarkdown>(parameters => parameters
             .Add(p => p.Text, (MarkdownText)text)
             .Add(p => p.Inline, inline)
-            .Add(p => p.HeadingOffset, headingOffset));
+            .Add(p => p.HeadingOffset, headingOffset)
+            .Add(p => p.TopHeading, topHeading));
     }
 
     private static string TextOf(IRenderedComponent<SafeMarkdown> page) =>
