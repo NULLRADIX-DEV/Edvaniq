@@ -28,6 +28,10 @@ Hängt der Start oder bricht er ab, hilft meist einer dieser Punkte:
 - Der Browser warnt beim Öffnen der Web-App vor dem Zertifikat. Die Web-App läuft auch lokal über HTTPS, weil ihre Cookies nur so gelten. Vertrau dem Dev-Zertifikat einmal mit `dotnet dev-certs https --trust`.
 - Ein Build meldet gesperrte DLLs (MSB3027 oder MSB3021). Dann läuft noch ein AppHost. Beende ihn, bevor du baust.
 
+## Fehler melden
+
+Hast du einen Fehler gefunden? Leg ein Issue an und schreib, was passiert ist, was du erwartet hast und wie man es nachstellt. Issues sind öffentlich. Lass deshalb Namen, Mailadressen und Inhalte aus deinem Material weg, auch in Bildern. Eine Sicherheitslücke gehört nicht in ein Issue, schreib sie bitte an tristan@nullradix.de.
+
 ## Doku
 
 | Datei | Inhalt |
