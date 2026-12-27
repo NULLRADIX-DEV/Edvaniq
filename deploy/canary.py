@@ -45,6 +45,9 @@ def settings_of(file, broken):
     if file == "identity-mail.env":
         hidden = {"Mail__Smtp__Password": word}
         return {**hidden, "Mail__Provider": "Smtp", "Mail__Smtp__Host": NOWHERE, "Mail__Smtp__UserName": "edvaniq@example.org"}, hidden
+    if file == "identity-export.env":
+        hidden = {"Exports__SigningKey": signing_key()}
+        return hidden, hidden
     if file == "web.env":
         return {"BackendToken__ClientSecret": word}, {"BackendToken__ClientSecret": word}
     if file in ("content-token.env", "knowledge-token.env"):
