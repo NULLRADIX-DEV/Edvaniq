@@ -430,7 +430,7 @@ internal static class Material
     // checks: what each check-questions call did, none, made or same
     public static async Task AnswerSessionAsync(
         IPage page, List<string> calls, List<int> sizes, List<string>? checks = null, bool twoChecks = false, bool withReview = false,
-        int? cards = 0)
+        int? cards = 0, bool withoutQuestions = false)
     {
         Guid check = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e01"), secondCheck = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e04"),
             first = Guid.Parse("4c5d6e7f-8a9b-4c0d-8e1f-2a3b4c5d6e02"),
@@ -586,6 +586,16 @@ internal static class Material
             lock (calls)
             {
                 sizes.Add(JsonDocument.Parse(route.Request.PostData!).RootElement.GetProperty("size").GetInt32());
+            }
+
+            if (withoutQuestions)
+            {
+                return route.FulfillAsync(new()
+                {
+                    Status = 409,
+                    ContentType = "application/problem+json",
+                    Body = """{"status":409,"title":"Zu diesem Thema gibt es noch keine Fragen."}""",
+                });
             }
 
             return FulfillAsync(route, new

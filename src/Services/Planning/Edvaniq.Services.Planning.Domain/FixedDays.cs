@@ -31,7 +31,7 @@ public static class FixedDays
                 .Where(goal => TodayPlanner.HasWork(goal, mastery, today, input.ReadyTopics))
                 .Select(goal => goal.LearningGoalId)
                 .ToHashSet();
-            var replan = input.SourcesAnswered && working.Any(goal => !known.ContainsKey(goal) || IsLeftOut(goals[goal]));
+            var replan = input.SourcesAnswered && (kept.Past.Any(day => IsMissed(day, working)) || working.Any(goal => !known.ContainsKey(goal) || IsLeftOut(goals[goal])));
             var loose = working.Any(goal => !IsSettled(goal));
 
             var first = DayOf(today, input.Goals, mastery, replan, loose);
@@ -91,6 +91,10 @@ public static class FixedDays
 
         private bool IsNeverLearned(Guid topic, IReadOnlyDictionary<Guid, TopicStanding> standings) =>
             input.SourcesAnswered && TodayPlanner.IsNew(topic, standings) && input.Done.All(done => done.TopicId != topic);
+
+        // the day a goal came into the plan never counts
+        private bool IsMissed(PastDay day, HashSet<Guid> working) =>
+            !day.Learned && day.LearningGoalIds.Any(goal => working.Contains(goal) && known.TryGetValue(goal, out var entry) && entry.Since < day.StudyDay);
 
         // until then its topics may still come in one by one
         private bool IsSettled(Guid goal) =>
