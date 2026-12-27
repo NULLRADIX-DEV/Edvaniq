@@ -1,0 +1,32 @@
+@* #1286: only plain links, a click tells nobody anything *@
+<section class="help-offer" aria-labelledby="help-offer-heading">
+    @if (Nested)
+    {
+        <h3 id="help-offer-heading">@FeedbackTexts.Help.Heading</h3>
+    }
+    else
+    {
+        <h2 id="help-offer-heading">@FeedbackTexts.Help.Heading</h2>
+    }
+    <p>@FeedbackTexts.Help.Intro</p>
+    <ul>
+        @foreach (var way in FeedbackTexts.Help.Ways)
+        {
+            <li>@Line(way)</li>
+        }
+    </ul>
+    <p>@Line(FeedbackTexts.Help.Emergency)</p>
+    <p class="help-offer-why">@FeedbackTexts.Help.Why</p>
+</section>
+
+@code {
+    // Below the heading of the material list
+    [Parameter]
+    public bool Nested { get; set; }
+
+    private static RenderFragment Line(HelpWay way) =>
+        @<text>@way.Before@if (way.IsPage)
+        {<a href="@way.Address" target="_blank" rel="noopener noreferrer">@way.Link</a>}
+        else
+        {<a href="@way.Address">@way.Link</a>}@way.After</text>;
+}

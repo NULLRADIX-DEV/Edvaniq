@@ -1,6 +1,7 @@
 @using System.Globalization
 @implements IDisposable
 @inject ILearningGoals Goals
+@inject ITodayPlan Plans
 
 @* The server is the only source: back on the page, it asks anew, a goal may have come from another device. *@
 <RefreshOnReturn OnReturn="RefreshAsync" />
@@ -54,6 +55,10 @@
                     {
                         <p class="goal-status">@status</p>
                     }
+                    else if (ShareOf(goal) is { } share)
+                    {
+                        <p class="goal-share">@share</p>
+                    }
                     <a class="goal-material" href="@Topics.LinkTo(goal.Id)" aria-label="@($"{FeedbackTexts.GoalList.Material}: {goal.Name}")">
                         @FeedbackTexts.GoalList.Material
                     </a>
@@ -82,6 +87,7 @@
     private readonly CancellationTokenSource life = new();
     private ViewState state = ViewState.Loading;
     private IReadOnlyList<LearningGoalInfo> goals = [];
+    private IReadOnlyList<PlanGoal> planned = [];
     private CallProblem? trace;
     private int loads;
     private bool retrying;
@@ -127,6 +133,7 @@
             case CallResult.Ok:
                 goals = outcome.Value!;
                 state = ViewState.Shown;
+                _ = LoadSharesAsync(load);
                 break;
             case CallResult.SignedOut:
                 // The shell says the login ran out (SessionEndedNotice). A list already shown stays.
@@ -146,6 +153,40 @@
                 break;
         }
     }
+
+    // The list never waits for the plan, without it only the shares are missing
+    private async Task LoadSharesAsync(int load)
+    {
+        if (goals.Count == 0)
+        {
+            return;
+        }
+
+        CallOutcome<TodayPlan> outcome;
+        try
+        {
+            outcome = await Plans.GetAsync(life.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (load == loads && outcome.Result == CallResult.Ok)
+        {
+            planned = outcome.Value!.Goals;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // #515: nothing once the exam is over, there is no day left to plan
+    private string? ShareOf(LearningGoalInfo goal) => planned.FirstOrDefault(other => other.Id == goal.Id) switch
+    {
+        null or { MinutesToday: null } or { ExamIsOver: true } => null,
+        { MinutesToday: 0 } => FeedbackTexts.GoalList.NoShare,
+        { MinutesToday: { } minutes } => string.Format(
+            CultureInfo.InvariantCulture, FeedbackTexts.GoalList.Share, minutes, minutes == 1 ? FeedbackTexts.Plan.Minute : FeedbackTexts.Plan.Minutes),
+    };
 
     private static string KindOf(LearningGoalInfo goal) => goal.Kind switch
     {

@@ -205,6 +205,7 @@ public sealed class PlainTextTests
         context.Services.AddSingleton<ILearningGoals>(new FakeLearningGoals().List(new LearningGoalInfo(
             Topic, "FreeLearning", text, null, null, null, "de", text, DateTime.UnixEpoch, InPlan: true)));
         context.Services.AddSingleton<IReturnSignal>(new FakeReturnSignal());
+        context.Services.AddSingleton<ITodayPlan>(new FakeTodayPlan());
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
         return context.Render<GoalList>();

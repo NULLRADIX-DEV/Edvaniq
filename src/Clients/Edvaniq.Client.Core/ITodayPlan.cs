@@ -24,7 +24,26 @@ public sealed record TodayPlan(
 }
 
 // Planning counts the days, 0 on the exam day and null once it is over
-public sealed record PlanGoal(Guid Id, string Name, DateOnly? ExamDate = null, int? DaysToExam = null);
+public sealed record PlanGoal(Guid Id, string Name, DateOnly? ExamDate = null, int? DaysToExam = null)
+{
+    // The goal's share of today's budget, not the sum of its blocks
+    public int? MinutesToday { get; init; }
+
+    public Overbooking? Overbooked { get; init; }
+
+    public bool ExamIsOver => ExamDate is not null && DaysToExam is null;
+}
+
+// #515: more to learn than fits in before the exam, TopicIds have no time yet
+public sealed record Overbooking(OverbookingCause Cause, IReadOnlyList<Guid> TopicIds);
+
+public enum OverbookingCause
+{
+    Budget,
+
+    // More time a day wouldn't help
+    ExamTooClose,
+}
 
 // Kind null when unknown, Done once its session ended today, Id starts a session
 public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null);

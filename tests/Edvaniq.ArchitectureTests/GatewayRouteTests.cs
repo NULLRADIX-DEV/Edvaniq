@@ -8,8 +8,8 @@ namespace Edvaniq.ArchitectureTests;
 // show up on the server, as a 404 of the gateway.
 public class GatewayRouteTests
 {
-    // The gateway answers it itself, without a route.
-    private static readonly string[] OwnEndpoints = ["/status"];
+    // The gateway answers these itself, without a route
+    private static readonly string[] OwnEndpoints = ["/status", "/statistics"];
 
     [Fact]
     public void EveryWebRoute_HasAGatewayRoute()

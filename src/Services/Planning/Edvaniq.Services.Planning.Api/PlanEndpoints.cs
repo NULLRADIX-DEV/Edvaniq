@@ -14,7 +14,7 @@ internal static class PlanEndpoints
             var today = await plans.TodayWithCardsAsync(cancellationToken);
             return new TodayPlanResponse(
                 today.Plan.StudyDay,
-                BlocksOf(today.Blocks),
+                BlocksOf(today.Blocks, today.Reasons),
                 ReasonOf(today.Blocks.Count > 0 ? null : today.Plan.Empty),
                 today.MasteryAvailable,
                 today.Plan.Shortened,
@@ -39,7 +39,7 @@ internal static class PlanEndpoints
         {
             var week = await plans.ShownAsync(cancellationToken);
             return new WeekPlanResponse(
-                [.. week.Days.Select(day => new DayResponse(day.StudyDay, BlocksOf(day.Blocks)))],
+                [.. week.Days.Select(day => new DayResponse(day.StudyDay, BlocksOf(day.Blocks, day.Reasons)))],
                 ReasonOf(week.Days.Any(day => day.Blocks.Count > 0) ? null : week.Plan.Empty ?? week.Plan.EmptyDay),
                 week.Today.MasteryAvailable,
                 week.Plan.Shortened,
@@ -51,8 +51,25 @@ internal static class PlanEndpoints
         return app;
     }
 
-    private static List<BlockResponse> BlocksOf(IReadOnlyList<DayBlock> blocks) =>
-        [.. blocks.Select(entry => new BlockResponse(entry.Block.TopicId, entry.Block.Minutes, KindOf(entry.Block.Kind), entry.Id, entry.Done, entry.LearningGoalId))];
+    private static List<BlockResponse> BlocksOf(IReadOnlyList<DayBlock> blocks, IReadOnlyDictionary<Guid, BlockReason> reasons) =>
+        [.. blocks.Select(entry => new BlockResponse(
+            entry.Block.TopicId,
+            entry.Block.Minutes,
+            KindOf(entry.Block.Kind),
+            entry.Id,
+            entry.Done,
+            entry.LearningGoalId,
+            ReasonOf(reasons.GetValueOrDefault(entry.Id))))];
+
+    private static ReasonResponse? ReasonOf(BlockReason? reason) => reason?.Kind switch
+    {
+        BlockReasonKind.Due => new ReasonResponse("due", null),
+        BlockReasonKind.Weakness => new ReasonResponse("weakness", null),
+        BlockReasonKind.New => new ReasonResponse("new", null),
+        BlockReasonKind.Exam => new ReasonResponse("exam", reason.DaysToExam),
+        BlockReasonKind.Continue => new ReasonResponse("continue", null),
+        _ => null,
+    };
 
     private static List<PlannedGoalResponse> GoalsOf(TodayPlanResult today) =>
         [.. today.Goals.Select(goal => new PlannedGoalResponse(
@@ -126,7 +143,10 @@ internal sealed record WeekPlanResponse(
 internal sealed record DayResponse(DateOnly StudyDay, IReadOnlyList<BlockResponse> Blocks);
 
 // the id stays the same for the same block on every call
-internal sealed record BlockResponse(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
+internal sealed record BlockResponse(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId, ReasonResponse? Reason);
+
+// daysToExam counts from the day of the block, only for exam
+internal sealed record ReasonResponse(string Kind, int? DaysToExam);
 
 // daysToExam is 0 on the exam day and null once it is over
 internal sealed record PlannedGoalResponse(

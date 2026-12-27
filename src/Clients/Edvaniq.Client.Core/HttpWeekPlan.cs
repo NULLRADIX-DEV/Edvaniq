@@ -43,7 +43,7 @@ internal sealed record WeekBody(
     string? EmptyReason = null,
     IReadOnlyList<Guid>? ShortenedTopicIds = null,
     IReadOnlyList<Guid>? NotReadyTopicIds = null,
-    IReadOnlyList<PlanGoal>? LearningGoals = null)
+    IReadOnlyList<GoalBody>? LearningGoals = null)
 {
     public WeekPlan ToPlan() => new(
         [.. Days.Select(day => new PlanDay(day.StudyDay, [.. day.Blocks.Select(block => block.ToBlock())]))],
@@ -52,7 +52,7 @@ internal sealed record WeekBody(
         ShortenedTopicIds ?? [],
         NotReadyTopicIds ?? [])
     {
-        Goals = LearningGoals ?? [],
+        Goals = [.. LearningGoals?.Select(goal => goal.ToGoal()) ?? []],
     };
 }
 

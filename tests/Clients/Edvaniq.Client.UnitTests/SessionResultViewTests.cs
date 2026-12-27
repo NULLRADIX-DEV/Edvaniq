@@ -186,6 +186,22 @@ public sealed class SessionResultViewTests : BunitContext
         Assert.Contains(FeedbackTexts.SessionReport.Ready, page.Find("[role=status]").TextContent);
     }
 
+    // #1368: Flashcards is down, only the mastery is left open
+    [Fact]
+    public void WaitingAfterCards_ShowsTheRestAtOnce()
+    {
+        var gate = new TaskCompletionSource();
+        var page = Render(new FakeSessionResults { Gate = gate }.Round(Ok(Report()), Report(complete: false) with { Cards = null }));
+
+        page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.SessionReport.CardsUnknown, page.Find(".session-result-cards").TextContent));
+        Assert.Contains("Dein Lernstand wird berechnet …", page.Find("[role=status]").TextContent);
+        Assert.Single(page.FindAll(".session-result-counts"));
+        Assert.Single(page.FindAll(".session-result-goal"));
+        Assert.Single(page.FindAll(".session-result-next a"));
+        Assert.Empty(page.FindAll(".session-result-topic"));
+        gate.SetResult();
+    }
+
     // AC2 of #406: past the limit a plain hint and a button. Checking again waits anew.
     [Fact]
     public async Task PastTheLimit_HintAndCheckAgain()

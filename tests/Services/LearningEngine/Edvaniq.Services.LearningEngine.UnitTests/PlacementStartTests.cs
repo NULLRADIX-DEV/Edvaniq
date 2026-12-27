@@ -103,6 +103,27 @@ public sealed class PlacementStartTests
         Assert.Equal(new TopicStanding(63, TopicState.Building), TopicStates.Assess([answer], null, answer.AnsweredAt));
     }
 
+    // Wanted, see modes.md: the low start counts on, only the first practice answer decides
+    [Fact]
+    public void ALowTest_MakesAWeaknessOnlyWithAWrongPracticeAnswer()
+    {
+        var start = StartValue.Of(SelfAssessment.Highest);
+        var wrong = Record(50, TestAt.AddDays(1), false, 2);
+
+        Assert.Equal(new TopicStanding(51, TopicState.Building), TopicStates.Assess([wrong], null, wrong.AnsweredAt, start));
+        Assert.Equal(new TopicStanding(38, TopicState.Weakness), TopicStates.Assess([.. Test(false, false), wrong], null, wrong.AnsweredAt, start));
+
+        foreach (var rating in Enumerable.Range(SelfAssessment.Lowest, SelfAssessment.Highest))
+        {
+            foreach (var difficulty in new int?[] { null, 1, 2, 3 })
+            {
+                var right = Record(50, TestAt.AddDays(1), true, difficulty);
+                var standing = TopicStates.Assess([.. Test(false, false), right], null, right.AnsweredAt, StartValue.Of(rating));
+                Assert.Equal(TopicState.Building, standing.State);
+            }
+        }
+    }
+
     // A session's result stays as the user saw it
     [Fact]
     public void ATestAfterTheFirstCountedAnswer_ComesTooLate()
