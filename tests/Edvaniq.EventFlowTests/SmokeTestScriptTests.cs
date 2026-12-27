@@ -266,7 +266,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
     }
 
     // Only a developer's machine may go without, the CI has to run the script.
-    private static async Task NeedsShellAsync()
+    internal static async Task NeedsShellAsync()
     {
         if (OperatingSystem.IsWindows() && !File.Exists(GitBash))
         {
@@ -286,7 +286,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
     private const string GitBash = @"C:\Program Files\Git\bin\bash.exe";
 
     // The one in System32 would start WSL.
-    private static ProcessStartInfo Bash(params string[] arguments) =>
+    internal static ProcessStartInfo Bash(params string[] arguments) =>
         new(OperatingSystem.IsWindows() ? GitBash : "bash", arguments) { RedirectStandardOutput = true, RedirectStandardError = true };
 
     private static X509Certificate2 NewCertificate()
@@ -305,7 +305,7 @@ public sealed class SmokeTestScriptTests(FlowServices services, BrowserServices 
         return X509CertificateLoader.LoadPkcs12(signed.Export(X509ContentType.Pfx), null, X509KeyStorageFlags.Exportable);
     }
 
-    private static string Root()
+    internal static string Root()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(directory.FullName, "Edvaniq.slnx")))

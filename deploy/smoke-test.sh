@@ -4,11 +4,25 @@ set -euo pipefail
 
 base=${SMOKE_BASE_URL:-https://edvaniq.nullradix.de}
 tries=${SMOKE_TRIES:-6}
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+limit=${SMOKE_LIMIT:-240}
+
+# a hanging app must leave the workflow enough time to roll back
+if [[ -z ${SMOKE_WORK:-} ]]; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  code=0
+  SMOKE_WORK=$work timeout --kill-after=5 "$limit" bash "$0" || code=$?
+  if (( code == 124 || code == 137 )); then
+    echo "::error::Smoke test stopped after $limit s, last step: $(cat "$work/step" 2> /dev/null || echo start)"
+    exit 1
+  fi
+  exit "$code"
+fi
+work=$SMOKE_WORK
 
 check() {
   local status
+  echo "page and ping" > "$work/step"
   status=$(curl -sS -o "$work/page" -w '%{http_code}' --max-time 15 "$base/") || return 1
   [[ $status == 200 ]] || { echo "GET / answered $status"; return 1; }
   grep -q '_framework/blazor.web.js' "$work/page" || { echo "GET / has no Blazor shell"; return 1; }
@@ -31,7 +45,7 @@ PY
 
 # The password only comes from the environment, never as an argument.
 walkthrough() {
-  python3 - "$base" << 'PY'
+  python3 - "$base" "$work/step" << 'PY'
 import http.cookiejar
 import json
 import os
@@ -136,6 +150,8 @@ step = steps[0]
 def go(name):
     global step
     step = name
+    with open(sys.argv[2], "w", encoding="utf-8") as file:
+        file.write(name)
     print(f"Walkthrough step {steps.index(name) + 1}/{len(steps)}: {name} ({time.monotonic() - started:.0f} s)", flush=True)
 
 
