@@ -300,6 +300,44 @@ public sealed class SessionRunnerPageTests(WebShell shell)
         await AxeScan.AssertHeadingOrderAsync(page, $"{Path} result with unknown cards at {width} px");
     }
 
+    // no question left, the session still ends
+    [Theory]
+    [InlineData(SmallestPhone)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task Quiz_WithoutQuestions_GoesOnToTheEnd_WithTheKeyboardOnly(int width)
+    {
+        List<string> calls = [];
+        await using var open = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
+        {
+            await Material.AnswerPlanAsync(browser, Material.Plan());
+            await Material.AnswerSessionAsync(browser, calls, [], withoutQuestions: true);
+        });
+        var page = open.Page;
+        await PressAsync(page, page.Locator(".unit-actions button"));
+        await Assertions.Expect(page.Locator("legend")).ToBeFocusedAsync();
+        await TabToAsync(page, page.Locator("#option-0"));
+        await page.Keyboard.PressAsync("Space");
+        await PressAsync(page, page.Locator("button[type=submit]"));
+        await Assertions.Expect(page.Locator("#feedback-heading")).ToBeFocusedAsync();
+        await PressAsync(page, page.Locator(".quiz-feedback ~ .quiz-actions button"));
+        await Assertions.Expect(page.Locator("#unit-done-heading")).ToBeFocusedAsync();
+        await PressAsync(page, page.Locator(".runner-go-on"));
+
+        await AssertStepAsync(page, "Schritt 2 von 3: Quiz", "Quiz");
+        await Assertions.Expect(page.Locator("#runner-heading")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".quiz-status[role=status]")).ToContainTextAsync("Zu diesem Thema gibt es gerade keine weiteren Fragen.");
+        var complete = page.Locator(".runner-go-on");
+        await Assertions.Expect(complete).ToHaveTextAsync("Session abschließen");
+        await AssertCleanAsync(page, "quiz without questions", width);
+        await AssertLargeEnoughAsync(complete);
+        await PressAsync(page, complete);
+
+        await AssertStepAsync(page, "Schritt 3 von 3: Abschluss", "Abschluss");
+        await Assertions.Expect(page.Locator("#runner-heading")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator(".session-result-title")).ToBeVisibleAsync();
+        Assert.Equal(["start", "advance 1", "advance 2", "complete"], Snapshot(calls, calls));
+    }
+
     // The heading names the step, the list marks it as the current one.
     private static async Task AssertStepAsync(IPage page, string heading, string current)
     {

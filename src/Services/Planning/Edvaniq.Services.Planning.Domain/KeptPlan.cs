@@ -5,6 +5,9 @@ public sealed record KeptPlan(int Version, IReadOnlyList<KeptGoal> Goals, IReadO
 {
     public static KeptPlan None { get; } = new(0, [], []);
 
+    // only known until the first plan of a new study day is stored
+    public IReadOnlyList<PastDay> Past { get; init; } = [];
+
     public bool SaysTheSameAs(KeptPlan other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -19,6 +22,9 @@ public sealed record KeptGoal(Guid LearningGoalId, DateOnly Since, DateOnly? Rep
 
 // FreeMinutes is what the planner couldn't fill
 public sealed record KeptDay(DateOnly StudyDay, int FreeMinutes, IReadOnlyList<KeptBlock> Blocks);
+
+// a day that is over, with the goals it had blocks of and whether any session began
+public sealed record PastDay(DateOnly StudyDay, IReadOnlySet<Guid> LearningGoalIds, bool Learned);
 
 // Reason is why the block came into the plan, whatever happened since
 public sealed record KeptBlock(Guid Id, Guid LearningGoalId, Block Block, BlockReasonKind? Reason);

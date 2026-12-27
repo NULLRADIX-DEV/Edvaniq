@@ -7,6 +7,7 @@ namespace Edvaniq.Services.Planning.UnitTests;
 // #372: the typical and edge cases of the planner, each by name. Every plan here is also checked for soundness: no
 // crash, no block without minutes, no day over its budget (AssertSound). Each runs from the smallest to the largest
 // budget, so rounding to steps and the minimum block can't produce negative minutes at either end.
+[Collection(PlannerTimingCollection.Name)]
 public sealed class PlannerScenarioTests
 {
     // Monday 16.11.2026, 11:00 in Berlin.
@@ -301,4 +302,11 @@ public sealed class PlannerScenarioTests
     private static readonly IEqualityComparer<DayPlan> DayPlanComparer = EqualityComparer<DayPlan>.Create(
         (left, right) => left!.StudyDay == right!.StudyDay && left.Blocks.SequenceEqual(right.Blocks),
         day => day.StudyDay.GetHashCode());
+}
+
+// the limits only hold while no other test runs
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class PlannerTimingCollection
+{
+    public const string Name = "planner timing";
 }

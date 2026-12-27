@@ -231,7 +231,7 @@ Ein etabliertes Verfahren (FSRS oder SM-2) terminiert die Karten, mit Intervalle
 
 ### MVP19 Anpassung des Lernplans
 
-Der Planer rechnet den Restplan bei jedem Abruf neu, also auch nach jeder Session, bei geänderten Vorgaben und bei neuem Material. Heute und morgen bleiben fix, nach verpassten Tagen fragt die App „Plan neu berechnen?“, und jeder Block nennt seinen Grund (M3, M5).
+Der Planer rechnet den Restplan bei jedem Abruf neu, also auch nach jeder Session, bei geänderten Vorgaben und bei neuem Material. Heute und morgen bleiben fix, nach verpassten Tagen verteilt er beide einmal neu, und jeder Block nennt seinen Grund (M3, M5).
 
 | Nicht im MVP | Wohin |
 |---|---|

@@ -25,8 +25,10 @@ internal sealed class KeptPlans(DbContextOptions<PlanningDbContext> options, ICu
         }
 
         // blocks newer than the memory don't matter, storing on this version fails then
-        var days = memory.Days.Where(day => day.StudyDay >= studyDay).ToList();
-        var blocks = await BlocksOn(db, ownerId, [.. days.Select(day => day.StudyDay)]).AsNoTracking().ToListAsync(cancellationToken);
+        var blocks = await BlocksOn(db, ownerId, [.. memory.Days.Select(day => day.StudyDay)]).AsNoTracking().ToListAsync(cancellationToken);
+        var days = memory.Days.Where(day => day.StudyDay >= studyDay);
+        var past = memory.Days.Select(day => day.StudyDay).Where(day => day < studyDay).ToList();
+        var learned = past.Count == 0 ? [] : await SessionDaysAsync(db, ownerId, past, cancellationToken);
         return new KeptPlan(
             memory.Version,
             memory.Goals,
@@ -35,7 +37,14 @@ internal sealed class KeptPlans(DbContextOptions<PlanningDbContext> options, ICu
                     day.StudyDay,
                     day.FreeMinutes,
                     [.. blocks.Where(block => block.StudyDay == day.StudyDay).OrderBy(block => block.Position).ThenBy(block => block.Id).Select(block => block.Kept)])),
-            ]);
+            ])
+        {
+            Past =
+            [
+                .. past.Select(day => new PastDay(
+                    day, blocks.Where(block => block.StudyDay == day).Select(block => block.LearningGoalId).ToHashSet(), learned.Contains(day))),
+            ],
+        };
     }
 
     public async Task<bool> TryStoreAsync(string ownerId, KeptPlan plan, CancellationToken cancellationToken)
@@ -97,6 +106,14 @@ internal sealed class KeptPlans(DbContextOptions<PlanningDbContext> options, ICu
 
     private static IQueryable<PlanMemory> Memories(PlanningDbContext db, string ownerId) =>
         db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(memory => memory.OwnerId == ownerId);
+
+    // aborted ones and bonus reviews count too
+    private static Task<List<DateOnly>> SessionDaysAsync(PlanningDbContext db, string ownerId, List<DateOnly> days, CancellationToken cancellationToken) =>
+        db.Sessions.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+            .Where(session => session.OwnerId == ownerId && days.Contains(session.StudyDay))
+            .Select(session => session.StudyDay)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
     private static IQueryable<PlannedBlock> BlocksOn(PlanningDbContext db, string ownerId, List<DateOnly> days) =>
         db.PlannedBlocks.IgnoreQueryFilters([ServiceDbContext.OwnerFilter]).Where(block => block.OwnerId == ownerId && days.Contains(block.StudyDay));
