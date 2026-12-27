@@ -5,14 +5,14 @@
     <RefreshOnReturn OnReturn="ReloadAsync" />
 }
 
-<ul class="topic-list">
+<ul class="topic-list" role="list">
     @foreach (var topic in Topics)
     {
         <li @key="topic.Id">
             @Row(topic.Id, topic.Name)
             @if (topic.Subtopics.Count > 0)
             {
-                <ul>
+                <ul role="list">
                     @foreach (var subtopic in topic.Subtopics)
                     {
                         <li @key="subtopic.Id">@Row(subtopic.Id, subtopic.Name)</li>

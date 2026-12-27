@@ -9,7 +9,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
+builder.AddWarmUp();
 builder.AddInfrastructure();
+
+// Planning waits a second at most for these two, see /cards/due.
+builder.Services.AddWarmUpQuery<ICards>((cards, cancellationToken) => cards.CountDueAsync(cancellationToken));
+builder.Services.AddWarmUpQuery<CardsForToday>((today, cancellationToken) => today.CountNewCardsLeftAsync(cancellationToken));
 
 // The user waits while we ask the other services, hence the short limits.
 builder.Services.AddHttpContextAccessor();

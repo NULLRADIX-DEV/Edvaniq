@@ -34,12 +34,35 @@ public sealed class ShellScanTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{path} signed in at {width} px");
     }
 
+    // #569: Full HD at 200 % zoom, the drawing stood in front of the last links
+    [Theory]
+    [InlineData(960, 540)]
+    [InlineData(853, 480)]
+    public async Task FooterLinks_AreInFrontOfTheDrawing(int width, int height)
+    {
+        await using var page = await shell.OpenAsync(shell.Address, "/login", width);
+        await page.Page.SetViewportSizeAsync(width, height);
+        await Assertions.Expect(page.Page.Locator(".thread-shown")).ToBeVisibleAsync();
+
+        foreach (var link in await page.Page.Locator(".shell-footer a").AllAsync())
+        {
+            await link.ScrollIntoViewIfNeededAsync();
+            var hit = await link.EvaluateAsync<bool>("""
+                link => {
+                    const box = link.getBoundingClientRect();
+                    return link.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+                }
+                """);
+            Assert.True(hit, $"Something covers {await link.InnerTextAsync()} at {width}x{height}.");
+        }
+    }
+
     [Fact]
     public async Task OpenMenu_HasNoViolations()
     {
         await using var page = await shell.OpenSignedInAsync("/", WebShell.PhoneWidth);
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("#shell-more")).ToBeVisibleAsync();
 
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ at {WebShell.PhoneWidth} px with the menu open");
@@ -55,7 +78,7 @@ public sealed class ShellScanTests(WebShell shell)
             "**/api/identity/accounts/me",
             route => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = $$"""{"name":"{{name}}"}""" })));
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync($"Angemeldet als {name}");
         Assert.True(await page.Page.Locator("#shell-nav .shell-nav-name").EvaluateAsync<bool>("name => name.scrollWidth <= name.clientWidth"), "The name is cut off.");
 

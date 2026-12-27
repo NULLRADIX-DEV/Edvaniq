@@ -24,7 +24,7 @@
 
 @if (Draft.Topics.Count > 0)
 {
-    <ol class="outline-topics">
+    <ol class="outline-topics" role="list">
         @foreach (var topic in Draft.Topics)
         {
             <li @key="topic.Key">
@@ -34,7 +34,7 @@
                               OnRemove="() => RemoveAsync(topic.Key, topic.Name, topic.Subtopics.Count)" />
                 @if (topic.Subtopics.Count > 0)
                 {
-                    <ol class="outline-subtopics">
+                    <ol class="outline-subtopics" role="list">
                         @foreach (var subtopic in topic.Subtopics)
                         {
                             <li @key="subtopic.Key">

@@ -111,6 +111,8 @@ Kennt das Gateway einen Pfad nicht, antwortet es mit 404. Ist der Service nicht 
 
 Nur die Kennzahlen auf Home führt das Gateway selbst zusammen. `GET /statistics` fragt mit dem Token des Nutzers gleichzeitig Planning (`GET /active-time`) und LearningEngine (`GET /statistics`) und liefert beide Antworten unverändert als `activeTime` und `learning`. Scheitert ein Service oder braucht er länger als 2 Sekunden, ist sein Teil `null`, der Rest kommt trotzdem, und im Log steht, welcher Teil warum fehlt. Einen zweiten Versuch gibt es nicht. Lehnt ein Service das Token ab, antwortet das Gateway mit 401. Themen nennt die Antwort nur mit ihrer ID.
 
+Auf Home steht davon zuerst nur die Lernzeit (`HomeNumbers`, #567). „Mehr anzeigen“ öffnet die übrigen Zahlen und die Liste der Schwächen, und erst dann holt Home die Namen der Themen bei Knowledge. Fehlt der Teil von LearningEngine, gibt es nichts aufzuklappen, und die Schwächen stehen gleich da.
+
 ## Clients
 
 ```
@@ -179,7 +181,7 @@ dotnet test --project tests/Clients/Edvaniq.Web.AccessibilityTests
 
 Fehlt der Browser, bricht der Test mit genau diesem Befehl in der Meldung ab. In der CI lädt der Schritt „Install Chromium“ ihn vor den Tests. axe-core steht unter MPL-2.0 und läuft nur in diesen Tests, die Einzelfreigabe steht in [docs/licenses.md](licenses.md).
 
-Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, für den Meilenstein M5 geplant ist. Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
+Der Check findet nur, was sich messen lässt. Ob ein Screenreader eine Seite sinnvoll vorliest, ob die Texte verständlich sind und ob die Reihenfolge stimmt, prüft ein Mensch. Das ist der manuelle Test mit Screenreader, seine Schritte stehen im [Protokoll zu M5](accessibility-audit-m5.md#prüfung-mit-nvda). Was axe nicht entscheiden kann, etwa Text auf einem Farbverlauf, meldet es als „incomplete“, und das zählt im Check nicht als Verletzung.
 
 ## Nachverfolgung
 

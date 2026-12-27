@@ -102,7 +102,7 @@
 
     @if (state == ViewState.Shown && plan!.Blocks.Count > 0)
     {
-        <ol class="plan-blocks" aria-busy="@(syncing ? "true" : "false")">
+        <ol class="plan-blocks" role="list" aria-busy="@(syncing ? "true" : "false")">
             @foreach (var (block, index) in ShownBlocks)
             {
                 var name = NameOf(block.TopicId);

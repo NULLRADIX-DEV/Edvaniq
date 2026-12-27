@@ -602,6 +602,9 @@ public static class FeedbackTexts
 
         public const string Loading = "Karten werden geladen …";
 
+        // Only for a screen reader
+        public const string Ready = "Deine Karten sind da.";
+
         public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
 
         public const string OneLeft = "Noch 1 Karte";
@@ -696,6 +699,9 @@ public static class FeedbackTexts
     public static class Quiz
     {
         public const string Loading = "Wird geladen …";
+
+        // Only for a screen reader
+        public const string Ready = "Die Frage ist da.";
 
         public const string NoQuestions = "Zu diesem Thema gibt es noch keine Fragen.";
 
@@ -919,6 +925,25 @@ public static class FeedbackTexts
 
         public static string LearnTopicOf(string name) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, LearnTopic, name);
+    }
+
+    // #1286: next to refused material, contacts checked at the source on 2026-12-26
+    public static class Help
+    {
+        public const string Heading = "Falls du mal reden möchtest";
+
+        public const string Intro = "Die „Nummer gegen Kummer“ ist für alle Kinder und Jugendlichen da, egal, worum es geht. Das ist kostenlos und anonym.";
+
+        public const string Why = "Dieser Hinweis steht bei jeder Ablehnung aus diesem Grund.";
+
+        public static HelpWay Emergency { get; } = new("Bei akuter Lebensgefahr ruf sofort die ", "112", "tel:112", " an.");
+
+        public static IReadOnlyList<HelpWay> Ways { get; } =
+        [
+            new("Anrufen: ", "116 111", "tel:116111", ", montags bis samstags von 14 bis 20 Uhr"),
+            new("Schreiben: jederzeit per Mail über ", "nummergegenkummer.de (öffnet eine neue Seite)", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/"),
+            new("Tag und Nacht: TelefonSeelsorge, ", "0800 1110111", "tel:08001110111"),
+        ];
     }
 
     // The newest text and the topics on the topics page.
@@ -1430,6 +1455,57 @@ public static class FeedbackTexts
         public const string More = "Weitere anzeigen ({0})";
 
         public const string Less = "Weniger anzeigen";
+    }
+
+    // #567: the numbers on Home. No praise, no goal, no comparison, not even with yesterday.
+    public static class Numbers
+    {
+        public const string Heading = "Deine Zahlen";
+
+        // {0} is the time today, {1} the time this week
+        public const string Time = "Lernzeit: heute {0}, Woche {1}";
+
+        public const string Minutes = "{0} Min.";
+
+        public const string Hours = "{0} Std. {1} Min.";
+
+        public const string UnderAMinute = "unter 1 Min.";
+
+        // Screen readers get the time in full words
+        public const string UnderAMinuteSpoken = "unter 1 Minute";
+
+        public const string HourSpoken = "Stunde";
+
+        public const string HoursSpoken = "Stunden";
+
+        public const string Answered = "Beantwortete Fragen";
+
+        public const string Accuracy = "Richtig beantwortet";
+
+        public const string Percent = "{0} %";
+
+        public const string Span = "In den letzten 12 Monaten";
+
+        public const string Strongest = "Das sitzt am besten";
+
+        public const string Weakest = "Hier bringt Üben am meisten";
+
+        public const string More = "Mehr anzeigen";
+
+        public const string Less = "Weniger anzeigen";
+
+        public const string Empty =
+            "Sobald du lernst, siehst du hier deine Lernzeit, deine beantworteten Fragen und deine stärksten Themen.";
+
+        public const string NoAnswers = "Nach den ersten Fragen siehst du hier, wie viel du richtig hattest und was schon sitzt.";
+
+        public const string LoadFailed = "Deine Zahlen ließen sich gerade nicht laden.";
+
+        public const string TimeFailed = "Deine Lernzeit ließ sich gerade nicht laden.";
+
+        public const string AnswersFailed = "Deine Antworten und Themen ließen sich gerade nicht laden.";
+
+        public const string TopicsFailed = "Deine Themen ließen sich gerade nicht laden.";
     }
 
     // Today's plan on Home.
@@ -2656,4 +2732,10 @@ public enum SessionResult
     Cancelled,
     OnlyCards,
     NoQuestions,
+}
+
+// One line with one link in it
+public sealed record HelpWay(string Before, string Link, string Address, string After = "")
+{
+    public bool IsPage => Address.StartsWith("https://", StringComparison.Ordinal);
 }

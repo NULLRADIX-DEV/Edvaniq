@@ -22,6 +22,7 @@
     @switch (state)
     {
         case ViewState.Loading or ViewState.Finishing:
+        case ViewState.FinishFailed when finishing:
             <Loading />
             break;
         case ViewState.LoadFailed:
@@ -31,7 +32,7 @@
             <ConnectionProblem Title="@FeedbackTexts.Placement.FinishFailed" Problem="@problem?.Problem" />
             break;
         case ViewState.Intro when problem is { Result: CallResult.Limited }:
-            <Notice Kind="NoticeKind.Warning" class="placement-limited">
+            <Notice @key="failures" Kind="NoticeKind.Warning" class="placement-limited">
                 @foreach (var sentence in FeedbackTexts.Limit.Or(problem.Messages))
                 {
                     <p>@sentence</p>
@@ -39,7 +40,7 @@
             </Notice>
             break;
         case ViewState.Intro when problem is not null:
-            <ConnectionProblem Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem.Problem" />
+            <ConnectionProblem @key="failures" Title="@FeedbackTexts.Placement.LoadFailed" Problem="@problem.Problem" />
             break;
         case ViewState.Nothing:
             <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.Placement.NotAvailable" class="placement-nothing">
@@ -116,10 +117,14 @@
     private IReadOnlyList<PlacementQuestion> questions = [];
     private int index;
     private CallOutcome<PlacementQuiz>? problem;
+
+    // A new element for each one, the same text would not be read out again
+    private int failures;
     private PlacementQuestionCard? card;
     private PlacementDraft? draft;
     private string? lost;
     private bool rescue;
+    private bool finishing;
 
     [Parameter, EditorRequired]
     public Guid Id { get; set; }
@@ -247,6 +252,7 @@
                 Show(ViewState.SignedOut);
                 break;
             default:
+                failures++;
                 problem = outcome;
                 break;
         }
@@ -317,13 +323,31 @@
 
     private async Task FinishAsync()
     {
-        if (state == ViewState.Finishing)
+        if (finishing)
         {
             return;
         }
 
-        Show(ViewState.Finishing);
-        StateHasChanged();
+        finishing = true;
+        try
+        {
+            // The retry button stays while it runs, gone it would leave the focus on the page heading
+            if (state != ViewState.FinishFailed)
+            {
+                Show(ViewState.Finishing);
+                StateHasChanged();
+            }
+
+            await SendFinishAsync();
+        }
+        finally
+        {
+            finishing = false;
+        }
+    }
+
+    private async Task SendFinishAsync()
+    {
         if (await CallAsync(Placement.FinishAsync) is not { } outcome)
         {
             return;

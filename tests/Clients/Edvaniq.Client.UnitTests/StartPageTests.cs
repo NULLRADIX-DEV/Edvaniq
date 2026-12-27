@@ -101,13 +101,14 @@ public sealed class StartPageTests : BunitContext
         var page = RenderHome(interactive: false);
 
         AssertHome(page);
-        Assert.Contains("Wird geladen …", page.Find("[role=status]").TextContent);
+        Assert.Equal("Wird geladen …", page.Find(".loading").TextContent);
     }
 
     [Fact]
     public void SignedIn_GetsHome()
     {
         authorization.SetAuthorized("Lernfuchs");
+        Services.AddSingleton<IHomeStatistics>(new FakeHomeStatistics());
         Services.AddSingleton<ITodayPlan>(new FakeTodayPlan());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());

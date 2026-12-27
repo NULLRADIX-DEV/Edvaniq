@@ -1,6 +1,11 @@
-/* Cards and weaknesses are one line each below the plan. */
+/* Cards, numbers and weaknesses are short sections below the plan. */
 .home-more {
     border-top: 1px solid var(--color-line);
+}
+
+/* They open together with the numbers. */
+.home-more:has(.numbers-closed) ::deep .weaknesses {
+    display: none;
 }
 
 .home ::deep h1 {

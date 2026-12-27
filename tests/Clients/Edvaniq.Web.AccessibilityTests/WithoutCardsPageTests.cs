@@ -34,6 +34,7 @@ public sealed class WithoutCardsPageTests(WebShell shell)
         await Assertions.Expect(learn).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator(".due-cards-status")).ToContainTextAsync("Nicht geladen.");
         await Assertions.Expect(page.Locator(".plan-block")).ToHaveCountAsync(3);
+        await HomeNumbersPageTests.OpenNumbersAsync(page);
         await Assertions.Expect(page.Locator(".weakness-link")).ToHaveTextAsync("Photosynthese");
         await Assertions.Expect(page.Locator(".notice-error")).ToHaveCountAsync(0);
         Assert.Contains(asked, url => url.EndsWith("/api/planning/plan/today", StringComparison.Ordinal));

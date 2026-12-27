@@ -103,7 +103,7 @@ else if (state == ViewState.Shown)
 
     @if (groups.Count > 0)
     {
-        <ul class="card-groups">
+        <ul class="card-groups" role="list">
             @foreach (var group in groups)
             {
                 <li @key="(group.Id, OnlyFromQuestions)">
@@ -111,7 +111,7 @@ else if (state == ViewState.Shown)
                                CanAdd="@(!group.Hidden)" Origin="@Origin" StartOpen="@(startOpen == group.Id)" Documents="documents" Sections="sections" Life="life.Token" OnCountChanged="RecountAsync" />
                     @if (group.Subtopics.Count > 0)
                     {
-                        <ul class="card-groups card-subgroups">
+                        <ul class="card-groups card-subgroups" role="list">
                             @foreach (var subtopic in group.Subtopics)
                             {
                                 <li @key="(subtopic.Id, OnlyFromQuestions)">

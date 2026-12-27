@@ -25,7 +25,7 @@
         <div id="@panelId" class="card-group-panel" hidden="@(!open)">
             @if (cards.Count > 0)
             {
-                <ul class="card-entries">
+                <ul class="card-entries" role="list">
                     @foreach (var card in cards)
                     {
                         <li @key="card.Id">

@@ -56,6 +56,7 @@ builder.Services.AddScoped<IAccountDeletion>(services => new HttpAccountDeletion
 builder.Services.AddScoped<AccountDeletionFlow>();
 builder.Services.AddScoped<IAccountProfile>(services => new HttpAccountProfile(Watched(services)));
 builder.Services.AddScoped<ILearningProgress>(services => new HttpLearningProgress(Watched(services)));
+builder.Services.AddScoped<IHomeStatistics>(services => new HttpHomeStatistics(Watched(services)));
 builder.Services.AddScoped<ISelfAssessments>(services => new HttpSelfAssessments(Watched(services)));
 builder.Services.AddScoped<IPlacementQuiz>(services => new HttpPlacementQuiz(Watched(services)));
 builder.Services.AddScoped<ISessionResults>(services => new HttpSessionResults(Watched(services)));
