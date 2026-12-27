@@ -81,7 +81,7 @@ public sealed class TodayPlanTests : BunitContext
 
         Assert.Equal(
             ["Erledigt Grund: Wiederholung fällig", "Erledigt Wiederholen", "Grund: Prüfung in 3 Tagen"],
-            page.FindAll(".plan-details").Select(details => string.Join(' ', details.Children.Select(part => part.TextContent))));
+            page.FindAll(".plan-why").Select(why => string.Join(' ', why.Children.Select(part => part.TextContent))));
     }
 
     // #396: an open block leads into its session, a done one or one without an id has no link

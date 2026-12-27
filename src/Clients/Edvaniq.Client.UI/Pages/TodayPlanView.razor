@@ -108,11 +108,13 @@
                 <li @key="index" class="plan-block @(StepOf(block) switch { ThreadStep.Done => "plan-block-done", ThreadStep.Next => "plan-block-next", _ => null })">
                     <span class="plan-topic">@name</span>
                     <span class="plan-details">
-                        @if (block.Done)
-                        {
-                            <span class="plan-done">@FeedbackTexts.Plan.Done</span>
-                        }
-                        <BlockReasonTag Block="block" />
+                        <span class="plan-why">
+                            @if (block.Done)
+                            {
+                                <span class="plan-done">@FeedbackTexts.Plan.Done</span>
+                            }
+                            <BlockReasonTag Block="block" />
+                        </span>
                         <BlockGoal Goals="@(plan.Goals.Count > 1 ? plan.Goals : [])" GoalId="block.LearningGoalId" />
                     </span>
                     @* #396: the whole row leads into the block's session while it is open *@

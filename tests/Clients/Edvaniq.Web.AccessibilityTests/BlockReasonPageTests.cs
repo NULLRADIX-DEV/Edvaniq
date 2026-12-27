@@ -34,6 +34,32 @@ public sealed class BlockReasonPageTests(WebShell shell)
         await CheckAsync(page.Page, $"the week with reasons at {width} px");
     }
 
+    // Two short lines per block, otherwise the week no longer fits on the screen
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnAPhone_TheReasonSharesItsLineWithTheMinutes(bool home)
+    {
+        await using var page = await (home ? OpenHomeAsync(WebShell.PhoneWidth) : OpenWeekAsync(WebShell.PhoneWidth));
+        if (!home)
+        {
+            await page.Page.Locator(".week-day").Nth(2).GetByRole(AriaRole.Button).PressAsync("Enter");
+        }
+
+        var reasons = page.Page.Locator(".block-reason:visible");
+        var minutes = page.Page.Locator(".plan-minutes:visible, .week-minutes:visible");
+        await Assertions.Expect(reasons).ToHaveCountAsync(3);
+        await Assertions.Expect(minutes).ToHaveCountAsync(3);
+
+        for (var block = 0; block < 3; block++)
+        {
+            var reason = (await reasons.Nth(block).BoundingBoxAsync())!;
+            var time = (await minutes.Nth(block).BoundingBoxAsync())!;
+            Assert.Equal(time.Y + (time.Height / 2), reason.Y + (reason.Height / 2), 2.0);
+            Assert.True(reason.X + reason.Width <= time.X, $"Block {block}: the reason ends at {reason.X + reason.Width}, the minutes start at {time.X}.");
+        }
+    }
+
     // Both plans have a topic whose name is one long word
     [Theory]
     [InlineData(true)]
