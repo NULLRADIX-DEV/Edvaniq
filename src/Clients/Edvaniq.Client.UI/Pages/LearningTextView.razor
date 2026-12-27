@@ -1,0 +1,501 @@
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject ITopicDirectory Directory
+@inject ISources Sources
+@inject ITopicOutlines Outlines
+@inject ILearningMaterial Material
+@inject IServiceProvider Services
+
+@* #1419: what the AI wrote for a topic, or for each of its subtopics. *@
+<RefreshOnReturn OnReturn="LookAgainAsync" />
+
+<h1>@(topicName is null ? FeedbackTexts.LearningText.Heading : string.Format(FeedbackTexts.LearningText.HeadingOf, topicName))</h1>
+
+@* The text itself stays outside, it would be read out whole. *@
+<div class="lesson-status" role="status">
+    @switch (state)
+    {
+        case ViewState.Loading:
+            <Loading Text="@FeedbackTexts.LearningText.Loading" />
+            break;
+        case ViewState.LoadFailed:
+            <ConnectionProblem Title="@FeedbackTexts.LearningText.LoadFailed" Problem="@problem" />
+            break;
+        case ViewState.TopicGone:
+            <Notice Kind="NoticeKind.Error" Title="@FeedbackTexts.Summary.TopicGone" class="lesson-topic-gone" />
+            break;
+        case ViewState.Shown when Empty:
+            <Notice Kind="NoticeKind.Info" Title="@FeedbackTexts.LearningText.None" class="lesson-none">
+                <p>@FeedbackTexts.LearningText.NoneHint</p>
+            </Notice>
+            break;
+        case ViewState.Shown when HasText:
+            <span class="visually-hidden">@FeedbackTexts.LearningText.Ready</span>
+            break;
+    }
+    @foreach (var lesson in Unwritten)
+    {
+        @if (lesson.Status == LessonStatus.Failed)
+        {
+            <Notice @key="lesson.DocumentId" Kind="NoticeKind.Error" Title="@FeedbackTexts.LearningText.Failed" class="lesson-failed">
+                <p>@(lesson.FailureReason ?? FeedbackTexts.Summary.FailedHint)</p>
+            </Notice>
+        }
+        else
+        {
+            <Notice @key="(lesson.DocumentId, checks)" Kind="NoticeKind.Info" Title="@FeedbackTexts.LearningText.NotReady" class="lesson-waits">
+                <p>@FeedbackTexts.Outline.Lessons[lesson.Status]</p>
+                <p>@FeedbackTexts.Outline.GoesOn</p>
+            </Notice>
+        }
+    }
+    @if (lookProblem is not null)
+    {
+        <ConnectionProblem Title="@FeedbackTexts.LearningText.LoadFailed" Problem="@lookProblem.Problem" />
+    }
+    @if (retryProblem is { Result: CallResult.Limited })
+    {
+        <Notice Kind="NoticeKind.Warning" class="lesson-limited">
+            @foreach (var sentence in FeedbackTexts.Limit.Or(retryProblem.Messages))
+            {
+                <p>@sentence</p>
+            }
+        </Notice>
+    }
+    else if (retryProblem is not null)
+    {
+        <ConnectionProblem Title="@FeedbackTexts.Outline.RetryFailed" Problem="@retryProblem.Problem" />
+    }
+</div>
+
+@if (state == ViewState.LoadFailed || reloading)
+{
+    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="ReloadAsync" />
+}
+else if (state == ViewState.TopicGone || (state == ViewState.Shown && Empty))
+{
+    <StateActions Href="themen" LinkText="@FeedbackTexts.Summary.BackToTopics" />
+}
+@foreach (var lesson in Unwritten.Where(lesson => lesson.Status == LessonStatus.Failed))
+{
+    <StateActions @key="lesson.DocumentId" ActionText="@FeedbackTexts.Outline.TryAgain" OnAction="() => WriteAgainAsync(lesson.DocumentId!.Value)" />
+}
+@if (Waits && !(following && Moving))
+{
+    <StateActions ActionText="@FeedbackTexts.Outline.CheckAgain" OnAction="CheckAgainAsync" />
+}
+
+@if (state == ViewState.Shown)
+{
+    @foreach (var part in parts.Where(part => part.Failed || part.Texts.Any(text => text.Body is not null)))
+    {
+        <section @key="part.TopicId" class="lesson-part">
+            @if (part.Name is not null)
+            {
+                <h2>@part.Name</h2>
+            }
+            @foreach (var text in part.Texts)
+            {
+                @if (text.Body is { } body)
+                {
+                    <div class="lesson-text" @attributes="AiMark.Always"><SafeMarkdown Text="@body" HeadingOffset="@(part.Name is null ? 1 : 2)" /></div>
+                    <div class="lesson-note">
+                        <AiNote WithoutMaterial="true" />
+                    </div>
+                }
+            }
+            <div role="status">
+                @if (part.Failed)
+                {
+                    @* Screen readers skip the same words in the same element *@
+                    <ConnectionProblem @key="part.Failures" Title="@FeedbackTexts.LearningText.LoadFailed" Problem="@part.Problem" />
+                }
+            </div>
+            @if (part.Failed)
+            {
+                <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="() => LoadPartAsync(part)" />
+            }
+        </section>
+    }
+}
+@if (HasText)
+{
+    <p class="lesson-practice"><a class="button" href="themen/@TopicId.ToString("D")/ueben">@FeedbackTexts.LearnCards.Practice</a></p>
+}
+
+@code {
+    // A topic with six subtopics asks up to twelve times
+    private const int AtOnce = 3;
+
+    private readonly CancellationTokenSource life = new();
+    private SummaryPolling polling = SummaryPolling.Default;
+    private ViewState state = ViewState.Loading;
+    private Guid? loadedTopic;
+    private string? topicName;
+    private IReadOnlyList<Part> parts = [];
+    private IReadOnlyList<DocumentInfo> documents = [];
+
+    // From the outline, only it knows about the daily quota
+    private IReadOnlyDictionary<Guid, OutlineLesson> lessons = new Dictionary<Guid, OutlineLesson>();
+    private CallProblem? problem;
+    private CallOutcome<IReadOnlyList<DocumentInfo>>? lookProblem;
+    private CallOutcome<DocumentInfo>? retryProblem;
+    private bool reloading;
+    private bool looking;
+
+    // Presses of the button, an unchanged answer is read out again
+    private int checks;
+    private bool following;
+
+    [Parameter]
+    public Guid TopicId { get; set; }
+
+    private enum ViewState
+    {
+        Loading,
+        Shown,
+        TopicGone,
+        LoadFailed,
+        SignedOut,
+    }
+
+    private bool HasText => state == ViewState.Shown && parts.Any(part => part.Texts.Any(text => text.Body is not null));
+
+    private bool Empty => !HasText && !Unwritten.Any() && !parts.Any(part => part.Failed);
+
+    private IEnumerable<OutlineLesson> Unwritten => state != ViewState.Shown ? [] : parts
+        .SelectMany(part => part.Texts)
+        .Where(text => text.Body is null)
+        .Select(text => text.DocumentId)
+        .Distinct()
+        .Select(id => documents.FirstOrDefault(document => document.Id == id))
+        .OfType<DocumentInfo>()
+        .Select(StandOf);
+
+    private bool Waits => Unwritten.Any(lesson => lesson.Status != LessonStatus.Failed);
+
+    // Nothing moves while it waits for tomorrow or for the AI
+    private bool Moving => lookProblem is null && Unwritten.Any(lesson => lesson.Status is LessonStatus.Waiting or LessonStatus.Writing);
+
+    protected override void OnInitialized() => polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedTopic == TopicId)
+        {
+            return;
+        }
+
+        loadedTopic = TopicId;
+        topicName = null;
+        state = ViewState.Loading;
+        lookProblem = null;
+        retryProblem = null;
+        await LoadAsync();
+    }
+
+    // The document says how far it is, the outline what a waiting one waits for
+    private OutlineLesson StandOf(DocumentInfo document) => document switch
+    {
+        { Status: DocumentStatus.Failed } => new(LessonStatus.Failed, document.Id, document.FailureReason),
+        { Status: not DocumentStatus.Uploaded } => new(LessonStatus.Writing, document.Id),
+        _ when lessons.GetValueOrDefault(document.Id) is { Status: LessonStatus.WaitingForQuota or LessonStatus.WaitingForAi or LessonStatus.Writing } lesson => lesson,
+        { WaitsForAi: true } => new(LessonStatus.WaitingForAi, document.Id),
+        _ => new(LessonStatus.Waiting, document.Id),
+    };
+
+    private async Task ReloadAsync()
+    {
+        reloading = true;
+        state = ViewState.Loading;
+        try
+        {
+            await LoadAsync();
+        }
+        finally
+        {
+            reloading = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var asked = TopicId;
+        try
+        {
+            var topicsCall = Directory.ListTopicsAsync(life.Token);
+            var documentsCall = Directory.ListDocumentsAsync(life.Token);
+            var (topics, list) = (await topicsCall, await documentsCall);
+            if (asked != TopicId)
+            {
+                return;
+            }
+
+            if (topics.Result == CallResult.SignedOut || list.Result == CallResult.SignedOut)
+            {
+                state = ViewState.SignedOut;
+                return;
+            }
+
+            if (topics.Result != CallResult.Ok || list.Result != CallResult.Ok)
+            {
+                problem = topics.Result != CallResult.Ok ? topics.Problem : list.Problem;
+                state = ViewState.LoadFailed;
+                return;
+            }
+
+            documents = list.Value!;
+            if (PartsOf(topics.Value!) is not { } found)
+            {
+                state = ViewState.TopicGone;
+                return;
+            }
+
+            foreach (var some in found.Chunk(AtOnce))
+            {
+                await Task.WhenAll(some.Select(LoadPartAsync));
+            }
+
+            if (asked != TopicId || state == ViewState.SignedOut)
+            {
+                return;
+            }
+
+            parts = found;
+            if (parts.All(part => part is { Failed: true, Texts.Count: 0 }))
+            {
+                problem = parts[0].Problem;
+                state = ViewState.LoadFailed;
+                return;
+            }
+
+            state = ViewState.Shown;
+            await AskOutlineAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _ = FollowAsync();
+    }
+
+    // Null if the user has no such topic
+    private List<Part>? PartsOf(IReadOnlyList<TopicInfo> topics)
+    {
+        if (topics.FirstOrDefault(topic => topic.Id == TopicId) is { } topic)
+        {
+            topicName = topic.Name;
+            return
+            [
+                new Part(topic.Id, null),
+                .. topic.Subtopics.Where(subtopic => topic.Hidden || !subtopic.Hidden).Select(subtopic => new Part(subtopic.Id, subtopic.Name)),
+            ];
+        }
+
+        topicName = topics.SelectMany(upper => upper.Subtopics).FirstOrDefault(subtopic => subtopic.Id == TopicId)?.Name;
+        return topicName is null ? null : [new Part(TopicId, null)];
+    }
+
+    // One that fails says so in its place, the others stay
+    private async Task LoadPartAsync(Part part)
+    {
+        try
+        {
+            var sections = await Directory.TopicSectionsAsync(part.TopicId, life.Token);
+            if (sections.Result is not (CallResult.Ok or CallResult.NotFound))
+            {
+                Fail(part, sections.Result, sections.Problem);
+                return;
+            }
+
+            var texts = new List<Text>();
+            var synthetic = documents.Where(document => DocumentOrigins.IsSynthetic(document.Origin)).Select(document => document.Id).ToHashSet();
+            foreach (var section in (sections.Value ?? []).Where(section => synthetic.Contains(section.DocumentId)))
+            {
+                var source = await Sources.SectionAsync(section.SectionId, life.Token);
+                if (source.Result is not (CallResult.Ok or CallResult.NotFound))
+                {
+                    Fail(part, source.Result, source.Problem);
+                    return;
+                }
+
+                texts.Add(new Text(section.DocumentId, source.Value is { } value ? LearningText.Of(value) : (MarkdownText?)null));
+            }
+
+            part.Texts = texts;
+            part.Failed = false;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void Fail(Part part, CallResult result, CallProblem? why)
+    {
+        if (result == CallResult.SignedOut)
+        {
+            state = ViewState.SignedOut;
+            return;
+        }
+
+        part.Failed = true;
+        part.Failures++;
+        part.Problem = why;
+    }
+
+    private async Task CheckAgainAsync()
+    {
+        await LookAgainAsync();
+        checks++;
+    }
+
+    private async Task LookAgainAsync()
+    {
+        if (looking || !Waits)
+        {
+            return;
+        }
+
+        looking = true;
+        lookProblem = null;
+        try
+        {
+            await LookAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            looking = false;
+        }
+
+        _ = FollowAsync();
+    }
+
+    // Returns how long to wait after a limit
+    private async Task<TimeSpan?> LookAsync()
+    {
+        var list = await Directory.ListDocumentsAsync(life.Token);
+        if (list is { Result: CallResult.Limited, RetryAfter: { } pause })
+        {
+            return pause;
+        }
+
+        if (list.Result != CallResult.Ok)
+        {
+            state = list.Result == CallResult.SignedOut ? ViewState.SignedOut : state;
+            lookProblem = list.Result == CallResult.SignedOut ? null : list;
+            return null;
+        }
+
+        documents = list.Value!;
+        var written = documents.Where(document => document.Status is DocumentStatus.Analyzing or DocumentStatus.Ready).Select(document => document.Id).ToHashSet();
+        foreach (var part in parts.Where(part => part.Texts.Any(text => text.Body is null && written.Contains(text.DocumentId))).ToList())
+        {
+            await LoadPartAsync(part);
+        }
+
+        await AskOutlineAsync();
+        return null;
+    }
+
+    private async Task AskOutlineAsync()
+    {
+        var waiting = Unwritten.Where(lesson => lesson.Status != LessonStatus.Failed).Select(lesson => lesson.DocumentId).ToHashSet();
+        if (documents.FirstOrDefault(document => waiting.Contains(document.Id))?.LearningGoalId is not { } goal)
+        {
+            return;
+        }
+
+        if (await Outlines.LatestAsync(goal, life.Token) is { Result: CallResult.Ok, Value: { } outline })
+        {
+            lessons = outline.Topics.Select(topic => topic.Lesson).OfType<OutlineLesson>().Where(lesson => lesson.DocumentId is not null)
+                .ToDictionary(lesson => lesson.DocumentId!.Value);
+        }
+    }
+
+    // Asks until nothing moves or the limit is reached, then the button takes over
+    private async Task FollowAsync()
+    {
+        if (following || !Moving)
+        {
+            return;
+        }
+
+        following = true;
+        var waited = TimeSpan.Zero;
+        try
+        {
+            while (Moving && waited < polling.Limit)
+            {
+                await Task.Delay(polling.Interval, life.Token);
+                waited += polling.Interval;
+                if (await LookAsync() is { } pause)
+                {
+                    await Task.Delay(pause, life.Token);
+                    waited += pause;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            following = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task WriteAgainAsync(Guid document)
+    {
+        retryProblem = null;
+        try
+        {
+            var outcome = await Material.RetryAsync(document, life.Token);
+            retryProblem = outcome.Result is CallResult.Ok or CallResult.SignedOut ? null : outcome;
+
+            // also after a refusal, the text may have moved on elsewhere
+            lookProblem = null;
+            await LookAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _ = FollowAsync();
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+
+    // Name is null for the topic of the page, the heading has it
+    private sealed class Part(Guid topicId, string? name)
+    {
+        public Guid TopicId { get; } = topicId;
+
+        public string? Name { get; } = name;
+
+        public IReadOnlyList<Text> Texts { get; set; } = [];
+
+        public bool Failed { get; set; }
+
+        public int Failures { get; set; }
+
+        public CallProblem? Problem { get; set; }
+    }
+
+    // Body is null while the AI hasn't written it
+    private sealed record Text(Guid DocumentId, MarkdownText? Body);
+}

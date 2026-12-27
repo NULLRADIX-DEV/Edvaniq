@@ -618,6 +618,34 @@ public sealed class GoalOutlineTests : BunitContext
         page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Outline.AllLessonsDone, page.Find(".lessons-done").TextContent));
     }
 
+    // #1419: Knowledge knows which topic a text belongs to
+    [Fact]
+    public void WrittenLesson_LeadsToItsText()
+    {
+        var outline = WithLessons(LessonStatus.Questions, LessonStatus.WaitingForQuota);
+        var cell = Guid.NewGuid();
+        material.Topics(
+            new TopicInfo(cell, "Zelle", [], outline.Topics[0].Lesson!.DocumentId, LearningGoalId: Bio.Id),
+            new TopicInfo(Guid.NewGuid(), "Genetik", [], outline.Topics[1].Lesson!.DocumentId, LearningGoalId: Bio.Id));
+        outlines.Latest.Enqueue(Ok(outline));
+
+        var link = Assert.Single(Open().FindAll(".lessons-list .learning-text-link"));
+
+        Assert.Equal(($"themen/{cell}/lerntext", "Lerntext lesen zu „Zelle“"), (link.GetAttribute("href"), link.TextContent));
+    }
+
+    [Fact]
+    public void WrittenLesson_WithoutItsTopic_HasNoLink()
+    {
+        material.Topics(CallOutcome<IReadOnlyList<TopicInfo>>.Failed());
+        outlines.Latest.Enqueue(Ok(WithLessons(LessonStatus.Ready, LessonStatus.Ready)));
+
+        var page = Open();
+
+        Assert.Equal(2, page.FindAll(".lesson-state").Count);
+        Assert.Empty(page.FindAll(".learning-text-link"));
+    }
+
     // #564: the way into the first session, once the plan has something of this goal
     [Fact]
     public void LearnNow_ComesWithTheFirstBlockOfTheGoal()
