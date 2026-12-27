@@ -107,7 +107,10 @@ public class SeveralGoalsSeriesTests
             var week = await OpenDayAsync(day);
             var shortened = week.Today.Plan.Shortened.ToHashSet();
             var soon = week.Days.Take(2).SelectMany(shown => shown.Blocks).Select(block => block.Block.TopicId).ToHashSet();
-            Assert.DoesNotContain(shortened, topic => PlaceOf(topic) == 0);
+
+            // with only fixed days left, every topic without a block is named
+            var fixedOnly = exams.Where(goal => goal.Value <= day + 2).Select(goal => goal.Key).ToHashSet();
+            Assert.DoesNotContain(world.Topics.Where(topic => !fixedOnly.Contains(topic.LearningGoalId)), topic => shortened.Contains(topic.TopicId) && PlaceOf(topic.TopicId) == 0);
 
             // once only fixed days and the final phase are left, new topics don't take part
             foreach (var goal in exams.Where(goal => goal.Value > day + 2 + StudyPlanner.FinalPhaseDays(goal.Value!.Value - day)).Select(goal => goal.Key))
