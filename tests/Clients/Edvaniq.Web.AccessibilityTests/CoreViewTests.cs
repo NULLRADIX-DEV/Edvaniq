@@ -48,6 +48,12 @@ public sealed class CoreViewTests(WebShell shell)
             await SeeAsync(page, ".due-cards button");
         }
         ),
+        ["home with a goal short of time"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "budget"), page => SeeAsync(page, ".overbooked-line a")),
+        ["home with an exam too close"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "examTooClose"), page => SeeAsync(page, ".overbooked-line a")),
+        ["week with goals short of time"] = ("/plan", WeekPlanPageTests.AnswerOverbookedAsync, page => SeeAsync(page, ".plan-overbooked li")),
+        ["goals with their share"] = ("/lernziele", GoalListPageTests.AnswerSharesAsync, page => SeeAsync(page, ".goal-share")),
+        ["help next to refused material"] = ("/themen", browser => HelpOfferPageTests.AnswerRefusedAsync(browser), page => SeeAsync(page, ".help-offer")),
+        ["help in the list of material"] = ("/themen", HelpOfferPageTests.AnswerInTheListAsync, page => SeeAsync(page, ".material-list .help-offer")),
         ["week"] = ("/plan", browser => Material.AnswerWeekAsync(browser, Material.Week()), page => SeeAsync(page, ".week-days")),
         ["summary with code and sources"] = (Summary, AnswerSourcesAsync, async page =>
         {
@@ -173,6 +179,13 @@ public sealed class CoreViewTests(WebShell shell)
         {
             await page.SetViewportSizeAsync(width, 800);
             await ReflowTests.AssertFitsAsync(page, $"{name} at {width} px with large text");
+        }
+
+        await page.EvaluateAsync("() => { document.documentElement.style.fontSize = ''; }");
+        foreach (var width in new[] { Narrow, WebShell.DesktopWidth })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            await ReflowTests.AssertFitsWithTextSpacingAsync(page, $"{name} at {width} px with wide text spacing");
         }
 
         await ReducedMotionTests.AssertStandsStillAsync(page, name, WebShell.DesktopWidth);
@@ -410,6 +423,12 @@ public sealed class CoreViewTests(WebShell shell)
         await Material.AnswerPlanAsync(browser, Material.Plan());
         await DueCardsPageTests.AnswerWeaknessAsync(browser);
         await browser.RouteAsync("**/api/flashcards/cards/today", route => PlainText.FulfillAsync(route, DueCardsPageTests.Today(cards: 12, remaining: 28)));
+    }
+
+    private static async Task AnswerHomeShortOfTimeAsync(IPage browser, string cause)
+    {
+        await AnswerHomeAsync(browser);
+        await Material.AnswerPlanAsync(browser, Material.Day(overbooked: new { cause, topicIds = new[] { Material.TopicId } }));
     }
 
     private static async Task AnswerHomeWithoutCardsAsync(IPage browser)

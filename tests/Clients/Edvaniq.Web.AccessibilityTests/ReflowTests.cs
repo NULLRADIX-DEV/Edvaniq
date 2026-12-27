@@ -9,6 +9,14 @@ public sealed class ReflowTests(WebShell shell)
 
     private const string Overflow = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth";
 
+    // Drawings may be cut, text may not
+    private const string CutOffBelow = """
+        () => [...document.querySelectorAll("body *")]
+            .filter(e => e.getClientRects().length > 0 && e.innerText?.trim() && !e.closest(".visually-hidden") && !e.matches(".skip-link, input, textarea, select"))
+            .filter(e => ["hidden", "clip"].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1)
+            .map(e => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + [...e.classList].map(c => "." + c).join(""))
+        """;
+
     // Text cut off by its own box does not widen the page.
     private const string CutOff = """
         () => [...document.querySelectorAll("body *")]
@@ -132,6 +140,24 @@ public sealed class ReflowTests(WebShell shell)
                 }
             }
         }
+    }
+
+    // The spacing of WCAG 1.4.12
+    internal static async Task AssertFitsWithTextSpacingAsync(IPage page, string where)
+    {
+        await page.EvaluateAsync("""
+            () => {
+                const spacing = new CSSStyleSheet();
+                spacing.replaceSync(`
+                    * { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }
+                    p { margin-bottom: 2em !important; }`);
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, spacing];
+            }
+            """);
+        await AssertFitsAsync(page, where);
+        var cutOff = await page.EvaluateAsync<string[]>(CutOffBelow);
+        Assert.True(cutOff.Length == 0, $"Cut off below: {string.Join(", ", cutOff)}, {where}.");
+        await page.EvaluateAsync("() => { document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1); }");
     }
 
     internal static async Task AssertFitsAsync(IPage page, string where)

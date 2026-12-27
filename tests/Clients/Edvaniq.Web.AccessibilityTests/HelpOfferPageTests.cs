@@ -39,9 +39,7 @@ public sealed class HelpOfferPageTests(WebShell shell)
     [Fact]
     public async Task OfferInTheList_HasNoViolations()
     {
-        object newest = new { id = Guid.NewGuid(), title = "Skript", status = "Ready", createdAt = DateTime.UtcNow, learningGoalId = Material.GoalId };
-        await using var page = await shell.OpenSignedInAsync("/themen", 320, prepare: browser =>
-            Material.AnswerAsync(browser, documents: [new[] { newest, Refused(offersHelp: true) }], topics: [Array.Empty<object>()]));
+        await using var page = await shell.OpenSignedInAsync("/themen", 320, prepare: AnswerInTheListAsync);
         await Assertions.Expect(page.Page.Locator(".material-list .help-offer")).ToBeVisibleAsync();
 
         await AxeScan.AssertNoViolationsAsync(page.Page, "/themen with the offer of help in the list");
@@ -56,8 +54,16 @@ public sealed class HelpOfferPageTests(WebShell shell)
     }
 
     private Task<ShellPage> OpenAsync(int width, bool offersHelp) =>
-        shell.OpenSignedInAsync("/themen", width, prepare: browser =>
-            Material.AnswerAsync(browser, documents: [new[] { Refused(offersHelp) }], topics: [Array.Empty<object>()]));
+        shell.OpenSignedInAsync("/themen", width, prepare: browser => AnswerRefusedAsync(browser, offersHelp));
+
+    internal static Task AnswerRefusedAsync(IPage page, bool offersHelp = true) =>
+        Material.AnswerAsync(page, documents: [new[] { Refused(offersHelp) }], topics: [Array.Empty<object>()]);
+
+    internal static Task AnswerInTheListAsync(IPage page)
+    {
+        object newest = new { id = Guid.NewGuid(), title = "Skript", status = "Ready", createdAt = DateTime.UtcNow, learningGoalId = Material.GoalId };
+        return Material.AnswerAsync(page, documents: [new[] { newest, Refused(offersHelp: true) }], topics: [Array.Empty<object>()]);
+    }
 
     // Each address once, a poll may come twice
     private static List<string> Calls(ShellPage page) =>

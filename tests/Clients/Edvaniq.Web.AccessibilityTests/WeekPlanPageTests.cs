@@ -40,12 +40,7 @@ public sealed class WeekPlanPageTests(WebShell shell)
     [InlineData(WebShell.DesktopWidth)]
     public async Task OverbookedGoals_SayWhy_AndLeadOn(int width)
     {
-        var goals = new object[]
-        {
-            Overbooked("Physik", "budget", [.. Enumerable.Range(0, 6).Select(_ => Guid.NewGuid())]),
-            Overbooked($"Biologie {Material.LongWord}", "examTooClose", [Material.TopicId]),
-        };
-        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: browser => Material.AnswerWeekAsync(browser, Material.Week(goals: goals)));
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: AnswerOverbookedAsync);
         var hints = page.Page.Locator("[role=status] > .plan-overbooked");
         await Assertions.Expect(hints).ToHaveCountAsync(2);
         await Assertions.Expect(hints.Nth(0).Locator("li")).ToHaveTextAsync(["Thema ohne Namen", "Thema ohne Namen", "Thema ohne Namen", "Weitere Themen: 3"]);
@@ -62,6 +57,12 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await hints.Nth(0).GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Lernzeit anpassen", Exact = true }).PressAsync("Enter");
         await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/einstellungen");
     }
+
+    internal static Task AnswerOverbookedAsync(IPage page) => Material.AnswerWeekAsync(page, Material.Week(goals:
+    [
+        Overbooked("Physik", "budget", [.. Enumerable.Range(0, 6).Select(_ => Guid.NewGuid())]),
+        Overbooked($"Biologie {Material.LongWord}", "examTooClose", [Material.TopicId]),
+    ]));
 
     private static object Overbooked(string name, string cause, Guid[] topicIds) => new
     {
