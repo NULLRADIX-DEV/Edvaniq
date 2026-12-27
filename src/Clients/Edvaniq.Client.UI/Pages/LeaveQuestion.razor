@@ -1,5 +1,7 @@
 @using Microsoft.Extensions.DependencyInjection
 @using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
 
@@ -24,6 +26,7 @@
     private bool leaving;
     private bool focusHeading;
     private ElementReference heading;
+    private IJSObjectReference? held;
 
     // Asked again with every way out, the page doesn't render for each key.
     [Parameter, EditorRequired]
@@ -36,7 +39,7 @@
     [Parameter, EditorRequired]
     public string Hint { get; set; } = "";
 
-    // The question had the focus, the page puts it back.
+    // For the focus when what had it before the question is gone.
     [Parameter]
     public EventCallback OnStay { get; set; }
 
@@ -76,6 +79,12 @@
         }
 
         context.PreventNavigation();
+        if (target is null)
+        {
+            await LostFocus.ReleaseAsync(held);
+            held = await LostFocus.HoldAsync(JS);
+        }
+
         target = context.TargetLocation;
         targetFromLink = context.IsNavigationIntercepted;
         focusHeading = true;
@@ -90,10 +99,13 @@
     private bool SamePage(string location) =>
         Navigation.ToAbsoluteUri(location).GetLeftPart(UriPartial.Query) == new Uri(Navigation.Uri).GetLeftPart(UriPartial.Query);
 
-    private Task StayAsync()
+    private async Task StayAsync()
     {
         target = null;
-        return OnStay.InvokeAsync();
+        if (!await LostFocus.RestoreAsync(held))
+        {
+            await OnStay.InvokeAsync();
+        }
     }
 
     // After a held Back the page is replaced, the next Back must not end here again.
@@ -104,4 +116,10 @@
     }
 
     private Task KeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? StayAsync() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        await LostFocus.ReleaseAsync(held);
+        GC.SuppressFinalize(this);
+    }
 }

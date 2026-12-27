@@ -27,6 +27,10 @@ public sealed class GoalDeletionPageTests(WebShell shell)
 
         await Button(page.Page, "Abbrechen").PressAsync("Enter");
         await Assertions.Expect(open).ToBeFocusedAsync();
+        await keys.PressAsync("Enter");
+        await Assertions.Expect(heading).ToBeFocusedAsync();
+        await keys.PressAsync("Escape");
+        await Assertions.Expect(open).ToBeFocusedAsync();
         Assert.Empty(planning.Deleted);
 
         await keys.PressAsync("Enter");

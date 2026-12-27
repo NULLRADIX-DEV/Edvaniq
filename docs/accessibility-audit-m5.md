@@ -33,16 +33,7 @@ Auf „Dein Start“ behält der Knopf den Fokus, wenn der nächste Schritt dran
 
 ## Mängel
 
-Behoben ist hier noch nichts, das machen die Issues in den Überschriften. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
-
-### Tastatur und Fokus ([#569](https://github.com/NULLRADIX-DEV/Edvaniq/issues/569))
-
-| Nr. | Schwere | Ansicht | So zeigt er sich |
-|---|---|---|---|
-| 1 | mittel | Seiten mit Zeichnung, gesehen bei Anmeldung, Kurztest und Lernziel bearbeiten | Fenster mit 960 x 540 px, das ist Full HD bei 200 % Zoom. Die Zeichnung liegt über dem Link „Open Source“ in der Fußzeile, ein Mausklick trifft ihn nicht. |
-| 2 | mittel | Lernziel löschen, Material löschen | Frage öffnen und Escape drücken. Sie bleibt offen, nur „Abbrechen“ schließt sie. |
-| 3 | mittel | Kurztest | Das Abschließen scheitert, „Erneut versuchen“ klappt. Der Fokus bleibt auf der Überschrift „Kurztest“, und nichts sagt, dass der Test fertig ist. |
-| 4 | niedrig | Formulare mit ungespeicherten Änderungen | Seite verlassen, dann „Weiter bearbeiten“ oder Escape. Der Fokus geht auf eine Überschrift statt an die Stelle davor. |
+Hier steht nur, was noch offen ist. Behoben wird es mit den Issues in den Überschriften, die übrigen Mängel behalten dabei ihre Nummer. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
 
 ### Kontrast und Bewegung ([#570](https://github.com/NULLRADIX-DEV/Edvaniq/issues/570))
 
