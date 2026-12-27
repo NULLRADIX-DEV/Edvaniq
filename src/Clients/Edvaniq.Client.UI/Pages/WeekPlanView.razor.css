@@ -6,6 +6,7 @@
 }
 
 .week-days {
+    container: week / inline-size;
     margin-top: clamp(0rem, 5vh - 2rem, 1.5rem);
 }
 
@@ -155,5 +156,23 @@
     .week-details ::deep .block-goal {
         grid-row: 3;
         grid-column: 2 / -1;
+    }
+}
+
+/* Large text on a phone, one below the other. */
+@container week (max-width: 15.99rem) {
+    .week-block .week-why {
+        grid-row: 2;
+        grid-column: 2 / -1;
+    }
+
+    .week-block .week-minutes {
+        grid-row: 3;
+        grid-column: 2 / -1;
+        text-align: left;
+    }
+
+    .week-block ::deep .block-goal {
+        grid-row: 4;
     }
 }
