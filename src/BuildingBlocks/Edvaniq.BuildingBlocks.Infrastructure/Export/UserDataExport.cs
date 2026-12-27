@@ -1,5 +1,4 @@
 using System.Data;
-using System.IO.Compression;
 using System.Reflection;
 
 using Edvaniq.BuildingBlocks.Application;
@@ -29,20 +28,23 @@ internal sealed partial class UserDataExport<TContext>(
         var header = new ExportHeader(source.Service, userId, time.GetUtcNow().UtcDateTime);
         var uploads = files.SelectMany(entry => entry.Of(userId)).ToList();
 
-        // Disposing writes the end of the ZIP, only a complete one gets it.
-        var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
-        int rows;
-        using (var json = new JsonExportWriter(Create(zip, $"{source.Service}.json", header.CreatedAt), header))
+        var zip = new ExportZip(output, header);
+        IReadOnlyCollection<string> aiFields = [];
+        var rows = 0;
+        zip.Add($"{source.Service}.json", target =>
         {
+            using var json = new JsonExportWriter(target, header);
             rows = WriteTables(json, userId);
             json.Finish();
-        }
+            aiFields = json.AiFields;
+        });
 
-        using (var html = new HtmlExportWriter(Create(zip, $"{source.Service}.html", header.CreatedAt), header))
+        zip.Add($"{source.Service}.html", target =>
         {
+            using var html = new HtmlExportWriter(target, header);
             WriteTables(html, userId);
             html.Finish(uploads);
-        }
+        });
 
         foreach (var upload in uploads)
         {
@@ -53,11 +55,10 @@ internal sealed partial class UserDataExport<TContext>(
                 continue;
             }
 
-            using var target = Create(zip, $"{ExportHeader.FilesDirectory}/{upload.Name}", header.CreatedAt);
-            content.CopyTo(target);
+            zip.Add($"{ExportHeader.FilesDirectory}/{upload.Name}", content.CopyTo);
         }
 
-        zip.Dispose();
+        zip.Finish(aiFields);
         LogExported(logger, rows, uploads.Count);
     }
 
@@ -90,13 +91,6 @@ internal sealed partial class UserDataExport<TContext>(
         }
 
         return rows;
-    }
-
-    private static Stream Create(ZipArchive zip, string name, DateTime createdAt)
-    {
-        var entry = zip.CreateEntry(name);
-        entry.LastWriteTime = createdAt;
-        return entry.Open();
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Exported {Rows} rows and {Files} files of a user")]
