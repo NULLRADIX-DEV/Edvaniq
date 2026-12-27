@@ -163,6 +163,7 @@ else if (state == ViewState.TopicGone || (state == ViewState.Shown && Empty))
 
     private bool Empty => !HasText && !Unwritten.Any() && !parts.Any(part => part.Failed);
 
+    // A finished document without the text gets none any more
     private IEnumerable<OutlineLesson> Unwritten => state != ViewState.Shown ? [] : parts
         .SelectMany(part => part.Texts)
         .Where(text => text.Body is null)
@@ -170,6 +171,7 @@ else if (state == ViewState.TopicGone || (state == ViewState.Shown && Empty))
         .Distinct()
         .Select(id => documents.FirstOrDefault(document => document.Id == id))
         .OfType<DocumentInfo>()
+        .Where(document => document.Status != DocumentStatus.Ready)
         .Select(StandOf);
 
     private bool Waits => Unwritten.Any(lesson => lesson.Status != LessonStatus.Failed);

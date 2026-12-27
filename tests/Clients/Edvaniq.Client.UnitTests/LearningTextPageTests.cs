@@ -134,8 +134,9 @@ public sealed class LearningTextPageTests : BunitContext
         Assert.Equal(FeedbackTexts.Outline.CheckAgain, page.Find(".state-actions button").TextContent);
         Assert.Empty(page.FindAll(".lesson-text"));
 
-        Stands(DocumentStatus.Ready);
+        sources.Clear();
         Written();
+        Stands(DocumentStatus.Ready);
         comeback.Return();
         page.WaitForAssertion(() => Assert.Equal(["Der Kern steuert.", "Die Membran schützt."], Texts(page)), Wait);
         Assert.Empty(page.FindAll(".lesson-waits"));
@@ -203,6 +204,35 @@ public sealed class LearningTextPageTests : BunitContext
 
         Assert.NotNull(Open(Cell.Id).Find(".lesson-none"));
         Assert.Empty(sources.Asked);
+    }
+
+    // Nothing comes any more, neither for the page nor for one part of it
+    [Fact]
+    public async Task FinishedWithoutItsText_CountsAsNone_AndIsNotAskedForAgain()
+    {
+        Missing();
+
+        var page = Open(Cell.Id);
+
+        Assert.Contains(FeedbackTexts.LearningText.None, page.Find(".lesson-none").TextContent);
+        Assert.Empty(page.FindAll(".lesson-waits, .state-actions button"));
+        var asked = sources.Asked.Count;
+        await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
+        comeback.Return();
+        Assert.Equal((asked, 0), (sources.Asked.Count, outlines.Looks));
+    }
+
+    [Fact]
+    public void OneTextGone_LeavesTheOthers()
+    {
+        sources.Answer(CoreSection, new CallOutcome<SectionSource>(CallResult.NotFound));
+        sources.Answer(Source(MembraneSection, "Membran", "Die Membran schützt."));
+
+        var page = Open(Cell.Id);
+
+        Assert.Equal(["Membran"], page.FindAll("h2").Select(heading => heading.TextContent));
+        Assert.Equal(["Die Membran schützt."], Texts(page));
+        Assert.Empty(page.FindAll(".lesson-waits, .lesson-none"));
     }
 
     [Fact]
