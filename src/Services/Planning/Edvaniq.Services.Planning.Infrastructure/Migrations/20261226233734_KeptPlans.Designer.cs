@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Edvaniq.Services.Planning.Infrastructure.Migrations
 {
     [DbContext(typeof(PlanningDbContext))]
-    [Migration("20261226225045_KeptPlans")]
+    [Migration("20261226233734_KeptPlans")]
     partial class KeptPlans
     {
         /// <inheritdoc />
@@ -395,11 +395,16 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("json");
 
+                    b.Property<DateTime?>("OldestDay")
+                        .HasColumnType("date");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.HasKey("OwnerId");
+
+                    b.HasIndex("OldestDay");
 
                     b.HasIndex("OwnerId");
 

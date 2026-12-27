@@ -1,6 +1,6 @@
 namespace Edvaniq.Services.Planning.Domain;
 
-// what stays of a user's plan between two calls (#524), Version 0 means nothing is stored yet
+// #524: what stays of a user's plan between two calls, Version 0 means nothing is stored yet
 public sealed record KeptPlan(int Version, IReadOnlyList<KeptGoal> Goals, IReadOnlyList<KeptDay> Days)
 {
     public static KeptPlan None { get; } = new(0, [], []);

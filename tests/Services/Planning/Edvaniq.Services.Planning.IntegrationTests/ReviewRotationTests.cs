@@ -120,6 +120,28 @@ public sealed class ReviewRotationTests : IClassFixture<StudyDayBoundaryTests.Cl
         Assert.Equal(light, await ReviewTopicAsync());
     }
 
+    // step 1 is the unit, broken off in it the topic was never learned
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task IntroductionBrokenOff_StartsTheWait_OnlyPastTheUnit(int step, bool counts)
+    {
+        AddTopics();
+        Add(Review(user, light, Today.AddDays(-3)), session => session.Complete(session.StartedAt.AddMinutes(5)));
+
+        var block = new DayBlock(Guid.NewGuid(), LearningGoal.DefaultIdFor(user), new Block(heavy, 15), Done: false);
+        var broken = Session.Start(Guid.NewGuid(), user, block.LearningGoalId, Today.AddDays(-1), block, Noon(Today.AddDays(-1)), topicIsNew: true);
+        for (var next = 1; next <= step; next++)
+        {
+            broken.Advance(next, broken.StartedAt.AddMinutes(next));
+        }
+
+        Assert.Equal(step, broken.CurrentStep);
+        Add(broken, session => session.Abort(session.StartedAt.AddMinutes(5)));
+
+        Assert.Equal(counts ? light : heavy, await ReviewTopicAsync());
+    }
+
     // #1384: the review shown stays when its topic is learned first
     [Theory]
     [InlineData(0)]

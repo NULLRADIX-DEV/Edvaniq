@@ -108,6 +108,7 @@ public sealed class PlanningDbContext(DbContextOptions<PlanningDbContext> option
         memory.Property(item => item.Version).IsConcurrencyToken();
         AsJson(memory.Property(item => item.Goals));
         AsJson(memory.Property(item => item.Days));
+        memory.HasIndex(item => item.OldestDay);
 
         // Sessions (#376). MySQL allows any number of NULLs in a unique index, so ended sessions don't count and of the
         // running ones there is one per user.

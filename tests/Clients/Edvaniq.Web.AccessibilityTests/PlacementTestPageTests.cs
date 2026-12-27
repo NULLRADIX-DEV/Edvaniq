@@ -64,6 +64,46 @@ public sealed class PlacementTestPageTests(WebShell shell)
         Assert.Equal(2, sent.Count);
     }
 
+    // #569: the end is reached at the second try, and leaving is asked about on the way
+    [Fact]
+    public async Task TheFocus_ComesBackToTheAnswer_AndFollowsToTheEnd()
+    {
+        var failing = true;
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: async browser =>
+        {
+            await AnswerAsync(browser, []);
+            await browser.RouteAsync("**/api/assessment/quizzes/placement", route => FulfillAsync(route, Quiz("started", Questions(finished: false)[0])));
+            await browser.RouteAsync("**/api/assessment/quizzes/placement/finish", route =>
+                failing ? route.FulfillAsync(new RouteFulfillOptions { Status = 500 }) : FulfillAsync(route, Quiz("finished", Questions(finished: true)[0])));
+        });
+        var keys = page.Page.Keyboard;
+        var answer = page.Page.Locator("#option-0");
+        var question = page.Page.Locator("#leave-heading");
+        await page.Page.Locator(".state-actions button").PressAsync("Enter");
+        await answer.PressAsync("Space");
+
+        await page.Page.Locator(".shell-brand").PressAsync("Enter");
+        await Assertions.Expect(question).ToBeFocusedAsync();
+        await keys.PressAsync("Escape");
+        await Assertions.Expect(question).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Page.Locator(".shell-brand")).ToBeFocusedAsync();
+        await answer.FocusAsync();
+        await page.Page.EvaluateAsync("() => Blazor.navigateTo('/plan')");
+        await Assertions.Expect(question).ToBeFocusedAsync();
+        await keys.PressAsync("Tab");
+        await keys.PressAsync("Enter");
+        await Assertions.Expect(question).ToHaveCountAsync(0);
+        await Assertions.Expect(answer).ToBeFocusedAsync();
+
+        await page.Page.Locator(".placement-save").PressAsync("Enter");
+        var again = page.Page.Locator(".state-actions button");
+        await Assertions.Expect(page.Page.Locator(".placement-status")).ToContainTextAsync("nicht abschließen");
+        failing = false;
+        await again.PressAsync("Enter");
+
+        await Assertions.Expect(page.Page.Locator(".placement-done")).ToBeFocusedAsync();
+    }
+
     // The place is kept, so nothing below moves when the link arrives.
     [Theory]
     [InlineData(Narrow)]

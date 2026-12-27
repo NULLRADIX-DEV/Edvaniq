@@ -143,6 +143,30 @@ public sealed class KeptPlanTests(ServiceFactory service) : IClassFixture<Servic
     }
 
     [Fact]
+    public async Task GoalDeletedWhileOthersRead_LeavesNoBlock_AndNoRequestFails()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var user = await UserAsync();
+            await WeekAsync(user);
+
+            // so the requests have something to store
+            service.LearningEngine.Set(user.Token, user.Topics[0], 90, "secure");
+            using var client = ClientFor(user);
+            var reads = Enumerable.Range(0, 6).Select(_ => WeekAsync(user)).ToList();
+            var deletion = client.DeleteAsync($"/learning-goals/{user.Goal}", Cancel);
+            reads.AddRange(Enumerable.Range(0, 3).Select(_ => WeekAsync(user)));
+
+            using var deleted = await deletion;
+            await Task.WhenAll(reads);
+
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.Empty(BlocksOf(user.Name));
+            Assert.All(await WeekAsync(user), day => Assert.Empty(day.Blocks));
+        }
+    }
+
+    [Fact]
     public async Task RemovedTopic_TakesItsStoredBlocksAlong()
     {
         var user = await UserAsync();

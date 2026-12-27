@@ -2,7 +2,7 @@ using Edvaniq.BuildingBlocks.Domain;
 
 namespace Edvaniq.Services.Planning.Domain;
 
-// what the planner has to know about the plan it kept, next to the blocks (#524)
+// #524: what the planner has to know about the plan it kept, next to the blocks
 public sealed class PlanMemory : IOwnedByUser
 {
     private PlanMemory(string ownerId) => OwnerId = ownerId;
@@ -14,6 +14,9 @@ public sealed class PlanMemory : IOwnedByUser
     public IReadOnlyList<KeptGoal> Goals { get; private set; } = [];
 
     public IReadOnlyList<PlannedDay> Days { get; private set; } = [];
+
+    // the first of Days, the database can't look into them
+    public DateOnly? OldestDay { get; private set; }
 
     public static PlanMemory Create(string ownerId, KeptPlan plan)
     {
@@ -27,9 +30,10 @@ public sealed class PlanMemory : IOwnedByUser
     {
         ArgumentNullException.ThrowIfNull(plan);
         Goals = plan.Goals;
-        Days = [.. plan.Days.Select(day => new PlannedDay(day.StudyDay, day.FreeMinutes))];
-        Version++;
+        Remember([.. plan.Days.Select(day => new PlannedDay(day.StudyDay, day.FreeMinutes))]);
     }
+
+    public void ForgetBefore(DateOnly studyDay) => Remember([.. Days.Where(day => day.StudyDay >= studyDay)]);
 
     // a plan worked out in the same moment has to start over
     public void Touch() => Version++;
@@ -37,6 +41,13 @@ public sealed class PlanMemory : IOwnedByUser
     public void Forget(Guid learningGoalId)
     {
         Goals = [.. Goals.Where(goal => goal.LearningGoalId != learningGoalId)];
+        Version++;
+    }
+
+    private void Remember(List<PlannedDay> days)
+    {
+        Days = days;
+        OldestDay = days.Count == 0 ? null : days.Min(day => day.StudyDay);
         Version++;
     }
 }

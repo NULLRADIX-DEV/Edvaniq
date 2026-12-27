@@ -18,7 +18,8 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     OwnerId = table.Column<string>(type: "varchar(128)", maxLength: 128, nullable: false),
                     Version = table.Column<int>(type: "int", nullable: false),
                     Goals = table.Column<string>(type: "json", nullable: false),
-                    Days = table.Column<string>(type: "json", nullable: false)
+                    Days = table.Column<string>(type: "json", nullable: false),
+                    OldestDay = table.Column<DateTime>(type: "date", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -45,6 +46,11 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                     table.PrimaryKey("PK_PlannedBlocks", x => x.Id);
                 })
                 .Annotation("MySQL:Charset", "utf8mb4");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_PlanMemories_OldestDay",
+                table: "PlanMemories",
+                column: "OldestDay");
 
             migrationBuilder.CreateIndex(
                 name: "IX_PlanMemories_OwnerId",

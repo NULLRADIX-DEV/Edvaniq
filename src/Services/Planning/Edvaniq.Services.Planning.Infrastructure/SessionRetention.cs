@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Edvaniq.Services.Planning.Infrastructure;
 
-// Deletes ended sessions and done blocks after a year and planned blocks after two weeks
+// Deletes ended sessions and done blocks after a year and the plan of past days after two weeks
 public sealed partial class SessionRetention(
     IServiceScopeFactory scopes, TimeProvider time, ILogger<SessionRetention> logger) : BackgroundService
 {
@@ -64,6 +64,27 @@ public sealed partial class SessionRetention(
                 return ids.Count == 0 ? 0 : old.Where(block => ids.Contains(block.Id)).ExecuteDelete();
             },
             cancellationToken);
+        InBatches(
+            db =>
+            {
+                var memories = db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
+                    .Where(memory => memory.OldestDay < firstDay)
+                    .OrderBy(memory => memory.OldestDay)
+                    .Take(batchSize)
+                    .ToList();
+                memories.ForEach(memory => memory.ForgetBefore(firstDay));
+                try
+                {
+                    db.SaveChanges();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // someone came back just now, the next batch reads again
+                }
+
+                return memories.Count;
+            },
+            cancellationToken);
         return (sessions, blocks, planned);
     }
 
@@ -116,6 +137,6 @@ public sealed partial class SessionRetention(
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Sessions} old sessions, {Blocks} old done blocks and {Planned} old planned blocks")]
     private partial void LogDeleted(int sessions, int blocks, int planned);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting old sessions and done blocks failed, trying again in an hour")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Deleting old sessions, blocks and plans failed, trying again in an hour")]
     private partial void LogFailed(Exception exception);
 }

@@ -3,7 +3,7 @@
 @* Picks a topic and sends it, only a failure is told here *@
 <form class="assign-topic" @onsubmit="SendAsync" novalidate>
     <SelectField @ref="field" Id="@id" Label="@Label" Required="true" Options="Options" Value="@chosen" ValueChanged="Choose" Error="@error" />
-    <button type="submit" class="button">@(sending ? FeedbackTexts.LooseCards.Assigning : ButtonText)</button>
+    <button type="submit" class="button" aria-label="@(About is null || sending ? null : $"{ButtonText}: {About}")">@(sending ? FeedbackTexts.LooseCards.Assigning : ButtonText)</button>
     <div role="status">
         @if (failure is { Value.Refusal: TopicRefusal.Unavailable })
         {
@@ -37,6 +37,10 @@
 
     [Parameter, EditorRequired]
     public string ButtonText { get; set; } = "";
+
+    // The card, where only one is sent
+    [Parameter]
+    public string? About { get; set; }
 
     [Parameter, EditorRequired]
     public IReadOnlyList<TopicChoice> Topics { get; set; } = [];

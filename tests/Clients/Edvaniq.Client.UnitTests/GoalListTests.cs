@@ -24,11 +24,13 @@ public sealed class GoalListTests : BunitContext
 
     private readonly FakeLearningGoals goals = new();
     private readonly FakeReturnSignal signal = new();
+    private readonly FakeTodayPlan plans = new();
 
     public GoalListTests()
     {
         Services.AddSingleton<ILearningGoals>(goals);
         Services.AddSingleton<IReturnSignal>(signal);
+        Services.AddSingleton<ITodayPlan>(plans);
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetRendererInfo(new RendererInfo("WebAssembly", isInteractive: true));
     }
@@ -65,6 +67,51 @@ public sealed class GoalListTests : BunitContext
         var page = Render<GoalList>();
 
         Assert.Equal([null, "Termin vorbei", "Beendet"], page.FindAll(".goal-card").Select(card => card.QuerySelector(".goal-status")?.TextContent));
+    }
+
+    // #515: what Planning gives the goal of today's budget
+    [Theory]
+    [InlineData(20, "Anteil an deiner Lernzeit heute: 20 Minuten")]
+    [InlineData(1, "Anteil an deiner Lernzeit heute: 1 Minute")]
+    [InlineData(0, "Heute ist hier nichts eingeplant.")]
+    [InlineData(null, null)]
+    public void Share_IsThereForEveryPlannedGoal(int? minutes, string? text)
+    {
+        goals.List(Bio, Csharp);
+        plans.Answer(Planned(new PlanGoal(Bio.Id, Bio.Name, Bio.ExamDate, 40) { MinutesToday = minutes }));
+
+        var page = Render<GoalList>();
+
+        Assert.Equal([text, null], page.FindAll(".goal-card").Select(card => card.QuerySelector(".goal-share")?.TextContent));
+    }
+
+    // Planning may still list a goal the overview already shows as over
+    [Theory]
+    [InlineData(LearningGoalValues.Completed, 0)]
+    [InlineData(LearningGoalValues.NeedsDecision, null)]
+    [InlineData(null, null)]
+    public void Share_IsLeftOut_OnceTheGoalIsOver(string? status, int? daysToExam)
+    {
+        goals.List(Bio with { Status = status ?? Bio.Status });
+        plans.Answer(Planned(new PlanGoal(Bio.Id, Bio.Name, Bio.ExamDate, daysToExam) { MinutesToday = 0 }));
+
+        Assert.Empty(Render<GoalList>().FindAll(".goal-share"));
+    }
+
+    [Fact]
+    public void WithoutThePlan_OnlyTheShareIsMissing()
+    {
+        goals.List(Bio);
+        plans.Gate = new TaskCompletionSource();
+        plans.Answer(CallOutcome<TodayPlan>.Failed(TraceId));
+
+        var page = Render<GoalList>();
+        Assert.Single(page.FindAll(".goal-card"));
+        plans.Gate.SetResult();
+
+        page.WaitForAssertion(() => Assert.Equal(1, plans.Calls));
+        Assert.Single(page.FindAll(".goal-card"));
+        Assert.Empty(page.FindAll(".goal-share, .connection-problem"));
     }
 
     // #532: every goal leads to its own material.
@@ -237,4 +284,6 @@ public sealed class GoalListTests : BunitContext
 
         page.WaitForAssertion(() => Assert.Equal(2, page.FindAll(".goal-card").Count));
     }
+
+    private static TodayPlan Planned(params PlanGoal[] planned) => new(new DateOnly(2027, 1, 20), [], null, true, [], []) { Goals = planned };
 }

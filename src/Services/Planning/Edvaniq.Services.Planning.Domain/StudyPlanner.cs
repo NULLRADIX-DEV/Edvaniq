@@ -34,7 +34,7 @@ public static class StudyPlanner
         return Plan(topics, budget.MinutesOn, today, examDay);
     }
 
-    // days without minutes are left out, fixedDays are the first ones from today on and stay as they are
+    // days without minutes are left out, fixedDays are the first ones and stay as they are
     public static StudyPlan Plan(
         IReadOnlyCollection<TopicToPlan> topics, Func<DateOnly, int> minutesOn, DateOnly today, DateOnly? examDay, IReadOnlyList<FixedDay>? fixedDays = null)
     {

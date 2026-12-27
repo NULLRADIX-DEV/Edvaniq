@@ -66,6 +66,38 @@ public sealed class SessionRetentionTests(ServiceFactory service) : IClassFixtur
             .Select(block => block.StudyDay).ToList()).OrderDescending());
     }
 
+    // #524: the goals stay, and a plan worked out before the cleanup can't be stored over it
+    [Fact]
+    public async Task PlanOfSomeoneGoneForFifteenDays_KeepsNoOldDays()
+    {
+        var (gone, recent) = (NewUser().User, NewUser().User);
+        var today = SharedKernel.StudyDay.Of(DateTime.UtcNow);
+        var (goal, lastVisit) = (AddGoal(gone), today.AddDays(-SessionRetention.PlannedDays - 1));
+        AddMemory(gone, goal, lastVisit);
+        AddMemory(recent, AddGoal(recent), today.AddDays(-SessionRetention.PlannedDays));
+        using var scope = service.Services.CreateScope();
+        var plans = scope.ServiceProvider.GetRequiredService<Application.IKeptPlans>();
+        var before = await plans.ReadAsync(gone, lastVisit, Cancel);
+
+        Run(batchSize: 1);
+
+        Assert.Equal([today.AddDays(-SessionRetention.PlannedDays)], DaysOf(gone));
+        Assert.Equal(2, DaysOf(recent).Count);
+        Assert.Equal(goal, Assert.Single((await plans.ReadAsync(gone, lastVisit, Cancel)).Goals).LearningGoalId);
+        Assert.False(await plans.TryStoreAsync(gone, before, Cancel));
+    }
+
+    [Fact]
+    public void PlanOfSomeoneGoneForMonths_KeepsNoDaysAtAll()
+    {
+        var (gone, _) = NewUser();
+        AddMemory(gone, AddGoal(gone), SharedKernel.StudyDay.Of(DateTime.UtcNow).AddDays(-90));
+
+        Run();
+
+        Assert.Empty(DaysOf(gone));
+    }
+
     // The planner may look back a few weeks
     [Fact]
     public void RowsOfTheLastWeeksAndMonths_Stay()
@@ -213,6 +245,17 @@ public sealed class SessionRetentionTests(ServiceFactory service) : IClassFixtur
             db.SaveChanges();
             return goal.Id;
         });
+
+    private void AddMemory(string user, Guid goal, DateOnly lastVisit) =>
+        Execute(db =>
+        {
+            db.PlanMemories.Add(PlanMemory.Create(
+                user, new KeptPlan(0, [new KeptGoal(goal, lastVisit)], [new KeptDay(lastVisit, 5, []), new KeptDay(lastVisit.AddDays(1), 0, [])])));
+            return db.SaveChanges();
+        });
+
+    private List<DateOnly> DaysOf(string user) =>
+        [.. Execute(db => db.PlanMemories.IgnoreQueryFilters().AsNoTracking().Single(memory => memory.OwnerId == user)).Days.Select(day => day.StudyDay)];
 
     private Guid AddTopic(string user, string token, int mastery)
     {

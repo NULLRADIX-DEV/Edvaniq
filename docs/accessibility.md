@@ -1,6 +1,6 @@
 # Barrierefreiheit
 
-Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check). Was an den Ansichten geprüft ist und was noch offen ist, halten die Prüfprotokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest.
+Viele, die mit Edvaniq lernen, nutzen keine Maus, sehen schlecht oder lassen sich vorlesen. Deshalb ist eine Änderung an der Oberfläche erst fertig, wenn sie die Checkliste unten erfüllt. Ziel ist WCAG 2.2 Stufe AA, verbindlich sind die vier Punkte der Basis-Barrierefreiheit aus [Q19 und Q20](spec/quality.md#barrierefreiheit). Wie der automatische Check aufgebaut ist und wie du ihn lokal startest, steht in der [Architektur](architecture.md#barrierefreiheits-check). Was an den Ansichten geprüft ist und was noch offen ist, halten die Prüfprotokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md), [M4](accessibility-audit-m4.md) und [M5](accessibility-audit-m5.md) fest.
 
 ## Definition of Done
 
@@ -39,7 +39,7 @@ Automatisch rechnet `ContrastTests` jedes eingetragene Paar aus den Tokens nach,
 
 ### Screenreader
 
-Jedes Eingabefeld hat eine Beschriftung, jede Schaltfläche und jeder Link einen Namen, der sagt, was passiert. Bilder mit Inhalt haben einen Alternativtext, reine Zierde ist für Screenreader ausgeblendet. Eine Meldung, die ohne Seitenwechsel erscheint, etwa ein Fehler oder ein neuer Status, steht in einer Live-Region, damit sie vorgelesen wird. Jede Seite hat einen Titel und eine Überschrift erster Ebene.
+Jedes Eingabefeld hat eine Beschriftung, jede Schaltfläche und jeder Link einen Namen, der sagt, was passiert. Steht derselbe Knopf an mehreren Themen oder Karten, nennt sein Name für Screenreader auch das Thema oder die Frage der Karte, etwa „Umbenennen: Photosynthese“ (#1403). Eine lange Frage kürzt `CardName` auf rund 80 Zeichen, eine Formel bleibt dabei ganz oder fällt weg, und die Lösung steht nie im Namen. Bilder mit Inhalt haben einen Alternativtext, reine Zierde ist für Screenreader ausgeblendet. Eine Meldung, die ohne Seitenwechsel erscheint, etwa ein Fehler oder ein neuer Status, steht in einer Live-Region, damit sie vorgelesen wird. Jede Seite hat einen Titel und eine Überschrift erster Ebene.
 
 Automatisch meldet axe-core in denselben Scans fehlende Beschriftungen, Namen, Alternativtexte, Seitentitel und die Sprache des Dokuments. Ob ein Name verständlich ist und ob eine Meldung wirklich vorgelesen wird, prüfst du manuell im Accessibility-Baum der Entwicklerwerkzeuge des Browsers. Vor einem Release und vor einer Abnahme kommt ein vollständiger manueller Durchgang mit einem Screenreader dazu.
 

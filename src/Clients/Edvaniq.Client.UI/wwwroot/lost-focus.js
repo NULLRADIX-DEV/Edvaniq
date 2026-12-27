@@ -12,3 +12,18 @@ export function rescue(id) {
 
     heading.focus({ preventScroll: true });
 }
+
+// Remembers what has the focus now, restore says whether it got it back.
+export function hold() {
+    const held = document.activeElement;
+    return {
+        restore: () => {
+            if (!held?.isConnected || held === document.body) {
+                return false;
+            }
+
+            held.focus();
+            return document.activeElement === held;
+        },
+    };
+}

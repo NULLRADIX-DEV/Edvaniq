@@ -392,11 +392,16 @@ namespace Edvaniq.Services.Planning.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("json");
 
+                    b.Property<DateTime?>("OldestDay")
+                        .HasColumnType("date");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.HasKey("OwnerId");
+
+                    b.HasIndex("OldestDay");
 
                     b.HasIndex("OwnerId");
 

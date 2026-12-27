@@ -2,7 +2,7 @@ using Edvaniq.Services.Planning.Domain;
 
 namespace Edvaniq.Services.Planning.Application;
 
-// the plan of today and tomorrow as it was worked out last (#524)
+// #524: the plan of today and tomorrow as it was worked out last
 public interface IKeptPlans
 {
     Task<KeptPlan> ReadAsync(string ownerId, DateOnly studyDay, CancellationToken cancellationToken);
