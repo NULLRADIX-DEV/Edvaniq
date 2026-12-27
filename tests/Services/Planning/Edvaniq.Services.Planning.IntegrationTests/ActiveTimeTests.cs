@@ -98,6 +98,34 @@ public sealed class ActiveTimeTests(ActiveTimeTests.ClockedService service) : IC
         Assert.Equal((60, at.AddMinutes(1)), (again.ActiveSeconds, again.LastActivityAt));
     }
 
+    // A 409 would throw the user out of a session that still runs.
+    [Theory]
+    [InlineData("activity")]
+    [InlineData("advance")]
+    [InlineData("complete")]
+    [InlineData("abort")]
+    public async Task ChangeThatNeverGetsThrough_IsUnavailable_AndTheSessionRunsOn(string signal)
+    {
+        var token = Seed();
+        var session = await StartAsync(token);
+        await using var busy = service.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            var stored = services.Last(entry => entry.ServiceType == typeof(ISessions)).ImplementationType!;
+            services.AddScoped<ISessions>(provider => new BusySessions((ISessions)ActivatorUtilities.CreateInstance(provider, stored)));
+        }));
+        using var client = busy.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await client.PostAsJsonAsync($"/sessions/{session.Id}/{signal}", new { step = 1 }, Cancel);
+        var problem = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>(Cancel);
+        var (active, _) = await GetAsync(token, "/sessions/active");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("Die Session wird gerade an anderer Stelle geändert. Versuch es gleich noch einmal.", problem!["title"].ToString());
+        Assert.True(problem.ContainsKey("traceId"));
+        Assert.Equal(HttpStatusCode.OK, active);
+    }
+
     [Fact]
     public async Task Activity_OnAnEndedSession_IsConflict_OnAForeignOne_NotFound()
     {
@@ -213,6 +241,29 @@ public sealed class ActiveTimeTests(ActiveTimeTests.ClockedService service) : IC
                 services.AddScoped(provider => ActivatorUtilities.CreateInstance<SessionChanges>(provider, (TimeProvider)Clock));
             });
         }
+    }
+
+    // Another change is always stored first.
+    private sealed class BusySessions(ISessions inner) : ISessions
+    {
+        public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<Domain.Session?> ActiveAsync(CancellationToken cancellationToken) => inner.ActiveAsync(cancellationToken);
+
+        public Task<Domain.Session?> FindAsync(Guid id, CancellationToken cancellationToken) => inner.FindAsync(id, cancellationToken);
+
+        public Task<Domain.Session?> FindForChangeAsync(Guid id, CancellationToken cancellationToken) => inner.FindForChangeAsync(id, cancellationToken);
+
+        public Task<Domain.Session?> LastAbortedAsync(Guid blockId, CancellationToken cancellationToken) => inner.LastAbortedAsync(blockId, cancellationToken);
+
+        public Task<IReadOnlyList<Domain.Session>> OnBlockAsync(Guid blockId, CancellationToken cancellationToken) => inner.OnBlockAsync(blockId, cancellationToken);
+
+        public Task<bool> AnyOfGoalAsync(Guid learningGoalId, CancellationToken cancellationToken) => inner.AnyOfGoalAsync(learningGoalId, cancellationToken);
+
+        public Task<IReadOnlyList<ReviewedBlock>> ReviewedOnAsync(DateOnly studyDay, Guid learningGoalId, CancellationToken cancellationToken) =>
+            inner.ReviewedOnAsync(studyDay, learningGoalId, cancellationToken);
+
+        public Task<bool> TryAddAsync(Domain.Session session, CancellationToken cancellationToken) => inner.TryAddAsync(session, cancellationToken);
     }
 
     private sealed record Plan(List<PlannedBlock> Blocks);

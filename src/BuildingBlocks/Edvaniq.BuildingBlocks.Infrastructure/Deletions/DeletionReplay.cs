@@ -2,17 +2,12 @@ using System.Globalization;
 
 using Edvaniq.BuildingBlocks.Application;
 
-using Microsoft.EntityFrameworkCore;
-
-using MySql.Data.MySqlClient;
-
 namespace Edvaniq.BuildingBlocks.Infrastructure.Deletions;
 
 // For things with a random id. The owner comes from the restored rows, the list names nobody.
 public abstract class DeletionReplay(ServiceDbContext db) : IDeletionReplay
 {
     private const int ChunkSize = 200;
-    private const int DuplicateKey = 1062;
     private const int Tries = 5;
 
     // Whether a missing choice changes what gets deleted here.
@@ -39,42 +34,38 @@ public abstract class DeletionReplay(ServiceDbContext db) : IDeletionReplay
             withoutChoice += NeedsChoice && entry.Choice is null ? 1 : 0;
             if (!dryRun)
             {
-                await DeleteAndSaveAsync(owner, id, entry, cancellationToken);
+                await SaveAsync(() => DeleteAsync(owner, id, entry, cancellationToken), cancellationToken);
             }
         }
 
         if (!dryRun)
         {
             var known = back.Select(row => row.Id).Concat(remembered.Select(item => item.Id)).ToHashSet();
-            await NothingFoundAsync([.. listed.Where(item => !known.Contains(item.Key)).Select(item => item.Value)], cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            var missing = listed.Where(item => !known.Contains(item.Key)).Select(item => item.Value).ToList();
+            await SaveAsync(() => NothingFoundAsync(missing, cancellationToken), cancellationToken);
         }
 
         return new DeletionCounts(back.Count, withoutChoice);
     }
 
     // An event handler can delete the same thing first, then look again.
-    private async Task DeleteAndSaveAsync(string ownerId, Guid id, DeletionEntry entry, CancellationToken cancellationToken)
+    private async Task SaveAsync(Func<Task> change, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await DeleteAsync(ownerId, id, entry, cancellationToken);
+                await change();
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 return;
             }
-            catch (DbUpdateException exception) when (attempt < Tries && WasFirst(exception))
+            catch (Exception exception) when (attempt < Tries && LostRace.Caused(exception))
             {
                 db.ChangeTracker.Clear();
             }
         }
     }
-
-    // Either its marker is there already or our rows are gone.
-    private static bool WasFirst(DbUpdateException exception) =>
-        exception is DbUpdateConcurrencyException || exception.InnerException is MySqlException { Number: DuplicateKey };
 
     // What the service noted as deleted, of all users.
     protected abstract IEnumerable<RememberedDeletion> Remembered();
