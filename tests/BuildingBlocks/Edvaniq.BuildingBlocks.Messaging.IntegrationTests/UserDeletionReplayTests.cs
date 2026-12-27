@@ -127,6 +127,30 @@ public sealed class UserDeletionReplayTests(MySqlTestServer mysql) : IAsyncLifet
         Assert.Empty(Remembered());
     }
 
+    // MySQL ends one of two transactions that wait for each other
+    [Fact]
+    public async Task Deadlock_StartsOver()
+    {
+        var (alice, kept) = (NewUser("alice"), NewUser("erin"));
+        AddNotes([alice, kept]);
+        using var scope = service!.Scope();
+        var deletion = (CountedDeletion)scope.ServiceProvider.GetRequiredService<IUserDeletion>();
+        deletion.Also = db =>
+        {
+            if (deletion.Deletes == 1)
+            {
+                db.Database.ExecuteSqlRaw("SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213");
+            }
+        };
+        var replay = scope.ServiceProvider.GetRequiredKeyedService<IDeletionReplay>(DatabaseExtensions.DeletedUsersKind);
+
+        await replay.RepeatAsync([new DeletionEntry(DeletedUser.HashOf(alice), DeletedAt)], dryRun: false, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, deletion.Deletes);
+        Assert.Equal([kept], Owners());
+        Assert.Equal([DeletedUser.HashOf(alice)], Remembered());
+    }
+
     // A row that is never there
     [Fact]
     public async Task ConflictThatStays_StopsTheList()

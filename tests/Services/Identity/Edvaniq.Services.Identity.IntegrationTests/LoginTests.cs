@@ -306,7 +306,12 @@ public sealed class LoginTests(IdentityDatabase database) : IClassFixture<Identi
         var payload = System.Text.Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(token.EncodedPayload));
         Assert.DoesNotContain("anna", payload, StringComparison.OrdinalIgnoreCase);
         using var claims = JsonDocument.Parse(payload);
-        var values = claims.RootElement.EnumerateObject().Where(claim => claim.Name is not ("iat" or "nbf" or "exp")).Select(claim => claim.Value.ToString());
+
+        // Times and random ids can contain the year of birth by chance
+        Assert.True(Guid.TryParse(token.Id, out _));
+        var values = claims.RootElement.EnumerateObject()
+            .Where(claim => claim.Name is not ("iat" or "nbf" or "exp" or "sub" or "jti"))
+            .Select(claim => claim.Value.ToString());
         Assert.DoesNotContain(values, value => value.Contains("2001", StringComparison.Ordinal));
     }
 
