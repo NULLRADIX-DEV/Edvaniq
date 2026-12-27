@@ -28,6 +28,17 @@
     }
 }
 
+/* #515: one line more on a laptop, the gaps around it give way. */
+@media (min-width: 50rem) and (max-height: 55.99rem) {
+    .home:has(.overbooked-line) ::deep .today-summary {
+        margin-bottom: var(--space-1);
+    }
+
+    .home:has(.overbooked-line) ::deep .plan-steps {
+        margin: var(--space-2) 0;
+    }
+}
+
 @media (max-width: 49.99rem) {
     .home ::deep h1 {
         margin-bottom: var(--space-1);

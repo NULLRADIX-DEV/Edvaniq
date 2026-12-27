@@ -77,6 +77,25 @@ public sealed class TopicDirectoryPageTests(WebShell shell)
         await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/themen/{Material.TopicId}/ueben");
     }
 
+    // #1403: the names a screen reader lists, with a topic and its subtopic open
+    [Fact]
+    public async Task ToolsOfOpenTopics_NameTheirTopic()
+    {
+        await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: AnswerAsync);
+        await Toggle(page.Page, "Photosynthese").PressAsync("Enter");
+        await Toggle(page.Page, "Lichtreaktion").PressAsync("Enter");
+
+        foreach (var name in new[]
+        {
+            "Umbenennen: Photosynthese", "Unterthema hinzufügen: Photosynthese", "Ausblenden: Photosynthese", "Umbenennen: Lichtreaktion", "Ausblenden: Lichtreaktion",
+        })
+        {
+            await Assertions.Expect(Toggle(page.Page, name)).ToHaveCountAsync(1);
+        }
+
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with open tools at {WebShell.PhoneWidth} px");
+    }
+
     // #295: rename, hide with undo and add on a phone with the keyboard only. The focus follows each step, and each state
     // passes axe-core.
     [Fact]

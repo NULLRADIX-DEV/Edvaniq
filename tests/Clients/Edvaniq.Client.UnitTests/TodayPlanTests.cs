@@ -439,6 +439,72 @@ public sealed class TodayPlanTests : BunitContext
         return Render<TodayPlanView>();
     }
 
+    // #515: one line says why and leads on
+    [Theory]
+    [InlineData(OverbookingCause.Budget, "Für „Bio-Klausur“ ist mehr zu lernen, als bis zur Prüfung in deine Lernzeit passt.", "Lernzeit anpassen")]
+    [InlineData(OverbookingCause.ExamTooClose, "Die Prüfung zu „Bio-Klausur“ ist schon nah. Dein Plan setzt auf Wiederholen.", "Prüfungstermin prüfen")]
+    public void OverbookedGoal_GetsOneLine_ThatLeadsOn(OverbookingCause cause, string text, string link)
+    {
+        var goal = Exam(5) with { Overbooked = new Overbooking(cause, [Respiration]) };
+
+        var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Photosynthesis, 20, BlockKind.Learn)) with
+        {
+            Goals = [goal, new(Guid.NewGuid(), "C# lernen")],
+            ShortenedTopicIds = [Respiration],
+        }));
+
+        var line = Assert.Single(page.FindAll("[role=status] > .overbooked-line"));
+        Assert.Equal(text, line.QuerySelector("span")!.TextContent);
+        var way = Assert.Single(line.QuerySelectorAll("a"));
+        Assert.Equal(
+            (link, cause == OverbookingCause.Budget ? "einstellungen" : GoalEdit.PathOf(goal.Id), cause == OverbookingCause.Budget ? null : $"{link}: Bio-Klausur"),
+            (way.TextContent, way.GetAttribute("href"), way.GetAttribute("aria-label")));
+        Assert.Empty(page.FindAll(".plan-shortened"));
+    }
+
+    // The sentence has no singular, one goal has its own
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SeveralOverbookedGoals_ShareALine_ThatLeadsToThePlan(int count)
+    {
+        var goals = Enumerable.Range(0, count)
+            .Select(_ => Exam(5) with { Id = Guid.NewGuid(), Overbooked = new Overbooking(OverbookingCause.Budget, []) });
+
+        var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Photosynthesis, 20, BlockKind.Learn)) with { Goals = [.. goals] }));
+
+        var line = Assert.Single(page.FindAll(".overbooked-line"));
+        Assert.Equal($"Bei {count} Lernzielen passt bis zur Prüfung nicht alles in deine Lernzeit.", line.QuerySelector("span")!.TextContent);
+        Assert.Equal(("plan", "Im Plan ansehen"), (line.QuerySelector("a")!.GetAttribute("href"), line.QuerySelector("a")!.TextContent));
+    }
+
+    // Home has room for one, the plan still names the goal
+    [Fact]
+    public void MissingCards_GoBeforeTheOverbookedGoal()
+    {
+        var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Photosynthesis, 5, BlockKind.Review, Id: Guid.NewGuid())) with
+        {
+            CardsAvailable = false,
+            Goals = [Exam(5) with { Overbooked = new Overbooking(OverbookingCause.Budget, []) }],
+        }));
+
+        Assert.Single(page.FindAll(".plan-cards"));
+        Assert.Empty(page.FindAll(".overbooked-line"));
+    }
+
+    [Fact]
+    public void GoalThatFits_GetsNoLine_AndOtherTopicsAreStillNamed()
+    {
+        var page = Render(new FakeTodayPlan().Answer(Plan(new PlanBlock(Photosynthesis, 20, BlockKind.Learn)) with
+        {
+            Goals = [Exam(5) with { MinutesToday = 20 }],
+            ShortenedTopicIds = [Respiration],
+        }));
+
+        Assert.Empty(page.FindAll(".overbooked-line"));
+        Assert.Equal(["Zellatmung"], page.FindAll(".plan-shortened li").Select(item => item.TextContent));
+    }
+
     private static PlanGoal Exam(int days) => new(Biology, "Bio-Klausur", new DateOnly(2027, 3, 1), days);
 
     private static TodayPlan Plan(params PlanBlock[] blocks) => new(Today, blocks, Empty: null, MasteryAvailable: true, [], []);

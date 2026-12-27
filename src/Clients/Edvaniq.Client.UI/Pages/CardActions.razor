@@ -18,7 +18,7 @@
             }
         </div>
         <div class="card-ways">
-            <button type="button" class="card-action card-delete-yes" @onclick="DeleteAsync">@(running ? FeedbackTexts.CardEditing.Deleting : FeedbackTexts.CardEditing.Delete)</button>
+            <button type="button" class="card-action card-delete-yes" aria-label="@(running ? null : Named(FeedbackTexts.CardEditing.DeleteCard))" @onclick="DeleteAsync">@(running ? FeedbackTexts.CardEditing.Deleting : FeedbackTexts.CardEditing.Delete)</button>
             @if (!running)
             {
                 <button type="button" class="card-action" @onclick="Cancel">@FeedbackTexts.CardEditing.Cancel</button>
@@ -29,14 +29,14 @@
 else
 {
     <div class="card-ways">
-        <button type="button" class="card-action card-edit" aria-label="@FeedbackTexts.CardEditing.EditCard" @onclick="OnEdit">@FeedbackTexts.CardEditing.Edit</button>
+        <button type="button" class="card-action card-edit" aria-label="@Named(FeedbackTexts.CardEditing.EditCard)" @onclick="OnEdit">@FeedbackTexts.CardEditing.Edit</button>
         @if (CanSuspend)
         {
-            <button type="button" class="card-action card-suspend" aria-label="@(Card.Suspended ? FeedbackTexts.CardEditing.ResumeCard : FeedbackTexts.CardEditing.SuspendCard)" @onclick="SuspendAsync">
+            <button type="button" class="card-action card-suspend" aria-label="@Named(Card.Suspended ? FeedbackTexts.CardEditing.ResumeCard : FeedbackTexts.CardEditing.SuspendCard)" @onclick="SuspendAsync">
                 @(running ? FeedbackTexts.CardEditing.Saving : Card.Suspended ? FeedbackTexts.CardEditing.Resume : FeedbackTexts.CardEditing.Suspend)
             </button>
         }
-        <button type="button" class="card-action card-delete-open" aria-label="@FeedbackTexts.CardEditing.DeleteCard" @ref="deleteButton" @onclick="Ask">@FeedbackTexts.CardEditing.Delete</button>
+        <button type="button" class="card-action card-delete-open" aria-label="@Named(FeedbackTexts.CardEditing.DeleteCard)" @ref="deleteButton" @onclick="Ask">@FeedbackTexts.CardEditing.Delete</button>
     </div>
     <div role="status">
         @if (failed)
@@ -83,6 +83,8 @@ else
 
     [Parameter]
     public EventCallback<CardExit> OnGone { get; set; }
+
+    private string Named(string text) => $"{text}: {CardName.Of(Card.Front)}";
 
     private void Ask()
     {

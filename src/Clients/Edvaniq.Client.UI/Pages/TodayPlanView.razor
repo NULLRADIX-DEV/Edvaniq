@@ -152,6 +152,9 @@
         </div>
     </div>
 
+    @* The hint about the cards goes first, Home has room for one *@
+    <OverbookedLine Goals="@(state == ViewState.Shown && ReviewWithoutCards is null ? plan!.Goals : [])" />
+
     @if (state == ViewState.Shown)
     {
         @if (!plan!.MasteryAvailable)
@@ -161,12 +164,12 @@
             </Notice>
         }
 
-        @if (plan.ShortenedTopicIds.Count > 0)
+        @if (Shortened.Count > 0)
         {
             <Notice Kind="NoticeKind.Info" class="plan-hint plan-shortened">
                 <p>@FeedbackTexts.Plan.Shortened</p>
                 <ul>
-                    @foreach (var id in plan.ShortenedTopicIds)
+                    @foreach (var id in Shortened)
                     {
                         <li @key="id">@NameOf(id)</li>
                     }
@@ -199,6 +202,9 @@
     public RenderFragment? ChildContent { get; set; }
 
     private bool allBlocks;
+
+    private IReadOnlyList<Guid> Shortened => OverbookedHints.Without(plan!.Goals, plan.ShortenedTopicIds);
+
     private ViewState state = ViewState.Loading;
     private bool retrying;
     private TodayPlan? plan;

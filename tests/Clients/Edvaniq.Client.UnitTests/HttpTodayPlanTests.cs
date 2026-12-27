@@ -53,6 +53,24 @@ public sealed class HttpTodayPlanTests
             plan.Goals);
     }
 
+    // #515: an older Planning says nothing about it, and a new cause is no hint
+    [Theory]
+    [InlineData("", null, null)]
+    [InlineData(",\"minutesToday\":0,\"overbooked\":null", 0, null)]
+    [InlineData(",\"minutesToday\":20,\"overbooked\":{\"cause\":\"budget\",\"topicIds\":[]}", 20, OverbookingCause.Budget)]
+    [InlineData(",\"minutesToday\":20,\"overbooked\":{\"cause\":\"examTooClose\",\"topicIds\":[]}", 20, OverbookingCause.ExamTooClose)]
+    [InlineData(",\"minutesToday\":20,\"overbooked\":{\"cause\":\"somethingNew\",\"topicIds\":[]}", 20, null)]
+    public async Task Get_ReadsShareAndOverbooking(string fields, int? minutes, OverbookingCause? cause)
+    {
+        var plans = Plans([], Answer(HttpStatusCode.OK, $$"""
+            {"studyDay":"2026-11-11","blocks":[],"masteryAvailable":true,"learningGoals":[{"id":"{{Goal}}","name":"Bio-Klausur"{{fields}}}]}
+            """));
+
+        var goal = Assert.Single((await plans.GetAsync(TestContext.Current.CancellationToken)).Value!.Goals);
+
+        Assert.Equal((minutes, cause), (goal.MinutesToday, goal.Overbooked?.Cause));
+    }
+
     // #466: a plan that doesn't say it has its cards
     [Theory]
     [InlineData("", true)]

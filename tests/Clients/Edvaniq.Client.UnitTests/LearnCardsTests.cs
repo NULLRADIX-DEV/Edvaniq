@@ -51,6 +51,7 @@ public sealed class LearnCardsTests : BunitContext
         Assert.Equal("Karten lernen", page.Find("h1").TextContent);
         Assert.Equal("Noch 2 Karten", page.Find(".card-left").TextContent);
         Assert.Contains(FirstFront, page.Markup);
+        Assert.Equal($"Karte melden: {FirstFront}", page.Find(".report-open").GetAttribute("aria-label"));
         foreach (var hidden in new[] { FirstBack, FirstExplanation, "Photosynthese", "Nochmal", SecondFront })
         {
             Assert.DoesNotContain(hidden, page.Markup);

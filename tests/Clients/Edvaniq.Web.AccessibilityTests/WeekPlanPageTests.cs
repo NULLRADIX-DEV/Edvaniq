@@ -34,6 +34,45 @@ public sealed class WeekPlanPageTests(WebShell shell)
         await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with a plan at {width} px");
     }
 
+    // #515: both causes at once, one of them for a goal with a very long name
+    [Theory]
+    [InlineData(320)]
+    [InlineData(WebShell.DesktopWidth)]
+    public async Task OverbookedGoals_SayWhy_AndLeadOn(int width)
+    {
+        var goals = new object[]
+        {
+            Overbooked("Physik", "budget", [.. Enumerable.Range(0, 6).Select(_ => Guid.NewGuid())]),
+            Overbooked($"Biologie {Material.LongWord}", "examTooClose", [Material.TopicId]),
+        };
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: browser => Material.AnswerWeekAsync(browser, Material.Week(goals: goals)));
+        var hints = page.Page.Locator("[role=status] > .plan-overbooked");
+        await Assertions.Expect(hints).ToHaveCountAsync(2);
+        await Assertions.Expect(hints.Nth(0).Locator("li")).ToHaveTextAsync(["Thema ohne Namen", "Thema ohne Namen", "Thema ohne Namen", "Weitere Themen: 3"]);
+        await Assertions.Expect(hints.Nth(1).Locator("li")).ToHaveTextAsync(["Photosynthese"]);
+        foreach (var link in await hints.GetByRole(AriaRole.Link).AllAsync())
+        {
+            var box = (await link.BoundingBoxAsync())!;
+            Assert.True(box.Height >= 44, $"A way on is only {box.Height} px high.");
+        }
+
+        await AssertNoSidewaysScrollAsync(page.Page);
+        await AxeScan.AssertNoViolationsAsync(page.Page, $"{Path} with overbooked goals at {width} px");
+
+        await hints.Nth(0).GetByRole(AriaRole.Link, new LocatorGetByRoleOptions { Name = "Lernzeit anpassen", Exact = true }).PressAsync("Enter");
+        await Assertions.Expect(page.Page).ToHaveURLAsync($"{shell.Address}/einstellungen");
+    }
+
+    private static object Overbooked(string name, string cause, Guid[] topicIds) => new
+    {
+        id = Guid.NewGuid(),
+        name,
+        examDate = new DateOnly(2026, 11, 20),
+        daysToExam = 9,
+        minutesToday = 20,
+        overbooked = new { cause, topicIds },
+    };
+
     // Five blocks today and all seven days, without scrolling
     [Theory]
     [InlineData(1920, 950)]

@@ -137,6 +137,54 @@ public sealed class WeekPlanTests : BunitContext
         Assert.Equal(["Zellatmung"], page.FindAll(".plan-shortened li").Select(item => item.TextContent));
     }
 
+    // #515: each goal says why, names the topics left out and what the user can do
+    [Fact]
+    public void OverbookedGoals_SayWhy_AndWhatHelps()
+    {
+        var bio = new PlanGoal(Biology.Id, "Bio-Klausur", Today.AddDays(9), 9) { Overbooked = new Overbooking(OverbookingCause.Budget, [Respiration]) };
+        var physics = new PlanGoal(Guid.NewGuid(), "Physik", Today.AddDays(1), 1) { Overbooked = new Overbooking(OverbookingCause.ExamTooClose, []) };
+
+        var page = Render(new FakeWeekPlan().Answer(Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn)]) with
+        {
+            Goals = [bio, physics, new(Guid.NewGuid(), "C# lernen")],
+            ShortenedTopicIds = [Respiration, Photosynthesis],
+        }));
+
+        var hints = page.FindAll("[role=status] > .plan-overbooked");
+        Assert.Equal(2, hints.Count);
+        Assert.Equal("Bio-Klausur: Nicht alles passt in deine Lernzeit", hints[0].QuerySelector(".notice-title")!.TextContent);
+        Assert.Contains("Mit mehr Lernzeit am Tag passt mehr hinein.", hints[0].TextContent);
+        Assert.Contains("Noch ohne Lernzeit:", hints[0].TextContent);
+        Assert.Equal(["Zellatmung"], hints[0].QuerySelectorAll("li").Select(item => item.TextContent));
+        Assert.Equal(
+            [("einstellungen", "Lernzeit anpassen", null), (GoalEdit.PathOf(bio.Id), "Prüfungstermin prüfen", "Prüfungstermin prüfen: Bio-Klausur")],
+            hints[0].QuerySelectorAll("a").Select(link => (link.GetAttribute("href"), link.TextContent, link.GetAttribute("aria-label"))));
+        Assert.Equal("Physik: Die Prüfung ist schon nah", hints[1].QuerySelector(".notice-title")!.TextContent);
+        Assert.DoesNotContain("Noch ohne Lernzeit:", hints[1].TextContent);
+        Assert.Equal([GoalEdit.PathOf(physics.Id)], hints[1].QuerySelectorAll("a").Select(link => link.GetAttribute("href")));
+        Assert.Equal(["Photosynthese"], page.FindAll(".plan-shortened li").Select(item => item.TextContent));
+    }
+
+    [Theory]
+    [InlineData(3, 3, null)]
+    [InlineData(4, 4, null)]
+    [InlineData(5, 3, "Weitere Themen: 2")]
+    [InlineData(12, 3, "Weitere Themen: 9")]
+    public void ManyTopicsWithoutTime_AreCounted(int count, int named, string? rest)
+    {
+        var topics = Enumerable.Range(0, count).Select(_ => Guid.NewGuid()).ToList();
+
+        var page = Render(new FakeWeekPlan().Answer(Week([new PlanBlock(Photosynthesis, 20, BlockKind.Learn)]) with
+        {
+            Goals = [new PlanGoal(Biology.Id, "Bio-Klausur", Today.AddDays(9), 9) { Overbooked = new Overbooking(OverbookingCause.Budget, topics) }],
+            ShortenedTopicIds = topics,
+        }));
+
+        var items = page.FindAll(".plan-overbooked li").Select(item => item.TextContent).ToList();
+        Assert.Equal([.. Enumerable.Repeat(FeedbackTexts.Plan.UnnamedTopic, named), .. rest is null ? Array.Empty<string>() : [rest]], items);
+        Assert.Empty(page.FindAll(".plan-shortened"));
+    }
+
     [Fact]
     public void GoalWithoutMaterial_LeadsToTheMaterial()
     {

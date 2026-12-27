@@ -123,7 +123,7 @@ internal static class Material
     private static object? Reason(string kind, int? daysToExam = null) => new { kind, daysToExam };
 
     // an ordinary day of one goal, without cards it starts with a review
-    public static object Day(bool cardsAvailable = true, bool severalGoals = false)
+    public static object Day(bool cardsAvailable = true, object? overbooked = null, bool severalGoals = false)
     {
         var blocks = new[]
         {
@@ -146,8 +146,8 @@ internal static class Material
             daysToExam = 110,
             learningGoals = new object[]
             {
-                new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110 },
-                new { id = FreeGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null },
+                new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110, minutesToday = severalGoals ? 30 : 45, overbooked },
+                new { id = FreeGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null, minutesToday = 15 },
             }[..(severalGoals ? 2 : 1)],
         };
     }
@@ -178,7 +178,7 @@ internal static class Material
 
     // The week as Planning answers it (#379): today the blocks of Plan, tomorrow nothing, the day after one learn block.
     // Without blocks it says why with emptyReason.
-    public static object Week(string? emptyReason = null)
+    public static object Week(string? emptyReason = null, object[]? goals = null)
     {
         var empty = emptyReason is not null;
         var longWord = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
@@ -192,7 +192,7 @@ internal static class Material
         object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn", learningGoalId = ExamGoalId, reason = Reason("exam", 1) }];
         return new
         {
-            learningGoals = PlannedGoals(null),
+            learningGoals = goals ?? PlannedGoals(null),
             days = new[]
             {
                 new { studyDay = new DateOnly(2026, 11, 11), blocks = today },
