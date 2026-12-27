@@ -40,25 +40,7 @@ public sealed class GoalListPageTests(WebShell shell)
     [InlineData(WebShell.DesktopWidth)]
     public async Task Goals_ShowTheirShareOfTheDay(int width)
     {
-        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: async browser =>
-        {
-            await Material.AnswerGoalListAsync(browser, Material.Goals);
-            await browser.RouteAsync("**/api/planning/plan/today", route => route.FulfillAsync(new RouteFulfillOptions
-            {
-                ContentType = "application/json",
-                Body = JsonSerializer.Serialize(new
-                {
-                    studyDay = new DateOnly(2027, 1, 20),
-                    blocks = Array.Empty<object>(),
-                    masteryAvailable = true,
-                    learningGoals = new[]
-                    {
-                        new { id = Material.GoalId, name = "Biologie", examDate = (DateOnly?)new DateOnly(2027, 3, 1), daysToExam = (int?)40, minutesToday = 30 },
-                        new { id = Material.OtherGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null, minutesToday = 0 },
-                    },
-                }, JsonSerializerOptions.Web),
-            }));
-        });
+        await using var page = await shell.OpenSignedInAsync(Path, width, prepare: AnswerSharesAsync);
 
         await Assertions.Expect(page.Page.Locator(".goal-share")).ToHaveTextAsync(["Anteil an deiner Lernzeit heute: 30 Minuten", "Heute ist hier nichts eingeplant."]);
         await CheckAsync(page.Page, $"{Path} with shares at {width} px");
@@ -87,6 +69,26 @@ public sealed class GoalListPageTests(WebShell shell)
         await create.ClickAsync();
 
         await Assertions.Expect(page.Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/lernziele/neu$"));
+    }
+
+    internal static async Task AnswerSharesAsync(IPage page)
+    {
+        await Material.AnswerGoalListAsync(page, Material.Goals);
+        await page.RouteAsync("**/api/planning/plan/today", route => route.FulfillAsync(new RouteFulfillOptions
+        {
+            ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new
+            {
+                studyDay = new DateOnly(2027, 1, 20),
+                blocks = Array.Empty<object>(),
+                masteryAvailable = true,
+                learningGoals = new[]
+                {
+                    new { id = Material.GoalId, name = "Biologie", examDate = (DateOnly?)new DateOnly(2027, 3, 1), daysToExam = (int?)40, minutesToday = 30 },
+                    new { id = Material.OtherGoalId, name = "C# lernen", examDate = (DateOnly?)null, daysToExam = (int?)null, minutesToday = 0 },
+                },
+            }, JsonSerializerOptions.Web),
+        }));
     }
 
     private static async Task AssertLargeEnoughAsync(ILocator target)
