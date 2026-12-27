@@ -20,6 +20,8 @@ internal sealed class JsonExportWriter : IExportWriter, IDisposable
 
     private readonly Stream output;
     private readonly Utf8JsonWriter json;
+    private readonly SortedSet<string> aiFields = new(StringComparer.Ordinal);
+    private string table = "";
 
     public JsonExportWriter(Stream output, ExportHeader header)
     {
@@ -34,7 +36,14 @@ internal sealed class JsonExportWriter : IExportWriter, IDisposable
 
     public static string NameOf(string name) => JsonNamingPolicy.CamelCase.ConvertName(name);
 
-    public void StartTable(ExportTable table) => json.WriteStartArray(NameOf(table.Name));
+    // Every field with text of the AI so far, as table.field
+    public IReadOnlyCollection<string> AiFields => aiFields;
+
+    public void StartTable(ExportTable table)
+    {
+        this.table = NameOf(table.Name);
+        json.WriteStartArray(this.table);
+    }
 
     public void Row(IEnumerable<ExportValue> values)
     {
@@ -52,6 +61,7 @@ internal sealed class JsonExportWriter : IExportWriter, IDisposable
 
         if (fromAi.Count > 0)
         {
+            aiFields.UnionWith(fromAi.Select(field => $"{table}.{field}"));
             json.WritePropertyName(AiGeneratedFields);
             JsonSerializer.Serialize(json, fromAi, Values);
         }
