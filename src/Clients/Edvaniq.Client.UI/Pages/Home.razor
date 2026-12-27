@@ -9,13 +9,13 @@
         {
             <div class="one-screen home">
                 <SessionEndedNote Reason="@Ended" />
-                <TodayPlanView @ref="plan">
+                <TodayPlanView @ref="plan" OnTopics="loaded => topics = loaded">
                     <a class="home-week" href="plan">@FeedbackTexts.Plan.WeekLink</a>
                 </TodayPlanView>
                 <div class="home-more">
                     <DueCards />
                     <HomeNumbers Weaknesses="weaknesses" />
-                    <WeaknessList OnShown="shown => weaknesses = shown" />
+                    <WeaknessList Topics="topics" OnShown="shown => weaknesses = shown" />
                 </div>
             </div>
             <ExamOverDialog OnDecided="() => plan!.ReloadAsync()" />
@@ -36,6 +36,7 @@
 
 @code {
     private TodayPlanView? plan;
+    private IReadOnlyList<TopicInfo>? topics;
     private IReadOnlyCollection<Guid> weaknesses = [];
 
     // #402: only SessionEndedNote reads it, and only its fixed values

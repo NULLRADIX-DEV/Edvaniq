@@ -21,18 +21,22 @@ builder.Services.AddScoped<Drafts>();
 
 // The host answers within 9 seconds, its wait for a token or for Identity included, with an error of its own if need be.
 // Every call under /api goes past the watch.
+SessionWatchHandler Watch(IServiceProvider services) =>
+    new(services.GetRequiredService<SessionWatch>()) { InnerHandler = new HttpClientHandler() };
+
+// The timeout belongs to the limit, it starts after the wait for a place
+builder.Services.AddScoped<CallLimit>();
 HttpClient Watched(IServiceProvider services) =>
-    new(new SessionWatchHandler(services.GetRequiredService<SessionWatch>()) { InnerHandler = new HttpClientHandler() })
+    new(new CallLimitHandler(services.GetRequiredService<CallLimit>()) { InnerHandler = Watch(services) })
     {
         BaseAddress = host,
-        Timeout = TimeSpan.FromSeconds(20),
+        Timeout = Timeout.InfiniteTimeSpan,
     };
 
 builder.Services.AddScoped<IPing>(services => new HttpPing(Watched(services)));
 builder.Services.AddScoped<ILearningMaterial>(services =>
 {
-    var files = Watched(services);
-    files.Timeout = HttpLearningMaterial.FileTimeout;
+    var files = new HttpClient(Watch(services)) { BaseAddress = host, Timeout = HttpLearningMaterial.FileTimeout };
     return new HttpLearningMaterial(Watched(services), files);
 });
 builder.Services.AddScoped<IMaterialQuota>(services => new HttpMaterialQuota(Watched(services)));
