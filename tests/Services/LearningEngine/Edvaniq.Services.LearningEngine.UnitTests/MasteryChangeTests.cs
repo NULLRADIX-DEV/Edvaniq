@@ -58,6 +58,15 @@ public sealed class MasteryChangeTests
     }
 
     [Fact]
+    public void Introduction_WithoutAnyAnswer_StillHasAStanding()
+    {
+        var introduction = TopicIntroduction.Create(Alice, Topic, Guid.NewGuid(), To, From);
+
+        Assert.NotNull(MasteryChange.At([], introduction, From));
+        Assert.NotNull(MasteryChange.At([], introduction, To));
+    }
+
+    [Fact]
     public void Carry_BeforeTheStart_CountsAsUsual()
     {
         var carry = MasteryCarry.Restore(Alice, Topic, new MasteryFold(70, From.AddMonths(-13), true, null), Guid.NewGuid(), Mastery.RuleVersion);
