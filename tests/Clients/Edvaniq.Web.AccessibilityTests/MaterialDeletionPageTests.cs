@@ -31,6 +31,10 @@ public sealed class MaterialDeletionPageTests(WebShell shell)
         await Assertions.Expect(page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Abbrechen" })).ToBeFocusedAsync();
         await keys.PressAsync("Enter");
         await Assertions.Expect(first).ToBeFocusedAsync();
+        await keys.PressAsync("Enter");
+        await Assertions.Expect(heading).ToBeFocusedAsync();
+        await keys.PressAsync("Escape");
+        await Assertions.Expect(first).ToBeFocusedAsync();
         Assert.Empty(content.Deleted);
 
         await keys.PressAsync("Enter");

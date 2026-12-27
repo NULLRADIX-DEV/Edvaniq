@@ -83,6 +83,36 @@ public sealed class MaterialDeletionTests : BunitContext
     }
 
     [Fact]
+    public void Escape_ClosesTheWarning_AndSendsNothing()
+    {
+        var material = new FakeLearningMaterial().Documents(Script, Notes);
+        var page = Open(material);
+        Ask(page, 0);
+
+        page.Find(".material-delete h3").KeyDown("Escape");
+
+        Assert.Empty(page.FindAll(".material-delete"));
+        Assert.Equal(2, page.FindAll(".material-delete-open").Count);
+        Assert.Empty(material.Deleted);
+    }
+
+    [Fact]
+    public async Task Escape_DoesNothing_WhileTheMaterialIsDeleted()
+    {
+        var material = new FakeLearningMaterial().Documents(Script, Notes).Delete(CallOutcome<bool>.Ok(true));
+        material.DeleteGate = new TaskCompletionSource();
+        var page = Open(material);
+        Ask(page, 0);
+        var deleting = page.Find(".material-delete-confirm").ClickAsync();
+
+        await page.Find(".material-delete-confirm").KeyDownAsync("Escape");
+
+        Assert.Equal(FeedbackTexts.MaterialList.Deleting, page.Find(".material-delete-confirm").TextContent);
+        material.DeleteGate.SetResult();
+        await deleting;
+    }
+
+    [Fact]
     public void OnlyOneWarning_IsOpen()
     {
         var page = Open(new FakeLearningMaterial().Documents(Script, Notes));

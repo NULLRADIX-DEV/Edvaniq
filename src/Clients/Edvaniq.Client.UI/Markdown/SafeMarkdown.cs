@@ -1,3 +1,5 @@
+using System.Text;
+
 using Edvaniq.Client.Core;
 
 using Markdig;
@@ -77,6 +79,38 @@ public sealed class SafeMarkdown : ComponentBase
     // document needs precise source locations for that, as Parse gives them.
     public static RenderFragment Render(MarkdownDocument document, string source, bool inline = false, int headingOffset = 0) =>
         new Writer(source, inline, headingOffset).Document(document);
+
+    // For an attribute, it takes no elements. Spaces of a spoken formula become the given character.
+    public static string Flat(MarkdownText text, char formulaSpace = ' ')
+    {
+        MarkdownDocument document;
+        try
+        {
+            document = Parse(text.RawMarkdown);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or InsufficientExecutionStackException)
+        {
+            return text.RawMarkdown;
+        }
+
+        var flat = new StringBuilder();
+        foreach (var node in document.Descendants())
+        {
+            flat.Append(node switch
+            {
+                LiteralInline literal => literal.Content.ToString(),
+                HtmlEntityInline entity => entity.Transcoded.ToString(),
+                CodeInline code => code.Content,
+                AutolinkInline link => link.Url,
+                FormulaInline formula => formula.Root.Spoken.Replace(' ', formulaSpace),
+                CodeBlock code => $" {code.Lines} ",
+                LineBreakInline or Markdig.Syntax.Block => " ",
+                _ => "",
+            });
+        }
+
+        return flat.ToString();
+    }
 
     private sealed class Writer(string source, bool inline, int headingOffset)
     {

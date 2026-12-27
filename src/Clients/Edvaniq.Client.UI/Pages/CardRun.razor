@@ -81,7 +81,7 @@ else if (round?.Current is { } card)
             <CardAiNote Card="card" Documents="Documents" />
             @if (card.CanReport)
             {
-                <ReportButton Kind="ReportKind.Card" BothDirections="card.PairId is not null" Send="reason => ReportAsync(card, reason)"
+                <ReportButton Kind="ReportKind.Card" About="@CardName.Of(card.Front)" BothDirections="card.PairId is not null" Send="reason => ReportAsync(card, reason)"
                               OnReported="outcome => ReportedAsync(card, outcome)" />
             }
         </div>

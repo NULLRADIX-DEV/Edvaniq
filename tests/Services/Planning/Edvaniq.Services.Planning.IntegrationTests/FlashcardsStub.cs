@@ -14,7 +14,7 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, (int Due, int New)>> cards = new();
     private readonly ConcurrentDictionary<string, int> newCardsLeft = new();
-    private readonly ConcurrentDictionary<string, int> learned = new();
+    private readonly ConcurrentDictionary<string, (int Cards, int Reviews, DateTime? Last)> learned = new();
 
     public ConcurrentQueue<(string? Token, string PathAndQuery)> Requests { get; } = new();
 
@@ -24,7 +24,7 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
 
     public void SetNewCardsLeft(string token, int count) => newCardsLeft[token] = count;
 
-    public void SetLearned(string token, int count) => learned[token] = count;
+    public void SetLearned(string token, int cards, int reviews, DateTime? last = null) => learned[token] = (cards, reviews, last);
 
     public IReadOnlyList<string> RequestsWith(string token) =>
         [.. Requests.Where(request => request.Token == token).Select(request => request.PathAndQuery)];
@@ -40,9 +40,10 @@ public sealed class FlashcardsStub(OutgoingCalls calls)
             using var open = await calls.EnterAsync(token, request.RequestUri.AbsolutePath, cancellationToken);
             if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == LearnedPath && token is not null)
             {
+                var (cards, reviews, lastReviewedAt) = flashcards.learned.GetValueOrDefault(token);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { cards = flashcards.learned.GetValueOrDefault(token) }, options: JsonSerializerOptions.Web),
+                    Content = JsonContent.Create(new { cards, reviews, lastReviewedAt }, options: JsonSerializerOptions.Web),
                 };
             }
 

@@ -120,7 +120,7 @@ internal static class Material
     };
 
     // an ordinary day of one goal, without cards it starts with a review
-    public static object Day(bool cardsAvailable = true)
+    public static object Day(bool cardsAvailable = true, object? overbooked = null)
     {
         var blocks = new[] { (Id: ReviewBlockId, Topic: TopicId), (Id: BlockId, Topic: LightReactionId), (Id: LongWordBlockId, Topic: TopicId) };
         return new
@@ -136,7 +136,7 @@ internal static class Material
             notReadyTopicIds = Array.Empty<Guid>(),
             examDate = new DateOnly(2027, 3, 1),
             daysToExam = 110,
-            learningGoals = new[] { new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110 } },
+            learningGoals = new[] { new { id = ExamGoalId, name = "Biologie-Klausur im ersten Halbjahr", examDate = new DateOnly(2027, 3, 1), daysToExam = 110, minutesToday = 45, overbooked } },
         };
     }
 
@@ -166,7 +166,7 @@ internal static class Material
 
     // The week as Planning answers it (#379): today the blocks of Plan, tomorrow nothing, the day after one learn block.
     // Without blocks it says why with emptyReason.
-    public static object Week(string? emptyReason = null)
+    public static object Week(string? emptyReason = null, object[]? goals = null)
     {
         var empty = emptyReason is not null;
         var longWord = Guid.Parse("7b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e");
@@ -180,7 +180,7 @@ internal static class Material
         object[] later = empty ? [] : [new { topicId = TopicId, minutes = 30, kind = "learn", learningGoalId = FreeGoalId }];
         return new
         {
-            learningGoals = PlannedGoals(null),
+            learningGoals = goals ?? PlannedGoals(null),
             days = new[]
             {
                 new { studyDay = new DateOnly(2026, 11, 11), blocks = today },

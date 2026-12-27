@@ -127,7 +127,7 @@ public sealed class SourceTests(ServiceFactory service) : IClassFixture<ServiceF
         using var owner = ClientFor(alice);
         using var bob = ClientFor(NewUser());
 
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bob, $"/sections/{sections[0].Id}/original"));
+        await IsolationCheck.LooksUnknownAsync(bob, "GET", id => $"/sections/{id}/original", sections[0].Id);
         Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(owner, $"/sections/{Guid.NewGuid()}/original"));
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(owner, $"/sections/{sections[0].Id}/original"));
 
@@ -198,7 +198,7 @@ public sealed class SourceTests(ServiceFactory service) : IClassFixture<ServiceF
         using var ranged = await bob.SendAsync(request, Cancel);
 
         Assert.Equal(HttpStatusCode.NotFound, ranged.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(bob, $"/documents/{id}/file"));
+        await IsolationCheck.LooksUnknownAsync(bob, "GET", document => $"/documents/{document}/file", id);
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(alice, $"/documents/{id}/file"));
     }
 

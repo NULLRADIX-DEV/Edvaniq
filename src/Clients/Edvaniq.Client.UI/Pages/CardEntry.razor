@@ -33,7 +33,7 @@
                 <CardAnswer Card="Card" Level="@(Level + 1)" Documents="Documents" Sections="Sections" />
                 @if (Card.CanReport)
                 {
-                    <ReportButton Kind="ReportKind.Card" BothDirections="@(Card.PairId is not null)"
+                    <ReportButton Kind="ReportKind.Card" About="@CardName.Of(Card.Front)" BothDirections="@(Card.PairId is not null)"
                                   Send="reason => Cards.FlagAsync(Card.Id, reason, Life)" OnReported="ReportedAsync" />
                 }
                 <CardActions Card="Card" CanSuspend="CanSuspend" Message="@message" Life="Life" OnEdit="Edit" OnSuspended="SuspendedAsync" OnGone="GoneAsync" />

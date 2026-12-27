@@ -143,6 +143,22 @@ public sealed class SelfAssessmentTests(ServiceFactory service) : IClassFixture<
     }
 
     [Fact]
+    public async Task ForeignRating_StaysAsItWas()
+    {
+        var ofBob = Guid.NewGuid();
+        var bob = NewUser("bob");
+        await SeedAsync(KnownTopic.Create(bob, ofBob, goal, hidden: false), SelfAssessment.Create(bob, ofBob, 5, AMinuteAgo));
+        var before = Stored(ofBob);
+
+        var saved = await SaveAsync((ofBob, 1));
+
+        Assert.Empty(saved.Topics);
+        Assert.Equal([ofBob], saved.UnknownTopicIds);
+        Assert.Equal(before, Stored(ofBob));
+        Assert.Equal((68, "new"), await MasteryAsync(ofBob, bob));
+    }
+
+    [Fact]
     public async Task TheList_LeavesHiddenTopicsAndOtherGoalsOut()
     {
         var (shown, hidden, elsewhere) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());

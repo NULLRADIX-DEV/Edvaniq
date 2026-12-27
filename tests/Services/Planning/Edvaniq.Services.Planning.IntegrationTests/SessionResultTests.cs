@@ -223,7 +223,8 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
     public async Task Cards_ComeFromFlashcards_BesideTheAnswers()
     {
         var (token, session) = await ReviewWithCardsAsync();
-        service.Flashcards.SetLearned(token, 4);
+        service.Flashcards.SetLearned(token, 4, 6);
+        service.LearningEngine.SetCardReviews(token, 6);
 
         var (status, result) = await ResultAsync(token, session);
 
@@ -234,7 +235,7 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task FlashcardsDownOrSlow_LeavesOnlyTheCardsOut(bool slow)
+    public async Task FlashcardsDownOrSlow_LeavesOnlyCardsAndMasteryOut(bool slow)
     {
         var (token, session) = await ReviewWithCardsAsync();
         if (slow)
@@ -250,8 +251,46 @@ public sealed class SessionResultTests(ServiceFactory service) : IClassFixture<S
         var (status, result) = await ResultAsync(token, session);
 
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(10));
-        Assert.Equal((HttpStatusCode.OK, 1, true, null), (status, result!.Answered, result.Complete, result.Cards));
+        Assert.Equal((HttpStatusCode.OK, 1, 1, null), (status, result!.Answered, result.Correct, result.Cards));
+        Assert.Equal((false, null), (result.Complete, result.Topics));
+        Assert.NotNull(result.DailyGoal);
+        Assert.NotNull(result.NextStep);
         Assert.Contains(service.Logs.Entries, entry => entry.EventName == "LearnedCardsUnavailable");
+    }
+
+    // #1368: both services name the same sessions and the late review lies inside the window
+    [Fact]
+    public async Task CardReviewsNotArrived_GiveNoMastery_UntilTheyAre()
+    {
+        var (token, session) = await ReviewWithCardsAsync();
+        var last = DateTime.UtcNow.AddMinutes(1);
+        service.Flashcards.SetLearned(token, 2, 3, last);
+        service.LearningEngine.SetCardReviews(token, 2);
+
+        var (_, pending) = await ResultAsync(token, session);
+        service.LearningEngine.SetCardReviews(token, 3);
+        var (_, arrived) = await ResultAsync(token, session);
+
+        Assert.Equal((1, 2, false, null), (pending!.Answered, pending.Cards, pending.Complete, pending.Topics));
+        Assert.Equal((1, 2, true), (arrived!.Answered, arrived.Cards, arrived.Complete));
+        var asked = service.LearningEngine.RequestsWith(token).Last(request => request.PathAndQuery.StartsWith("/mastery/changes", StringComparison.Ordinal)).PathAndQuery;
+        Assert.Contains($"&sessionId={session}&cardReviews=3&", asked, StringComparison.Ordinal);
+        Assert.Contains($"to={Uri.EscapeDataString(last.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithoutCards_TheQueryStaysAsItWas()
+    {
+        var (token, topics) = Seed(1);
+        var session = await StartAsync(token, (await PlanAsync(token)).Blocks[0].Id);
+        await PostAsync(token, $"/sessions/{session}/complete");
+        service.LearningEngine.SetChange(token, topics[0], Before, After);
+
+        var (_, result) = await ResultAsync(token, session);
+
+        Assert.True(result!.Complete);
+        Assert.DoesNotContain(service.Flashcards.RequestsWith(token), path => path.StartsWith(FlashcardsStub.LearnedPath, StringComparison.Ordinal));
+        Assert.DoesNotContain(service.LearningEngine.RequestsWith(token), request => request.PathAndQuery.Contains("cardReviews", StringComparison.Ordinal));
     }
 
     // An ended session with a card in its review and one right answer

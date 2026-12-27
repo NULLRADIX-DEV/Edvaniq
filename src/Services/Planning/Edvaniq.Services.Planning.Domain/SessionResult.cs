@@ -8,7 +8,16 @@ public sealed record SessionAnswer(Guid AnswerId, Guid TopicId, bool Correct, Da
 public sealed record TopicChange(Guid TopicId, TopicStanding? Before, TopicStanding? After, bool Introduced);
 
 // MissingAnswers: how many of the answers asked about have no learning record at LearningEngine yet.
-public sealed record MasteryChanges(IReadOnlyList<TopicChange> Topics, int MissingAnswers);
+// MissingCardReviews: the same for the card reviews.
+public sealed record MasteryChanges(IReadOnlyList<TopicChange> Topics, int MissingAnswers, int MissingCardReviews = 0);
+
+// From Flashcards for a result, Cards counts each card once, Reviews every rating.
+public sealed record LearnedCards(int Cards, int Reviews, DateTime? LastReviewedAt)
+{
+    public static readonly LearnedCards None = new(0, 0, null);
+}
+
+public sealed record CardReviewsOfSessions(IReadOnlyCollection<Guid> SessionIds, int Count);
 
 // From and To, UTC: the moments the mastery is compared at.
 public sealed record SessionWindow(DateTime From, DateTime To);
@@ -51,9 +60,8 @@ public sealed record SessionResult(int Answered, int Correct, bool Complete, IRe
         return chain.Count < MaxSessions ? given : [.. given.Where(answer => answer.AnsweredAt >= chain[0].StartedAt)];
     }
 
-    // From the start of the first session to the end of the last, or to the last answer if one came later (a client
-    // that sent it again after the end).
-    public static SessionWindow WindowOf(IReadOnlyList<Session> chain, IReadOnlyList<SessionAnswer> answers)
+    // From the first start to the last end, or to an answer or card review stored after that.
+    public static SessionWindow WindowOf(IReadOnlyList<Session> chain, IReadOnlyList<SessionAnswer> answers, DateTime? lastReviewedAt = null)
     {
         ArgumentNullException.ThrowIfNull(chain);
         ArgumentNullException.ThrowIfNull(answers);
@@ -68,6 +76,11 @@ public sealed record SessionResult(int Answered, int Correct, bool Complete, IRe
             to = last;
         }
 
+        if (lastReviewedAt is { } reviewed && reviewed > to)
+        {
+            to = reviewed;
+        }
+
         return new SessionWindow(chain.Min(session => session.StartedAt), to);
     }
 
@@ -75,14 +88,14 @@ public sealed record SessionResult(int Answered, int Correct, bool Complete, IRe
     public static IReadOnlyList<Guid> TopicsOf(IReadOnlyList<Session> chain, IReadOnlyList<SessionAnswer> answers) =>
         [.. chain.Select(session => session.TopicId).Concat(answers.Select(answer => answer.TopicId)).Distinct()];
 
-    // Changes null: LearningEngine couldn't be asked.
+    // Changes null: LearningEngine couldn't be asked, or nobody knows how many card reviews to expect.
     public static SessionResult Of(IReadOnlyList<Session> chain, IReadOnlyList<SessionAnswer> answers, MasteryChanges? changes)
     {
         ArgumentNullException.ThrowIfNull(chain);
         ArgumentNullException.ThrowIfNull(answers);
 
         var correct = answers.Count(answer => answer.Correct);
-        if (changes is null || changes.MissingAnswers > 0)
+        if (changes is null || changes.MissingAnswers > 0 || changes.MissingCardReviews > 0)
         {
             return new SessionResult(answers.Count, correct, false, null);
         }

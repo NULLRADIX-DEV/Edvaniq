@@ -6,7 +6,7 @@ Jeder Service aus der Vorlage bringt von Anfang an dasselbe mit: die Prüfung de
 
 ```
 src/Services/<Name>/
-  Edvaniq.Services.<Name>.Api              Program.cs: AddServiceDefaults, AddTokenValidation, AddInfrastructure, UseProblems, MapDefaultEndpoints, GET /me, Befehl migrate
+  Edvaniq.Services.<Name>.Api              Program.cs: AddServiceDefaults, AddTokenValidation, AddWarmUp, AddInfrastructure, UseProblems, MapDefaultEndpoints, GET /me, Befehl migrate
                                            ExampleEndpoints.cs: Endpunkte des Beispiels
   Edvaniq.Services.<Name>.Application      IExampleItems.cs: was die Fachlogik vom Beispiel braucht
                                            ExampleItemCreatedHandler.cs: Beispiel für einen Handler
@@ -20,7 +20,7 @@ tests/Services/<Name>/
   Edvaniq.Services.<Name>.IntegrationTests ServiceFactory.cs (Prüfstand), TestDatabase.cs
                                            HealthTests.cs, TokenTests.cs, MigrationTests.cs, IsolationTests.cs, ProblemTests.cs,
                                            DatabaseUserTests.cs,
-                                           MessagingTests.cs, UserDeletionTests.cs
+                                           MessagingTests.cs, UserDeletionTests.cs, WarmUpTests.cs
 ```
 
 Alle sieben Projekte stehen danach in `Edvaniq.slnx`, die CI baut und testet sie also gleich mit. Die Ports in `launchSettings.json` wählt die Vorlage per Zufall, deshalb kann `Ports_AreUniqueAcrossProcesses` in `Edvaniq.ArchitectureTests` rot werden ([Wenn es nicht klappt](service-template.md#wenn-es-nicht-klappt)).
@@ -32,6 +32,7 @@ Ein Service meldet zwei Dinge. `/alive` sagt nur, dass der Prozess antwortet. `/
 | Lage | `/alive` | `/health` |
 |---|---|---|
 | DB erreichbar | 200 `Healthy` | 200 `Healthy` |
+| der Service wärmt sich nach dem Start noch auf | 200 `Healthy` | 503 `Unhealthy`, höchstens 20 s lang |
 | DB gestoppt oder nicht erreichbar | 200 `Healthy` | 503 `Unhealthy` nach etwa 2 s |
 | DB hängt (Container pausiert oder eingefroren) | 200 `Healthy` | 503 `Unhealthy` nach 2–4 s |
 | kein Connection String | 200 `Healthy` | 503 `Unhealthy` |
@@ -40,6 +41,20 @@ Ein Service meldet zwei Dinge. `/alive` sagt nur, dass der Prozess antwortet. `/
 Die Antwort von `/health` ist der Status. Nur ein Check mit dem Tag `details` hängt eine Zeile mit Namen und Beschreibung an, heute nur der Check `messaging` ([Wenn ein Ereignis dauerhaft scheitert](#wenn-ein-ereignis-dauerhaft-scheitert)). Fehlermeldungen und Exceptions anderer Checks stehen nie darin. Der Healthcheck in `deploy/compose.yml` gibt die Antwort aus, so behält Docker sie im Zustand des Containers.
 
 Außerhalb von Development antworten beide nur auf dem internen Port 8081 ([Deploy](deploy.md#health)).
+
+### Aufwärmen nach dem Start
+
+Die erste Anfrage nach einem Start dauert sonst mehrere Sekunden: .NET übersetzt den Code erst beim ersten Aufruf, EF Core baut sein Modell, und die Schlüssel für die Token-Prüfung fehlen noch. Fragt ein anderer Service mit kurzem Zeitlimit, bekommt er keine Antwort. `AddWarmUp` erledigt das einmal beim Start, erst danach meldet `/health` den Service als bereit. Es holt die Schlüssel von Identity und führt daneben die Prüfung auf gelöschte Nutzer und die angemeldeten Abfragen des Service aus.
+
+Eine eigene Abfrage meldet ein Service in `Program.cs` mit `AddWarmUpQuery` an, etwa wenn ein anderer Service nur kurz auf sie wartet:
+
+```csharp
+builder.Services.AddWarmUpQuery<ICards>((cards, cancellationToken) => cards.CountDueAsync(cancellationToken));
+```
+
+Sie darf nur die eigene Datenbank lesen. Sie läuft im Prozess für den festen Nutzer `warm-up`, den es als Konto nicht geben kann, und ohne Token, ein anderer Service würde sie also abweisen.
+
+Das Aufwärmen hält einen Service nie dauerhaft auf. Nach 20 Sekunden oder einem Fehler schreibt es eine Warnung `Warm-up incomplete …` ins Log, und der Service wird trotzdem bereit. Abfragen, die dann noch laufen, laufen im Hintergrund zu Ende. Wie lange sie gebraucht haben, steht in der Zeile `Warm-up queries done …`. Fehlt nur noch Identity, wartet er nach seinen Abfragen höchstens 5 Sekunden darauf. Danach ändert das Aufwärmen an `/health` nichts mehr. In den Tests ist es aus (`WarmUp:Enabled`), nur `WarmUpTests` schaltet es ein.
 
 Einen Ausfall der Datenbank stellst du bei laufendem AppHost mit Docker nach:
 
@@ -487,6 +502,10 @@ Vor einer Präsentation setzt `POST /demo/reset` das Demo zurück: Es löscht di
 
 Der Worker analysiert die Demo-Dokumente wie alle anderen, beantwortet ihre KI-Aufrufe aber aus `Demo/answers.json` (`DemoAi`, `DemoReplay`). Themen, Fragen und Zusammenfassungen sind dort für das Material geschrieben. Jeder Demo-Pool hat so viele Fragen, wie sein Material verlangt, und hält sich an die Regeln des Prompts, so wie `DemoReplayTests` sie prüft: alle drei Arten, alle Schwierigkeiten und keine zwei Fragen zur selben Aussage. Es fragt keinen Anbieter, nichts landet im Kostenlog, kein Tageskontingent wird verbraucht, und das Demo funktioniert auch, wenn der Anbieter ausfällt, die KI pausiert oder das Monatsbudget aufgebraucht ist. Auch eine neue Zusammenfassung und Karten auf Wunsch zu einem Thema, dessen Material ganz aus dem Demo stammt, nimmt die Content-Api dann an. Die Karten sind dieselben wie die des Demo-Pools, eine Runde bringt deshalb nur Neues, wenn sie noch fehlen. Umschalten muss dafür niemand, das Demo kennt nur diesen Weg. Erkannt wird ein Prompt an Aufgabe und Abschnitten, nicht am genauen Text. Ändert sich eine Promptversion, werden `DemoReplayTests` rot, bis die Antworten angepasst sind. Zurücksetzen dürfen nur Testkonten und die Konten unter `Demo:Accounts`, alle anderen bekommen 403.
 
+Jedes Demo-Thema bringt vier Karten mit, mit Quelle und dem Hinweis „KI-generiert aus Demo-Material“. Sie sind fällig, sobald die Analyse fertig ist. Einen Wiederholungsblock gibt es erst, wenn ein Thema eingeführt ist, denn erfundene Bewertungen liefert das Demo nicht mit. Dafür reicht eine beantwortete Frage unter „Üben“: Danach steht im Tagesplan eine Wiederholung mit den Karten dieses Themas. War die Antwort falsch und hat der Nutzer sie als Karte gespeichert, ist auch diese Karte dabei (`DemoFlowTests`, #510).
+
+Wer das vor einer Präsentation am selben Tag probt, löscht danach das Lernziel und legt das Demo neu an. Zurücksetzen reicht nicht: Das Lernziel bleibt dabei dasselbe, und Planning [zieht ab, was heute schon wiederholt wurde](architecture.md#wiederholung-zusammenstellen). Die nächste Wiederholung fällt dann kürzer aus oder bleibt leer.
+
 ## Aufbewahrung gestellter Fragen in Assessment
 
 Assessment hält jede gestellte Frage samt Antwort als `Attempt` und jedes Block-Quiz als `BlockQuiz`. Gebraucht werden sie nur, solange ein Quiz offen ist, solange ein Block-Quiz fortgesetzt wird und solange ein Client eine Antwort noch einmal schicken kann. Den Lern-Nachweis hält nach `AnswerRecorded` LearningEngine. Deshalb löscht `AttemptRetention` beides 30 Tage nach dem Stellen (`AttemptRetention:Days`), stündlich und in Portionen, Block-Quizze samt ihren Versuchen zuerst. Nur ein abgeschlossener Kurztest bleibt ohne seine Versuche stehen, weil es ihn je Lernziel nur einmal gibt. Ein noch nicht gesendetes `AnswerRecorded` verliert dabei nichts, die Zeile in der Outbox enthält das ganze Ereignis. Wer Antworten in Assessment auswertet, etwa um kürzlich beantwortete Fragen auszulassen oder die letzten Fehler zu nennen, sieht nur diese 30 Tage.
@@ -501,12 +520,13 @@ Flashcards hält jede Bewertung einer Karte als `Answer`, damit ein Client sie n
 
 Die Datenbank ist echt. `MySqlTestServer` aus `Edvaniq.Testing` startet je Testlauf über Testcontainers einen MySQL-Container mit `mysql:9.7`, wie im AppHost, und `TestDatabase.cs` meldet ihn einmal fürs Projekt an. Jede `ServiceFactory` legt darin ihre eigene Datenbank mit einem eigenen Benutzer an, der nur auf sie darf. So stören sich parallele Testklassen nicht, und der Service meldet sich wie auf dem Server an, nie als root. Docker muss deshalb laufen, lokal wie in der CI.
 
-Die Tests einer Klasse teilen sich eine Datenbank. Jeder Test erfindet seine Nutzer deshalb neu, etwa `alice-<guid>`. Die Vorlage bringt acht Testklassen mit:
+Die Tests einer Klasse teilen sich eine Datenbank. Jeder Test erfindet seine Nutzer deshalb neu, etwa `alice-<guid>`. Die Vorlage bringt neun Testklassen mit:
 
 - `TokenTests`: Abweisungen und der Nutzer nur aus dem Token
 - `MigrationTests`: Die Migrationen passen zum Modell, laufen auf einer frischen DB und ein zweites Mal ohne Änderung. Jede `OwnerId` wird Byte für Byte verglichen.
 - `IsolationTests`: Nutzer B kann die Einträge von A über keinen Endpunkt lesen, ändern oder löschen, auch dann nicht, wenn sich beide nur in der Groß-/Kleinschreibung der ID unterscheiden ([Isolationsprüfung](#isolationsprüfung)).
 - `HealthTests`: mit und ohne Datenbank, auch außerhalb von Development
+- `WarmUpTests`: Der Service wärmt sich auf, bevor er bereit ist, und keine Tabelle ändert sich dabei.
 - `ProblemTests`: Fehler kommen als Problem mit der Trace-ID
 - `DatabaseUserTests`: Der Benutzer einer Datenbank kann eine fremde weder lesen noch ändern noch auflisten und legt keine Datenbank an. Das `GRANT` stammt aus `ServiceDatabaseSql` im AppHost, die Tests kompilieren dieselbe Datei.
 - `MessagingTests`: Ein neues Item schreibt sein Event in die Outbox, der Dispatcher sendet es, und der Handler bekommt es einmal.
@@ -528,7 +548,9 @@ new IsolationCheck()
 
 `Item` steht für eine Route mit der Id einer Ressource, `List` für eine, die mehrere liefert, und `Exempt` mit Begründung für eine ohne Daten anderer Nutzer, etwa eine, die nur eigene Daten anlegt. Die Begründungen stehen in der Testausgabe, damit ein Review sie sieht. Hat die Route eine Id, reicht die Begründung nicht: Dann gehört der Name des Tests dazu, der die Isolation zeigt.
 
-`RunAsync` legt über die Seed-Funktion des Service eine Ressource für A an. Danach fragt B jede `Item`-Route einmal mit der Id von A und einmal mit einer Id, die es nicht gibt, beide Male mit demselben Body. Beide Antworten müssen gleich sein, im Status und im Problem bis auf die Trace-ID, und keine darf Erfolg melden. Der Body muss gültig sein, sonst verdeckt ein 400 der Validierung, ob der Besitzer überhaupt geprüft wurde. Die Antwort einer `List`-Route an B darf weder die Id noch den Erkennungswert der Ressource von A enthalten. Zum Schluss liest A die Ressource und bekommt dasselbe wie vorher.
+`RunAsync` legt über die Seed-Funktion des Service eine Ressource für A an. Danach fragt B jede `Item`-Route einmal mit der Id von A und einmal mit einer Id, die es nicht gibt, beide Male mit demselben Body. Beide Antworten müssen gleich sein, im Status und im Problem bis auf die Trace-ID, und keine darf Erfolg melden. Der Body muss gültig sein, sonst verdeckt ein 400 der Validierung, ob der Besitzer überhaupt geprüft wurde. Die Antwort einer `List`-Route an B darf weder die Id noch den Erkennungswert der Ressource von A enthalten. Danach liest A die Ressource und bekommt dasselbe wie vorher.
+
+Zum Schluss ruft A jede `Item`-Route selbst auf, je Route mit einem neuen Nutzer und einer neuen Ressource. Bekommt A für die eigene Ressource dieselbe Antwort wie für eine, die es nicht gibt, wird die Prüfung rot: Dann hätte auch der Vergleich bei B nichts gezeigt. Das passiert etwa, wenn die Seed-Ressource für die Route nicht passt. So eine Route kommt mit `Exempt` und dem Namen ihres eigenen Tests in die Liste.
 
 `AssertCovers` vergleicht die Liste mit den Endpunkten, die der laufende Service wirklich hat. Ein neuer Endpunkt lässt den Test also rot werden, bis er in der Liste steht. Ausgenommen sind nur Endpunkte, die jeder ohne Token erreicht, und solche, die nur das interne Token eines anderen Service annehmen. Die Endpunkte selbst ausprobieren kann die Prüfung nicht, weil sie weder gültige Bodies noch passende Daten kennt. Deshalb die Liste.
 

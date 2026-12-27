@@ -97,12 +97,19 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
     }
 
     public async Task<MasteryChanges> ChangesAsync(
-        IReadOnlyCollection<Guid> topicIds, DateTime from, DateTime to, IReadOnlyCollection<Guid> answerIds, CancellationToken cancellationToken)
+        IReadOnlyCollection<Guid> topicIds,
+        DateTime from,
+        DateTime to,
+        IReadOnlyCollection<Guid> answerIds,
+        ExpectedCardReviews cardReviews,
+        CancellationToken cancellationToken)
     {
-        var topics = await LoadAsync(db.KnownTopics.AsNoTracking().Where(topic => topicIds.Contains(topic.TopicId)), cancellationToken);
+        // Count before loading, or a record arriving in between counts without being in the mastery
         var arrived = answerIds.Count == 0
             ? 0
             : await db.LearningRecords.AsNoTracking().CountAsync(record => answerIds.Contains(record.AnswerId), cancellationToken);
+        var missingCardReviews = await MissingAsync(cardReviews, cancellationToken);
+        var topics = await LoadAsync(db.KnownTopics.AsNoTracking().Where(topic => topicIds.Contains(topic.TopicId)), cancellationToken);
         return new MasteryChanges(
             [
                 .. topics.Ids.Order().Select(id =>
@@ -116,8 +123,17 @@ internal sealed class Masteries(LearningEngineDbContext db, TimeProvider time) :
                         introduction is not null);
                 }),
             ],
-            answerIds.Count - arrived);
+            answerIds.Count - arrived,
+            missingCardReviews);
     }
+
+    // Flagged cards count too. More than expected is fine, a deleted card takes its ratings along.
+    private async Task<int> MissingAsync(ExpectedCardReviews expected, CancellationToken cancellationToken) =>
+        expected.Count == 0
+            ? 0
+            : Math.Max(0, expected.Count - await db.LearningRecords.AsNoTracking().CountAsync(
+                record => record.Rating != null && record.SessionId != null && expected.SessionIds.Contains(record.SessionId.Value),
+                cancellationToken));
 
     // The lists of a goal or of all topics leave a hidden topic out (#390). Its records stay, so it comes back with its
     // mastery once it is shown again. ChangesAsync isn't filtered: a session's result tells what happened then.

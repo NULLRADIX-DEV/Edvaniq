@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 
 using Edvaniq.Services.Planning.Application;
+using Edvaniq.Services.Planning.Domain;
 
 using Microsoft.Extensions.Logging;
 
@@ -10,7 +11,7 @@ namespace Edvaniq.Services.Planning.Infrastructure;
 // only /cards/learned, /cards/today can ask Planning back for the budget
 public sealed partial class FlashcardsLearnedCards(HttpClient http, ILogger<FlashcardsLearnedCards> logger) : ILearnedCards
 {
-    public async Task<int?> InSessionsAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
+    public async Task<LearnedCards?> InSessionsAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
     {
         var query = string.Join('&', sessionIds.Select(id => $"sessionId={id}"));
         try
@@ -18,7 +19,7 @@ public sealed partial class FlashcardsLearnedCards(HttpClient http, ILogger<Flas
             var answer = await http.GetFromJsonAsync<Learned>(
                 new Uri($"cards/learned?{query}", UriKind.Relative), JsonSerializerOptions.Web, cancellationToken)
                 ?? throw new InvalidDataException("Flashcards answered without a body.");
-            return answer.Cards;
+            return new LearnedCards(answer.Cards, answer.Reviews, answer.LastReviewedAt);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -31,5 +32,5 @@ public sealed partial class FlashcardsLearnedCards(HttpClient http, ILogger<Flas
     [LoggerMessage(EventId = PlanningLog.Queries.LearnedCardsUnavailable, EventName = "LearnedCardsUnavailable", Level = LogLevel.Warning, Message = "Flashcards could not be asked for the learned cards ({Error}, status {Status})")]
     private partial void LogUnavailable(string error, int? status);
 
-    private sealed record Learned(int Cards);
+    private sealed record Learned(int Cards, int Reviews, DateTime? LastReviewedAt);
 }

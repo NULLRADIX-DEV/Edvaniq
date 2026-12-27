@@ -48,7 +48,7 @@ internal sealed record PlanBody(
     IReadOnlyList<Guid>? NotReadyTopicIds = null,
     string? DailyGoal = null,
     Guid? NextBlockId = null,
-    IReadOnlyList<PlanGoal>? LearningGoals = null,
+    IReadOnlyList<GoalBody>? LearningGoals = null,
     bool CardsAvailable = true)
 {
     public TodayPlan ToPlan() => new(
@@ -66,7 +66,7 @@ internal sealed record PlanBody(
         },
         Blocks.Any(block => block.Id is { } id && id == NextBlockId) ? NextBlockId : null)
     {
-        Goals = LearningGoals ?? [],
+        Goals = [.. LearningGoals?.Select(goal => goal.ToGoal()) ?? []],
         CardsAvailable = CardsAvailable,
     };
 
@@ -77,6 +77,28 @@ internal sealed record PlanBody(
         "allMastered" => PlanEmpty.AllMastered,
         "examToday" => PlanEmpty.ExamToday,
         "examOver" => PlanEmpty.ExamOver,
+        _ => null,
+    };
+}
+
+internal sealed record GoalBody(
+    Guid Id,
+    string Name,
+    DateOnly? ExamDate = null,
+    int? DaysToExam = null,
+    int? MinutesToday = null,
+    OverbookedBody? Overbooked = null)
+{
+    public PlanGoal ToGoal() => new(Id, Name, ExamDate, DaysToExam) { MinutesToday = MinutesToday, Overbooked = Overbooked?.ToOverbooking() };
+}
+
+internal sealed record OverbookedBody(string? Cause = null, IReadOnlyList<Guid>? TopicIds = null)
+{
+    // A cause this client does not know yet leaves the hint out
+    public Overbooking? ToOverbooking() => Cause switch
+    {
+        "budget" => new(OverbookingCause.Budget, TopicIds ?? []),
+        "examTooClose" => new(OverbookingCause.ExamTooClose, TopicIds ?? []),
         _ => null,
     };
 }
