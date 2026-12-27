@@ -14,7 +14,7 @@ Jede Zeile gilt für alle Ansichten der Tabelle darunter, wenn dort nichts ander
 | Kontrast und Beschriftungen | axe-core findet bei 375 px und 1280 px keinen Verstoß gegen WCAG 2.2 A und AA | `ShellScanTests`, `ContrastTests` |
 | Reduzierte Bewegung | Mit der Einstellung des Systems bewegt sich nichts | `ReducedMotionTests` |
 | Schmaler Bildschirm | Bei 320 px scrollt die Seite nicht seitwärts, und kein Text ist abgeschnitten | `ReflowTests` |
-| Großer Text | Dasselbe gilt mit doppelter Schriftgröße bei 375 px und 1280 px, nur das Formular für Material ist bei 375 px [zu breit](accessibility-audit-m5.md#kontrast-und-bewegung-570) | `ReflowTests` |
+| Großer Text | Dasselbe gilt mit doppelter Schriftgröße bei 375 px und 1280 px | `ReflowTests` |
 
 Die Zustände, die man erst herbeiführt, haben eigene Tests. Sie bedienen die Ansicht mit der Tastatur oder prüfen, wohin der Fokus geht.
 
