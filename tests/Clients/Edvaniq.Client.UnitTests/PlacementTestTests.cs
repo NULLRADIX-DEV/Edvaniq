@@ -211,7 +211,7 @@ public sealed class PlacementTestTests : BunitContext
         {
             placement.FinishGate = new TaskCompletionSource();
             var again = page.Find(".state-actions button").ClickAsync();
-            Assert.Equal(FeedbackTexts.Connection.Retrying, page.Find(".state-actions button").TextContent);
+            page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Connection.Retrying, page.Find(".state-actions button").TextContent));
             Assert.DoesNotContain(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
             await page.Find(".state-actions button").ClickAsync();
             placement.FinishGate.SetResult();
