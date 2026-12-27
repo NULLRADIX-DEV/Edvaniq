@@ -26,7 +26,7 @@ public sealed record TodayPlan(
 // Planning counts the days, 0 on the exam day and null once it is over
 public sealed record PlanGoal(Guid Id, string Name, DateOnly? ExamDate = null, int? DaysToExam = null)
 {
-    // The goal's share of today's budget, not the sum of its blocks
+    // of the goal's blocks today, done ones included
     public int? MinutesToday { get; init; }
 
     public Overbooking? Overbooked { get; init; }

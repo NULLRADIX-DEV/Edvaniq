@@ -843,7 +843,7 @@ Ist noch gar kein Thema eingeführt und die Prüfung in ein oder zwei Tagen, mü
 
 Themen im Aufbau, sichere Themen und Themen ohne bereiten Fragenpool zählen nicht mit. Ohne Prüfungstermin, bei einer Prüfung in mehr als einem Jahr und ab dem Prüfungstag ist `overbooked` immer `null`. Dasselbe gilt, wenn LearningEngine nicht antwortet, weil dann jedes Thema neu aussähe. Gekürzt wird unabhängig vom Hinweis, `shortenedTopicIds` kann also auch Themen nennen, wenn er fehlt.
 
-In der App hat Home dafür eine einzige Zeile mit einem Link (#515). Bei einem Lernziel führt er zur Lernzeit oder zum Termin, je nach `cause`, bei mehreren zum Plan. Sagt Home schon, dass die Karten fehlen, entfällt die Zeile. Der Plan zeigt je Lernziel einen Hinweis mit Ursache, Themen und dem, was hilft. Ab fünf Themen nennt er drei und zählt den Rest. Ein Thema aus `topicIds` steht nicht noch einmal unter den gekürzten. Eine unbekannte `cause` ergibt keinen Hinweis. Den Anteil aus `minutesToday` zeigt die Übersicht der Lernziele, außer bei beendeten und nach der Prüfung. Antwortet Planning dort nicht, fehlt nur diese Zeile.
+In der App hat Home dafür eine einzige Zeile mit einem Link (#515). Bei einem Lernziel führt er zur Lernzeit oder zum Termin, je nach `cause`, bei mehreren zum Plan. Sagt Home schon, dass die Karten fehlen, entfällt die Zeile. Der Plan zeigt je Lernziel einen Hinweis mit Ursache, Themen und dem, was hilft. Ab fünf Themen nennt er drei und zählt den Rest. Ein Thema aus `topicIds` steht nicht noch einmal unter den gekürzten. Eine unbekannte `cause` ergibt keinen Hinweis. Die Minuten aus `minutesToday` zeigt die Übersicht der Lernziele, außer bei beendeten und nach der Prüfung. Antwortet Planning dort nicht, fehlt nur diese Zeile.
 
 Bekommt ein Lernziel am ersten Tag keinen Hinweis, soll auch später keiner kommen, solange der Nutzer jeden Tag alles macht und richtig antwortet. Das prüft `OverbookedTests` mit festen Startwerten für die Mastery und gleich viel Zeit an jedem Tag. Sind die Minuten je Tag sehr ungleich, kann der Hinweis in Einzelfällen einen Tag später kommen, weil heute Schwächen vor neuen Themen drankommen. Auch bei beliebiger Mastery bleiben Einzelfälle, in einer Simulation 6 von 5377 Lernzielen, bei denen die Zeit am ersten Tag nur ganz knapp reichte.
 
@@ -901,11 +901,11 @@ Die Bonus-Wiederholung nimmt das schwächste Thema über alle Lernziele, auch no
 
 Die Blöcke von heute und morgen speichert Planning, sobald es sie zum ersten Mal berechnet (`FixedDays`, #524). Ändern sich danach Mastery, Prüfungstermin oder Material, ändert sich nur der Plan ab übermorgen. Was der Nutzer heute und morgen schon lernt, rechnet der Planer dort mit ein. Ein Thema mit gesunkener Mastery bekommt ab übermorgen mehr Zeit, ein sicheres weniger.
 
-Fest sind die Blöcke eines Lernziels ab der ersten Session, spätestens am Lerntag nach der ersten Berechnung. Davor folgt der Plan jeder Änderung, denn am ersten Tag werden die Themen eines Dokuments nacheinander bereit. In diesen Fällen ändern sich auch heute und morgen:
+Fest sind die Blöcke eines Lernziels ab der ersten Session zu einem seiner Themen, spätestens am Lerntag nach der ersten Berechnung. Davor folgt der Plan jeder Änderung, denn am ersten Tag werden die Themen eines Dokuments nacheinander bereit. In diesen Fällen ändern sich auch heute und morgen:
 
 | Fall | Was passiert |
 |---|---|
-| Ein Lernziel hat zum ersten Mal Themen, die bereit sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
+| Ein Lernziel hat zum ersten Mal Themen, die bereit sind, oder wieder welche, nachdem alle bisherigen gelöscht sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
 | Die Prüfung rückt auf morgen oder übermorgen, und das Lernziel hat heute und morgen keinen Block. | Ebenso, einmal je Prüfungstermin. Sonst käme das Lernziel vor der Prüfung nicht mehr dran. |
 | Der Nutzer hat gestern in seinen Plan gesehen, aber keine Session begonnen. | Planning verteilt die offenen Blöcke beider Tage einmal neu, siehe [Verpasste Tage](#verpasste-tage). |
 | Ein Block lässt sich nicht mehr lernen, etwa weil sein Thema gelöscht oder ausgeblendet oder sein Lernziel beendet ist oder die Prüfung an dem Tag stattfindet. | Er fällt weg, und andere Blöcke füllen die Zeit. |

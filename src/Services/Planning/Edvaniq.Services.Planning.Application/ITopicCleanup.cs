@@ -10,8 +10,9 @@ public interface ITopicCleanup
     // many.
     Task<int> RemoveDoneBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
 
-    // #524: the same for the kept plan
-    Task RemovePlannedBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken);
+    // #524: the same for the kept plan, a goal with none of its topics left starts over
+    Task RemovePlannedBlocksAsync(
+        string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, bool noneLeft, CancellationToken cancellationToken);
 
     // The owner's running session, tracked, so the next save stores what changed on it.
     Task<Session?> ActiveSessionAsync(string ownerId, CancellationToken cancellationToken);

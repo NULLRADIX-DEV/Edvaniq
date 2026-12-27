@@ -173,8 +173,31 @@ public sealed class KeptPlanTests(ServiceFactory service) : IClassFixture<Servic
         await WeekAsync(user);
         var gone = BlocksOf(user.Name)[0].TopicId;
 
+        await KeepTopicsAsync(user, [.. user.Topics.Where(topic => topic != gone)]);
+
+        Assert.DoesNotContain(BlocksOf(user.Name), block => block.TopicId == gone);
+        Assert.All(await WeekAsync(user), day => Assert.DoesNotContain(day.Blocks, block => block.TopicId == gone));
+    }
+
+    // or the first new topic alone fills today and tomorrow
+    [Fact]
+    public async Task GoalWithAllItsTopicsReplaced_StartsOver()
+    {
+        var user = await UserAsync();
+        await FinishFirstBlockAsync(user);
+        await KeepTopicsAsync(user, []);
+
+        AddTopic(user, "building", 50);
+        await WeekAsync(user);
+        AddTopic(user, "weakness", 20);
+
+        Assert.Contains(user.Topics[^1], (await WeekAsync(user))[0].Blocks.Select(block => block.TopicId));
+    }
+
+    private async Task KeepTopicsAsync(User user, List<Guid> topics)
+    {
         var id = Guid.NewGuid();
-        var state = new TopicsChanged(user.Name, user.Goal, DateTime.UtcNow, [.. user.Topics.Where(topic => topic != gone)], []);
+        var state = new TopicsChanged(user.Name, user.Goal, DateTime.UtcNow, topics, []);
         await service.Services.GetRequiredService<InMemoryTransport>().PublishAsync(
             new OutgoingMessage(EventRoute.For(typeof(TopicsChanged)).Subject, id, JsonSerializer.Serialize(state, JsonSerializerOptions.Web), null), Cancel);
         var deadline = DateTime.UtcNow + Timeout;
@@ -183,9 +206,6 @@ public sealed class KeptPlanTests(ServiceFactory service) : IClassFixture<Servic
             Assert.True(DateTime.UtcNow < deadline, "The state was not handled.");
             await Task.Delay(100, Cancel);
         }
-
-        Assert.DoesNotContain(BlocksOf(user.Name), block => block.TopicId == gone);
-        Assert.All(await WeekAsync(user), day => Assert.DoesNotContain(day.Blocks, block => block.TopicId == gone));
     }
 
     private async Task<User> UserAsync()
