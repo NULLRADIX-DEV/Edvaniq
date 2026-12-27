@@ -32,6 +32,9 @@ public sealed class DailyBudgetTests : BunitContext
 
         Assert.Equal(FeedbackTexts.Budget.PageHeading, page.Find("h1").TextContent);
         Assert.Equal(FeedbackTexts.Budget.Label + " (Pflichtfeld)", page.Find("label[for=budget-minutes]").TextContent);
+        Assert.Equal(
+            [$"{FeedbackTexts.Budget.Label}: 5 weniger", $"{FeedbackTexts.Budget.Label}: 5 mehr"],
+            page.FindAll(".field-step").Select(button => button.GetAttribute("aria-label")));
         var input = page.Find("input#budget-minutes");
         Assert.Equal("number", input.GetAttribute("type"));
         Assert.Equal("numeric", input.GetAttribute("inputmode"));

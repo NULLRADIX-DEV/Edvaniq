@@ -44,13 +44,17 @@
     <p>@FeedbackTexts.Outline.GoesOn</p>
 }
 
-<ol class="lessons-list">
+<ol class="lessons-list" role="list">
     @foreach (var topic in outline.Topics)
     {
         var lesson = topic.Lesson;
         <li>
             <h3 class="lesson-topic">@topic.Name</h3>
             <p class="lesson-state"><StatusSymbol Kind="@SymbolOf(lesson?.Status)" />@(lesson is null ? FeedbackTexts.Outline.LessonDeleted : FeedbackTexts.Outline.Lessons[lesson.Status])</p>
+            @if (lesson?.DocumentId is { } written && texts.TryGetValue(written, out var readable))
+            {
+                <p class="lesson-read"><LearningTextLink TopicId="readable" Name="@topic.Name" /></p>
+            }
             @if (lesson is { Status: LessonStatus.Failed })
             {
                 @if (lesson.FailureReason is not null)
@@ -90,6 +94,10 @@
     private SummaryPolling polling = SummaryPolling.Default;
     private TopicOutline outline = default!;
     private CallOutcome<TopicOutline>? loadProblem;
+
+    // The topic of each written text by its document, only Knowledge knows it
+    private readonly Dictionary<Guid, Guid> texts = [];
+    private readonly HashSet<Guid> lookedUp = [];
     private CallOutcome<DocumentInfo>? retryProblem;
     private Guid? retrying;
     private bool following;
@@ -118,12 +126,48 @@
 
     private bool PlanOpen => plans is not null && block is null && Done > 0 && planTries < PlanTries;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         polling = Services.GetService<SummaryPolling>() ?? SummaryPolling.Default;
         plans = Services.GetService<ITodayPlan>();
         outline = Outline;
         _ = FollowAsync();
+        await FindTextsAsync();
+    }
+
+    // A topic that was there before the outline keeps its own document and gets no link here
+    private async Task FindTextsAsync()
+    {
+        List<Guid> written =
+        [
+            .. outline.Topics.Select(topic => topic.Lesson)
+                .Where(lesson => lesson?.Status is LessonStatus.Questions or LessonStatus.Ready)
+                .Select(lesson => lesson!.DocumentId).OfType<Guid>().Where(lookedUp.Add),
+        ];
+        if (written.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await Material.ListTopicsAsync(life.Token) is not { Result: CallResult.Ok, Value: { } topics })
+            {
+                lookedUp.ExceptWith(written);
+                return;
+            }
+
+            foreach (var topic in topics)
+            {
+                if (topic.DocumentId is { } document && written.Contains(document))
+                {
+                    texts[document] = topic.Id;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private static NoticeKind SymbolOf(LessonStatus? status) => status switch
@@ -255,6 +299,7 @@
                 outline = latest;
                 loadProblem = null;
                 planTries = Done > done ? 0 : planTries;
+                await FindTextsAsync();
                 return null;
             case { Result: CallResult.Limited, RetryAfter: { } pause }:
                 return pause;

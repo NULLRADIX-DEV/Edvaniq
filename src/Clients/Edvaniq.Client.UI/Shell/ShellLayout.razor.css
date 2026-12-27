@@ -294,9 +294,17 @@
     .shell:has(.one-screen .overbooked-line) ::deep .thread-shown {
         height: clamp(3.5rem, 100vh - 47.5rem, 18rem);
     }
+
+    /* The week has two lines per block. */
+    .shell:has(.one-screen-top) ::deep .thread-shown {
+        height: clamp(3rem, 100vh - 47.75rem, 18rem);
+    }
 }
 
+/* The drawing can reach over the last row, the links have to stay on top. */
 .shell-footer {
+    position: relative;
+    z-index: 1;
     padding: var(--space-4) var(--page-gap);
 }
 

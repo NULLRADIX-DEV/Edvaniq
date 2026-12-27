@@ -1,0 +1,10 @@
+@* Leads to the text the AI wrote for the topic, named like SummaryLink. *@
+<a class="learning-text-link" href="@LearningTextPage.PathOf(TopicId)">@FeedbackTexts.LearningText.Link<span class="visually-hidden"> zu „@Name“</span></a>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TopicId { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+}

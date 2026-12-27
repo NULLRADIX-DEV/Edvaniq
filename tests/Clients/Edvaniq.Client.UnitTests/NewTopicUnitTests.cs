@@ -47,7 +47,7 @@ public sealed class NewTopicUnitTests : BunitContext
         var checks = new FakeCheckQuestions().Start(Checks(SingleQuestion, TrueFalseQuestion));
         var view = RenderView(checks, quiz, Summaries());
 
-        Assert.Equal("Schritt 1 von 3: Zusammenfassung", view.Find(".unit-step").TextContent);
+        Assert.Equal("Zusammenfassung", view.Find(".unit-step").TextContent);
         Assert.Equal("Photosynthese", view.Find("h2").TextContent);
         Assert.Equal(["Standardtext."], view.FindAll(".summary-text p").Select(paragraph => paragraph.TextContent));
         Assert.Empty(checks.Started);
@@ -56,7 +56,7 @@ public sealed class NewTopicUnitTests : BunitContext
         view.Find(".unit-actions button").Click();
 
         Assert.Equal([(Topic, (Guid?)Session)], checks.Started);
-        Assert.Equal("Schritt 2 von 3: Checkfragen", view.Find(".unit-step").TextContent);
+        Assert.Equal("Checkfragen", view.Find(".unit-step").TextContent);
         Assert.Empty(view.FindAll(".summary-text"));
         Assert.Equal("Frage 1 von 2", view.Find(".block-quiz-progress").TextContent);
         view.Find("#option-1").Change("1");
@@ -68,7 +68,7 @@ public sealed class NewTopicUnitTests : BunitContext
         Assert.Empty(finished);
         view.Find(".quiz-feedback ~ .quiz-actions button").Click();
 
-        Assert.Equal("Schritt 3 von 3: Ergebnis", view.Find(".unit-step").TextContent);
+        Assert.Equal("Ergebnis", view.Find(".unit-step").TextContent);
         Assert.Equal(FeedbackTexts.NewTopicUnit.Done, view.Find("#unit-done-heading").TextContent);
         Assert.Equal(FeedbackTexts.NewTopicUnit.SummaryRead, view.Find(".unit-summary-line").TextContent);
         Assert.Equal("1 von 2 Checkfragen richtig.", view.Find(".unit-tally").TextContent);
@@ -154,7 +154,7 @@ public sealed class NewTopicUnitTests : BunitContext
 
         Assert.Contains(FeedbackTexts.NewTopicUnit.ChecksFailed, view.Find("[role=status]").TextContent, StringComparison.Ordinal);
         Assert.Contains("4bf92f3577b34da6a3ce929d0e0e4736", view.Markup, StringComparison.Ordinal);
-        Assert.Equal("Schritt 2 von 3: Checkfragen", view.Find(".unit-step").TextContent);
+        Assert.Equal("Checkfragen", view.Find(".unit-step").TextContent);
         view.Find(".state-actions button").Click();
 
         Assert.Equal("Frage 1 von 1", view.Find(".block-quiz-progress").TextContent);
@@ -199,7 +199,7 @@ public sealed class NewTopicUnitTests : BunitContext
         var view = RenderView(checks, quiz, Summaries());
 
         Assert.Equal([(Topic, Session)], checks.LookedFor);
-        Assert.Equal("Schritt 2 von 3: Checkfragen", view.Find(".unit-step").TextContent);
+        Assert.Equal("Checkfragen", view.Find(".unit-step").TextContent);
         Assert.Equal("Frage 2 von 2", view.Find(".block-quiz-progress").TextContent);
         Assert.Empty(view.FindAll(".summary-text"));
         Assert.Empty(Focused());
@@ -222,7 +222,7 @@ public sealed class NewTopicUnitTests : BunitContext
         var checks = new FakeCheckQuestions { Begun = Begun((SingleQuestion, true), (TrueFalseQuestion, false)) };
         var view = RenderView(checks, new FakeQuiz(), Summaries());
 
-        Assert.Equal("Schritt 3 von 3: Ergebnis", view.Find(".unit-step").TextContent);
+        Assert.Equal("Ergebnis", view.Find(".unit-step").TextContent);
         Assert.Equal("1 von 2 Checkfragen richtig.", view.Find(".unit-tally").TextContent);
         Assert.Single(finished);
         Assert.Empty(Focused());
@@ -255,7 +255,7 @@ public sealed class NewTopicUnitTests : BunitContext
 
         checks.BegunGate.SetResult();
         view.WaitForAssertion(() => Assert.NotEmpty(view.FindAll(".summary-text")), Wait);
-        Assert.Equal("Schritt 1 von 3: Zusammenfassung", view.Find(".unit-step").TextContent);
+        Assert.Equal("Zusammenfassung", view.Find(".unit-step").TextContent);
     }
 
     [Fact]
@@ -331,6 +331,19 @@ public sealed class NewTopicUnitTests : BunitContext
 
         view.Find(".unit-no-checks button").Click();
         Assert.Equal(ReferenceId(view.Find("#unit-done-heading")), Focused().Last());
+    }
+
+    // #571: a session counts its own steps, two counts would contradict each other
+    [Fact]
+    public void OnlyWithoutASession_TheStepsAreCounted()
+    {
+        Services.AddSingleton<ICheckQuestions>(new FakeCheckQuestions());
+        Services.AddSingleton<IQuiz>(new FakeQuiz());
+        Services.AddSingleton<ITopicSummaries>(Summaries());
+
+        var view = Render<NewTopicUnitView>(parameters => parameters.Add(p => p.TopicId, Topic));
+
+        Assert.Equal("Schritt 1 von 3: Zusammenfassung", view.Find(".unit-step").TextContent);
     }
 
     private IRenderedComponent<NewTopicUnitView> RenderView(FakeCheckQuestions checks, FakeQuiz quiz, FakeTopicSummaries summaries)

@@ -23,9 +23,24 @@ internal static class SessionEndpoints
 
     public const string BonusUnavailable = "Die Bonus-Wiederholung lässt sich gerade nicht zusammenstellen. Versuch es gleich noch einmal.";
 
+    public const string SessionBusy = "Die Session wird gerade an anderer Stelle geändert. Versuch es gleich noch einmal.";
+
     public static IEndpointRouteBuilder MapSessionEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/sessions");
+
+        // Not a 409, the client takes that for the end of the session.
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            try
+            {
+                return await next(context);
+            }
+            catch (SessionBusyException)
+            {
+                return Results.Problem(title: SessionBusy, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        });
 
         // 201 for a new session. 200 with Existing for the one the user already has, the client says so (A88).
         group.MapPost("/", async (StartRequest request, SessionStarts starts, CancellationToken cancellationToken) =>

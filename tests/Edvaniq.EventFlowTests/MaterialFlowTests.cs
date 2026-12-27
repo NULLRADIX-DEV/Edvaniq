@@ -15,7 +15,7 @@ using static Edvaniq.EventFlowTests.FlowSteps;
 
 namespace Edvaniq.EventFlowTests;
 
-// #334: invite code to renamed topic, all through the web host like a browser.
+// #334, #588, #589: from the invite code to the first session, over the web host like a browser.
 [Collection(FlowCollection.Name)]
 public sealed class MaterialFlowTests(FlowServices services, BrowserServices browsers) : IClassFixture<BrowserServices>, IDisposable
 {
@@ -29,7 +29,7 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
     public void Dispose() => steps.Dispose();
 
     [Fact]
-    public async Task MaterialFlow_RegistrationToRenamedTopic()
+    public async Task MaterialFlow_RegistrationToFirstSession()
     {
         using var browser = browsers.CreateBrowser();
         var email = NewEmail();
@@ -50,6 +50,7 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
         var goal = await CreateGoalAsync(browser);
         var pdf = await UploadAsync(browser, goal, "Osmose.pdf", TestPdfs.OneColumn([PdfText]).Pdf);
         var text = await PasteAsync(browser, goal);
+        await PasteAgainAsync(browser, goal, text);
         await ReadFileAsync(pdf);
         await steps.AnalyzeAsync(pdf, Cancel);
         await steps.AnalyzeAsync(text, Cancel);
@@ -76,6 +77,35 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
         var after = await TopicsAsync(browser);
         Assert.Equal(topics.Count, after.Count);
         Assert.Equal("Atmung der Zelle", after.Single(topic => topic.GetProperty("id").GetGuid() == renamed).GetProperty("name").GetString());
+
+        await LearnAsync(browser, await ReadyToLearnAsync(goal));
+    }
+
+    [Fact]
+    public async Task ExamMovedClose_EndsThePlanBeforeIt()
+    {
+        using var browser = await browsers.SignedInAsync(Cancel);
+        var today = StudyDay.Of(DateTime.UtcNow);
+        var goal = await CreatedAsync(await browser.PostAsJsonAsync("/api/planning/learning-goals", Exam(today.AddDays(30)), Cancel));
+        await steps.AnalyzeAsync(await PasteAsync(browser, goal), Cancel);
+        await ReadyToLearnAsync(goal);
+        var close = today.AddDays(3);
+        var before = await WeekAsync(browser);
+        Assert.Equal(7, before.Count);
+        Assert.Contains(before, day => day.StudyDay >= close && day.Blocks.Count > 0);
+
+        using (var edited = await browser.PutAsJsonAsync($"/api/planning/learning-goals/{goal}", Exam(close), Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        }
+
+        // Counted from the plan's own first day, 04:00 may pass on the way
+        var after = await WeekAsync(browser);
+        var first = after[0].StudyDay;
+        Assert.Equal(Enumerable.Range(0, close.DayNumber - first.DayNumber).Select(first.AddDays), after.Select(day => day.StudyDay));
+        Assert.All(after, day => Assert.NotEmpty(day.Blocks));
+        var plan = await browser.GetFromJsonAsync<JsonElement>("/api/planning/plan/today", Cancel);
+        Assert.Equal($"{close:yyyy-MM-dd}", plan.GetProperty("examDate").GetString());
     }
 
     [Fact]
@@ -165,6 +195,83 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
         await CreatedAsync(await browser.PostAsJsonAsync(
             "/api/content/documents", new { text = Text, learningGoalId = goal, confirmation = "material-1" }, Cancel));
 
+    private static async Task PasteAgainAsync(HttpClient browser, Guid goal, Guid existing)
+    {
+        using var refused = await browser.PostAsJsonAsync(
+            "/api/content/documents", new { text = Text, learningGoalId = goal, confirmation = "material-1" }, Cancel);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var problem = await JsonAsync(refused);
+        Assert.Equal("duplicate_material", problem.GetProperty("code").GetString());
+        Assert.Equal("Dieses Material hast du in diesem Lernziel schon.", problem.GetProperty("title").GetString());
+        Assert.Equal(existing, problem.GetProperty("documentId").GetGuid());
+    }
+
+    private static object Exam(DateOnly day) => new
+    {
+        kind = "ExamPreparation",
+        name = "Biologie",
+        examType = "Schulaufgabe",
+        examDate = $"{day:yyyy-MM-dd}",
+        level = "MiddleSecondary",
+        outputLanguage = "de",
+    };
+
+    private static async Task<List<Day>> WeekAsync(HttpClient browser) =>
+        (await browser.GetFromJsonAsync<Week>("/api/planning/plan/week", Cancel))!.Days;
+
+    // Waits until every service knows the topics and their questions, gives the user
+    private async Task<string> ReadyToLearnAsync(Guid goal)
+    {
+        var user = services.QueryPlanning(db => db.LearningGoals.IgnoreQueryFilters().Single(item => item.Id == goal).OwnerId);
+        var topics = services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Count(topic => topic.OwnerId == user));
+        await WaitForAsync(() => Task.FromResult(steps.QuestionTopics(user).Count == topics), "Assessment did not take the questions of every topic over.");
+        foreach (var receiver in services.Receivers)
+        {
+            await WaitForAsync(() => Task.FromResult(receiver.KnownTopics(user).Count == topics), $"{receiver} did not take the topics over.");
+        }
+
+        return user;
+    }
+
+    // The first block of today's plan, every check question right
+    private async Task LearnAsync(HttpClient browser, string user)
+    {
+        const string sessions = "/api/planning/sessions";
+        var block = (await TodayAsync(browser)).Blocks.First(entry => entry.Kind == "learn");
+        var session = await SendAsync(browser, sessions, new { blockId = block.Id }, HttpStatusCode.Created, Cancel);
+        var path = $"{sessions}/{session.GetProperty("id").GetGuid()}";
+        await SendAsync(browser, $"{path}/advance", new { step = session.GetProperty("steps").GetArrayLength() - 1 }, HttpStatusCode.OK, Cancel);
+
+        var check = await SendAsync(
+            browser, "/api/assessment/check-questions", new { topicId = block.TopicId, sessionId = session.GetProperty("id").GetGuid() }, HttpStatusCode.OK, Cancel);
+        Assert.Equal("ready", check.GetProperty("status").GetString());
+        var questions = check.GetProperty("questions").EnumerateArray().Select(question => question.GetProperty("id").GetGuid()).ToList();
+        Assert.NotEmpty(questions);
+        foreach (var question in questions)
+        {
+            await steps.AnswerAttemptRightAsync(browser, question, Cancel, "/api/assessment/attempts");
+        }
+
+        await SendAsync(browser, $"{path}/complete", new { }, HttpStatusCode.OK, Cancel);
+        await WaitForAsync(
+            () => Task.FromResult(services.QueryLearningEngine(db => db.LearningRecords.IgnoreQueryFilters().Count(record => record.OwnerId == user)) == questions.Count),
+            "LearningEngine never got the answers.");
+        JsonElement result = default;
+        await WaitForAsync(
+            async () =>
+            {
+                result = await browser.GetFromJsonAsync<JsonElement>($"{path}/result", Cancel);
+                return result.GetProperty("complete").GetBoolean();
+            },
+            "The session's result never got complete.");
+        Assert.Equal("completed", result.GetProperty("outcome").GetString());
+        Assert.Equal((questions.Count, 0), (result.GetProperty("correct").GetInt32(), result.GetProperty("wrong").GetInt32()));
+        Assert.True((await TodayAsync(browser)).Blocks.Single(entry => entry.Id == block.Id).Done);
+    }
+
+    private static async Task<Plan> TodayAsync(HttpClient browser) =>
+        (await browser.GetFromJsonAsync<Plan>("/api/planning/plan/today", Cancel))!;
+
     private static async Task<Guid> UploadAsync(HttpClient browser, Guid goal, string name, byte[] pdf)
     {
         using var form = FileForm(name, pdf);
@@ -214,4 +321,8 @@ public sealed class MaterialFlowTests(FlowServices services, BrowserServices bro
         topic.GetProperty("documentId") is { ValueKind: JsonValueKind.String } id ? id.GetGuid() : null;
 
     private static Task<JsonElement> JsonAsync(HttpResponseMessage response) => response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
+
+    private sealed record Week(List<Day> Days);
+
+    private sealed record Day(DateOnly StudyDay, List<PlannedBlock> Blocks);
 }

@@ -57,6 +57,7 @@ public sealed class CoreViewTests(WebShell shell)
         }
         ),
         ["summary with formulas"] = (Summary, browser => FormulaPageTests.AnswerSummaryAsync(browser, FormulaPageTests.Summary), page => SeeAsync(page, ".summary-text math")),
+        ["learning text"] = (LearningTextPageTests.Path, browser => LearningTextPageTests.AnswerAsync(browser), page => SeeAsync(page, ".lesson-text pre")),
         ["cards with an open one"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, async page =>
         {
             await page.Locator(".card-front button").First.PressAsync("Enter");
@@ -70,6 +71,13 @@ public sealed class CoreViewTests(WebShell shell)
         }
         ),
         ["several analyses"] = ("/themen", TopicsPageTests.AnswerSeveralAnalysesAsync, page => SeeAsync(page, ".material-progress p")),
+        ["text being added"] = ($"/lernziele/{Material.GoalId}/start", browser => GoalStartPageTests.AnswerAsync(browser, new()), page => SeeAsync(page, "#paste-text")),
+        ["file being added"] = ("/themen", browser => Material.AnswerAsync(browser, documents: [Array.Empty<object>()], topics: [Array.Empty<object>()]), async page =>
+        {
+            await page.Locator("#material-kind-file").PressAsync("Space");
+            await Assertions.Expect(page.Locator("#paste-text")).ToBeHiddenAsync();
+        }
+        ),
         ["new card"] = ("/karten/neu", CardListPageTests.AnswerAsync, page => SeeAsync(page, "#new-card-front")),
         ["card being edited"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, page => InOpenCardAsync(page, ".card-edit", "textarea")),
         ["card about to be deleted"] = ($"/karten?thema={Material.TopicId}", CardListPageTests.AnswerAsync, page => InOpenCardAsync(page, ".card-delete-open", ".card-delete")),

@@ -36,7 +36,7 @@
     @if (view == View.List)
     {
         <p class="visually-hidden">@FeedbackTexts.Weaknesses.Intro</p>
-        <ul class="weakness-items">
+        <ul class="weakness-items" role="list">
             @foreach (var (topic, index) in (all ? shown : shown.Take(Short)).Select((topic, index) => (topic, index)))
             {
                 var standingId = $"weakness-{topic.Progress.TopicId:N}";

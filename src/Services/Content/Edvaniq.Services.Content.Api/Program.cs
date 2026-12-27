@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
+builder.AddWarmUp();
 builder.AddInfrastructure();
 
 // Planning gives every pasted text the user's default learning goal, asked with the caller's own token. The user waits

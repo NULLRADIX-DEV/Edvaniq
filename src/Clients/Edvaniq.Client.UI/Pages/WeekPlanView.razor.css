@@ -6,6 +6,7 @@
 }
 
 .week-days {
+    container: week / inline-size;
     margin-top: clamp(0rem, 5vh - 2rem, 1.5rem);
 }
 
@@ -86,11 +87,15 @@
     text-align: right;
 }
 
-.week-details {
+.week-details,
+.week-why {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--space-3);
     min-width: 0;
+}
+
+.week-details {
     color: var(--color-ink-muted);
     font-size: 0.9375rem;
 }
@@ -105,14 +110,69 @@
 
 @media (max-width: 49.99rem) {
     .week-days {
-        margin-top: var(--space-1);
+        margin-top: calc(-1 * var(--space-1));
+    }
+
+    .week-blocks:not([hidden]) {
+        padding-bottom: var(--space-1);
     }
 
     .week-head {
         min-height: 2.75rem;
     }
 
+    .week-sum {
+        font-size: 0.9375rem;
+        line-height: 1.2;
+    }
+
     .week-block {
-        padding: 0.0625rem 0;
+        padding: 0.125rem 0;
+        line-height: 1.25;
+    }
+
+    /* The reason stands next to the minutes, name and goal get the width. */
+    .week-text,
+    .week-details {
+        display: contents;
+    }
+
+    .week-topic {
+        grid-row: 1;
+        grid-column: 2 / -1;
+    }
+
+    .week-why {
+        grid-row: 2;
+        grid-column: 2;
+    }
+
+    .week-minutes {
+        grid-row: 2;
+        grid-column: 3;
+        font-size: 0.9375rem;
+    }
+
+    .week-details ::deep .block-goal {
+        grid-row: 3;
+        grid-column: 2 / -1;
+    }
+}
+
+/* Large text on a phone, one below the other. */
+@container week (max-width: 15.99rem) {
+    .week-block .week-why {
+        grid-row: 2;
+        grid-column: 2 / -1;
+    }
+
+    .week-block .week-minutes {
+        grid-row: 3;
+        grid-column: 2 / -1;
+        text-align: left;
+    }
+
+    .week-block ::deep .block-goal {
+        grid-row: 4;
     }
 }

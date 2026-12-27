@@ -44,8 +44,6 @@ Eine Karte in Bearbeitung schließt Escape weiterhin nicht, sonst wäre der geti
 
 ## Offen
 
-Knöpfe wie „Umbenennen“ im Wissensbaum und „Karte bearbeiten“ in der Kartenliste heißen bei jedem offenen Eintrag gleich. In der Knopfliste eines Screenreaders ist so nicht zu erkennen, wozu sie gehören. Beim Lesen der Seite gibt die Überschrift davor den Bezug ([#1403](https://github.com/NULLRADIX-DEV/Edvaniq/issues/1403)).
-
 Diese Prüfungen braucht ein Mensch, kein Test ersetzt sie:
 
 - ein Durchgang durch Karten, Wiederholung und Wissensbaum mit einem echten Screenreader

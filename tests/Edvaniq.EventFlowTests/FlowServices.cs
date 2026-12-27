@@ -50,6 +50,9 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
     public TrustedKeys Keys { get; } = new();
 
+    // Asked before every call of Planning for the due cards
+    public Func<bool>? DueCardsAreDown { get; set; }
+
     public async ValueTask InitializeAsync()
     {
         // Asks the Planning below for deleted learning goals
@@ -81,7 +84,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
 
                 // The review of a session (#458).
                 services.AddHttpClient<ICardSource, PlanningInfra.FlashcardsDueCards>()
-                    .ConfigurePrimaryHttpMessageHandler(() => Flashcards.Server.CreateHandler());
+                    .ConfigurePrimaryHttpMessageHandler(() => new OutageHandler(() => DueCardsAreDown?.Invoke() == true, Flashcards.Server.CreateHandler()));
                 services.AddHttpClient<IMistakeSource, PlanningInfra.AssessmentMistakes>()
                     .ConfigurePrimaryHttpMessageHandler(() => Assessment.Server.CreateHandler());
                 services.AddHttpClient<IDecayedTopicSource, PlanningInfra.LearningEngineDecayedTopics>()
@@ -236,6 +239,14 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         }
     }
 
+    private sealed class OutageHandler(Func<bool> isDown, HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            isDown()
+                ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable) { RequestMessage = request })
+                : base.SendAsync(request, cancellationToken);
+    }
+
     // What the operator's reports command does, per service
     public Task<T> QuestionReportsAsync<T>(Func<Edvaniq.Services.Assessment.Application.IReports, Task<T>> run) => ReportsAsync(Assessment.Services, run);
 
@@ -306,6 +317,7 @@ public sealed class FlowServices(MySqlTestServer mysql, NatsTestServer nats) : I
         settings ??= [];
         settings[$"ConnectionStrings:{database}"] = connectionString;
         settings[$"ConnectionStrings:{MessagingExtensions.NatsConnectionName}"] = nats.Url;
+        settings["WarmUp:Enabled"] = "false";
         var host = new ServiceHost<TEntryPoint>(settings, Keys, services);
         hosts.Add(host);
 

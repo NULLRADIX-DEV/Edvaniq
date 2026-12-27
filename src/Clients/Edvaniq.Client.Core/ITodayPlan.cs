@@ -26,7 +26,7 @@ public sealed record TodayPlan(
 // Planning counts the days, 0 on the exam day and null once it is over
 public sealed record PlanGoal(Guid Id, string Name, DateOnly? ExamDate = null, int? DaysToExam = null)
 {
-    // The goal's share of today's budget, not the sum of its blocks
+    // of the goal's blocks today, done ones included
     public int? MinutesToday { get; init; }
 
     public Overbooking? Overbooked { get; init; }
@@ -46,7 +46,23 @@ public enum OverbookingCause
 }
 
 // Kind null when unknown, Done once its session ended today, Id starts a session
-public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null);
+public sealed record PlanBlock(Guid TopicId, int Minutes, BlockKind? Kind, bool Done = false, Guid? Id = null, Guid? LearningGoalId = null)
+{
+    // null when Planning gives none, or one this client doesn't know yet
+    public BlockReason? Reason { get; init; }
+}
+
+// DaysToExam counts from the day of the block, only for Exam
+public sealed record BlockReason(BlockReasonKind Kind, int? DaysToExam = null);
+
+public enum BlockReasonKind
+{
+    Due,
+    Weakness,
+    New,
+    Exam,
+    Continue,
+}
 
 // None on a day without blocks, and for a state this client doesn't know yet.
 public enum DailyGoal

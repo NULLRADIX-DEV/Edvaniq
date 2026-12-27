@@ -47,10 +47,10 @@ public sealed class TodayPlanTests : BunitContext
         var blocks = page.FindAll(".plan-block");
         Assert.Equal(3, blocks.Count);
         Assert.Equal("Zellatmung", blocks[0].QuerySelector(".plan-topic")!.TextContent);
-        Assert.Equal(FeedbackTexts.Plan.Review, blocks[0].QuerySelector(".plan-kind")!.TextContent);
+        Assert.Equal(FeedbackTexts.Plan.Review, blocks[0].QuerySelector(".block-kind")!.TextContent);
         Assert.Equal("15 Minuten", blocks[0].QuerySelector(".plan-minutes")!.TextContent);
         Assert.Equal("Lichtreaktion", blocks[1].QuerySelector(".plan-topic")!.TextContent);
-        Assert.Equal(FeedbackTexts.Plan.Learn, blocks[1].QuerySelector(".plan-kind")!.TextContent);
+        Assert.Equal(FeedbackTexts.Plan.Learn, blocks[1].QuerySelector(".block-kind")!.TextContent);
         Assert.Equal("1 Minute", blocks[2].QuerySelector(".plan-minutes")!.TextContent);
         Assert.Equal($"themen/{Respiration:D}/ueben", blocks[0].QuerySelector("a")!.GetAttribute("href"));
         Assert.Contains("„Zellatmung“", blocks[0].QuerySelector("a")!.TextContent);
@@ -66,8 +66,22 @@ public sealed class TodayPlanTests : BunitContext
 
         var block = page.Find(".plan-block");
         Assert.Equal(FeedbackTexts.Plan.UnnamedTopic, block.QuerySelector(".plan-topic")!.TextContent);
-        Assert.Null(block.QuerySelector(".plan-kind"));
+        Assert.Null(block.QuerySelector(".block-kind"));
         Assert.Equal("10 Minuten", block.QuerySelector(".plan-minutes")!.TextContent);
+    }
+
+    // #529: the reason stands for the kind, done or not
+    [Fact]
+    public void Blocks_SayWhyTheyAreThere()
+    {
+        var page = Render(new FakeTodayPlan().Answer(Plan(
+            new PlanBlock(Respiration, 15, BlockKind.Review, Done: true) { Reason = new BlockReason(BlockReasonKind.Due) },
+            new PlanBlock(Respiration, 15, BlockKind.Review, Done: true),
+            new PlanBlock(LightReaction, 20, BlockKind.Learn) { Reason = new BlockReason(BlockReasonKind.Exam, 3) })));
+
+        Assert.Equal(
+            ["Erledigt Grund: Wiederholung fällig", "Erledigt Wiederholen", "Grund: Prüfung in 3 Tagen"],
+            page.FindAll(".plan-why").Select(why => string.Join(' ', why.Children.Select(part => part.TextContent))));
     }
 
     // #396: an open block leads into its session, a done one or one without an id has no link

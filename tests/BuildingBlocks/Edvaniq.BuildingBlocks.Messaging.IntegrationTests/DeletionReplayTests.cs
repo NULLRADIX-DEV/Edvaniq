@@ -72,6 +72,32 @@ public sealed class DeletionReplayTests(MySqlTestServer mysql) : IAsyncLifetime
         Assert.Equal(new[] { note, other }.Order(), Notes(db).Order());
     }
 
+    // MySQL ends one of two transactions that wait for each other, the fifth try is the last
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    public async Task Deadlock_StartsOver_UntilTheLastTry(int deadlocks, bool wrapped)
+    {
+        var (note, kept) = (Guid.NewGuid(), Guid.NewGuid());
+        using var scope = service!.Host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<NotesDbContext>();
+        db.Set<Note>().AddRange(new[] { note, kept }.Select(id => new Note { Id = id, OwnerId = "alice" }));
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var replay = (NoteReplay)scope.ServiceProvider.GetRequiredKeyedService<IDeletionReplay>("note");
+        replay.Deadlocks = deadlocks;
+        replay.Wrapped = wrapped;
+
+        var error = await Record.ExceptionAsync(
+            () => replay.RepeatAsync([new DeletionEntry($"{note}", DeletedAt)], dryRun: false, TestContext.Current.CancellationToken));
+
+        Assert.Equal(deadlocks < 5 ? null : 1213, (error as MySqlException)?.Number);
+        Assert.Equal(deadlocks < 5, error is null);
+        Assert.Equal(5, replay.Deletes);
+        Assert.Equal(deadlocks < 5 ? [kept] : new[] { note, kept }.Order(), Notes(db).Order());
+    }
+
     private static List<Guid> Notes(NotesDbContext db) => db.Set<Note>().IgnoreQueryFilters().Select(note => note.Id).ToList();
 
     private sealed class NoteReplay(NotesDbContext db) : DeletionReplay(db)
@@ -79,6 +105,10 @@ public sealed class DeletionReplayTests(MySqlTestServer mysql) : IAsyncLifetime
         public List<string> NotFound { get; } = [];
 
         public Note? AlsoAdd { get; set; }
+
+        public int Deadlocks { get; set; }
+
+        public bool Wrapped { get; set; }
 
         public int Deletes { get; private set; }
 
@@ -101,6 +131,18 @@ public sealed class DeletionReplayTests(MySqlTestServer mysql) : IAsyncLifetime
             if (AlsoAdd is { } extra)
             {
                 db.Set<Note>().Add(extra);
+            }
+
+            if (Deletes <= Deadlocks)
+            {
+                try
+                {
+                    await db.Database.ExecuteSqlRawAsync("SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213", cancellationToken);
+                }
+                catch (MySqlException exception) when (Wrapped)
+                {
+                    throw new InvalidOperationException("Fatal error encountered during data read", exception);
+                }
             }
         }
     }

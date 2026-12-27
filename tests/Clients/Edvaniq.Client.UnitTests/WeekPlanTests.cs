@@ -56,13 +56,24 @@ public sealed class WeekPlanTests : BunitContext
             ["Heute, Mittwoch, 11. November", "Donnerstag, 12. November", "Freitag, 13. November"],
             page.FindAll(".week-date").Select(date => date.TextContent));
         Assert.Equal(["Zellatmung", "Photosynthese"], days[0].QuerySelectorAll(".week-topic").Select(name => name.TextContent));
-        Assert.Equal(FeedbackTexts.Plan.Review, days[0].QuerySelector(".week-kind")!.TextContent);
+        Assert.Equal(FeedbackTexts.Plan.Review, days[0].QuerySelector(".block-kind")!.TextContent);
         Assert.Equal("5 Minuten", days[0].QuerySelector(".week-minutes")!.TextContent);
         Assert.Equal(FeedbackTexts.Week.FreeDay, days[1].QuerySelector(".week-free")!.TextContent);
         Assert.Null(days[1].QuerySelector(".week-blocks"));
         Assert.Equal("1 Minute", days[2].QuerySelector(".week-minutes")!.TextContent);
         Assert.Empty(page.FindAll(".plan-hint"));
         Assert.Empty(page.FindAll(".week-shortened"));
+    }
+
+    // #529: only today's exam is tomorrow, a later day counts from itself
+    [Fact]
+    public void Blocks_SayWhyTheyAreThere_FromTheirOwnDay()
+    {
+        var tomorrow = new PlanBlock(Photosynthesis, 20, BlockKind.Learn) { Reason = new BlockReason(BlockReasonKind.Exam, 1) };
+        var page = Render(new FakeWeekPlan().Answer(Week([tomorrow with { Reason = new BlockReason(BlockReasonKind.Exam, 2) }], [tomorrow])));
+
+        Assert.Equal(["Grund: Prüfung in 2 Tagen", "Grund: Am Tag vor der Prüfung"], page.FindAll(".block-reason").Select(reason => reason.TextContent));
+        Assert.Empty(page.FindAll(".block-kind"));
     }
 
     // Only the next day with blocks stands open, the others say how long they are

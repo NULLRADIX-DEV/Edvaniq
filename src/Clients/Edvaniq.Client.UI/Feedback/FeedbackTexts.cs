@@ -471,6 +471,31 @@ public static class FeedbackTexts
         public const string BackToTopics = "Zurück zu den Themen";
     }
 
+    // #1419: the text the AI wrote for a topic without material
+    public static class LearningText
+    {
+        public const string Link = "Lerntext lesen";
+
+        public const string Heading = "Lerntext";
+
+        // {0} is the topic.
+        public const string HeadingOf = "Lerntext zu „{0}“";
+
+        public const string Loading = "Lerntext wird geladen …";
+
+        public const string Ready = "Der Lerntext ist da.";
+
+        public const string NotReady = "Dieser Lerntext ist noch nicht fertig.";
+
+        public const string Failed = "Der Lerntext ließ sich nicht erstellen.";
+
+        public const string LoadFailed = "Der Lerntext ließ sich gerade nicht laden.";
+
+        public const string None = "Zu diesem Thema gibt es gerade keinen Lerntext.";
+
+        public const string NoneHint = "Lerntexte schreibt die KI nur, wenn du ohne eigenes Material lernst.";
+    }
+
     // Cards the AI writes for a topic on request
     public static class CardRequest
     {
@@ -602,6 +627,9 @@ public static class FeedbackTexts
 
         public const string Loading = "Karten werden geladen …";
 
+        // Only for a screen reader
+        public const string Ready = "Deine Karten sind da.";
+
         public const string LoadFailed = "Die Karten ließen sich gerade nicht laden.";
 
         public const string OneLeft = "Noch 1 Karte";
@@ -696,6 +724,9 @@ public static class FeedbackTexts
     public static class Quiz
     {
         public const string Loading = "Wird geladen …";
+
+        // Only for a screen reader
+        public const string Ready = "Die Frage ist da.";
 
         public const string NoQuestions = "Zu diesem Thema gibt es noch keine Fragen.";
 
@@ -919,6 +950,25 @@ public static class FeedbackTexts
 
         public static string LearnTopicOf(string name) =>
             string.Format(System.Globalization.CultureInfo.InvariantCulture, LearnTopic, name);
+    }
+
+    // #1286: next to refused material, contacts checked at the source on 2026-12-26
+    public static class Help
+    {
+        public const string Heading = "Falls du mal reden möchtest";
+
+        public const string Intro = "Die „Nummer gegen Kummer“ ist für alle Kinder und Jugendlichen da, egal, worum es geht. Das ist kostenlos und anonym.";
+
+        public const string Why = "Dieser Hinweis steht bei jeder Ablehnung aus diesem Grund.";
+
+        public static HelpWay Emergency { get; } = new("Bei akuter Lebensgefahr ruf sofort die ", "112", "tel:112", " an.");
+
+        public static IReadOnlyList<HelpWay> Ways { get; } =
+        [
+            new("Anrufen: ", "116 111", "tel:116111", ", montags bis samstags von 14 bis 20 Uhr"),
+            new("Schreiben: jederzeit per Mail über ", "nummergegenkummer.de (öffnet eine neue Seite)", "https://www.nummergegenkummer.de/kinder-und-jugendberatung/"),
+            new("Tag und Nacht: TelefonSeelsorge, ", "0800 1110111", "tel:08001110111"),
+        ];
     }
 
     // The newest text and the topics on the topics page.
@@ -1581,6 +1631,27 @@ public static class FeedbackTexts
 
         // On a block whose session was finished today.
         public const string Done = "Erledigt";
+
+        // #529: why a block is in the plan, in place of Learn and Review. Only screen readers get the label.
+        public const string ReasonLabel = "Grund:";
+
+        public const string ReasonDue = "Wiederholung fällig";
+
+        public const string ReasonWeakness = "Braucht noch Übung";
+
+        public const string ReasonNew = "Neues Thema";
+
+        public const string ReasonContinue = "Angefangenes Thema";
+
+        // {0} is the days, two or more
+        public const string ReasonExamInDays = "Prüfung in {0} Tagen";
+
+        public const string ReasonExamTomorrow = "Prüfung morgen";
+
+        // On a block of a later day, counted from that day
+        public const string ReasonDaysBeforeExam = "{0} Tage vor der Prüfung";
+
+        public const string ReasonDayBeforeExam = "Am Tag vor der Prüfung";
 
         // #383: every block of today is done.
         public const string GoalReached = "Tagesziel geschafft!";
@@ -2686,4 +2757,10 @@ public enum SessionResult
     Cancelled,
     OnlyCards,
     NoQuestions,
+}
+
+// One line with one link in it
+public sealed record HelpWay(string Before, string Link, string Address, string After = "")
+{
+    public bool IsPage => Address.StartsWith("https://", StringComparison.Ordinal);
 }

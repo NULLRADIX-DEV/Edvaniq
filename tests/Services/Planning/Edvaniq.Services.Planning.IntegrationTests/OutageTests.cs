@@ -39,7 +39,7 @@ public sealed class OutageTests(ServiceFactory service) : IClassFixture<ServiceF
     }
 
     [Fact]
-    public async Task WithoutLearningEngine_TheMaterialComesInOrder_AndItsNextBlockStarts()
+    public async Task WithoutLearningEngine_TheDaysShownStay_AndTheNextBlockStarts()
     {
         var (client, token, topics) = await UserAsync();
         using var owned = client;
@@ -52,11 +52,25 @@ public sealed class OutageTests(ServiceFactory service) : IClassFixture<ServiceF
 
         Assert.Equal((true, false), (before.MasteryAvailable, during.MasteryAvailable));
         Assert.Equal(topics[^1], FirstLearned(before));
-        Assert.Equal(topics[0], FirstLearned(during));
+        Assert.Equal(before.Blocks, during.Blocks);
         Assert.Equal(during.Blocks.Single(block => block.Id == during.NextBlockId).TopicId, session.TopicId);
         Assert.NotEmpty(session.Steps);
         service.LearningEngine.Reachable(token);
         Assert.Equal(week.Skip(1), (await DaysAsync(client)).Skip(1));
+    }
+
+    [Fact]
+    public async Task WithoutLearningEngine_AFirstPlan_TakesTheMaterialInOrder_AndIsNotKept()
+    {
+        var (client, token, topics) = await UserAsync();
+        using var owned = client;
+        service.LearningEngine.Unreachable(token);
+
+        var during = await GetAsync<Today>(client, "/plan/today");
+        service.LearningEngine.Reachable(token);
+        var after = await GetAsync<Today>(client, "/plan/today");
+
+        Assert.Equal((topics[0], topics[^1]), (FirstLearned(during), FirstLearned(after)));
     }
 
     private static Guid FirstLearned(Today plan) => plan.Blocks.First(block => block.Kind == "learn").TopicId;

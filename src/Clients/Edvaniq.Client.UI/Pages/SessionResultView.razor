@@ -57,7 +57,7 @@
 
 @if (State == ViewState.Ready && report is { Topics: { } topics })
 {
-    <ul class="session-result-topics" aria-label="@FeedbackTexts.SessionReport.MasteryLabel">
+    <ul class="session-result-topics" role="list" aria-label="@FeedbackTexts.SessionReport.MasteryLabel">
         @foreach (var (topic, after) in topics.Select(entry => (entry, entry.After)))
         {
             @if (after is not null)

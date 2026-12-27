@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
+builder.AddWarmUp();
 builder.AddInfrastructure();
 
 // LearningEngine names the weaknesses for their quiz (#387), asked with the caller's own token.

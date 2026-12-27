@@ -72,6 +72,30 @@ public sealed class SeveralGoalsTests(ServiceFactory service) : IClassFixture<Se
         }
     }
 
+    // #528
+    [Fact]
+    public async Task EveryOpenBlock_HasAReason_WithTheDaysToItsExam()
+    {
+        var (user, token) = NewUser();
+        var (exam, free) = (AddGoal(user, "Mathe", Today.AddDays(5)), AddGoal(user, "Biologie", null));
+        AddTopic(user, token, exam);
+        AddTopic(user, token, free);
+        using var client = ClientFor(token);
+
+        var today = await GetAsync<Reasons>(client, "/plan/today");
+        var week = await GetAsync<ReasonWeek>(client, "/plan/week");
+
+        Assert.Equal(today.Blocks, week.Days[0].Blocks);
+        Assert.Contains(today.Blocks, block => block.LearningGoalId == exam && block.Kind == "learn");
+        Assert.Contains(today.Blocks, block => block.LearningGoalId == free && block.Kind == "learn");
+        Assert.All(week.Days.SelectMany((day, inDays) => day.Blocks.Select(block => (Block: block, InDays: inDays))), entry =>
+            Assert.Equal(
+                entry.Block.Kind == "review" ? new("due", null)
+                : entry.Block.LearningGoalId == exam ? new("exam", 5 - entry.InDays)
+                : new Reason("continue", null),
+                entry.Block.Reason));
+    }
+
     // the split changes with a new goal, the block somebody works on does not
     [Fact]
     public async Task StartedBlock_StaysInThePlan_WhenAnotherGoalJoins()
@@ -186,6 +210,14 @@ public sealed class SeveralGoalsTests(ServiceFactory service) : IClassFixture<Se
     private sealed record Day(DateOnly StudyDay, List<PlannedBlock> Blocks);
 
     private sealed record PlannedBlock(Guid TopicId, int Minutes, string Kind, Guid Id, bool Done, Guid LearningGoalId);
+
+    private sealed record Reasons(List<ReasonedBlock> Blocks);
+
+    private sealed record ReasonWeek(List<Reasons> Days);
+
+    private sealed record ReasonedBlock(Guid Id, string Kind, Guid LearningGoalId, Reason? Reason);
+
+    private sealed record Reason(string Kind, int? DaysToExam);
 
     private sealed record PlannedGoal(Guid Id, string Name, DateOnly? ExamDate, int? DaysToExam);
 

@@ -20,6 +20,14 @@
         {
             <ConnectionProblem Title="@FeedbackTexts.LearnCards.LoadFailed" Problem="@problem" />
         }
+        else if (view == View.Round && !focusRound)
+        {
+            <span class="visually-hidden">@FeedbackTexts.LearnCards.Ready</span>
+        }
+        else if (sayDone)
+        {
+            <span class="visually-hidden">@DoneTitle</span>
+        }
     </div>
 
     @switch (view)
@@ -95,6 +103,7 @@
     private IReadOnlyDictionary<Guid, string>? topicNames;
     private bool focusRound;
     private bool focusDone;
+    private bool sayDone;
     private bool focusPage;
     private ElementReference pageHeading;
     private ElementReference doneHeading;
@@ -228,7 +237,9 @@
         // A refresh that swaps the view takes the button away that may hold the focus.
         var moves = focus || (quiet && view != from);
         focusRound = moves && view == View.Round;
-        focusDone = moves && view is (View.AllDone or View.NoCards or View.Enough or View.OnlyNew);
+        var nothingToLearn = view is View.AllDone or View.NoCards or View.Enough or View.OnlyNew;
+        focusDone = moves && nothingToLearn;
+        sayDone = !moves && nothingToLearn && view != from;
         focusPage = focus && view == View.Failed && from != View.Failed;
     }
 

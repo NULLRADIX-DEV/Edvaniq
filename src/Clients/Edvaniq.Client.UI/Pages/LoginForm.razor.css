@@ -13,6 +13,11 @@
     font-weight: 600;
 }
 
+.login-required {
+    color: var(--color-ink-muted);
+    font-weight: 400;
+}
+
 .login-field input {
     width: 100%;
     min-height: 3.5rem;

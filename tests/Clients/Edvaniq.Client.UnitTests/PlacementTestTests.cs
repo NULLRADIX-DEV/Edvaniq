@@ -4,6 +4,7 @@ using Bunit;
 using Bunit.TestDoubles;
 
 using Edvaniq.Client.Core;
+using Edvaniq.Client.DesignSystem;
 using Edvaniq.Client.UI;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
@@ -144,6 +145,11 @@ public sealed class PlacementTestTests : BunitContext
 
         Assert.Empty(placement.Sent);
         Assert.Contains(FeedbackTexts.Quiz.NothingChosen, page.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+
+        // #571: a new element is read out again
+        var hint = page.FindComponent<Notice>().Instance;
+        Save(page);
+        Assert.NotSame(hint, page.FindComponent<Notice>().Instance);
     }
 
     [Fact]
@@ -183,6 +189,40 @@ public sealed class PlacementTestTests : BunitContext
             page.FindAll(".placement-mark").Select(mark => mark.LastChild!.TextContent.Trim()));
         Assert.Contains("Er steuert die Zelle.", results.TextContent, StringComparison.Ordinal);
         Assert.Equal((FeedbackTexts.SelfAssessment.Next, "./"), Link(page.Find(".state-actions a")));
+    }
+
+    // #569: the button that had the focus stays until the end is there
+    [Fact]
+    public async Task FinishingAgain_KeepsTheButton_UntilTheEndIsThere()
+    {
+        var page = Begin(First);
+        placement.Finishes.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        placement.Finishes.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        placement.Finishes.Enqueue(Finished(First with { Answered = true, Result = new(true, [0], [0], "Ja.") }));
+        Choose(page, 0);
+        Save(page);
+        Assert.Contains(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+
+        await FinishAgainAsync();
+        Assert.Contains(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+        await FinishAgainAsync();
+
+        Assert.Equal(FeedbackTexts.Placement.Done, page.Find("h2.placement-done").TextContent);
+        Assert.Equal(3, placement.Calls.Count(call => call == "finish"));
+
+        string Status() => page.Find(".placement-status").TextContent;
+
+        // The region empties in between, or a second failure would stay silent
+        async Task FinishAgainAsync()
+        {
+            placement.FinishGate = new TaskCompletionSource();
+            var again = page.Find(".state-actions button").ClickAsync();
+            page.WaitForAssertion(() => Assert.Equal(FeedbackTexts.Connection.Retrying, page.Find(".state-actions button").TextContent));
+            Assert.DoesNotContain(FeedbackTexts.Placement.FinishFailed, Status(), StringComparison.Ordinal);
+            await page.Find(".state-actions button").ClickAsync();
+            placement.FinishGate.SetResult();
+            await again;
+        }
     }
 
     [Fact]
@@ -267,6 +307,21 @@ public sealed class PlacementTestTests : BunitContext
 
         Assert.Contains(FeedbackTexts.Placement.NotAvailable, page.Find(".placement-status").TextContent, StringComparison.Ordinal);
         Assert.Equal("./", page.Find(".state-actions a").GetAttribute("href"));
+    }
+
+    // #571: a new element is read out again
+    [Fact]
+    public void AStartThatFailsAgain_IsSaidAgain()
+    {
+        placement.Found.Enqueue(Quiz(PlacementStatus.Available));
+        placement.Starts.Enqueue(CallOutcome<PlacementQuiz>.Failed());
+        var page = Render();
+        page.Find(".state-actions button").Click();
+        var hint = page.FindComponent<ConnectionProblem>().Instance;
+
+        page.Find(".state-actions button").Click();
+
+        Assert.NotSame(hint, page.FindComponent<ConnectionProblem>().Instance);
     }
 
     [Fact]

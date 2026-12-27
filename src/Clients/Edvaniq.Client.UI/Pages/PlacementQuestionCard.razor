@@ -30,7 +30,7 @@
             }
             else if (message is not null)
             {
-                <Notice Kind="NoticeKind.Info" class="placement-message"><p>@message</p></Notice>
+                <Notice @key="hints" Kind="NoticeKind.Info" class="placement-message"><p>@message</p></Notice>
             }
         </div>
 
@@ -66,6 +66,7 @@ else
     private int? responseTimeMs;
     private string? origin;
     private string? message;
+    private int hints;
     private CallOutcome<bool>? problem;
     private bool saving;
     private bool reporting;
@@ -184,6 +185,8 @@ else
             return Task.CompletedTask;
         }
 
+        // A new element each time, the same text would not be read out again
+        hints++;
         (message, problem) = (chosen.Count == 0 ? FeedbackTexts.Quiz.NothingChosen : null, null);
         return chosen.Count == 0 ? Task.CompletedTask : saveCall = SendAsync();
     }

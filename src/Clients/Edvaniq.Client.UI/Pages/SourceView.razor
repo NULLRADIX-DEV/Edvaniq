@@ -23,7 +23,7 @@
             <p class="source-line">
                 <span class="source-title">@document.Title</span>@(PagesText is { } pages ? ", " + pages : "")
             </p>
-            @if (DocumentOrigins.IsSynthetic(document.Origin))
+            @if (FromAi && SectionId is null)
             {
                 @* Nothing to open: the AI wrote it without material, the label says so. *@
             }
@@ -59,7 +59,11 @@
                         else
                         {
                             <p class="source-place">@(place.Position is { } position ? FeedbackTexts.Sources.Section(position) : FeedbackTexts.Sources.Passage)</p>
-                            @if (place.Text is { } text)
+                            @if (FromAi)
+                            {
+                                <div class="source-learning-text" @attributes="AiMark.Always"><SafeMarkdown Text="@LearningText.Of(place)" TopHeading="@(Level + 1)" /></div>
+                            }
+                            else if (place.Text is { } text)
                             {
                                 var start = place.Start ?? 0;
                                 var length = place.Length ?? 0;
@@ -132,6 +136,12 @@
     // One of several sources below each other: they fail together, only the first says so.
     [Parameter]
     public bool Quiet { get; set; }
+
+    // The heading the source stands under
+    [Parameter]
+    public int Level { get; set; } = 3;
+
+    private bool FromAi => DocumentOrigins.IsSynthetic(document?.Origin);
 
     private bool DocumentFailed => documentOutcome is { Result: not (CallResult.Ok or CallResult.SignedOut) };
 

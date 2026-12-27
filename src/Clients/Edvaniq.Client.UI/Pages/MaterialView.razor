@@ -100,6 +100,12 @@ else if (FixedGoal is null && goals is [var only])
     }
 </div>
 
+@* Outside the region, the refusal is announced alone *@
+@if (HelpOnTop)
+{
+    <HelpOffer />
+}
+
 @* #555: its own region, a new number alone is read out *@
 <LiveRegion class="material-progress">
     @if (ProgressText is { } progress)
@@ -536,6 +542,12 @@ else if (FixedGoal is null && goals is [var only])
     }
 
     // The state above speaks of the newest one alone.
+    // #1286: once on the page, at the newest refusal it belongs to
+    private bool HelpOnTop => State == ViewState.Failed && latest!.OffersHelp;
+
+    private DocumentInfo? HelpInList =>
+        HelpOnTop ? null : documents.Concat(looseDocuments).FirstOrDefault(document => document is { Status: DocumentStatus.Failed, OffersHelp: true });
+
     private DocumentInfo? SlowOlder =>
         gaveUp && State is ViewState.Ready or ViewState.Failed ? documents.FirstOrDefault(Running) : null;
 
@@ -1446,7 +1458,7 @@ else if (FixedGoal is null && goals is [var only])
         </text>;
 
     private RenderFragment DocumentList(IReadOnlyList<DocumentInfo> list) =>
-        @<ul class="material-list">
+        @<ul class="material-list" role="list">
             @foreach (var document in list)
             {
                 <li @key="document.Id" class="material-item">
@@ -1464,6 +1476,10 @@ else if (FixedGoal is null && goals is [var only])
                     @if (document.Status == DocumentStatus.Failed)
                     {
                         <p class="material-item-reason">@(document.FailureReason ?? FeedbackTexts.Material.AnalysisFailedHint)</p>
+                        @if (document == HelpInList)
+                        {
+                            <HelpOffer Nested />
+                        }
                         @* The newest one says it in the region above already. *@
                         <LiveRegion class="material-item-problem">
                             @if (retried == document.Id && document.Id != latest?.Id)

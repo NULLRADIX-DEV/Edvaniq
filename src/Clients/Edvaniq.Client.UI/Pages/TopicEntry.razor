@@ -34,8 +34,12 @@
             {
                 @Tools
             }
-            <ul class="topic-links">
+            <ul class="topic-links" role="list">
                 <li><SummaryLink TopicId="TopicId" Name="@Name" /></li>
+                @if (HasLearningText || details?.HasLearningText == true)
+                {
+                    <li><LearningTextLink TopicId="TopicId" Name="@Name" /></li>
+                }
                 @if (!Hidden)
                 {
                     <li><PracticeLink TopicId="TopicId" Name="@Name" /></li>
@@ -126,6 +130,10 @@
     // Assessment knows no hidden topics, its page would say the topic is gone.
     [Parameter]
     public bool Hidden { get; set; }
+
+    // From the AI, for it or one of its subtopics. The details know it only later.
+    [Parameter]
+    public bool HasLearningText { get; set; }
 
     // Null while it loads and for a topic LearningEngine doesn't list.
     [Parameter]

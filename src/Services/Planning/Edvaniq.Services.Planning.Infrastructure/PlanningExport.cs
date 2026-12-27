@@ -12,6 +12,8 @@ internal sealed class PlanningExport : ExportPlan
         Table<Session>("Lernsessions");
         Table<Review>("Wiederholungen in Lernsessions");
         Table<DoneBlock>("Erledigte Lernblöcke");
+        Table<PlannedBlock>("Geplante Lernblöcke");
+        Table<PlanMemory>("Stand der Planung");
         Table<KnownTopic>("Themen im Lernplan");
         Table<TopicsSnapshot>("Letzter Stand der Themen je Lernziel");
         Table<DeletedLearningGoal>("Gelöschte Lernziele");

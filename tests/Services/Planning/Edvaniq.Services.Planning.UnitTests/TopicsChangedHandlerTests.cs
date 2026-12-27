@@ -221,7 +221,24 @@ public class TopicsChangedHandlerTests
         await HandleAsync(store, Changed(First.AddSeconds(1), [kept]), cleanup);
 
         Assert.Equal([ofKept, ofOtherGoal, ofBob], cleanup.DoneBlocks);
+        Assert.Equal([("alice", Goal, gone)], cleanup.Unplanned);
         Assert.Empty(cleanup.Outbox.Events);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 1)]
+    public async Task OnlyAGoalThatLosesAllItsTopics_StartsOver(bool bothGone, bool replaced, int startedOver)
+    {
+        var store = new FakeKnownTopics();
+        var cleanup = new FakeCleanup();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await HandleAsync(store, Changed(First, [first, second]), cleanup);
+
+        await HandleAsync(store, Changed(First.AddSeconds(1), bothGone ? replaced ? [Guid.NewGuid()] : [] : [second]), cleanup);
+
+        Assert.Equal(startedOver, cleanup.StartedOver);
     }
 
     // Hidden is no removal, a topic that moved to another goal neither, and an older state changes nothing.
@@ -351,6 +368,17 @@ public class TopicsChangedHandlerTests
         public FakeOutbox Outbox { get; } = new();
 
         public int Calls { get; private set; }
+
+        public int StartedOver { get; private set; }
+
+        public List<(string Owner, Guid Goal, Guid Topic)> Unplanned { get; } = [];
+
+        public Task RemovePlannedBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, bool noneLeft, CancellationToken cancellationToken)
+        {
+            StartedOver += noneLeft ? 1 : 0;
+            Unplanned.AddRange(topicIds.Select(topic => (ownerId, learningGoalId, topic)));
+            return Task.CompletedTask;
+        }
 
         public Task<int> RemoveDoneBlocksAsync(string ownerId, Guid learningGoalId, IReadOnlyCollection<Guid> topicIds, CancellationToken cancellationToken)
         {

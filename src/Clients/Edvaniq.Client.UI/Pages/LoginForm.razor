@@ -7,13 +7,13 @@
 
 <form class="login-form" @onsubmit="SignInAsync" novalidate>
     <div class="login-field">
-        <label for="login-name">E-Mail oder Name</label>
+        <label for="login-name">E-Mail oder Name <span class="login-required">(Pflichtfeld)</span></label>
         <input id="login-name" name="username" type="text" autocomplete="username" autocapitalize="none"
                spellcheck="false" required @bind="name" aria-invalid="@Invalid(nameMissing)" aria-describedby="@DescribedBy(nameMissing)"
                @ref="nameField" />
     </div>
     <div class="login-field">
-        <label for="login-password">Passwort</label>
+        <label for="login-password">Passwort <span class="login-required">(Pflichtfeld)</span></label>
         <input id="login-password" name="password" type="password" autocomplete="current-password" required
                @bind="password" aria-invalid="@Invalid(passwordMissing)" aria-describedby="@DescribedBy(passwordMissing)"
                @ref="passwordField" />
@@ -22,7 +22,7 @@
     @* No live region: the field with the focus reads it out already. *@
     @if (nameMissing || passwordMissing)
     {
-        <div id="login-missing" class="login-hint"><p>@FeedbackTexts.Login.Missing</p></div>
+        <div id="login-missing" class="login-hint"><p>@Error@FeedbackTexts.Login.Missing</p></div>
     }
 
     @* Always there, so a screen reader announces each hint. *@
@@ -44,7 +44,7 @@
                 @if (hint is not null)
                 {
                     <div class="login-hint">
-                        <p>@hint</p>
+                        <p>@Error@hint</p>
                         <RequestId Value="@traceId" />
                     </div>
                 }
@@ -74,6 +74,7 @@
 
 @code {
     public const string FormValuesModule = "./_content/Edvaniq.Client.UI/form-values.js";
+    private static readonly RenderFragment Error = @<span class="visually-hidden">@StatusSymbol.Word(NoticeKind.Error): </span>;
     private const string NameId = "login-name";
     private const string PasswordId = "login-password";
 

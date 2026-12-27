@@ -18,7 +18,7 @@ public sealed class SettingsPageTests(WebShell shell)
     {
         var sent = new List<string>();
         await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser => AnswerAsync(browser, sent));
-        var field = page.Page.GetByLabel("Lernzeit pro Tag (Minuten)");
+        var field = page.Page.GetByRole(AriaRole.Spinbutton, new PageGetByRoleOptions { Name = "Lernzeit pro Tag (Minuten)" });
         await Assertions.Expect(field).ToHaveValueAsync("60");
         await CheckAsync(page.Page, "loaded");
         await AssertLargeEnoughAsync(field);
@@ -52,7 +52,7 @@ public sealed class SettingsPageTests(WebShell shell)
     public async Task Buttons_ChangeTheMinutes()
     {
         await using var page = await shell.OpenSignedInAsync(Path, WebShell.PhoneWidth, prepare: browser => AnswerAsync(browser, []));
-        var field = page.Page.GetByLabel("Lernzeit pro Tag (Minuten)");
+        var field = page.Page.GetByRole(AriaRole.Spinbutton, new PageGetByRoleOptions { Name = "Lernzeit pro Tag (Minuten)" });
         var (less, more) = (page.Page.Locator(".field-step-down"), page.Page.Locator(".field-step-up"));
         await AssertLargeEnoughAsync(less);
         await AssertLargeEnoughAsync(more);

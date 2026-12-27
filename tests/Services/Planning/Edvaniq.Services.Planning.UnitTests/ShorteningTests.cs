@@ -41,7 +41,7 @@ public class ShorteningTests
         var world = new PlanWorld { Default = DailyBudget.Uniform(15) };
         var goal = world.AddGoal("Bio", Day(DaysToExam));
         var inProgress = world.AddTopic(goal, 60, TopicState.Building, size: 4);
-        var newTopics = Enumerable.Range(0, 5).Select(_ => world.AddTopic(goal, 50, TopicState.New)).ToList();
+        var newTopics = Enumerable.Range(0, 7).Select(_ => world.AddTopic(goal, 50, TopicState.New)).ToList();
         var (shortened, reviewed, learned) = (new List<int>(), new List<int>(), new List<int>());
 
         for (var day = 0; day < DaysToExam; day++)
@@ -70,6 +70,43 @@ public class ShorteningTests
         Assert.Equal([0, 3], reviewed.Take(2));
         Assert.Contains(DaysToExam - StudyPlanner.FinalPhaseDays(DaysToExam), learned);
         Assert.All(newTopics, topic => Assert.NotEqual(TopicState.New, world.Standings![topic].State));
+    }
+
+    [Theory]
+    [InlineData(1, 9)]
+    [InlineData(2, 8)]
+    [InlineData(3, 7)]
+    public async Task TopicsWithoutTime_AreNamed_UntilTheExam(int daysToExam, int without)
+    {
+        var world = new PlanWorld { Default = DailyBudget.Uniform(20) };
+        var goal = world.AddGoal("Bio", Day(daysToExam));
+        for (var topic = 0; topic < 10; topic++)
+        {
+            world.AddTopic(goal, 60, TopicState.Building);
+        }
+
+        var today = await world.Plans().TodayAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(without, today.Plan.Shortened.Count);
+        Assert.DoesNotContain(today.Blocks, block => block.Block.Kind == BlockKind.Learn && today.Plan.Shortened.Contains(block.Block.TopicId));
+    }
+
+    // a mastered topic is nothing to repeat, the new ones still get their time
+    [Fact]
+    public async Task NewTopicsBesideAMasteredOne_AreNamed_AndTheBudgetIsTheCause()
+    {
+        var world = new PlanWorld { Default = DailyBudget.Uniform(20) };
+        var goal = world.AddGoal("Bio", Day(2));
+        world.AddTopic(goal, 100, TopicState.Secure);
+        for (var topic = 0; topic < 5; topic++)
+        {
+            world.AddTopic(goal, 50, TopicState.New);
+        }
+
+        var today = await world.Plans().TodayAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(today.Plan.Shortened);
+        Assert.Equal(OverbookedCause.Budget, today.Overbooked[goal].Cause);
     }
 
     private static Guid Id(int number) => new($"00000000-0000-0000-0000-{number:x12}");

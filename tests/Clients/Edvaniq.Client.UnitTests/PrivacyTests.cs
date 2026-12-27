@@ -61,7 +61,10 @@ public sealed class PrivacyTests : BunitContext
 
         Assert.Contains("wann du sie beginnst und beendest und wie lange du darin aktiv lernst.", text);
         Assert.Contains("dass du die Seite gerade benutzt, aber nicht, was du tippst oder anklickst.", text);
-        Assert.Contains("Beendete Sessions und erledigte Blöcke deines Tagesplans löscht Edvaniq nach 12 Monaten.", text);
+        Assert.Contains(
+            "Beendete Sessions und erledigte Blöcke deines Tagesplans löscht Edvaniq nach 12 Monaten. "
+            + "Den gespeicherten Plan vergangener Tage löscht Edvaniq nach 14 Tagen.",
+            text);
     }
 
     // #562: released word for word
@@ -134,7 +137,7 @@ public sealed class PrivacyTests : BunitContext
     [Theory]
     [InlineData("Wer es zu oft falsch versucht, muss bis zu 15 Minuten warten.")]
     [InlineData("Wer in kurzer Zeit zu viele Anfragen schickt, wird für eine Weile gesperrt, beim nächsten Mal länger. Die IP-Adresse steht dann in der Regel bis zu fünf Wochen im Protokoll der Sperren.")]
-    [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan und speichert, welche Blöcke du erledigt hast.")]
+    [InlineData("Legst du ein Lernziel an, speichert Edvaniq in deinem Konto seinen Namen, die Art und den Termin der Prüfung, Stufe und Sprache und dein Ziel in eigenen Worten, dazu deine Lernzeit je Wochentag. Daraus berechnet Edvaniq deinen Tagesplan. Gespeichert werden der Plan für die nächsten Tage und welche Blöcke du erledigt hast.")]
     [InlineData("Daraus berechnet Edvaniq den Lernstand. Welche Antwort du gewählt hast und wie lange du dafür gebraucht hast, löscht Edvaniq nach 30 Tagen.")]
     [InlineData("Schätzt du ein Thema selbst von 1 bis 5 ein, speichert Edvaniq auch das und berechnet daraus den Startwert deines Lernstands.")]
     [InlineData("Änderst du den Text einer bewerteten Karte oder löschst du sie, speichert Edvaniq, wann das war. Deine Bewertungen von davor zählen dann nicht mehr für den Lernstand.")]

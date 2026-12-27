@@ -30,12 +30,12 @@
     {
         @* Only for mouse and finger, the field itself has the arrow keys. *@
         <div class="field-stepper">
-            <button type="button" class="field-step field-step-down" tabindex="-1" aria-label="@($"{StepBy} weniger")"
+            <button type="button" class="field-step field-step-down" tabindex="-1" aria-label="@($"{Label}: {StepBy} weniger")"
                     @onclick="() => StepAsync(-1)"></button>
             <input @attributes="AdditionalAttributes" id="@Id" type="number" inputmode="numeric" min="@Min" max="@Max" step="1"
                    required="@Required" aria-invalid="@Invalid" aria-describedby="@DescribedBy" class="@InputClass"
                    value="@Value" @oninput="ChangeAsync" @ref="element" />
-            <button type="button" class="field-step field-step-up" tabindex="-1" aria-label="@($"{StepBy} mehr")"
+            <button type="button" class="field-step field-step-up" tabindex="-1" aria-label="@($"{Label}: {StepBy} mehr")"
                     @onclick="() => StepAsync(1)"></button>
         </div>
     }
