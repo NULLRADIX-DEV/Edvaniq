@@ -62,7 +62,7 @@ public sealed class ShellScanTests(WebShell shell)
     {
         await using var page = await shell.OpenSignedInAsync("/", WebShell.PhoneWidth);
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("#shell-more")).ToBeVisibleAsync();
 
         await AxeScan.AssertNoViolationsAsync(page.Page, $"/ at {WebShell.PhoneWidth} px with the menu open");
@@ -78,7 +78,7 @@ public sealed class ShellScanTests(WebShell shell)
             "**/api/identity/accounts/me",
             route => route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = $$"""{"name":"{{name}}"}""" })));
 
-        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr" }).ClickAsync();
+        await page.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Mehr", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Page.Locator("#shell-nav .shell-nav-name")).ToHaveTextAsync($"Angemeldet als {name}");
         Assert.True(await page.Page.Locator("#shell-nav .shell-nav-name").EvaluateAsync<bool>("name => name.scrollWidth <= name.clientWidth"), "The name is cut off.");
 
