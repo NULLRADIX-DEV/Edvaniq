@@ -2,7 +2,7 @@
 @if (Topics.Count > 0)
 {
     <h3 id="@($"numbers-{Key}")">@Title</h3>
-    <ul class="number-topics" aria-labelledby="@($"numbers-{Key}")">
+    <ul class="number-topics" role="list" aria-labelledby="@($"numbers-{Key}")">
         @foreach (var (topic, name) in Topics)
         {
             var standingId = $"{Key}-{topic.TopicId:N}";

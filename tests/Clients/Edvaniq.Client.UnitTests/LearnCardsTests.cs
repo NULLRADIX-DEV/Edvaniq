@@ -360,6 +360,29 @@ public sealed class LearnCardsTests : BunitContext
         Assert.Equal(ReferenceId(page.Find("#card-front-heading")), Focused());
     }
 
+    // the first look moves no focus, so only the status can say it
+    [Theory]
+    [InlineData(0, false, "Alles erledigt.")]
+    [InlineData(0, true, "Zu diesem Thema gibt es noch keine Karten.")]
+    [InlineData(7, false, "Für heute genug.")]
+    public void NothingToLearn_IsAnnounced_UnlessItTakesTheFocus(int remaining, bool withoutCards, string text)
+    {
+        cards.Today(remaining).Today(remaining);
+        cards.Counts(new TopicCardCount(withoutCards ? Guid.NewGuid() : Topic, 1, 0, 0));
+        var page = Open(Topic);
+
+        Assert.Equal(text, page.Find("#cards-done-heading").TextContent);
+        Assert.Equal(text, page.Find(".cards-status").TextContent.Trim());
+
+        if (remaining > 0)
+        {
+            var focused = FocusCalls().Count();
+            page.Find(".cards-done button").Click();
+            Assert.Equal(focused + 1, FocusCalls().Count());
+            Assert.Equal("", page.Find(".cards-status").TextContent.Trim());
+        }
+    }
+
     [Fact]
     public void NothingDue_LeadsToThePlan()
     {
