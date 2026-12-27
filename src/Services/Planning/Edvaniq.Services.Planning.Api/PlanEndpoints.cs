@@ -154,7 +154,7 @@ internal sealed record PlannedGoalResponse(
     DateOnly? ExamDate,
     int? DaysToExam,
 
-    // its share of today's budget, 0 when nothing is left for it
+    // of its blocks today, done ones included
     int MinutesToday,
 
     // null while the time until the exam is enough

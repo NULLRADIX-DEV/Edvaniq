@@ -320,6 +320,93 @@ public class FixedDaysTests
     }
 
     // the example in docs/architecture.md#lernplan-eines-lernziels
+    // a close exam would give the reason exam instead of continue
+    [Theory]
+    [InlineData(1, 30, null)]
+    [InlineData(2, 30, null)]
+    [InlineData(3, 45, null)]
+    [InlineData(5, 60, null)]
+    [InlineData(2, 30, 6)]
+    [InlineData(3, 45, 6)]
+    public async Task MissedNewTopic_IsStillNewTheNextDay(int topics, int budget, int? exam)
+    {
+        world.Default = DailyBudget.Uniform(budget);
+        var goal = world.AddGoal("Bio", exam is { } days ? Start.AddDays(days) : null);
+        for (var i = 0; i < topics; i++)
+        {
+            world.AddTopic(goal, 50, TopicState.New);
+        }
+
+        await WeekAsync();
+        world.Now = world.Now.AddDays(1);
+        var next = await WeekAsync();
+        await WeekAsync();
+
+        var learn = next.Today.Blocks.Where(block => block.Block.Kind == BlockKind.Learn).ToList();
+        Assert.NotEmpty(learn);
+        Assert.All(learn, block => Assert.Equal(BlockReasonKind.New, next.Days[0].Reasons[block.Id].Kind));
+        Assert.All(
+            world.Kept.Days[0].Blocks.Where(block => block.Block.Kind == BlockKind.Learn), block => Assert.Equal(BlockReasonKind.New, block.Reason));
+    }
+
+    [Fact]
+    public async Task LearnedJustBeforeFour_KeepsTheNextDay_ThoughLearningEngineIsLate()
+    {
+        world.Default = DailyBudget.Uniform(30);
+        world.Now = new DateTime(2026, 11, 17, 2, 50, 0, DateTimeKind.Utc);
+        var goal = world.AddGoal("Bio");
+        for (var i = 0; i < 3; i++)
+        {
+            world.AddTopic(goal, 50, TopicState.New);
+        }
+
+        world.Finish((await WeekAsync()).Today.Blocks[0]);
+        var shown = await WeekAsync();
+        Assert.Contains(shown.Days[1].Blocks, block => block.Block.Kind == BlockKind.Review);
+
+        world.Now = world.Now.AddMinutes(15);
+        world.Done.Clear();
+        var next = await WeekAsync();
+
+        Assert.Equal(shown.Days[1].Blocks, next.Days[0].Blocks);
+        Assert.Equal(shown.Days[1].Reasons, next.Days[0].Reasons);
+    }
+
+    // the share of a goal moves with every change, its blocks of today don't
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MinutesOfAGoal_AreThoseOfItsBlocks(bool examMoves)
+    {
+        world.Default = DailyBudget.Uniform(60);
+        var (goal, topics) = await SettledGoalAsync(exam: 14);
+        var other = world.AddGoal("Mathe", Start.AddDays(14));
+        world.AddTopic(other, 20, TopicState.Weakness);
+        world.AddTopic(other, 50);
+        await WeekAsync();
+        world.Now = world.Now.AddDays(1);
+        await WeekAsync();
+
+        if (examMoves)
+        {
+            MoveExam(goal, 5);
+        }
+        else
+        {
+            foreach (var topic in topics)
+            {
+                world.Standings![topic] = new(100, TopicState.Secure);
+            }
+        }
+
+        var today = (await WeekAsync()).Today;
+
+        Assert.Contains(today.Blocks, block => block.LearningGoalId == goal && !block.Done);
+        Assert.All(
+            [goal, other],
+            id => Assert.Equal(today.Blocks.Where(block => block.LearningGoalId == id).Sum(block => block.Block.Minutes), today.Minutes[id]));
+    }
+
     [Fact]
     public async Task ThreeTopicsWithoutASession_TakeTurnsInTheReviews()
     {

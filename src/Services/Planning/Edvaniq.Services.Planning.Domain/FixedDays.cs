@@ -16,7 +16,9 @@ public static class FixedDays
     {
         private readonly DateOnly today = StudyDay.Of(input.UtcNow);
 
-        private readonly IReadOnlyDictionary<Guid, TopicStanding> mastery = input.Mastery ?? new Dictionary<Guid, TopicStanding>();
+        private readonly IReadOnlyDictionary<Guid, TopicStanding> mastery = Introduced(
+            input.Mastery ?? new Dictionary<Guid, TopicStanding>(),
+            input.Mastery is null ? [] : LearnedBefore(input.Goals, StudyDay.Of(input.UtcNow)));
 
         private readonly Dictionary<Guid, GoalToPlan> goals = input.Goals.ToDictionary(goal => goal.LearningGoalId);
 
@@ -85,8 +87,10 @@ public static class FixedDays
 
         // its first learn block was missed, there is nothing to review yet
         private bool IsReviewOfANewTopic(KeptBlock block, IReadOnlyDictionary<Guid, TopicStanding> standings) =>
-            input.SourcesAnswered && block.Block.Kind == BlockKind.Review && TodayPlanner.IsNew(block.Block.TopicId, standings)
-            && input.Done.All(done => done.TopicId != block.Block.TopicId);
+            block.Block.Kind == BlockKind.Review && IsNeverLearned(block.Block.TopicId, standings);
+
+        private bool IsNeverLearned(Guid topic, IReadOnlyDictionary<Guid, TopicStanding> standings) =>
+            input.SourcesAnswered && TodayPlanner.IsNew(topic, standings) && input.Done.All(done => done.TopicId != topic);
 
         // until then its topics may still come in one by one
         private bool IsSettled(Guid goal) =>
@@ -106,10 +110,17 @@ public static class FixedDays
         private bool IsClose(DateOnly exam) => exam > today && exam <= today.AddDays(2);
 
         // a topic learned today is no new one tomorrow
-        private Dictionary<Guid, TopicStanding> AfterToday(IReadOnlyList<DayBlock> blocks)
+        private Dictionary<Guid, TopicStanding> AfterToday(IReadOnlyList<DayBlock> blocks) =>
+            Introduced(mastery, blocks.Where(block => block.Block.Kind == BlockKind.Learn).Select(block => block.Block.TopicId));
+
+        // LearningEngine hears of a session a moment later, right after 04:00 the topic can still look new
+        private static IEnumerable<Guid> LearnedBefore(IReadOnlyList<GoalToPlan> goals, DateOnly day) =>
+            goals.SelectMany(goal => goal.TopicIds.Where(topic => goal.Pasts?.GetValueOrDefault(topic)?.FirstLearned < day));
+
+        private static Dictionary<Guid, TopicStanding> Introduced(IReadOnlyDictionary<Guid, TopicStanding> standings, IEnumerable<Guid> learned)
         {
-            var after = new Dictionary<Guid, TopicStanding>(mastery);
-            foreach (var topic in blocks.Where(block => block.Block.Kind == BlockKind.Learn).Select(block => block.Block.TopicId))
+            var after = new Dictionary<Guid, TopicStanding>(standings);
+            foreach (var topic in learned)
             {
                 if (TodayPlanner.IsNew(topic, after))
                 {
@@ -136,7 +147,7 @@ public static class FixedDays
             return replan && goal.ExamDay is { } exam && IsClose(exam) ? entry with { ReplannedFor = exam } : entry;
         }
 
-        // blocks that stayed keep their place and their reason
+        // blocks that stayed keep their place and reason, a topic missed on its first day is new again
         private KeptDay KeptOf(DateOnly day, Day planned, IReadOnlyDictionary<Guid, TopicStanding> standings)
         {
             var before = kept.Days.FirstOrDefault(entry => entry.StudyDay == day)?.Blocks ?? [];
@@ -148,7 +159,11 @@ public static class FixedDays
                 day,
                 Math.Max(0, input.Budget.MinutesOn(day) - planned.Blocks.Sum(block => block.Block.Minutes)),
                 [
-                    .. stayed.Select(block => block with { Block = byId[block.Id].Block }),
+                    .. stayed.Select(block => block with
+                    {
+                        Block = byId[block.Id].Block,
+                        Reason = block.Block.Kind == BlockKind.Learn && IsNeverLearned(block.Block.TopicId, standings) ? BlockReasonKind.New : block.Reason,
+                    }),
                     .. planned.Blocks.Where(block => !stayedIds.Contains(block.Id)).Select(block => new KeptBlock(
                         block.Id,
                         block.LearningGoalId,
