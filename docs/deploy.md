@@ -94,7 +94,7 @@ Auf `main` liegen meist schon Änderungen, die noch nicht live sind und mit eine
 2. Den Fehler beheben, mit einem Test, der ohne den Fix rot ist. Mehr kommt nicht in den Branch.
 3. Pull Request gegen `main`, mit CI und Review wie immer. Gibt es Konflikte, holst du `main` erst nach dem Fix in den Branch und merkst dir den Commit davor.
 4. Mit „Create a merge commit“ mergen. Bei „Rebase and merge“ entstehen neue Commits, und der getestete Fix läge nicht auf `main`.
-5. Actions → „CI“ → „Run workflow“, Branch `main`, bei „commit“ den vollen Hash des Fixes eintragen. Der Lauf testet genau diesen Commit und lädt danach seine Images hoch. Ein Merge auf `main` verdrängt ihn nicht.
+5. Actions -> „CI“ -> „Run workflow“, Branch `main`, bei „commit“ den vollen Hash des Fixes eintragen. Der Lauf testet genau diesen Commit und lädt danach seine Images hoch. Ein Merge auf `main` verdrängt ihn nicht.
 6. Denselben Hash [ausrollen](#einen-commit-ausrollen).
 
 Fertig ist der Hotfix, wenn der Smoke-Test grün ist und der Fehler live nicht mehr auftritt. Der nächste Deploy von `main` enthält den Fix von selbst.
