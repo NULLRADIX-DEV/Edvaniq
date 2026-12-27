@@ -99,8 +99,11 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
         Assert.Equal(0, pending.MissingAnswers);
     }
 
-    [Fact]
-    public async Task FlaggedCard_IsNotMissing()
+    // A reset card was released right away, only its old answers are out
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FlaggedOrResetCard_IsNotMissing(bool reset)
     {
         var alice = NewUser("alice");
         var (topic, session) = (Guid.NewGuid(), Guid.NewGuid());
@@ -109,7 +112,8 @@ public sealed class MasteryChangeTests(ServiceFactory service) : IClassFixture<S
         using (var scope = service.Services.CreateScope())
         {
             var items = scope.ServiceProvider.GetRequiredService<LearningEngineDbContext>();
-            items.FlaggedItems.Add(FlaggedItem.Create(alice, record.ItemId, topic, From.AddMinutes(5)));
+            var at = From.AddMinutes(5);
+            items.FlaggedItems.Add(FlaggedItem.Create(alice, record.ItemId, topic, at, reset ? at : null, reset ? at : null));
             await items.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 

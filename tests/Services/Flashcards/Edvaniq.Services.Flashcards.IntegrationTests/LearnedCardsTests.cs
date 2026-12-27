@@ -120,6 +120,22 @@ public sealed class LearnedCardsTests(ServiceFactory service) : IClassFixture<Se
         Assert.Equal(1, (await BodyAsync(_alice, session)).Reviews);
     }
 
+    // LearningEngine keeps the records from before the reset too
+    [Fact]
+    public async Task ResetCard_StillCounts()
+    {
+        var session = Guid.NewGuid();
+        var card = await CardAsync();
+        await RateAsync(card, 1, "good", session);
+
+        using var client = Client(_alice);
+        using var changed = await client.PutAsJsonAsync($"/cards/{card}", new { front = "Neue Frage", back = "Antwort" }, Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Null(Stored(db => db.Cards.IgnoreQueryFilters().Single(entry => entry.Id == card)).DueOn);
+        Assert.Equal(1, (await BodyAsync(_alice, session)).Reviews);
+    }
+
     // Deleted cards and ratings past their retention only lower the number, nobody waits for them
     [Fact]
     public async Task RatingsGone_AreNoLongerExpected()
