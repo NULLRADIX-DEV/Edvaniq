@@ -1,0 +1,41 @@
+h3 {
+    margin: var(--space-2) 0 0;
+    font-size: 1rem;
+}
+
+.number-topics {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.number-topic {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+}
+
+/* Names from the analysis can be one long word. */
+.number-topic-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    max-width: 100%;
+    min-height: 2.75rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.number-topic ::deep .topic-standing {
+    font-size: 0.9375rem;
+}
+
+.number-topic ::deep .topic-standing-bar {
+    width: 5rem;
+}
+
+.number-topic ::deep .practice-link {
+    margin: 0 0 0 auto;
+    padding: 0;
+}

@@ -32,6 +32,13 @@ public sealed class CoreViewTests(WebShell shell)
         {
             await SeeAsync(page, ".plan-blocks");
             await SeeAsync(page, ".due-cards a");
+            await SeeAsync(page, ".numbers-time");
+        }
+        ),
+        ["home with the numbers open"] = ("/", AnswerHomeAsync, async page =>
+        {
+            await HomeNumbersPageTests.OpenNumbersAsync(page);
+            await SeeAsync(page, ".number-topic");
             await SeeAsync(page, ".weakness-link");
         }
         ),

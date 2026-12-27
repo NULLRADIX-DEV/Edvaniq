@@ -1,0 +1,109 @@
+/* Heading and the way to the rest on one line, the numbers below. */
+.numbers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+    min-height: 4.125rem;
+    margin: 0;
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--color-line);
+    overflow-wrap: anywhere;
+}
+
+.numbers > * {
+    grid-column: 1 / -1;
+}
+
+.numbers h2 {
+    grid-row: 1;
+    grid-column: 1;
+    margin: 0;
+    font-size: 1.1875rem;
+}
+
+.numbers .numbers-toggle {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 45vw;
+    /* 44 px to hit, the line stays as low as the heading */
+    margin: -0.4rem 0;
+}
+
+.numbers ::deep .loading {
+    margin: 0;
+}
+
+.numbers-status,
+.numbers-empty,
+.numbers-none,
+.numbers-time,
+.numbers-span,
+.numbers-topics-status p {
+    margin: 0;
+    color: var(--color-ink-muted);
+    font-size: 0.9375rem;
+}
+
+.numbers-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+}
+
+.numbers-status:empty {
+    display: none;
+}
+
+.numbers-status p {
+    margin: 0;
+}
+
+/* A line of text to look at, 44 px to hit. */
+.numbers-status summary {
+    margin: -0.625rem 0;
+    padding: 0.625rem 0;
+    min-width: 2.75rem;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+}
+
+.numbers-status summary::-webkit-details-marker {
+    display: none;
+}
+
+.numbers ::deep .state-actions {
+    margin: var(--space-1) 0;
+}
+
+.numbers ::deep .state-actions .button {
+    min-height: 2.75rem;
+    padding: var(--space-1) var(--space-4);
+    font-size: 0.9375rem;
+}
+
+.numbers-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-6);
+    margin: var(--space-2) 0 0;
+}
+
+.numbers-values dt {
+    color: var(--color-ink-muted);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+}
+
+.numbers-values dd {
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.numbers-span {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+}

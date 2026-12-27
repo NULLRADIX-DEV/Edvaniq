@@ -44,7 +44,7 @@ public sealed class DueCardsPageTests(WebShell shell)
         await CheckAsync(page, says, WebShell.DesktopWidth);
     }
 
-    // The list below must not jump, neither with the answer nor with the failure
+    // The numbers below must not jump, neither with the answer nor with the failure
     [Theory]
     [InlineData(SmallestPhone, 200)]
     [InlineData(SmallestPhone, 429)]
@@ -52,7 +52,7 @@ public sealed class DueCardsPageTests(WebShell shell)
     [InlineData(WebShell.DesktopWidth, 200)]
     [InlineData(WebShell.DesktopWidth, 429)]
     [InlineData(WebShell.DesktopWidth, 503)]
-    public async Task Weaknesses_StandStill_WhileTheCardsLoad(int width, int status)
+    public async Task Numbers_StandStill_WhileTheCardsLoad(int width, int status)
     {
         var fails = status != 200;
 
@@ -63,15 +63,15 @@ public sealed class DueCardsPageTests(WebShell shell)
         var page = open.Page;
         await page.Locator(".shell-brand").ClickAsync();
         await Assertions.Expect(page.Locator(".plan-block")).ToHaveCountAsync(3);
-        await Assertions.Expect(page.Locator(".weakness-link")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator(".numbers-time")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator(".due-cards .loading")).ToBeVisibleAsync();
-        var before = await TopOfWeaknessesAsync(page);
+        var before = await TopOfNumbersAsync(page);
 
         var route = await held.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
         await (fails ? FailAsync(route, status) : FulfillAsync(route, Today(cards: 12, remaining: 28)));
 
         await Assertions.Expect(page.Locator(fails ? ".due-cards button" : ".due-cards a")).ToBeVisibleAsync();
-        Assert.Equal(before, await TopOfWeaknessesAsync(page), 0.5);
+        Assert.Equal(before, await TopOfNumbersAsync(page), 0.5);
     }
 
     [Fact]
@@ -127,8 +127,8 @@ public sealed class DueCardsPageTests(WebShell shell)
     private static Task FulfillAsync(IRoute route, object body) =>
         route.FulfillAsync(new RouteFulfillOptions { ContentType = "application/json", Body = JsonSerializer.Serialize(body, JsonSerializerOptions.Web) });
 
-    private static Task<double> TopOfWeaknessesAsync(IPage page) =>
-        page.Locator("#weaknesses-heading").EvaluateAsync<double>("e => e.getBoundingClientRect().top + window.scrollY");
+    private static Task<double> TopOfNumbersAsync(IPage page) =>
+        page.Locator("#numbers-heading").EvaluateAsync<double>("e => e.getBoundingClientRect().top + window.scrollY");
 
     private static async Task CheckAsync(IPage page, string state, int width)
     {

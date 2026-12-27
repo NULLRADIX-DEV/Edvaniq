@@ -1,0 +1,261 @@
+@using System.Globalization
+@implements IDisposable
+@inject IHomeStatistics Statistics
+@inject ILearningMaterial Material
+@inject AnswerSync Sync
+
+@* The numbers on Home (#567). Loads on its own, the plan never waits for it. *@
+<RefreshOnReturn OnReturn="ReturnAsync" />
+
+@if (!signedOut)
+{
+    <section class="numbers @(Folded ? "numbers-closed" : null)" aria-labelledby="numbers-heading">
+        <h2 id="numbers-heading">@FeedbackTexts.Numbers.Heading</h2>
+        @if (HasMore)
+        {
+            <button type="button" class="button-quiet numbers-toggle"
+                    aria-expanded="@(open ? "true" : "false")" aria-describedby="numbers-heading" @onclick="ToggleAsync">
+                @(open ? FeedbackTexts.Numbers.Less : FeedbackTexts.Numbers.More)
+            </button>
+        }
+
+        @if (!asked)
+        {
+            <Loading />
+        }
+
+        <div class="numbers-status" role="status">
+            @if (Failure is { } failure)
+            {
+                <p>@(problem?.Limit is null ? failure : FeedbackTexts.DueCards.Limited)</p>
+                @if (problem?.TraceId is { } trace)
+                {
+                    <details>
+                        <summary>@FeedbackTexts.DueCards.Details</summary>
+                        <RequestId Value="@trace" />
+                    </details>
+                }
+            }
+        </div>
+
+        @if (Failure is not null)
+        {
+            <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="AskAsync" />
+        }
+
+        @if (IsEmpty)
+        {
+            <p class="numbers-empty">@FeedbackTexts.Numbers.Empty</p>
+        }
+        else if (time is not null)
+        {
+            <p class="numbers-time">
+                <span aria-hidden="true">@TimeOf(time, StudyTimeText.Short)</span><span class="visually-hidden">@TimeOf(time, StudyTimeText.Spoken)</span>
+            </p>
+        }
+
+        @if (open && HasMore && !HasAnswers)
+        {
+            <p class="numbers-none">@FeedbackTexts.Numbers.NoAnswers</p>
+        }
+        else if (open && HasMore)
+        {
+            <dl class="numbers-values">
+                <div>
+                    <dt>@FeedbackTexts.Numbers.Answered</dt>
+                    <dd>@learning!.AnsweredQuestions</dd>
+                </div>
+                @if (learning.AccuracyPercent is { } accuracy)
+                {
+                    <div>
+                        <dt>@FeedbackTexts.Numbers.Accuracy</dt>
+                        <dd>@string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Numbers.Percent, accuracy)</dd>
+                    </div>
+                }
+            </dl>
+            <p class="numbers-span">@FeedbackTexts.Numbers.Span</p>
+        }
+
+        @if (open && HasTopics)
+        {
+            <div class="numbers-topics">
+                @if (namesLoading && !namesFailed)
+                {
+                    <Loading />
+                }
+                <div class="numbers-topics-status" role="status">
+                    @if (namesFailed)
+                    {
+                        <p>@FeedbackTexts.Numbers.TopicsFailed</p>
+                    }
+                </div>
+                @if (namesFailed)
+                {
+                    <StateActions ActionText="@FeedbackTexts.Connection.Retry" OnAction="LoadNamesAsync" />
+                }
+                <NumberTopics Title="@FeedbackTexts.Numbers.Strongest" Key="strongest" Topics="Named(Strongest)" />
+                <NumberTopics Title="@FeedbackTexts.Numbers.Weakest" Key="weakest" Topics="Named(Weakest)" WithPractice="true" />
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource life = new();
+    private StudyTime? time;
+    private LearningNumbers? learning;
+    private Dictionary<Guid, string> names = [];
+    private CallProblem? problem;
+    private bool asked;
+    private bool asking;
+    private bool behind;
+    private bool signedOut;
+    private bool open;
+    private bool namesLoading;
+    private bool namesFailed;
+
+    // What WeaknessList already shows, no topic stands on Home as a weakness twice
+    [Parameter]
+    public IReadOnlyCollection<Guid> Weaknesses { get; set; } = [];
+
+    private string? Failure => !asked ? null : (time, learning) switch
+    {
+        (null, null) => FeedbackTexts.Numbers.LoadFailed,
+        (null, _) => FeedbackTexts.Numbers.TimeFailed,
+        (_, null) => FeedbackTexts.Numbers.AnswersFailed,
+        _ => null,
+    };
+
+    private bool IsEmpty => time is { TodaySeconds: 0, WeekSeconds: 0 }
+        && learning is { AnsweredQuestions: 0, Strongest.Count: 0, Weakest.Count: 0 };
+
+    private bool HasMore => learning is not null && !IsEmpty;
+
+    // Cards alone bring topics too
+    private bool HasAnswers => learning is { AnsweredQuestions: > 0 } || HasTopics;
+
+    // Home hides the weaknesses with it, without LearningEngine's part there is no button to open them
+    private bool Folded => !asked || (learning is not null && !open);
+
+    // With few topics a weakness is among the strongest too
+    private IEnumerable<TopicProgress> Strongest => learning?.Strongest.Where(topic => topic.State != TopicState.Weakness) ?? [];
+
+    private IEnumerable<TopicProgress> Weakest => learning?.Weakest.Where(topic => !Weaknesses.Contains(topic.TopicId)) ?? [];
+
+    private bool HasTopics => Strongest.Any() || Weakest.Any();
+
+    private static string TimeOf(StudyTime time, Func<int, string> read) =>
+        string.Format(CultureInfo.InvariantCulture, FeedbackTexts.Numbers.Time, read(time.TodaySeconds), read(time.WeekSeconds));
+
+    protected override Task OnInitializedAsync() => AskAsync();
+
+    // WeaknessList waits for late answers, the numbers follow it
+    protected override Task OnParametersSetAsync() => behind && asked && !Sync.HasPending ? AskAsync() : Task.CompletedTask;
+
+    // A failure on screen has its own button
+    private Task ReturnAsync() => asked && Failure is null ? AskAsync() : Task.CompletedTask;
+
+    private async Task AskAsync()
+    {
+        if (asking)
+        {
+            return;
+        }
+
+        asking = true;
+        behind = Sync.HasPending;
+        try
+        {
+            var outcome = await Statistics.GetAsync(life.Token);
+
+            // The last numbers stay while a service is away
+            time = outcome.Value?.Time ?? time;
+            learning = outcome.Value?.Learning ?? learning;
+            problem = outcome.Problem;
+
+            // The shell says the login ran out
+            signedOut = outcome.Result == CallResult.SignedOut && time is null && learning is null;
+            asked = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is gone.
+            return;
+        }
+        finally
+        {
+            asking = false;
+        }
+
+        if (open)
+        {
+            await LoadNamesAsync();
+        }
+
+        // The answers came in while this call ran
+        if (behind && !Sync.HasPending)
+        {
+            await AskAsync();
+        }
+    }
+
+    private Task ToggleAsync()
+    {
+        open = !open;
+        return open ? LoadNamesAsync() : Task.CompletedTask;
+    }
+
+    private async Task LoadNamesAsync()
+    {
+        if (namesLoading)
+        {
+            return;
+        }
+
+        if (AllNamed)
+        {
+            namesFailed = false;
+            return;
+        }
+
+        namesLoading = true;
+        try
+        {
+            var outcome = await Material.ListTopicsAsync(life.Token);
+            if (outcome.Value is { } topics)
+            {
+                names = [];
+                foreach (var topic in topics)
+                {
+                    names.TryAdd(topic.Id, topic.Name);
+                    foreach (var subtopic in topic.Subtopics)
+                    {
+                        names.TryAdd(subtopic.Id, subtopic.Name);
+                    }
+                }
+            }
+
+            namesFailed = outcome.Result is not (CallResult.Ok or CallResult.SignedOut);
+        }
+        catch (OperationCanceledException)
+        {
+            // The page is gone.
+        }
+        finally
+        {
+            namesLoading = false;
+        }
+    }
+
+    private bool AllNamed => Strongest.Concat(Weakest).All(topic => names.ContainsKey(topic.TopicId));
+
+    // Services learn of a topic one after the other, no name means not yet
+    private IReadOnlyList<(TopicProgress Progress, string Name)> Named(IEnumerable<TopicProgress> topics) =>
+        [.. topics.Where(topic => names.ContainsKey(topic.TopicId)).Select(topic => (topic, names[topic.TopicId]))];
+
+    public void Dispose()
+    {
+        life.Cancel();
+        life.Dispose();
+    }
+}

@@ -108,6 +108,7 @@ public sealed class StartPageTests : BunitContext
     public void SignedIn_GetsHome()
     {
         authorization.SetAuthorized("Lernfuchs");
+        Services.AddSingleton<IHomeStatistics>(new FakeHomeStatistics());
         Services.AddSingleton<ITodayPlan>(new FakeTodayPlan());
         Services.AddSingleton<ILearningGoals>(new FakeLearningGoals());
         Services.AddSingleton<ILearningProgress>(new FakeLearningProgress());
