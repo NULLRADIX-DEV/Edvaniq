@@ -116,6 +116,35 @@ public sealed class SessionRunnerTests : BunitContext
         Assert.NotEmpty(view.FindAll(".session-result-title"));
     }
 
+    // all questions reported before the quiz was made
+    [Fact]
+    public void NoQuestionsLeft_SaysSo_AndTheSessionStillEnds()
+    {
+        Services.AddSingleton<ISessionResults>(new FakeSessionResults().Round(CallOutcome<SessionReport>.Ok(
+            Report() with { Answered = 0, Correct = 0, Wrong = 0, Cards = 0 })));
+        var sessions = new FakeSessions(FakeSessions.Of(Review, Unit, Quiz(3)));
+        var quizzes = new FakeBlockQuiz().Open(new CallOutcome<BlockQuiz>(CallResult.NotReady));
+        var view = RenderRunner(sessions, quizzes);
+        view.Find(".unit-actions button").Click();
+        view.Find(".unit-no-checks button").Click();
+        view.Find(".runner-go-on").Click();
+
+        AssertProgress(view, "Schritt 2 von 3: Quiz", NewTopicSteps, current: 1);
+        Assert.Contains("Zu diesem Thema gibt es gerade keine weiteren Fragen.", view.Find(".quiz-status[role=status]").TextContent, StringComparison.Ordinal);
+        Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
+        Assert.Empty(view.FindAll(".runner-content .state-actions"));
+        var complete = view.Find(".runner-content .runner-go-on");
+        Assert.Equal(FeedbackTexts.Runner.Complete, complete.TextContent);
+        complete.Click();
+
+        Assert.Equal([StartCall, "advance 1", "advance 2", "complete"], sessions.Calls);
+        AssertProgress(view, "Schritt 3 von 3: Abschluss", NewTopicSteps, current: 2);
+        Assert.Equal(FeedbackTexts.For(SessionResult.NoQuestions).Title, view.Find(".session-result-title").TextContent);
+        Assert.Contains(FeedbackTexts.SessionReport.Ready, view.Find(".session-result-status").TextContent, StringComparison.Ordinal);
+        Assert.Empty(view.FindAll(".session-result-counts"));
+        Assert.Equal(ReferenceId(view.Find("#runner-heading")), Focused()[^1]);
+    }
+
     // AC: a session already running for the block goes on at the step Planning kept, without moving it.
     [Fact]
     public void Existing_GoesOnAtTheKeptStep()

@@ -46,6 +46,15 @@ public sealed class SessionResultsTests
         Assert.Equal((SessionResultStatus.Ready, 0, true, 3), (lookup.Status, lookup.Result!.Answered, lookup.Result.Complete, lookup.Cards));
     }
 
+    [Fact]
+    public async Task NothingAnswered_NoCards_IsCompleteToo()
+    {
+        var lookup = await ResultAsync([Ended(0, cards: 0)]);
+
+        Assert.Equal((SessionResultStatus.Ready, 0, true), (lookup.Status, lookup.Result!.Answered, lookup.Result.Complete));
+        Assert.Empty(others.MasteryAskedFor);
+    }
+
     // #1368: a review could still be on its way
     [Fact]
     public async Task FlashcardsDown_GivesTheRestWithoutMastery()
