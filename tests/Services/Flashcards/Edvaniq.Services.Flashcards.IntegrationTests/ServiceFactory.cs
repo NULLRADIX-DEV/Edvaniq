@@ -47,6 +47,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("WarmUp:Enabled", "false")
             .UseSetting("services:knowledge-api:http:0", "http://knowledge-api")
             .UseSetting("services:assessment-api:http:0", "http://assessment-api")
             .UseSetting("services:planning-api:http:0", "http://planning-api")

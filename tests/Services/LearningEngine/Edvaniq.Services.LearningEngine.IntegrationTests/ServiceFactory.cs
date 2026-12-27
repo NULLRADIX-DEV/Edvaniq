@@ -34,6 +34,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("WarmUp:Enabled", "false")
             .ConfigureTestServices(services =>
             {
                 services.PostConfigure<JwtBearerOptions>(

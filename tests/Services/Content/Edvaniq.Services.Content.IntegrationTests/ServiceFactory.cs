@@ -60,6 +60,7 @@ public class ServiceFactory(MySqlTestServer mysql) : WebApplicationFactory<Progr
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder
             .UseSetting($"ConnectionStrings:{InfrastructureExtensions.DatabaseName}", ConnectionString)
+            .UseSetting("WarmUp:Enabled", "false")
             .UseSetting("services:identity-api:http:0", "http://identity-api")
             .UseSetting("services:planning-api:http:0", "http://planning-api")
             .UseSetting("services:flashcards-api:http:0", "http://flashcards-api")
