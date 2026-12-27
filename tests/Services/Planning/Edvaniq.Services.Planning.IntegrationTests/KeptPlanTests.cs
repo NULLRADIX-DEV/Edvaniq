@@ -69,6 +69,29 @@ public sealed class KeptPlanTests(ServiceFactory service) : IClassFixture<Servic
         Assert.Equal(first with { Done = true }, done);
     }
 
+    // #526: the same stored plan, only one of them learned yesterday
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(SessionOutcome.Aborted, false)]
+    [InlineData(SessionOutcome.Completed, false)]
+    public async Task MissedYesterday_PlansTodayOnceMore(SessionOutcome? session, bool replanned)
+    {
+        var user = await UserAsync();
+        await WeekAsync(user);
+        var shown = LookedInYesterday(user, session);
+
+        service.LearningEngine.Set(user.Token, user.Topics[0], 95, "secure");
+        service.LearningEngine.Set(user.Token, user.Topics[2], 5, "weakness");
+        var weeks = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => WeekAsync(user)));
+
+        Assert.All(weeks, week => Assert.Equal(Texts(weeks[0]), Texts(week)));
+        Assert.Equal(!replanned, shown.SequenceEqual(weeks[0][0].Blocks.Select(block => block.Id)));
+        Assert.All(weeks[0], day => Assert.InRange(day.Blocks.Sum(block => block.Minutes), 0, 30));
+
+        service.LearningEngine.Set(user.Token, user.Topics[0], 10, "weakness");
+        Assert.Equal(Texts(weeks[0].Take(2)), Texts((await WeekAsync(user)).Take(2)));
+    }
+
     [Fact]
     public async Task RequestsAtOnce_ShowTheSamePlan_AndStoreItOnce()
     {
@@ -217,6 +240,47 @@ public sealed class KeptPlanTests(ServiceFactory service) : IClassFixture<Servic
         service.Assessment.Set(user.Token, topic);
         service.LearningEngine.Set(user.Token, topic, mastery, state);
         user.Topics.Add(topic);
+    }
+
+    // stores what a look at the plan yesterday would have left, answers the blocks it had for today
+    private List<Guid> LookedInYesterday(User user, SessionOutcome? session)
+    {
+        KeptDay DayOf(DateOnly day, params (int Topic, BlockKind Kind, int Minutes)[] blocks) =>
+            new(day, 0, [.. blocks.Select(block => new KeptBlock(
+                DayBlocks.IdFor(user.Name, user.Goal, day, user.Topics[block.Topic], block.Kind, 0),
+                user.Goal,
+                new Domain.Block(user.Topics[block.Topic], block.Minutes, block.Kind),
+                BlockReasonKind.Weakness))]);
+        var yesterday = DayOf(Today.AddDays(-1), (0, BlockKind.Learn, 15), (1, BlockKind.Learn, 15));
+        var today = DayOf(Today, (0, BlockKind.Review, 5), (0, BlockKind.Learn, 15), (1, BlockKind.Learn, 10));
+
+        Query(db =>
+        {
+            db.PlannedBlocks.IgnoreQueryFilters().Where(block => block.OwnerId == user.Name).ExecuteDelete();
+            var memory = db.PlanMemories.IgnoreQueryFilters().AsTracking().Single(entry => entry.OwnerId == user.Name);
+            memory.Update(new KeptPlan(memory.Version, [new KeptGoal(user.Goal, Today.AddDays(-5))], [yesterday, today]));
+            foreach (var day in new[] { yesterday, today })
+            {
+                db.PlannedBlocks.AddRange(day.Blocks.Select((block, position) => PlannedBlock.Create(user.Name, day.StudyDay, block, position)));
+            }
+
+            if (session is { } outcome)
+            {
+                db.Sessions.Add(SessionOf(user, yesterday, outcome));
+            }
+
+            return db.SaveChanges();
+        });
+        return [.. today.Blocks.Select(block => block.Id)];
+    }
+
+    private static Session SessionOf(User user, KeptDay day, SessionOutcome outcome)
+    {
+        var block = day.Blocks[0];
+        var started = day.StudyDay.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+        var session = Session.Start(Guid.NewGuid(), user.Name, user.Goal, day.StudyDay, new DayBlock(block.Id, user.Goal, block.Block, Done: false), started);
+        Assert.True(outcome == SessionOutcome.Aborted ? session.Abort(started.AddMinutes(5)) : session.Complete(started.AddMinutes(5)));
+        return session;
     }
 
     private async Task FinishFirstBlockAsync(User user)

@@ -912,6 +912,7 @@ Fest sind die Blöcke eines Lernziels ab der ersten Session zu einem seiner Them
 |---|---|
 | Ein Lernziel hat zum ersten Mal Themen, die bereit sind, oder wieder welche, nachdem alle bisherigen gelöscht sind. | Planning verteilt die offenen Blöcke beider Tage einmal neu auf alle Lernziele. |
 | Die Prüfung rückt auf morgen oder übermorgen, und das Lernziel hat heute und morgen keinen Block. | Ebenso, einmal je Prüfungstermin. Sonst käme das Lernziel vor der Prüfung nicht mehr dran. |
+| Der Nutzer hat gestern in seinen Plan gesehen, aber keine Session begonnen. | Planning verteilt die offenen Blöcke beider Tage einmal neu, siehe [Verpasste Tage](#verpasste-tage). |
 | Ein Block lässt sich nicht mehr lernen, etwa weil sein Thema gelöscht oder ausgeblendet oder sein Lernziel beendet ist oder die Prüfung an dem Tag stattfindet. | Er fällt weg, und andere Blöcke füllen die Zeit. |
 | Eine Wiederholung für morgen gehört zu einem neuen Thema, das der Nutzer heute doch nicht gelernt hat. | Sie fällt weg, und andere Blöcke füllen die Zeit. |
 | Der Nutzer erhöht sein Tagesbudget. | Die Blöcke bleiben, neue füllen die zusätzliche Zeit sofort. |
@@ -920,11 +921,17 @@ Ein gesenktes Tagesbudget gilt erst ab übermorgen. Erledigte und begonnene Blö
 
 Antwortet LearningEngine oder Assessment nicht, zeigt Planning die gespeicherten Blöcke und speichert nichts. Gibt es noch keine, plant es ohne die fehlenden Angaben, und die nächste Abfrage plant neu.
 
-Verpasste Tage verteilt Planning nicht nach (#526). Ihre offenen Blöcke entfallen, und der Planer rechnet ab heute mit der aktuellen Mastery. Hat der Nutzer gestern in seinen Plan gesehen, stehen heute die Blöcke da, die er dort für morgen sah.
-
 Gespeichert sind je Block (`PlannedBlock`) Lerntag, Lernziel, Thema, Art, Minuten, Reihenfolge und [Grund](#grund-eines-blocks), von Lernziel und Thema nur die ID. Dazu kommt je Nutzer eine Zeile (`PlanMemory`): seit wann jedes Lernziel im Plan ist, für welchen Prüfungstermin Planning schon einmal neu verteilt hat und wie viele Minuten beider Tage frei blieben. Mastery steht dort nicht. Blöcke und freie Minuten löscht `SessionRetention` stündlich, sobald ihr Lerntag mehr als 14 Tage zurückliegt, auch wenn der Nutzer nicht wiederkommt. Was dort je Lernziel steht, bleibt so lange wie das Lernziel. Mit einem Thema, einem Lernziel oder dem Konto verschwinden sie sofort.
 
 Gespeichert wird beim Lesen des Plans. Kommen zwei Abfragen gleichzeitig, gilt der Plan, der zuerst gespeichert ist. Die andere Abfrage liest ihn und rechnet neu, insgesamt höchstens dreimal. Den dritten Plan zeigt sie, ohne ihn zu speichern. Löscht der Nutzer ein Lernziel oder fällt ein Thema weg, scheitert auch ein gleichzeitiger Abruf am Speichern und rechnet neu. Nur beim allerersten Plan eines Nutzers gibt es noch nichts, woran er scheitern könnte. Dann können Blöcke übrig bleiben, bis der nächste Abruf sie entfernt oder die 14 Tage um sind.
+
+## Verpasste Tage
+
+Verpasst ist ein vergangener Lerntag, an dem Blöcke geplant waren und der Nutzer keine Session begonnen hat (#526). Eine abgebrochene Session oder eine Bonus-Wiederholung zählt also als gelernt. Der Tag, an dem ein Lernziel in den Plan kam, gilt für dieses Lernziel nie als verpasst, und Lernziele, die beendet sind oder deren Prüfung vorbei ist, zählen nicht mit. Löscht der Nutzer das einzige Lernziel, mit dem er an dem Tag gelernt hat, verschwinden dessen Sessions, und der Tag gilt für die übrigen als verpasst. Dann verteilt Planning einmal unnötig neu.
+
+Planning sieht nur auf die beiden Tage, die beim letzten Besuch gespeichert wurden. Wer danach länger weg war, hat für heute keinen gespeicherten Plan, und der Planer rechnet ohnehin neu. Hat der Nutzer gestern nur in den Plan gesehen, wählt Planning die offenen Blöcke von heute und morgen beim ersten Abruf des neuen Lerntags noch einmal, ohne zu fragen. Danach bleiben beide Tage stehen. Antwortet LearningEngine oder Assessment dabei nicht, zeigt es den alten Plan, und der nächste Abruf holt die Verteilung nach.
+
+Verpasste Blöcke wandern nicht auf einen anderen Tag. Sie entfallen, und ihre Themen gehen mit der aktuellen Mastery neu in die Rechnung ein, jeder Tag wird nur bis zu seinem Budget gefüllt. Reicht die Zeit bis zur Prüfung nicht mehr, kürzt der Planer wie sonst auch und nennt es im [Hinweis bei zu wenig Zeit](#hinweis-bei-zu-wenig-zeit).
 
 ## Grund eines Blocks
 

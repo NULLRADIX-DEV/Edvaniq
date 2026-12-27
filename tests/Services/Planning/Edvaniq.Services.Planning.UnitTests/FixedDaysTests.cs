@@ -115,31 +115,15 @@ public class FixedDaysTests
     [Fact]
     public async Task Tomorrow_ComesAsItWasShown()
     {
-        await SettledGoalAsync(exam: 14);
+        var (_, topics) = await SettledGoalAsync(exam: 14);
+        world.Finish((await WeekAsync()).Today.Blocks[0]);
         var shown = (await WeekAsync()).Days[1];
 
         world.Now = world.Now.AddDays(1);
-        foreach (var topic in world.Standings!.Keys.ToList())
-        {
-            world.Standings[topic] = new(50, TopicState.Weakness);
-        }
+        world.Standings![topics[0]] = new(90, TopicState.Secure);
+        world.Standings![topics[3]] = new(10, TopicState.Weakness);
 
         Assert.Equal(shown.Blocks, (await WeekAsync()).Today.Blocks);
-    }
-
-    // until #526 a missed day changes nothing by itself
-    [Fact]
-    public async Task MissedDays_LeaveNothingBehind()
-    {
-        var (_, topics) = await SettledGoalAsync(exam: 14);
-        await WeekAsync();
-
-        world.Now = world.Now.AddDays(4);
-        var after = await WeekAsync();
-
-        Assert.Equal(45, after.Today.Blocks.Sum(block => block.Block.Minutes));
-        Assert.Equal([Start.AddDays(5), Start.AddDays(6)], world.Kept.Days.Select(day => day.StudyDay));
-        Assert.All(after.Today.Blocks, block => Assert.Contains(block.Block.TopicId, topics));
     }
 
     [Fact]
