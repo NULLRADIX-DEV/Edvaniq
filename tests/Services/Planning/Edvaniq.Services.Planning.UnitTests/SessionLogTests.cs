@@ -64,15 +64,52 @@ public sealed class SessionLogTests
         Single("SessionEnded", LogLevel.Information);
     }
 
+    // Deleting the goal, a heartbeat and two ends at once: the last one loses three times.
+    [Fact]
+    public async Task ChangeThatLosesThreeTimes_IsStored_AfterAPauseEachTime()
+    {
+        var time = new FixedTime(Started.AddMinutes(4));
+        var changes = Changes(new FakeSessions(saves: [false, false, false, true]), time);
+
+        var session = await changes.CompleteAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SessionOutcome.Completed, session!.Outcome);
+        Assert.Equal(3, logs.Entries.Count(entry => entry.EventName == "SessionChangeConflict"));
+        Single("SessionEnded", LogLevel.Information);
+        Assert.Equal(3, time.Pauses.Count);
+        Assert.All(time.Pauses, pause => Assert.InRange(pause, SessionChanges.ShortestPause, SessionChanges.LongestPause));
+    }
+
+    [Fact]
+    public async Task SessionGoneBetweenTwoAttempts_IsNoSession()
+    {
+        var changes = Changes(new FakeSessions(saves: [false], goneAfter: 1), minutesLater: 4);
+
+        Assert.Null(await changes.CompleteAsync(Id, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(logs.Entries, entry => entry.EventName is "SessionEnded" or "SessionChangeGaveUp");
+    }
+
+    [Fact]
+    public async Task RequestGivenUp_EndsThePause()
+    {
+        using var request = new CancellationTokenSource();
+        var time = new FixedTime(Started.AddMinutes(4)) { OnPause = request.Cancel };
+        var sessions = new FakeSessions(saves: [false]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Changes(sessions, time).CompleteAsync(Id, request.Token));
+
+        Assert.Equal(1, sessions.Reads);
+    }
+
     [Fact]
     public async Task ChangeNeverStored_IsAnError()
     {
-        var changes = Changes(new FakeSessions(saves: [false, false, false]), minutesLater: 4);
+        var changes = Changes(new FakeSessions(saves: [false, false, false, false, false]), minutesLater: 4);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => changes.CompleteAsync(Id, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SessionBusyException>(() => changes.CompleteAsync(Id, TestContext.Current.CancellationToken));
 
-        Assert.Equal($"Session {Id} kept changing, a change was not stored in 3 attempts", Single("SessionChangeGaveUp", LogLevel.Error).Message);
-        Assert.Equal(2, logs.Entries.Count(entry => entry.EventName == "SessionChangeConflict"));
+        Assert.Equal($"Session {Id} kept changing, a change was not stored in 5 attempts", Single("SessionChangeGaveUp", LogLevel.Error).Message);
+        Assert.Equal(4, logs.Entries.Count(entry => entry.EventName == "SessionChangeConflict"));
         Assert.DoesNotContain(logs.Entries, entry => entry.EventName == "SessionEnded");
     }
 
@@ -83,24 +120,33 @@ public sealed class SessionLogTests
         return entry;
     }
 
-    private SessionChanges Changes(FakeSessions sessions, int minutesLater)
+    private SessionChanges Changes(FakeSessions sessions, int minutesLater) => Changes(sessions, new FixedTime(Started.AddMinutes(minutesLater)));
+
+    private SessionChanges Changes(FakeSessions sessions, FixedTime time)
     {
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(logs));
         return new SessionChanges(
-            sessions, new NoDoneBlocks(), new NoOutbox(), new FixedTime(Started.AddMinutes(minutesLater)), factory.CreateLogger<SessionChanges>());
+            sessions, new NoDoneBlocks(), new NoOutbox(), time, factory.CreateLogger<SessionChanges>());
     }
 
     // Each read gives the session as stored: a fresh one, or with KeepOne the one changed before. Saves answer in turn,
-    // then true.
-    private sealed class FakeSessions(IEnumerable<bool>? saves = null) : ISessions
+    // then true. Deleted after so many reads.
+    private sealed class FakeSessions(IEnumerable<bool>? saves = null, int goneAfter = int.MaxValue) : ISessions
     {
         private readonly Queue<bool> saves = new(saves ?? []);
         private Session? kept;
 
         public bool KeepOne { get; set; }
 
+        public int Reads { get; private set; }
+
         public Task<Session?> FindForChangeAsync(Guid id, CancellationToken cancellationToken)
         {
+            if (++Reads > goneAfter)
+            {
+                return Task.FromResult<Session?>(null);
+            }
+
             var session = KeepOne && kept is not null ? kept : Session.Start(id, User, Goal, Today, Block, Started, topicIsNew: true);
             kept = session;
             return Task.FromResult<Session?>(session);
@@ -142,8 +188,25 @@ public sealed class SessionLogTests
         }
     }
 
+    // Every pause is over at once, unless the test does something in it.
     private sealed class FixedTime(DateTime now) : TimeProvider
     {
+        public List<TimeSpan> Pauses { get; } = [];
+
+        public Action? OnPause { get; init; }
+
         public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Pauses.Add(dueTime);
+            if (OnPause is null)
+            {
+                return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+            }
+
+            OnPause();
+            return base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
+        }
     }
 }
