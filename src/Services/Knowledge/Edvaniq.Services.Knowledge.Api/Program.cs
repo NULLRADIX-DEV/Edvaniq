@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.AddTokenValidation();
 builder.AddInternalTokenValidation();
+builder.AddWarmUp();
 builder.AddInfrastructure();
 
 if (TopicCommand.Matches(args))
