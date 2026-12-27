@@ -76,10 +76,17 @@ public static class StudyPlanner
 
         if (days.Count == 0)
         {
+            var repeats = weighted.Any(topic => topic is { Weight: > 0, IsNew: false, IsAhead: false, IntroducedToday: false });
+            var tooMany = Shorten(weighted, ahead.LearnMinutes, newCanLearn: !repeats).Contains(true);
+            var learning = ahead.Days.SelectMany(day => day.Blocks).Where(block => block.Kind == BlockKind.Learn).Select(block => block.TopicId).ToHashSet();
             return new StudyPlan(ahead.Days)
             {
-                Overbooked = OverbookedOf(
-                    weighted, ahead.Days, lastDay, ahead.LearnMinutes, weighted.Any(topic => !topic.IsNew && !topic.IsAhead), today, examDay),
+                Overbooked = OverbookedOf(weighted, ahead.Days, lastDay, ahead.LearnMinutes, repeats, today, examDay),
+
+                // the fixed blocks have decided already, not the weights
+                Shortened = !tooMany
+                    ? []
+                    : [.. weighted.Where(topic => topic.Weight > 0 && !(repeats && topic.IsNew) && !learning.Contains(topic.TopicId)).Select(topic => topic.TopicId).Order()],
             };
         }
 
