@@ -74,7 +74,7 @@ public sealed class BlockReasonPageTests(WebShell shell)
         await Assertions.Expect(page.Page.Locator(".block-reason").First).ToBeVisibleAsync();
         await ReflowTests.AssertFitsAsync(page.Page, $"{(home ? "Home" : "the week")} with reasons and large text");
 
-        // Nothing is cut off when words lie on top of each other
+        // Words on top of each other are not cut off, lines below each other touch by a pixel
         var covered = await page.Page.EvaluateAsync<string[]>(
             """
             () => [...document.querySelectorAll('.plan-block, .week-block')].filter(block => {
@@ -84,7 +84,7 @@ public sealed class BlockReasonPageTests(WebShell shell)
                     return range.getBoundingClientRect();
                 };
                 const reason = box('.block-reason'), minutes = box('.plan-minutes, .week-minutes');
-                return minutes.width > 0 && reason.left < minutes.right && minutes.left < reason.right && reason.top < minutes.bottom && minutes.top < reason.bottom;
+                return minutes.width > 0 && reason.left < minutes.right && minutes.left < reason.right && reason.top < minutes.bottom - 4 && minutes.top < reason.bottom - 4;
             }).map(block => block.textContent)
             """);
         Assert.Empty(covered);
