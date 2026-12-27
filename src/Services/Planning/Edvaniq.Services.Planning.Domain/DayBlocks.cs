@@ -42,7 +42,7 @@ public static class DayBlocks
             [],
             budgetMinutes);
 
-    // done and started blocks stay, the rule fills what is left of each share and the day
+    // done, started and held blocks stay, the rule fills what is left of each share and the day
     public static IReadOnlyList<DayBlock> Today(
         string ownerId,
         DateOnly today,
@@ -50,7 +50,8 @@ public static class DayBlocks
         IReadOnlyDictionary<Guid, TopicStanding> standings,
         IReadOnlyList<DoneBlock> done,
         IReadOnlyList<StartedBlock> started,
-        int budgetMinutes)
+        int budgetMinutes,
+        IReadOnlyList<DayBlock>? held = null)
     {
         ArgumentNullException.ThrowIfNull(goals);
         ArgumentNullException.ThrowIfNull(done);
@@ -67,9 +68,26 @@ public static class DayBlocks
             .. finished.Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: true)),
             .. running.OrderBy(block => PlaceOf(block.Block)).Select(block => new DayBlock(block.Id, block.LearningGoalId, block.Block, Done: false)),
         ];
+        var kept = (held ?? []).ToList();
         foreach (var block in result)
         {
+            Replace(kept, block, runningIds);
             Replace(open, block, runningIds);
+        }
+
+        var begun = result.Count;
+        result.AddRange(kept.OrderBy(block => PlaceOf(block.Block)));
+        foreach (var block in kept)
+        {
+            // a longer block in the fresh plan leaves its rest to fill the day
+            if (Replace(open, block, runningIds) is { } fresh && fresh.Block.Kind == BlockKind.Learn && fresh.Block.Minutes - block.Block.Minutes >= StudyPlanner.Step)
+            {
+                var ids = result.Concat(open).Append(fresh).Select(entry => entry.Id).ToHashSet();
+                var id = Enumerable.Range(0, int.MaxValue)
+                    .Select(occurrence => IdFor(ownerId, fresh.LearningGoalId, today, fresh.Block.TopicId, BlockKind.Learn, occurrence))
+                    .First(free => !ids.Contains(free));
+                open.Add(fresh with { Id = id, Block = fresh.Block with { Minutes = fresh.Block.Minutes - block.Block.Minutes } });
+            }
         }
 
         var used = result.ToLookup(block => block.LearningGoalId, block => block.Block.Minutes);
@@ -95,7 +113,7 @@ public static class DayBlocks
             result.Add(planned with { Block = picked.Block });
         }
 
-        return result;
+        return [.. result.Take(begun), .. result.Skip(begun).OrderBy(block => PlaceOf(block.Block))];
     }
 
     // a goal has a review from its second day on, one without any only learned new topics
@@ -115,7 +133,7 @@ public static class DayBlocks
     public static int PlaceOf(Block block) => block.Kind == BlockKind.Review ? 0 : 1;
 
     // takes the block out by its id, or else one like it, but never one with a session of its own
-    private static void Replace(List<DayBlock> open, DayBlock taken, HashSet<Guid> runningIds)
+    private static DayBlock? Replace(List<DayBlock> open, DayBlock taken, HashSet<Guid> runningIds)
     {
         var match = open.FindIndex(entry => entry.Id == taken.Id);
         if (match < 0)
@@ -125,10 +143,14 @@ public static class DayBlocks
                 && (taken.Block.Kind == BlockKind.Review || entry.Block.TopicId == taken.Block.TopicId) && !runningIds.Contains(entry.Id));
         }
 
-        if (match >= 0)
+        if (match < 0)
         {
-            open.RemoveAt(match);
+            return null;
         }
+
+        var replaced = open[match];
+        open.RemoveAt(match);
+        return replaced;
     }
 
     // The blocks of a fresh plan with their ids, all open.

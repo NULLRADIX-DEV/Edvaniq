@@ -58,6 +58,7 @@ public sealed class CoreFlowTests(FlowServices services) : IDisposable
         Assert.All(names.Keys, topic => Assert.Equal(goal, services.QueryKnowledge(db => db.Topics.IgnoreQueryFilters().Single(entry => entry.Id == topic).LearningGoalId)));
 
         var before = await PlanWithIdsAsync(planning, cancellationToken);
+        var weekBefore = await WeekAsync(planning, cancellationToken);
         Assert.All(before.Blocks, entry => Assert.Equal(goal, entry.LearningGoalId));
         var block = before.Blocks.First(entry => entry.Kind == "learn");
         var standingsBefore = await StandingsAsync(learningEngine, goal, cancellationToken);
@@ -89,8 +90,11 @@ public sealed class CoreFlowTests(FlowServices services) : IDisposable
 
         var after = await PlanWithIdsAsync(planning, cancellationToken);
         Assert.True(after.Blocks.Single(entry => entry.Id == block.Id).Done);
-        var replan = await steps.ReplanAsync(planning, user, goal, before, after, block.TopicId, standingsBefore, standingsAfter, cancellationToken);
-        Assert.True(replan.Follows(after), "Today's plan doesn't follow the new mastery.");
+        Assert.Equal(before.Blocks.Where(entry => entry.Id != block.Id), after.Blocks.Where(entry => !entry.Done));
+        var week = await WeekAsync(planning, cancellationToken);
+        Assert.Equal(weekBefore[1], week[1]);
+        var replan = await steps.ReplanAsync(planning, user, goal, after, block.TopicId, standingsBefore, standingsAfter, cancellationToken);
+        Assert.True(replan.Follows(week), "The days after tomorrow don't follow the new mastery.");
         Assert.True(replan.LearnWithNew <= replan.LearnWithOld, "The topic got more time after a session that raised its mastery.");
 
         string Blocks(Plan plan) => string.Join("; ", plan.Blocks.Select(entry => $"{names.GetValueOrDefault(entry.TopicId, "?")} {entry.Kind} {entry.Minutes}{(entry.Done ? " done" : "")}"));

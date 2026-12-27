@@ -8,7 +8,7 @@ namespace Edvaniq.Services.Planning.UnitTests;
 
 // everything TodayPlans asks for, in memory
 internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, IQuestionPoolSource, IDailyBudgets, IDoneBlocks, IStartedBlocks, ICurrentUser,
-    ICardSource, IMistakeSource, IDecayedTopicSource, ITopicPasts
+    ICardSource, IMistakeSource, IDecayedTopicSource, ITopicPasts, IKeptPlans
 {
     public const string Owner = "alice";
 
@@ -32,6 +32,16 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
     public List<StartedBlock> Started { get; } = [];
 
     public Dictionary<Guid, TopicPast> Pasts { get; } = [];
+
+    public KeptPlan Kept { get; set; } = KeptPlan.None;
+
+    public int Stores { get; private set; }
+
+    // every plan is worked out as if it were the first
+    public bool Forgets { get; init; }
+
+    // another request that stores first, runs once
+    public Action? BeforeStoring { get; set; }
 
     // runs in the middle of a plan, like another request
     public Action? WhilePlanning { get; set; }
@@ -59,7 +69,7 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     public TimeProvider Time => new FixedTime(Now);
 
-    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, this, this, Time);
+    public TodayPlans Plans() => new(this, this, this, this, this, this, this, this, this, this, this, Time);
 
     public SessionReviews Reviews() => new(this, this, NullLogger<SessionReviews>.Instance);
 
@@ -149,6 +159,27 @@ internal sealed class PlanWorld : ILearningGoals, IKnownTopics, IMasterySource, 
 
     Task<IReadOnlyList<StartedBlock>> IStartedBlocks.OnAsync(DateOnly studyDay, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<StartedBlock>>(Started);
+
+    public Task<IReadOnlySet<Guid>> GoalsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<Guid>>(Done.Select(block => block.LearningGoalId).Concat(Started.Select(block => block.LearningGoalId)).ToHashSet());
+
+    public Task<KeptPlan> ReadAsync(string ownerId, DateOnly studyDay, CancellationToken cancellationToken) =>
+        Task.FromResult(Kept with { Days = [.. Kept.Days.Where(day => day.StudyDay >= studyDay)] });
+
+    public Task<bool> TryStoreAsync(string ownerId, KeptPlan plan, CancellationToken cancellationToken)
+    {
+        var other = BeforeStoring;
+        BeforeStoring = null;
+        other?.Invoke();
+        if (plan.Version != Kept.Version)
+        {
+            return Task.FromResult(false);
+        }
+
+        Kept = Forgets ? KeptPlan.None : plan with { Version = plan.Version + 1 };
+        Stores++;
+        return Task.FromResult(true);
+    }
 
     Task<IReadOnlyDictionary<Guid, TopicPast>> ITopicPasts.OfAllTopicsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyDictionary<Guid, TopicPast>>(Pasts);

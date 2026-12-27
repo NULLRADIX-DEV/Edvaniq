@@ -73,7 +73,7 @@ public static class TodayPlanner
             return WeekPlan.Of(today, StudyPlan.Empty, TodayPlanEmpty.QuestionsPending) with { NotReady = notReady };
         }
 
-        var week = StudyPlanner.Plan(topics, minutesOn, today, goal.ExamDay);
+        var week = StudyPlanner.Plan(topics, minutesOn, today, goal.ExamDay, goal.Fixed);
         return WeekPlan.Of(today, week, TodayPlanEmpty.AllMastered) with
         {
             Candidates = week.Candidates,

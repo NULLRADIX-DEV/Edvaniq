@@ -52,6 +52,7 @@ public static class InfrastructureExtensions
         builder.Services.AddScoped<IDoneBlocks, DoneBlocks>();
         builder.Services.AddScoped<IStartedBlocks, StartedBlocks>();
         builder.Services.AddScoped<ITopicPasts, TopicPasts>();
+        builder.Services.AddScoped<IKeptPlans, KeptPlans>();
         builder.Services.AddScoped<TodayPlans>();
         builder.Services.AddScoped<WeekPlans>();
         builder.Services.AddScoped<ISessions, Sessions>();

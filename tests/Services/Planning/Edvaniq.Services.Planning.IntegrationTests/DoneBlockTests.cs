@@ -14,9 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Edvaniq.Services.Planning.IntegrationTests;
 
-// #375: blocks done today stay with their status when the plan is worked out again, the open ones follow the current
-// mastery, every user sees only their own, and the blocks go with their learning goal and their user. Done is set in
-// the database here: the way from outside comes with sessions (#376, #395).
+// #375: blocks done today stay done, only their owner sees them
 public sealed class DoneBlockTests(ServiceFactory service) : IClassFixture<ServiceFactory>
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -39,15 +37,15 @@ public sealed class DoneBlockTests(ServiceFactory service) : IClassFixture<Servi
         var after = await PlanAsync(token);
 
         Assert.Equal(block with { Done = true }, after.Blocks[0]);
-        Assert.Single(after.Blocks, entry => entry.Id == block.Id);
+        Assert.Equal(before.Blocks.Skip(1), after.Blocks.Skip(1));
         Assert.All(after.Blocks.Skip(1), entry => Assert.False(entry.Done));
         Assert.True(after.Blocks.Sum(entry => entry.Minutes) <= 30);
         Assert.Equal(after.Blocks, (await PlanAsync(token)).Blocks);
     }
 
-    // AC2: nothing open is stored. The open blocks follow the mastery of every call, the weaker topic gets more time.
+    // #524: they are fixed with the first session, until then the weaker topic gets more time
     [Fact]
-    public async Task OpenBlocks_FollowTheCurrentMastery()
+    public async Task OpenBlocks_FollowTheCurrentMastery_BeforeTheFirstSession()
     {
         var (alice, token) = NewUser("alice");
         var (x, y) = (Guid.NewGuid(), Guid.NewGuid());
