@@ -36,7 +36,7 @@ jobs:
   deploy:
     name: Deploy to server
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment: ${{ inputs.environment }}
     env:
       DEPLOY_DIR: ${{ vars.DEPLOY_DIR || 'deploy' }}
