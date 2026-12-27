@@ -18,6 +18,10 @@ public sealed class PlanMemory : IOwnedByUser
     // the first of Days, the database can't look into them
     public DateOnly? OldestDay { get; private set; }
 
+    public PlanBasis? Basis { get; private set; }
+
+    public PlanChange? Change { get; private set; }
+
     public static PlanMemory Create(string ownerId, KeptPlan plan)
     {
         ArgumentException.ThrowIfNullOrEmpty(ownerId);
@@ -29,18 +33,35 @@ public sealed class PlanMemory : IOwnedByUser
     public void Update(KeptPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        Goals = plan.Goals;
+        (Goals, Basis, Change) = (plan.Goals, plan.Basis, plan.Change);
         Remember([.. plan.Days.Select(day => new PlannedDay(day.StudyDay, day.FreeMinutes))]);
     }
 
-    public void ForgetBefore(DateOnly studyDay) => Remember([.. Days.Where(day => day.StudyDay >= studyDay)]);
-
-    // a plan worked out in the same moment has to start over
-    public void Touch() => Version++;
+    public void ForgetBefore(DateOnly studyDay)
+    {
+        Remember([.. Days.Where(day => day.StudyDay >= studyDay)]);
+        if (Days.Count == 0)
+        {
+            (Basis, Change) = (null, null);
+        }
+    }
 
     public void Forget(Guid learningGoalId)
     {
         Goals = [.. Goals.Where(goal => goal.LearningGoalId != learningGoalId)];
+        var topics = Basis?.Topics.Where(topic => topic.LearningGoalId == learningGoalId).Select(topic => topic.TopicId).ToHashSet() ?? [];
+        Change = Change?.WithoutTopics(topics.Contains);
+        Basis = Basis?.WithoutGoal(learningGoalId);
+
+        // a plan worked out in the same moment has to start over
+        Version++;
+    }
+
+    public void ForgetTopics(IReadOnlyCollection<Guid> topicIds)
+    {
+        ArgumentNullException.ThrowIfNull(topicIds);
+        Change = Change?.WithoutTopics(topicIds.Contains);
+        Basis = Basis?.WithoutTopics(topicIds);
         Version++;
     }
 

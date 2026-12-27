@@ -49,7 +49,10 @@ public static class FixedDays
                         .OrderBy(goal => goal.LearningGoalId),
                 ],
                 [KeptOf(today, first, mastery), KeptOf(tomorrow, second, after)]);
-            return new FixedPlan(week, first.Blocks, second.Blocks, next);
+            return new FixedPlan(week, first.Blocks, second.Blocks, next)
+            {
+                Settled = input.Goals.Select(goal => goal.LearningGoalId).Where(IsSettled).ToHashSet(),
+            };
         }
 
         private Day DayOf(
@@ -190,4 +193,8 @@ public sealed record PlanInput(
     bool SourcesAnswered);
 
 // Week has the days after tomorrow, Kept is what to store
-public sealed record FixedPlan(GoalsWeek Week, IReadOnlyList<DayBlock> Today, IReadOnlyList<DayBlock> Tomorrow, KeptPlan Kept);
+public sealed record FixedPlan(GoalsWeek Week, IReadOnlyList<DayBlock> Today, IReadOnlyList<DayBlock> Tomorrow, KeptPlan Kept)
+{
+    // the goals whose blocks no longer follow every change
+    public IReadOnlySet<Guid> Settled { get; init; } = new HashSet<Guid>();
+}

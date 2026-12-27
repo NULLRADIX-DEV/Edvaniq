@@ -26,7 +26,7 @@ internal sealed class TopicCleanup(PlanningDbContext db) : ITopicCleanup
     {
         var memory = await db.PlanMemories.IgnoreQueryFilters([ServiceDbContext.OwnerFilter])
             .FirstOrDefaultAsync(item => item.OwnerId == ownerId, cancellationToken);
-        memory?.Touch();
+        memory?.ForgetTopics(topicIds);
         if (noneLeft)
         {
             memory?.Forget(learningGoalId);

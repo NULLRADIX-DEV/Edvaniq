@@ -5,10 +5,17 @@ public sealed record KeptPlan(int Version, IReadOnlyList<KeptGoal> Goals, IReadO
 {
     public static KeptPlan None { get; } = new(0, [], []);
 
+    // null for a plan older than this or gone after two weeks
+    public PlanBasis? Basis { get; init; }
+
+    public PlanChange? Change { get; init; }
+
     public bool SaysTheSameAs(KeptPlan other)
     {
         ArgumentNullException.ThrowIfNull(other);
         return Goals.SequenceEqual(other.Goals)
+            && Basis == other.Basis
+            && Change == other.Change
             && Days.Select(day => (day.StudyDay, day.FreeMinutes)).SequenceEqual(other.Days.Select(day => (day.StudyDay, day.FreeMinutes)))
             && Days.Zip(other.Days).All(pair => pair.First.Blocks.SequenceEqual(pair.Second.Blocks));
     }

@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\Services\Planning\Edvaniq.Services.Planning.Domain\Edvaniq.Services.Planning.Domain.csproj" />
     <ProjectReference Include="..\..\..\..\src\Services\Planning\Edvaniq.Services.Planning.Application\Edvaniq.Services.Planning.Application.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Services\LearningEngine\Edvaniq.Services.LearningEngine.Domain\Edvaniq.Services.LearningEngine.Domain.csproj" Aliases="le" />
     <ProjectReference Include="..\..\..\Edvaniq.Testing\Edvaniq.Testing.csproj" />
   </ItemGroup>
 
