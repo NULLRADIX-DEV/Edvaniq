@@ -46,10 +46,11 @@ public sealed class CoreViewTests(WebShell shell)
         {
             await SeeAsync(page, ".plan-cards");
             await SeeAsync(page, ".due-cards button");
+            await SeeAsync(page, ".numbers-toggle");
         }
         ),
-        ["home with a goal short of time"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "budget"), page => SeeAsync(page, ".overbooked-line a")),
-        ["home with an exam too close"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "examTooClose"), page => SeeAsync(page, ".overbooked-line a")),
+        ["home with a goal short of time"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "budget"), SeeHomeShortOfTimeAsync),
+        ["home with an exam too close"] = ("/", browser => AnswerHomeShortOfTimeAsync(browser, "examTooClose"), SeeHomeShortOfTimeAsync),
         ["week with goals short of time"] = ("/plan", WeekPlanPageTests.AnswerOverbookedAsync, page => SeeAsync(page, ".plan-overbooked li")),
         ["goals with their share"] = ("/lernziele", GoalListPageTests.AnswerSharesAsync, page => SeeAsync(page, ".goal-share")),
         ["help next to refused material"] = ("/themen", browser => HelpOfferPageTests.AnswerRefusedAsync(browser), page => SeeAsync(page, ".help-offer")),
@@ -419,18 +420,25 @@ public sealed class CoreViewTests(WebShell shell)
     }
 
     // The fullest day: a plan, due cards and a weakness
-    private static async Task AnswerHomeAsync(IPage browser)
+    private static Task AnswerHomeAsync(IPage browser) => AnswerHomeAsync(browser, Material.Plan());
+
+    private static async Task AnswerHomeAsync(IPage browser, object plan)
     {
-        await Material.AnswerPlanAsync(browser, Material.Plan());
+        await Material.AnswerPlanAsync(browser, plan);
         await DueCardsPageTests.AnswerWeaknessAsync(browser);
         await browser.RouteAsync("**/api/flashcards/cards/today", route => PlainText.FulfillAsync(route, DueCardsPageTests.Today(cards: 12, remaining: 28)));
     }
 
-    private static async Task AnswerHomeShortOfTimeAsync(IPage browser, string cause)
+    // Each part loads on its own and brings its own stops for Tab
+    private static async Task SeeHomeShortOfTimeAsync(IPage page)
     {
-        await AnswerHomeAsync(browser);
-        await Material.AnswerPlanAsync(browser, Material.Day(overbooked: new { cause, topicIds = new[] { Material.TopicId } }));
+        await SeeAsync(page, ".overbooked-line a");
+        await SeeAsync(page, ".due-cards a");
+        await SeeAsync(page, ".numbers-toggle");
     }
+
+    private static Task AnswerHomeShortOfTimeAsync(IPage browser, string cause) =>
+        AnswerHomeAsync(browser, Material.Day(overbooked: new { cause, topicIds = new[] { Material.TopicId } }));
 
     private static async Task AnswerHomeWithoutCardsAsync(IPage browser)
     {
