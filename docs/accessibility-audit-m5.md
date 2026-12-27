@@ -15,7 +15,7 @@ Die Tabelle trennt, was ein Test in jedem Pull Request hält, von dem, was nur e
 | Schmaler Bildschirm | Bei 320 px scrollt die Seite nicht seitwärts | den Tests der Ansichten |
 | Fokus | Tab erreicht bei 375 px jedes Bedienelement in der Reihenfolge der Seite, und der Fokusrahmen ist zu sehen | einmal gemessen, beim Themengerüst auch vom Test |
 | Überschriften | Die Ebenen folgen aufeinander, ohne eine auszulassen | einmal gemessen |
-| Großer Text | Mit doppelter Schriftgröße passt die Seite bei 375 px und 1280 px, bis auf Mangel 5 | einmal gemessen |
+| Großer Text | Mit doppelter Schriftgröße passt die Seite bei 375 px und 1280 px | einmal gemessen |
 | Textabstände | Mit den größeren Abständen aus WCAG 1.4.12 ist kein Text abgeschnitten | einmal gemessen |
 | Reduzierte Bewegung | Mit der Einstellung des Systems bewegt sich nichts | einmal gemessen |
 
@@ -33,15 +33,7 @@ Auf „Dein Start“ behält der Knopf den Fokus, wenn der nächste Schritt dran
 
 ## Mängel
 
-Hier steht nur, was noch offen ist. Behoben wird es mit den Issues in den Überschriften, die übrigen Mängel behalten dabei ihre Nummer. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
-
-### Kontrast und Bewegung ([#570](https://github.com/NULLRADIX-DEV/Edvaniq/issues/570))
-
-An Kontrast und Bewegung fand sich nichts. Mangel 5 betrifft die Breite der Seite und steht hier, damit alles Sichtbare zusammenbleibt.
-
-| Nr. | Schwere | Ansicht | So zeigt er sich |
-|---|---|---|---|
-| 5 | mittel | Themen und Dein Start, Material hinzufügen | 375 px Breite, doppelte Schriftgröße. Die Umschaltung zwischen „Text einfügen“ und „Datei hochladen“ ist zu breit, die Seite scrollt seitwärts. |
+Hier steht nur, was noch offen ist. Behoben wird es mit dem Issue in der Überschrift, die übrigen Mängel behalten dabei ihre Nummer. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
 
 ### Screenreader und Statusmeldungen ([#571](https://github.com/NULLRADIX-DEV/Edvaniq/issues/571))
 
