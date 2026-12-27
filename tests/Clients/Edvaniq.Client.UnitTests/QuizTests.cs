@@ -1,6 +1,7 @@
 using Bunit;
 
 using Edvaniq.Client.Core;
+using Edvaniq.Client.DesignSystem;
 using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
 
@@ -46,6 +47,45 @@ public sealed class QuizTests : BunitContext
         Assert.Equal("Antwort prüfen", page.Find("button[type=submit]").TextContent);
         Assert.Empty(page.FindAll(".quiz-feedback"));
         Assert.Empty(page.FindAll(".quiz-mark"));
+    }
+
+    [Fact]
+    public void TheQuestion_IsAnnounced_UnlessItTakesTheFocus()
+    {
+        var page = RenderPage(new FakeQuiz().Ask(Question).Answer(Graded(option: 0, answer: 1)));
+        Assert.Equal(FeedbackTexts.Quiz.Ready, page.Find(".quiz-status").TextContent.Trim());
+
+        Answer(page, 0);
+        page.Find(".quiz-actions button").Click();
+
+        Assert.Empty(page.Find(".quiz-status").TextContent.Trim());
+    }
+
+    // #571: a pause, or a screen reader runs the option into its mark
+    [Fact]
+    public void AMark_IsSetApartFromItsOption()
+    {
+        var page = RenderPage(new FakeQuiz().Ask(Question).Answer(Graded(option: 0, answer: 1)));
+
+        Answer(page, 0);
+
+        Assert.Equal("Im Zellkern, ✗ Deine Antwort", Squeeze(page.FindAll(".quiz-options label")[0].TextContent).Replace(" ,", ",", StringComparison.Ordinal));
+    }
+
+    // #571: a new element is read out again
+    [Fact]
+    public void CheckingTwiceWithoutAChoice_IsSaidTwice()
+    {
+        var page = RenderPage(new FakeQuiz().Ask(Question));
+        page.Find(".quiz-form").Submit();
+        Assert.Contains(FeedbackTexts.Quiz.NothingChosen, page.Find("[role=alert]").TextContent, StringComparison.Ordinal);
+        var hint = Hint();
+
+        page.Find(".quiz-form").Submit();
+
+        Assert.NotSame(hint, Hint());
+
+        Notice Hint() => page.FindComponents<Notice>().Single(notice => notice.Markup.Contains(FeedbackTexts.Quiz.NothingChosen, StringComparison.Ordinal)).Instance;
     }
 
     // A subtopic is a topic too, its name heads the page.
@@ -441,7 +481,7 @@ public sealed class QuizTests : BunitContext
 
         var page = Render<Practice>(parameters => parameters.Add(p => p.TopicId, Topic));
 
-        Assert.Equal("Wird geladen …", page.Find("[role=status] .loading").TextContent);
+        Assert.Equal("Wird geladen …", page.Find(".loading").TextContent);
         Assert.Empty(quiz.Asked);
     }
 

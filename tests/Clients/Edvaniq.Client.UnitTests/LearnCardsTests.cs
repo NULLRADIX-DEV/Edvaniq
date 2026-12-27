@@ -1,6 +1,7 @@
 using Bunit;
 
 using Edvaniq.Client.Core;
+using Edvaniq.Client.UI.Feedback;
 using Edvaniq.Client.UI.Pages;
 
 using Microsoft.AspNetCore.Components;
@@ -50,6 +51,7 @@ public sealed class LearnCardsTests : BunitContext
 
         Assert.Equal("Karten lernen", page.Find("h1").TextContent);
         Assert.Equal("Noch 2 Karten", page.Find(".card-left").TextContent);
+        Assert.Equal(FeedbackTexts.LearnCards.Ready, page.Find(".cards-status").TextContent.Trim());
         Assert.Contains(FirstFront, page.Markup);
         Assert.Equal($"Karte melden: {FirstFront}", page.Find(".report-open").GetAttribute("aria-label"));
         foreach (var hidden in new[] { FirstBack, FirstExplanation, "Photosynthese", "Nochmal", SecondFront })
@@ -356,6 +358,29 @@ public sealed class LearnCardsTests : BunitContext
         page.Find(".cards-done button").Click();
         Assert.Contains(SecondFront, page.Markup);
         Assert.Equal(ReferenceId(page.Find("#card-front-heading")), Focused());
+    }
+
+    // the first look moves no focus, so only the status can say it
+    [Theory]
+    [InlineData(0, false, "Alles erledigt.")]
+    [InlineData(0, true, "Zu diesem Thema gibt es noch keine Karten.")]
+    [InlineData(7, false, "Für heute genug.")]
+    public void NothingToLearn_IsAnnounced_UnlessItTakesTheFocus(int remaining, bool withoutCards, string text)
+    {
+        cards.Today(remaining).Today(remaining);
+        cards.Counts(new TopicCardCount(withoutCards ? Guid.NewGuid() : Topic, 1, 0, 0));
+        var page = Open(Topic);
+
+        Assert.Equal(text, page.Find("#cards-done-heading").TextContent);
+        Assert.Equal(text, page.Find(".cards-status").TextContent.Trim());
+
+        if (remaining > 0)
+        {
+            var focused = FocusCalls().Count();
+            page.Find(".cards-done button").Click();
+            Assert.Equal(focused + 1, FocusCalls().Count());
+            Assert.Equal("", page.Find(".cards-status").TextContent.Trim());
+        }
     }
 
     [Fact]

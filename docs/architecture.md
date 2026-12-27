@@ -112,6 +112,8 @@ Kennt das Gateway einen Pfad nicht, antwortet es mit 404. Ist der Service nicht 
 
 Nur die Kennzahlen auf Home führt das Gateway selbst zusammen. `GET /statistics` fragt mit dem Token des Nutzers gleichzeitig Planning (`GET /active-time`) und LearningEngine (`GET /statistics`) und liefert beide Antworten unverändert als `activeTime` und `learning`. Scheitert ein Service oder braucht er länger als 2 Sekunden, ist sein Teil `null`, der Rest kommt trotzdem, und im Log steht, welcher Teil warum fehlt. Einen zweiten Versuch gibt es nicht. Lehnt ein Service das Token ab, antwortet das Gateway mit 401. Themen nennt die Antwort nur mit ihrer ID.
 
+Auf Home steht davon zuerst nur die Lernzeit (`HomeNumbers`, #567). „Mehr anzeigen“ öffnet die übrigen Zahlen und die Liste der Schwächen, und erst dann holt Home die Namen der Themen bei Knowledge. Fehlt der Teil von LearningEngine, gibt es nichts aufzuklappen, und die Schwächen stehen gleich da.
+
 ## Clients
 
 ```

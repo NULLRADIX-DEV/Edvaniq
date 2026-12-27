@@ -79,7 +79,7 @@ public sealed class RoutesTests : BunitContext
 
         var routes = Render<Routes>();
 
-        Assert.Contains(routes.FindAll("main [role=status]"), status => status.TextContent.Trim() == "Wird geladen …");
+        Assert.Equal("Wird geladen …", routes.Find("main .loading").TextContent);
     }
 }
 

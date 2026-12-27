@@ -183,7 +183,8 @@
         ? string.Format(CultureInfo.InvariantCulture, FeedbackTexts.NewTopicUnit.Tally, check.Right, check.Total)
         : FeedbackTexts.NewTopicUnit.NoTally;
 
-    private static string Step(int number, string name) =>
+    // A session has its own count in the header
+    private string Step(int number, string name) => SessionId is not null ? name :
         string.Format(CultureInfo.InvariantCulture, FeedbackTexts.NewTopicUnit.Step, number, name);
 
     protected override void OnInitialized() => documents = new DocumentLookup(Material);

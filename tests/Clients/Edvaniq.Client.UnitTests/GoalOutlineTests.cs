@@ -126,6 +126,8 @@ public sealed class GoalOutlineTests : BunitContext
 
         Assert.Equal(new OutlineRequest(Bio.Id, "Biologie", "das Abitur schaffen", 6), Assert.Single(outlines.Requested));
         page.WaitForAssertion(() => Assert.Equal(["Zelle", "Kern", "Membran", "Genetik"], Names(page)));
+        Assert.Equal(FeedbackTexts.Outline.Ready, page.Find(".outline-status[role=status] h2").TextContent);
+        Assert.Equal(2, page.Markup.Split(FeedbackTexts.Outline.Ready).Length);
         Assert.Contains(FeedbackTexts.Sources.AiWithoutMaterial, page.Find(".ai-note").TextContent);
         Assert.Contains(FeedbackTexts.Outline.LessonsFollow, page.Find(".outline-follow").TextContent);
     }

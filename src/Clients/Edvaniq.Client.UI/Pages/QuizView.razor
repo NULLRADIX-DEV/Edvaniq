@@ -36,6 +36,9 @@
             @* Said once when the questions start to come again, not with every one after. *@
             <span class="visually-hidden">@FeedbackTexts.Quiz.Repeated</span>
             break;
+        case ViewState.Question when !focusQuestion:
+            <span class="visually-hidden">@FeedbackTexts.Quiz.Ready</span>
+            break;
         case ViewState.LoadFailed:
             <ConnectionProblem Title="@FeedbackTexts.Quiz.LoadFailed" Problem="@loadTrace" />
             break;

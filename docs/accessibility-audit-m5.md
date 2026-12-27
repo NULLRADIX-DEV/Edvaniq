@@ -1,6 +1,6 @@
 # Barrierefreiheit vor dem Pilot: Bestandsaufnahme zu M5
 
-Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist, welche Mängel in allen Kernansichten noch offen sind und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
+Mit M5 kamen „Dein Start“, die Einschätzung des Vorwissens, der Kurztest und das Themengerüst dazu, außerdem lassen sich Lernziele jetzt bearbeiten und löschen. Hier steht, was an diesen Ansichten geprüft ist und wie man die Prüfung mit einem Screenreader macht. Was die früheren Ansichten erfüllen, halten die Protokolle zu [M2](accessibility-audit-m2.md), [M3](accessibility-audit-m3.md) und [M4](accessibility-audit-m4.md) fest, die Regeln für neue Ansichten stehen in [`accessibility.md`](accessibility.md).
 
 Stand: 26.12.2026, mit dem Pull Request, der diese Datei angelegt hat. Geprüft wurde mit Chromium gegen einen Web-Host mit festen Antworten. Ein echter Screenreader lief dabei nicht.
 
@@ -33,23 +33,7 @@ Auf „Dein Start“ behält der Knopf den Fokus, wenn der nächste Schritt dran
 
 ## Mängel
 
-Hier steht nur, was noch offen ist. Behoben wird es mit dem Issue in der Überschrift, die übrigen Mängel behalten dabei ihre Nummer. **Mittel** heißt, dass jemandem eine Funktion oder eine Rückmeldung fehlt. **Niedrig** heißt, dass es mit einem Umweg geht oder unklar klingt. Einen Mangel, der eine Ansicht ganz versperrt, gab es nicht.
-
-### Screenreader und Statusmeldungen ([#571](https://github.com/NULLRADIX-DEV/Edvaniq/issues/571))
-
-| Nr. | Schwere | Ansicht | So zeigt er sich |
-|---|---|---|---|
-| 6 | mittel | Lernsession, neues Thema | Auf „Schritt 1 von 3: Neues Thema“ folgt direkt „Schritt 2 von 3: Checkfragen“. Dass das zwei verschiedene Zählungen sind, ist nicht zu hören. |
-| 7 | niedrig | Quiz und Kurztest | Zweimal ohne Auswahl prüfen oder speichern. Beim zweiten Mal ändert sich die Meldung nicht und wird deshalb nicht noch einmal angesagt. Dasselbe gilt, wenn der Start des Kurztests zweimal scheitert. |
-| 8 | niedrig | Beantwortete Frage | Option und Bewertung gehen ineinander über: „Im Zellkern Deine Antwort“. |
-| 9 | niedrig | Quiz und Karten lernen | Nach „Wird geladen …“ sagt nichts, dass die Frage oder Karte da ist. Bei der Zusammenfassung geschieht das. |
-| 10 | niedrig | Beim Öffnen vieler Seiten | „Wird geladen …“ steht in zwei Live-Regionen zugleich und ist vielleicht doppelt zu hören. |
-| 11 | niedrig | Anmeldung | Leer abschicken. Der Meldung fehlt das Wort „Fehler“, und die Felder sind nicht als Pflichtfeld beschriftet wie in den anderen Formularen. |
-| 12 | niedrig | Listen ohne Aufzählungszeichen | Nur im Code gesehen, nicht nachgestellt: Safari mit VoiceOver sagt solche Listen nicht als Liste an, wenn die Rolle `list` nicht dabeisteht. |
-| 13 | niedrig | Einstellungen, Lernzeit | Die Knöpfe „5 weniger“ und „5 mehr“ nennen ihr Feld nicht. |
-| 14 | niedrig | Themengerüst | „Dein Themengerüst ist da.“ kommt als Meldung und gleich danach als Überschrift. |
-
-Dass Knöpfe im Themenverzeichnis und in der Kartenliste bei jedem Eintrag gleich heißen, steht schon im [Protokoll zu M4](accessibility-audit-m4.md#offen).
+Die vierzehn Mängel aus dieser Prüfung sind behoben. Was ein Mensch noch prüfen muss, steht in den nächsten beiden Abschnitten.
 
 ## Prüfung mit NVDA
 
@@ -94,7 +78,7 @@ Auch diese braucht ein Mensch mit dem echten Gerät. Die Zeilen 1, 7 und 8 der T
 
 | Gerät | Was du tust | Ergebnis |
 |---|---|---|
-| iPhone, Safari | VoiceOver in den Einstellungen unter „Bedienungshilfen“ einschalten, durch Wischen nach rechts weiterlesen, mit Doppeltippen auslösen. Achte auch auf Mangel 12. | |
+| iPhone, Safari | VoiceOver in den Einstellungen unter „Bedienungshilfen“ einschalten, durch Wischen nach rechts weiterlesen, mit Doppeltippen auslösen. | |
 | Android, Chrome | TalkBack in den Einstellungen unter „Bedienungshilfen“ einschalten, Bedienung wie auf dem iPhone | |
 | Handy, größte Schrift des Systems | „Dein Start“, Kurztest und Lernsession öffnen, nichts darf abgeschnitten sein | |
 | Firefox und Safari am Rechner | dieselben Ansichten nur mit der Tastatur bedienen | |

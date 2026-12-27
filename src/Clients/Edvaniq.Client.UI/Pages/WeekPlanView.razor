@@ -32,7 +32,7 @@ else if (state == ViewState.Shown && IsEmpty)
 @if (state == ViewState.Shown && !IsEmpty)
 {
     <ThreadScene Shape="Curve" />
-    <ol class="week-days">
+    <ol class="week-days" role="list">
         @foreach (var (day, index) in plan!.Days.Select((day, index) => (day, index)))
         {
             var headingId = $"week-day-{index}";
@@ -52,7 +52,7 @@ else if (state == ViewState.Shown && IsEmpty)
                 </div>
                 @if (day.Blocks.Count > 0)
                 {
-                    <ol id="@($"{headingId}-blocks")" class="week-blocks" aria-labelledby="@headingId" hidden="@(!IsOpen(day))">
+                    <ol id="@($"{headingId}-blocks")" class="week-blocks" role="list" aria-labelledby="@headingId" hidden="@(!IsOpen(day))">
                         @foreach (var (block, position) in day.Blocks.Select((block, position) => (block, position)))
                         {
                             <li @key="position" class="week-block">

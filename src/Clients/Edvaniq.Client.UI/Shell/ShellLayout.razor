@@ -13,7 +13,7 @@
     <nav id="shell-nav" class="shell-nav @(menuOpen ? "open" : null) @(menuUsed ? "used" : null)" aria-label="Hauptnavigation">
         <AuthorizeView>
             <Authorized>
-                <ul class="shell-tabs">
+                <ul role="list" class="shell-tabs">
                     <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
                     <li><NavLink href="plan"><span>Plan</span></NavLink></li>
                     <li><SectionLink href="@Pages.Topics.Path" Except="@Pages.TopicDirectory.Path"><span>Themen</span></SectionLink></li>
@@ -32,7 +32,7 @@
                         }
                     </li>
                 </ul>
-                <ul id="shell-more" class="shell-more">
+                <ul role="list" id="shell-more" class="shell-more">
                     <li><NavLink href="lernziele"><span>Lernziele</span></NavLink></li>
                     <li><NavLink href="@Pages.TopicDirectory.Path"><span>@FeedbackTexts.TopicDirectory.Link</span></NavLink></li>
                     <li><NavLink href="einstellungen"><span>Einstellungen</span></NavLink></li>
@@ -45,7 +45,7 @@
                 </ul>
             </Authorized>
             <NotAuthorized>
-                <ul class="shell-tabs">
+                <ul role="list" class="shell-tabs">
                     <li><NavLink href="" Match="NavLinkMatch.All"><span>Start</span></NavLink></li>
                     <li><NavLink href="registrieren"><span>@FeedbackTexts.Login.ToRegistration</span></NavLink></li>
                     <li><NavLink href="login"><span>Anmelden</span></NavLink></li>
@@ -76,7 +76,7 @@
 
     @* Imprint and privacy notice are one click away from every page, without a login. *@
     <footer class="shell-footer">
-        <ul>
+        <ul role="list">
             <li><a href="@Imprint.Url">Impressum</a></li>
             <li><NavLink href="nutzungsbedingungen">Nutzungsbedingungen</NavLink></li>
             <li><NavLink href="datenschutz">Datenschutz</NavLink></li>

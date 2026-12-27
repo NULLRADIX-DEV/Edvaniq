@@ -173,7 +173,7 @@
     <ThreadScene Shape="TopicTone.CurveOf(topics, standings, pointed)" />
     @if (topics.Count > 0)
     {
-        <ul class="directory-list">
+        <ul class="directory-list" role="list">
             @foreach (var topic in topics)
             {
                 <li @key="topic.Id">
@@ -187,7 +187,7 @@
                         <ChildContent>
                             @if (topic.Subtopics.Count > 0)
                             {
-                                <ul class="directory-list directory-sublist">
+                                <ul class="directory-list directory-sublist" role="list">
                                     @foreach (var subtopic in topic.Subtopics)
                                     {
                                         <li @key="subtopic.Id">
@@ -222,7 +222,7 @@
             </h2>
             <div id="hidden-topics" class="directory-hidden-panel" hidden="@(!showHidden)">
                 <p>@FeedbackTexts.TopicDirectory.HiddenHint</p>
-                <ul class="directory-list">
+                <ul class="directory-list" role="list">
                     @foreach (var entry in hidden)
                     {
                         <li @key="entry.Id">
@@ -235,7 +235,7 @@
                                 <ChildContent>
                                     @if (entry.Subtopics.Count > 0)
                                     {
-                                        <ul class="directory-list directory-sublist">
+                                        <ul class="directory-list directory-sublist" role="list">
                                             @foreach (var subtopic in entry.Subtopics)
                                             {
                                                 @* Comes back only with its topic, so it can be renamed but not shown on its own. *@

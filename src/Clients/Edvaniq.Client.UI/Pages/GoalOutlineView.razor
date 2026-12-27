@@ -9,6 +9,7 @@
 @* #562: ask for a topic outline, wait, edit it, take it, then see its texts come. *@
 <LeaveQuestion @ref="leave" Unsaved="() => Unsaved" LoginEnded="() => LoginEnded" Hint="@FeedbackTexts.Outline.LeaveHint" OnStay="StayAsync" />
 
+@* Holds the headings too, announced here and read only once. *@
 <div class="outline-status" role="status">
     @switch (state)
     {
@@ -39,10 +40,10 @@
             </Notice>
             break;
         case ViewState.Unclear:
-            <span class="visually-hidden">@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.WhichArea, current!.Subject)</span>
+            <h2 tabindex="-1" data-focus-rescue>@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.WhichArea, current!.Subject)</h2>
             break;
         case ViewState.Proposal:
-            <span class="visually-hidden">@FeedbackTexts.Outline.Ready</span>
+            <h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Outline.Ready</h2>
             break;
         case ViewState.Lessons when justConfirmed:
             <Notice Kind="NoticeKind.Success" Title="@FeedbackTexts.Outline.Confirmed" class="outline-confirmed">
@@ -78,7 +79,6 @@
         </div>
         break;
     case ViewState.Unclear:
-        <h2 tabindex="-1" data-focus-rescue>@string.Format(System.Globalization.CultureInfo.InvariantCulture, FeedbackTexts.Outline.WhichArea, current!.Subject)</h2>
         <p>@FeedbackTexts.Outline.WhichAreaHint</p>
         <ul class="outline-areas" role="list">
             @foreach (var area in current.Areas ?? [])
@@ -101,7 +101,6 @@
         <OutlineInputForm Input="input" InputChanged="value => input = value" Refused="refused" Sending="requesting" OnSubmit="() => RequestAsync()" />
         break;
     case ViewState.Proposal:
-        <h2 tabindex="-1" data-focus-rescue>@FeedbackTexts.Outline.Ready</h2>
         <p>@FeedbackTexts.Outline.ReadyHint</p>
         <AiNote WithoutMaterial="true" />
         <OutlineEditor @key="current!.Id" @ref="editor" OutlineId="current!.Id" LearningGoalId="Id" Draft="draft!" OnChanged="StateHasChanged"

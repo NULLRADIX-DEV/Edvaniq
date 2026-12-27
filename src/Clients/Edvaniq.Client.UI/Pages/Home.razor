@@ -14,7 +14,8 @@
                 </TodayPlanView>
                 <div class="home-more">
                     <DueCards />
-                    <WeaknessList />
+                    <HomeNumbers Weaknesses="weaknesses" />
+                    <WeaknessList OnShown="shown => weaknesses = shown" />
                 </div>
             </div>
             <ExamOverDialog OnDecided="() => plan!.ReloadAsync()" />
@@ -35,6 +36,7 @@
 
 @code {
     private TodayPlanView? plan;
+    private IReadOnlyCollection<Guid> weaknesses = [];
 
     // #402: only SessionEndedNote reads it, and only its fixed values
     [SupplyParameterFromQuery(Name = SessionEndedNote.Query)]

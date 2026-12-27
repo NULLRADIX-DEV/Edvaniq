@@ -1458,7 +1458,7 @@ else if (FixedGoal is null && goals is [var only])
         </text>;
 
     private RenderFragment DocumentList(IReadOnlyList<DocumentInfo> list) =>
-        @<ul class="material-list">
+        @<ul class="material-list" role="list">
             @foreach (var document in list)
             {
                 <li @key="document.Id" class="material-item">
