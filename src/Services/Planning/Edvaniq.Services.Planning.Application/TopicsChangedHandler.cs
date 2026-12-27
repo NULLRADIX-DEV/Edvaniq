@@ -74,7 +74,7 @@ public sealed class TopicsChangedHandler(
 
         if (removed.Count > 0)
         {
-            await ClearUpAsync(owner, goal, removed, cancellationToken);
+            await ClearUpAsync(owner, goal, removed, noneLeft: removed.Count == known.Count, cancellationToken);
         }
     }
 
@@ -93,10 +93,10 @@ public sealed class TopicsChangedHandler(
     }
 
     // A hidden topic stays known and keeps all of it, only one that is gone from the goal is cleared up.
-    private async Task ClearUpAsync(string owner, Guid goal, HashSet<Guid> removed, CancellationToken cancellationToken)
+    private async Task ClearUpAsync(string owner, Guid goal, HashSet<Guid> removed, bool noneLeft, CancellationToken cancellationToken)
     {
         var blocks = await cleanup.RemoveDoneBlocksAsync(owner, goal, removed, cancellationToken);
-        await cleanup.RemovePlannedBlocksAsync(owner, goal, removed, cancellationToken);
+        await cleanup.RemovePlannedBlocksAsync(owner, goal, removed, noneLeft, cancellationToken);
         PlanningLog.DoneBlocksRemoved(logger, removed.Count, goal, blocks);
 
         if (await cleanup.ActiveSessionAsync(owner, cancellationToken) is not { } session
