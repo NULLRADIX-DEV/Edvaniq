@@ -10,7 +10,7 @@ id = "public-ipv4"
 description = "Public IPv4 address, e.g. a server IP"
 regex = '''\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b'''
 
-# Allowed: private networks, loopback, link-local, documentation networks, versions like 1.0.0.0
+# Allowed: private networks, loopback, link-local, documentation networks, versions like 1.0.0.0 and 1.2.0.0
 # and well-known public DNS resolvers. Tailnet addresses (shared address space, RFC 6598) stay banned.
 [[rules.allowlists]]
 regexTarget = "match"
@@ -21,6 +21,7 @@ regexes = [
   '''^192\.168\.''',
   '''^(?:192\.0\.2|198\.51\.100|203\.0\.113)\.''',
   '''^\d+\.0\.0\.0$''',
+  '''^\d{1,2}\.\d{1,2}\.0\.0$''',
   '''^(?:1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9)$''',
   '''^255\.255\.255\.255$''',
 ]

@@ -40,6 +40,7 @@ def texts():
         "a client secret in JSON": '{ "ClientSecret": "%s" }' % weak,
         "the secret of a client": f"Tokens__Clients__web__Secret={weak}",
         "the secret of a client in code": f'["Tokens:Clients:web:Secret"] = "{weak}"',
+        "a public address": ".".join(["11", "1", "0", "7"]),
     }, {
         "a placeholder": "Server=db;User ID=planning;Password={password};Database=planningdb",
         "a placeholder in an address": "mysql://planning:{password}@db:3306/planningdb",
@@ -48,6 +49,7 @@ def texts():
         "a client secret from a variable": "ClientSecret = TheSecretOfAnotherInternalClientOfIdentity",
         "a client secret for tests": "ClientSecret = \"only-for-tests-and-made-of-plain-words\"",
         "an address without a password": "https://edvaniq.example.org:8080/planning",
+        "a version in generated code": '[GeneratedCode("Microsoft.Gen.Logging", "11.1.0.0")]',
     }
 
 
